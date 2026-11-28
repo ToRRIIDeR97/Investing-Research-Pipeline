@@ -146,13 +146,15 @@ docs/local-agent-harness.md	.env.example	2ac27571431e
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	5dfffef8481b
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible.ts	99f93aa6590a
+docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible.ts	4b7bef7c9872
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-schema.ts	e8bbe2b5d644
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	dbb904ed8c84
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	4260e70e2927
+docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	efbe9e59799d
+
+docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	d5abc39d980c
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	09e8d291ca28
 
