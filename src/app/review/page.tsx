@@ -58,7 +58,7 @@ function Reviews() {
       <Link href="/review" className={ui.back}><ArrowLeft size={14} />Reviews</Link>
       <p className={ui.banner}>This run isn&apos;t waiting for a decision any more.</p>
     </div>;
-    if (!item) return <div className={ui.page}>{error ? <p className={ui.error} role="alert">{error}</p> : <PageLoading shape="report" label="Loading the review" />}</div>;
+    if (!item) return <div className={ui.page}>{error ? <p className={ui.error} role="alert">{error}<button type="button" onClick={() => void load()}>Try again</button></p> : <PageLoading shape="report" label="Loading the review" />}</div>;
     return <ReviewRun key={item.run_id} item={item} onDecided={(message) => { setDecided(message); void load(); router.push("/review"); }} />;
   }
 
@@ -68,7 +68,7 @@ function Reviews() {
     {decided && <p className={ui.banner} role="status">{decided}</p>}
     {error ? <p className={ui.error} role="alert">{error}<button type="button" onClick={() => void load()}>Try again</button></p>
       : !items ? <PageLoading shape="list" label="Loading reviews" />
-      : !current.length ? <Card><p className={styles.empty}>No reviews waiting.</p></Card>
+      : !current.length ? <Card><p className={styles.empty}>No reviews waiting. Finished reports show up here for your decision. <Link href="/assets" className={ui.textLink}>See all research</Link></p></Card>
       : <div className={styles.queue}>{current.map((item) => {
         const s = item.summary;
         const [outcome, tone] = reviewOutcome(s?.review);

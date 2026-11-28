@@ -88,7 +88,9 @@ function Assets() {
     </div>
 
     {loading ? <PageLoading shape="cards" label="Loading your companies" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p>
-      : !visible.length ? <Card><p className={ui.empty}>{query || kind || stage ? "No assets match your filters." : "No assets yet."}</p></Card>
+      : !visible.length ? <Card>{query || kind || stage
+        ? <p className={ui.empty}>No assets match your filters. <button type="button" className={ui.textLink} onClick={() => { setQuery(""); setKind(""); setStage(""); }}>Clear filters</button></p>
+        : <p className={ui.empty}>No assets yet. <Link href="/research/new" className={ui.textLink}>Start research</Link> to add one.</p>}</Card>
       : layout === "cards" ? <div className={cards.cards}>{visible.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
       : <Card><div className={cards.list}>{visible.map((asset) => <AssetRow key={asset.id} asset={asset} reviewing={reviewing} />)}</div></Card>}
   </div>;
