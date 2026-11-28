@@ -30,3 +30,13 @@ export function pipelineDb(): PipelineDb {
   drizzlePool ??= drizzle(postgres(process.env.DATABASE_URL!, { idle_timeout: 2 }), { schema }) as PipelineDb;
   return drizzlePool;
 }
+
+/**
+ * JSON text for a bound `${jsonbText(value)}::text::jsonb` parameter, with no SQL string escaping. Keep the `::text`:
+ * with `::jsonb` alone postgres.js types the parameter as jsonb and encodes the string again, storing a JSON string
+ * instead of the object. Works on any client (drizzle's included). NUL characters are dropped from strings, since
+ * jsonb rejects them and model output can carry them.
+ */
+export function jsonbText(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, v) => (typeof v === "string" && v.includes("\u0000") ? v.replaceAll("\u0000", "") : v));
+}

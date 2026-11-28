@@ -43,9 +43,16 @@ export function proxy(request: NextRequest) {
       return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
     }
     // Refused before the token check or any handler reads the body, so a large body costs no memory.
-    const length = Number(request.headers.get("content-length") || 0);
-    if (length > MAX_API_BODY_BYTES && !UPLOAD_PATH.test(pathname)) {
-      return NextResponse.json({ error: "Request body is too large", code: "BODY_TOO_LARGE" }, { status: 413 });
+    // A body sent without Content-Length (chunked) would pass that check unmeasured, so it is refused too;
+    // browsers and fetch() always send a length for string and JSON bodies.
+    const declared = request.headers.get("content-length");
+    if (!UPLOAD_PATH.test(pathname)) {
+      if (declared === null && request.headers.has("transfer-encoding")) {
+        return NextResponse.json({ error: "Request body needs a Content-Length", code: "LENGTH_REQUIRED" }, { status: 411 });
+      }
+      if (Number(declared || 0) > MAX_API_BODY_BYTES) {
+        return NextResponse.json({ error: "Request body is too large", code: "BODY_TOO_LARGE" }, { status: 413 });
+      }
     }
   }
   const token = apiToken();

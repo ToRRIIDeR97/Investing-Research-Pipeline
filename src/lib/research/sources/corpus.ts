@@ -1,3 +1,4 @@
+import { jsonbText } from "@/db/pipeline-sql";
 import postgres from "postgres";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -2101,7 +2102,7 @@ export async function persistMetrics(sql: Sql, ctx: RunContext, sourceId: string
         VALUES (${metricKey}, ${textValue(obs.display_name || obs.metric_name || metricKey, metricKey)},
           ${textValue(obs.metric_category, "financial")}, ${textValue(obs.unit_type, "number")},
           ${textValue(obs.unit || obs.default_unit, "") || null}, ${textValue(obs.currency || obs.default_currency, "USD")},
-          ${textValue(obs.description, "Reconciled metric")}, ARRAY[${ctx.profileKey}], ${tx.unsafe(`'${JSON.stringify({ system_generated: true }).replace(/'/g, "''")}'::jsonb`)})
+          ${textValue(obs.description, "Reconciled metric")}, ARRAY[${ctx.profileKey}], ${jsonbText({ system_generated: true })}::text::jsonb)
         ON CONFLICT (metric_key) DO UPDATE SET updated_at = NOW() RETURNING id
       `;
       const periodStart = periodStartValue ? new Date(periodStartValue).toISOString().slice(0, 10) : null;
@@ -2131,7 +2132,7 @@ export async function persistMetrics(sql: Sql, ctx: RunContext, sourceId: string
             ${availableAt}, ${valueNumeric}, ${textValue(obs.value_text, "") || null},
             ${unit || null}, ${currency}, ${textValue(obs.source, "metric-reconciler")}, ${observationSourceId},
             ${claim?.id || null}, ${numberValue(obs.confidence, 0.7).toString()}, 'accepted',
-            ${tx.unsafe(`'${JSON.stringify({ system_generated: true, reconciliation: "canonical_revision", supersedes_observation_ids: existing.map((row) => String(row.id)), agent_output: obs } as any).replace(/'/g, "''")}'::jsonb`)})
+            ${jsonbText({ system_generated: true, reconciliation: "canonical_revision", supersedes_observation_ids: existing.map((row) => String(row.id)), agent_output: obs })}::text::jsonb)
           RETURNING id
         `;
         canonicalId = String(inserted[0].id);
@@ -2139,14 +2140,14 @@ export async function persistMetrics(sql: Sql, ctx: RunContext, sourceId: string
         await tx`
           UPDATE metric_observations SET review_status = 'accepted',
             metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object' THEN metadata_json ELSE '{}'::jsonb END)
-              || ${tx.unsafe(`'${JSON.stringify({ reconciliation: "canonical_promoted", reconciled_at: new Date().toISOString() }).replace(/'/g, "''")}'::jsonb`)}
+              || ${jsonbText({ reconciliation: "canonical_promoted", reconciled_at: new Date().toISOString() })}::text::jsonb
           WHERE id = ${canonicalId}
         `;
       }
       await tx`
         UPDATE metric_observations SET review_status = 'rejected',
           metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object' THEN metadata_json ELSE '{}'::jsonb END)
-            || ${tx.unsafe(`'${JSON.stringify({ reconciliation: "superseded_conflict", canonical_observation_id: canonicalId, reconciled_at: new Date().toISOString() }).replace(/'/g, "''")}'::jsonb`)}
+            || ${jsonbText({ reconciliation: "superseded_conflict", canonical_observation_id: canonicalId, reconciled_at: new Date().toISOString() })}::text::jsonb
         WHERE research_run_id = ${ctx.runId} AND metric_definition_id = ${metricRows[0].id}
           AND COALESCE(period_start::text, '') = ${periodStart || ''} AND COALESCE(period_end::text, '') = ${periodEnd}
           AND COALESCE(unit, '') = ${unit} AND COALESCE(currency, '') = ${currency}

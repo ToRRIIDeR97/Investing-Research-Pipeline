@@ -60,6 +60,17 @@ function isPostgresError(error: unknown, code: string): boolean {
   return false;
 }
 
+/**
+ * Refuses a write whose Origin names another origin. Compared with the Host header, as src/proxy.ts does: NextURL
+ * rewrites 127.0.0.1 to localhost, so `nextUrl.origin` would refuse the app's own http://127.0.0.1 origin (#123).
+ */
+export function requireSameOrigin(request: Request & { nextUrl: URL }) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== `${request.nextUrl.protocol}//${request.headers.get("host")}`) {
+    throw new ApiError("Cross-origin requests are not allowed.", 403, "FORBIDDEN");
+  }
+}
+
 /** The request body as JSON; a body that isn't JSON is the caller's mistake (400), not a server fault. */
 export async function readJson(request: Request): Promise<any> {
   try {

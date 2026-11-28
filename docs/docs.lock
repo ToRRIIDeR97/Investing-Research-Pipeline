@@ -200,7 +200,7 @@ docs/security.md	.env.example	2ac27571431e
 
 docs/security.md	.gitignore	8ba09d1efc94
 
-docs/security.md	next.config.ts	4716bc2721b4
+docs/security.md	next.config.ts	64ec745f62d3
 
 docs/security.md	src/app/api/session/route.ts	11af4af99d19
 
@@ -214,7 +214,7 @@ docs/security.md	src/lib/net.ts	55a642f3e099
 
 docs/security.md	src/lib/research/repair/sandbox.ts	95a517bbb6d8
 
-docs/security.md	src/proxy.ts	71604fc3bccf
+docs/security.md	src/proxy.ts	5a8d6ad013bb
 
 docs/system.md	src/lib/research/asset-overview.ts	a636f3c65b7d
 
@@ -254,7 +254,7 @@ docs/system.md	src/lib/research/report-tabs.ts	2a4f3ec06df8
 
 docs/system.md	src/lib/research/run-bars.ts	0983b246a650
 
-docs/system.md	src/lib/research/run-context.ts	e148c017ce12
+docs/system.md	src/lib/research/run-context.ts	7402a73caec4
 
 docs/system.md	src/lib/research/run-flow.ts	2352348d3a0c
 

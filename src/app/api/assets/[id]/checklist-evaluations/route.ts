@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { ApiError, createdResponse, handleApiError, successResponse } from "@/lib/api/errors";
+import { createdResponse, handleApiError, requireSameOrigin, successResponse } from "@/lib/api/errors";
 import { evaluateForAsset, listEvaluations, readChecklistBody, requireChecklistAsset } from "@/lib/api/checklists";
 
 type Params = { params: Promise<{ id: string }> };
@@ -20,8 +20,7 @@ export async function GET(_request: NextRequest, { params }: Params) {
 export async function POST(request: NextRequest, { params }: Params) {
   try {
     // The evaluation can start a paid model call, so it refuses another origin as the chat does.
-    const origin = request.headers.get("origin");
-    if (origin && origin !== `${request.nextUrl.protocol}//${request.headers.get("host")}`) throw new ApiError("Cross-origin requests are not allowed.", 403);
+    requireSameOrigin(request);
     const assetId = await requireChecklistAsset((await params).id);
     return createdResponse(await evaluateForAsset(assetId, await readChecklistBody(request)));
   } catch (error) {

@@ -7,6 +7,7 @@
  * budget preflight and per-attempt ledger recording identically to v2.
  */
 
+import { jsonbText } from "@/db/pipeline-sql";
 import postgres from "postgres";
 import { createHash } from "node:crypto";
 import { runResearchAgent, buildTaskPrompt, UNTRUSTED_DATA_RULE } from "@/lib/agent-harness/runner";
@@ -210,13 +211,10 @@ export async function persistV3Composition(
   archetypes: string[],
   overlays: string[]
 ): Promise<void> {
-  // JSONB || concatenation requires a raw SQL literal; use JSON.stringify
-  // with proper SQL string escaping (double single quotes).
-  const value = JSON.stringify({ v3_archetypes: archetypes, v3_overlays: overlays }).replace(/'/g, "''");
   await sql`
     UPDATE research_runs
     SET metadata_json = coalesce(metadata_json, '{}'::jsonb)
-                         || ${sql.unsafe(`'${value}'::jsonb`)},
+                         || ${jsonbText({ v3_archetypes: archetypes, v3_overlays: overlays })}::text::jsonb,
         updated_at = NOW()
     WHERE id = ${runId}
   `;
