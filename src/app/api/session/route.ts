@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { apiToken, configuredHosts, SESSION_COOKIE, tokenMatches } from "@/lib/api/auth";
+import { apiToken, configuredHosts, recordSignIn, SESSION_COOKIE, signInRetryAfterMs, tokenMatches } from "@/lib/api/auth";
 
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
@@ -24,9 +24,18 @@ function servedOverHttps(request: NextRequest): boolean {
 export async function POST(request: NextRequest) {
   const token = apiToken();
   if (!token) return NextResponse.json({ authenticated: true, required: false });
+  // Checked before the token is compared, so a locked-out guess learns nothing.
+  const waitMs = signInRetryAfterMs();
+  if (waitMs > 0) {
+    const seconds = Math.ceil(waitMs / 1000);
+    return NextResponse.json({ error: `Too many wrong tokens. Try again in ${seconds} s.` },
+      { status: 429, headers: { "Retry-After": String(seconds) } });
+  }
   const body = await request.json().catch(() => null) as { token?: unknown } | null;
   const candidate = typeof body?.token === "string" ? body.token.trim() : "";
-  if (!tokenMatches(candidate, token)) return NextResponse.json({ error: "Invalid token" }, { status: 401 });
+  const ok = tokenMatches(candidate, token);
+  recordSignIn(ok);
+  if (!ok) return NextResponse.json({ error: "Invalid token" }, { status: 401 });
   const response = NextResponse.json({ authenticated: true, required: true });
   response.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true, sameSite: "strict", path: "/", maxAge: MAX_AGE_SECONDS,

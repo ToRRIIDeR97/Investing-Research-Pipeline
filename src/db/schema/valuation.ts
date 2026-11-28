@@ -9,6 +9,7 @@ import {
   date,
   jsonb,
   unique,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { assets } from "./core";
@@ -67,7 +68,12 @@ export const valuation_signals = pgTable("valuation_signals", {
   metadata_json: jsonb("metadata_json").notNull().default({}),
   review_status: text("review_status").notNull().default("pending"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("valuation_signals_asset_id_idx").on(table.asset_id),
+  index("valuation_signals_evidence_claim_id_idx").on(table.evidence_claim_id),
+  index("valuation_signals_research_run_id_idx").on(table.research_run_id),
+  index("valuation_signals_source_document_id_idx").on(table.source_document_id),
+]);
 
 // ============================================================
 // scenarios — §27.10
@@ -90,7 +96,11 @@ export const scenarios = pgTable("scenarios", {
   valuation_model_run_id: uuid("valuation_model_run_id"),
   review_status: text("review_status").notNull().default("pending"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("scenarios_asset_id_idx").on(table.asset_id),
+  index("scenarios_research_run_id_idx").on(table.research_run_id),
+  index("scenarios_valuation_model_run_id_idx").on(table.valuation_model_run_id),
+]);
 
 // ============================================================
 // Relations

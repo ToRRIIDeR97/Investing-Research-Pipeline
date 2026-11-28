@@ -31,3 +31,21 @@ test("chunk, claim, link and location lookups by their foreign keys have indexes
     assert.match(plan.map(r => r["QUERY PLAN"]).join("\n"), /document_chunks_source_document_idx/);
   } finally { await sql.end(); }
 });
+
+// Small reference tables that are never deleted from; a foreign key to one of them needs no index.
+const REFERENCE_TABLES = ["research_profiles", "metric_definitions", "valuation_methods", "legal_entities", "investment_checklists"];
+
+test("every foreign key outside the reference tables leads an index (drizzle/0027)", { skip }, async () => {
+  const sql = postgres(process.env.DATABASE_URL!);
+  try {
+    // An unindexed foreign key makes run- and asset-scoped reads, and the FK check on each parent delete, scan the table.
+    const rows = await sql`
+      SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
+      FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1
+        AND c.confrelid::regclass::text <> ALL(${REFERENCE_TABLES}::text[])
+        AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1])
+      ORDER BY 1, 2`;
+    assert.deepEqual(rows.map(r => `${r.tbl}.${r.col}`), []);
+  } finally { await sql.end(); }
+});

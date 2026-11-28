@@ -7,6 +7,7 @@ import {
   timestamp,
   jsonb,
   unique,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { assets } from "./core";
@@ -83,7 +84,10 @@ export const asset_profile_assignments = pgTable("asset_profile_assignments", {
   confidence: numeric("confidence"),
   status: text("status").notNull().default("active"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("asset_profile_assignments_asset_id_idx").on(table.asset_id),
+  index("asset_profile_assignments_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // Relations

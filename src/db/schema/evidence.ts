@@ -41,6 +41,7 @@ export const evidence_claims = pgTable("evidence_claims", {
   supersedes_id: uuid("supersedes_id"), // Self-ref FK added via migration (circular dep at schema level)
 }, (table) => [
   index("evidence_claims_run_review_idx").on(table.research_run_id, table.review_status),
+  index("evidence_claims_asset_id_idx").on(table.asset_id),
 ]);
 
 // ============================================================
@@ -58,6 +59,7 @@ export const evidence_links = pgTable("evidence_links", {
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("evidence_links_claim_idx").on(table.evidence_claim_id),
+  index("evidence_links_source_location_id_idx").on(table.source_location_id),
 ]);
 
 // ============================================================
@@ -100,7 +102,10 @@ export const source_gaps = pgTable("source_gaps", {
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   resolved_at: timestamp("resolved_at", { withTimezone: true }),
   resolution_note: text("resolution_note"),
-});
+}, (table) => [
+  index("source_gaps_asset_id_idx").on(table.asset_id),
+  index("source_gaps_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // Relations

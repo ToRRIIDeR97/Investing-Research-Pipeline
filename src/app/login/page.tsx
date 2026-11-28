@@ -19,11 +19,15 @@ export default function LoginPage() {
     setError("");
     try {
       const response = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        // 429 carries how long sign-in is locked after repeated wrong tokens.
+        const data = response.status === 429 ? await response.json().catch(() => null) : null;
+        throw new Error(typeof data?.error === "string" ? data.error : "That token wasn't accepted.");
+      }
       if (window.location.pathname === "/login") window.location.assign(loginReturnPath(window.location.search));
       else window.location.reload();
-    } catch {
-      setError("That token wasn't accepted.");
+    } catch (failure) {
+      setError(failure instanceof Error && failure.message ? failure.message : "That token wasn't accepted.");
       setBusy(false);
     }
   }

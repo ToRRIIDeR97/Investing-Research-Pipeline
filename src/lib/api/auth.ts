@@ -13,6 +13,26 @@ export function tokenMatches(candidate: string | null | undefined, token: string
   return diff === 0;
 }
 
+// Sign-in throttle for POST /api/session. One operator means one shared counter: after FREE_FAILURES wrong tokens
+// each further one locks sign-in for twice as long as the last (1 s, 2 s, 4 s ... up to MAX_LOCK_MS), so guessing
+// a long token is hopeless while a mistyped one costs nothing. A correct token resets it. Per process, in memory.
+const FREE_FAILURES = 5;
+const MAX_LOCK_MS = 15 * 60_000;
+const signIn = { failures: 0, lockedUntil: 0 };
+
+/** Milliseconds until another sign-in attempt is accepted; 0 when one may be made now. */
+export function signInRetryAfterMs(now = Date.now()): number {
+  return Math.max(0, signIn.lockedUntil - now);
+}
+
+/** Records one sign-in attempt's outcome. */
+export function recordSignIn(ok: boolean, now = Date.now()): void {
+  if (ok) { signIn.failures = 0; signIn.lockedUntil = 0; return; }
+  signIn.failures += 1;
+  const over = signIn.failures - FREE_FAILURES;
+  if (over > 0) signIn.lockedUntil = now + Math.min(MAX_LOCK_MS, 1000 * 2 ** (over - 1));
+}
+
 // Host names added in RESEARCH_APP_ALLOWED_HOSTS, lower-cased: a configured deployment.
 export function configuredHosts(): string[] {
   return (process.env.RESEARCH_APP_ALLOWED_HOSTS || "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);

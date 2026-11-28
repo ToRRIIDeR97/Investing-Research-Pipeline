@@ -61,7 +61,10 @@ export const valuation_model_runs = pgTable(
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("valuation_model_runs_run_idx").on(table.research_run_id)]
+  (table) => [
+    index("valuation_model_runs_run_idx").on(table.research_run_id),
+  index("valuation_model_runs_asset_id_idx").on(table.asset_id),
+]
 );
 
 export const valuation_artifacts = pgTable(
@@ -140,6 +143,7 @@ export const strategy_combinations = pgTable(
   (table) => [
     unique("strategy_combinations_run_key_unique").on(table.research_run_id, table.combination_key),
     index("strategy_combinations_run_idx").on(table.research_run_id),
+    index("strategy_combinations_backtest_run_id_idx").on(table.backtest_run_id),
   ]
 );
 

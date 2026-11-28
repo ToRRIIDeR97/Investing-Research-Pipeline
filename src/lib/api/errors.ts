@@ -37,11 +37,27 @@ export function handleApiError(error: unknown) {
     );
   }
 
+  // A malformed id in the path or query (Postgres invalid_text_representation, e.g. "abc" for a uuid) is the
+  // caller's mistake, not a server fault.
+  if (isPostgresError(error, "22P02")) {
+    console.warn("Invalid identifier:", (error as Error).message);
+    return NextResponse.json({ error: "Invalid identifier", code: "INVALID_ID" }, { status: 400 });
+  }
+
   console.error("Unexpected error:", error);
   return NextResponse.json(
     { error: "Internal server error" },
     { status: 500 }
   );
+}
+
+function isPostgresError(error: unknown, code: string): boolean {
+  // postgres.js raises PostgresError; drizzle wraps it with the original as `cause`.
+  for (let current = error, depth = 0; current && typeof current === "object" && depth < 3; depth++) {
+    if ((current as { code?: unknown }).code === code && "severity" in current) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 export function successResponse<T>(data: T, status = 200) {

@@ -86,7 +86,9 @@ export const asset_entities = pgTable("asset_entities", {
   active_from: date("active_from"),
   active_to: date("active_to"),
   metadata_json: jsonb("metadata_json").notNull().default({}),
-});
+}, (table) => [
+  index("asset_entities_asset_id_idx").on(table.asset_id),
+]);
 
 // ============================================================
 // instruments — §27.4
@@ -108,7 +110,9 @@ export const instruments = pgTable("instruments", {
   active_to: date("active_to"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("instruments_asset_id_idx").on(table.asset_id),
+]);
 
 // ============================================================
 // listings — §27.4
@@ -135,6 +139,7 @@ export const listings = pgTable(
     index("listings_active_symbol_idx")
       .on(table.symbol)
       .where(sql`${table.active_to} IS NULL`),
+    index("listings_instrument_id_idx").on(table.instrument_id),
   ]
 );
 

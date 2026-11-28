@@ -191,6 +191,33 @@ test("POST /api/session sets an HttpOnly cookie only for the right token (#8)", 
   });
 });
 
+test("repeated wrong tokens lock sign-in with a growing delay, and the right one resets it", async () => {
+  const { POST } = await import("../src/app/api/session/route");
+  const { recordSignIn, signInRetryAfterMs } = await import("../src/lib/api/auth");
+  const signIn = (token: string) => POST(new NextRequest("http://127.0.0.1:3000/api/session", {
+    method: "POST", body: JSON.stringify({ token }), headers: { "content-type": "application/json" },
+  }));
+  await withToken(TOKEN, async () => {
+    for (let i = 0; i < 5; i++) assert.equal((await signIn("wrong")).status, 401, `free attempt ${i + 1}`);
+    assert.equal(signInRetryAfterMs(), 0);
+    assert.equal((await signIn("wrong")).status, 401);
+    // Locked now: even the right token is refused without being compared.
+    const locked = await signIn(TOKEN);
+    assert.equal(locked.status, 429);
+    assert.equal(locked.headers.get("retry-after"), "1");
+    assert.equal(locked.headers.get("set-cookie"), null);
+    // The delay doubles with each further failure and is capped at 15 minutes.
+    const now = Date.now();
+    recordSignIn(false, now);
+    assert.equal(signInRetryAfterMs(now), 2000);
+    for (let i = 0; i < 30; i++) recordSignIn(false, now);
+    assert.equal(signInRetryAfterMs(now), 15 * 60_000);
+    recordSignIn(true);
+    assert.equal(signInRetryAfterMs(), 0);
+    assert.equal((await signIn(TOKEN)).status, 200);
+  });
+});
+
 test("the session cookie is Secure behind a TLS proxy only for a configured host (#8)", async () => {
   const { POST } = await import("../src/app/api/session/route");
   // `next start` builds nextUrl from X-Forwarded-Proto, so a loopback request with it arrives as https.

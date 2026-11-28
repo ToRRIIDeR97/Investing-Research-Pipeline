@@ -626,8 +626,8 @@ export default function RunResearchPage() {
         await Promise.all([
           fetch(`/api/research-runs/${id}`),
           fetch(`/api/research-runs/${id}/quality`),
-          fetch(`/api/research-runs/${id}/sources`),
-          fetch(`/api/research-runs/${id}/agent-traces`),
+          fetch(`/api/research-runs/${id}/sources?summary=1`),
+          fetch(`/api/research-runs/${id}/agent-traces?summary=1`),
           fetch(`/api/research-runs/${id}/model-calls?summary=1`),
           fetch(`/api/research-runs/${id}/backtests?summary=1`),
         ]);

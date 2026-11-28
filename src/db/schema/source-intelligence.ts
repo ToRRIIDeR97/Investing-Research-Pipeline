@@ -66,6 +66,7 @@ export const source_role_coverage = pgTable(
     ),
     index("source_role_coverage_run_idx").on(table.research_run_id),
     index("source_role_coverage_role_idx").on(table.source_role),
+    index("source_role_coverage_source_document_id_idx").on(table.source_document_id),
   ]
 );
 

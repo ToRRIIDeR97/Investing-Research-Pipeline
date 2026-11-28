@@ -82,51 +82,53 @@ docs/architecture.md	drizzle/0025_quant_snapshots.sql	a525a33e0974
 
 docs/architecture.md	drizzle/0026_watchlist.sql	92157212821e
 
-docs/architecture.md	src/db/schema/ai.ts	39ec5023abcb
+docs/architecture.md	drizzle/0027_foreign_key_indexes.sql	77446580feee
 
-docs/architecture.md	src/db/schema/backtesting.ts	ceef43c8556c
+docs/architecture.md	src/db/schema/ai.ts	cc77e71c59bf
 
-docs/architecture.md	src/db/schema/checklists.ts	b57d8214893b
+docs/architecture.md	src/db/schema/backtesting.ts	0b5297d7cc8e
+
+docs/architecture.md	src/db/schema/checklists.ts	2fca753166a4
 
 docs/architecture.md	src/db/schema/company-profiles.ts	4933d032c337
 
-docs/architecture.md	src/db/schema/core.ts	89e6dd99c3e2
+docs/architecture.md	src/db/schema/core.ts	852dcb4cd730
 
-docs/architecture.md	src/db/schema/corpus.ts	ee4a7219dd3e
+docs/architecture.md	src/db/schema/corpus.ts	88e528aae2e4
 
-docs/architecture.md	src/db/schema/evidence.ts	0f1529651533
+docs/architecture.md	src/db/schema/evidence.ts	fd38785de1c2
 
 docs/architecture.md	src/db/schema/market-data.ts	6fa2ce8d9f75
 
-docs/architecture.md	src/db/schema/metrics.ts	013df1e4a7f1
+docs/architecture.md	src/db/schema/metrics.ts	0887d94ff13d
 
-docs/architecture.md	src/db/schema/monitoring.ts	e78163a9015e
+docs/architecture.md	src/db/schema/monitoring.ts	f71eb5311e49
 
-docs/architecture.md	src/db/schema/notebook.ts	948d024baa75
+docs/architecture.md	src/db/schema/notebook.ts	1b26eb5d1795
 
-docs/architecture.md	src/db/schema/profiles.ts	806bbcc27282
+docs/architecture.md	src/db/schema/profiles.ts	283ea724c11c
 
-docs/architecture.md	src/db/schema/quant.ts	b03882452019
+docs/architecture.md	src/db/schema/quant.ts	e72b70e8b9e8
 
-docs/architecture.md	src/db/schema/research-artifacts.ts	6b756269b2b5
+docs/architecture.md	src/db/schema/research-artifacts.ts	3f6d10b2441e
 
 docs/architecture.md	src/db/schema/research-run-jobs.ts	47a3f5b6aea6
 
-docs/architecture.md	src/db/schema/research-v2.ts	e0aadf8030b6
+docs/architecture.md	src/db/schema/research-v2.ts	4d120bf2cb12
 
 docs/architecture.md	src/db/schema/saved-charts.ts	6f53f77a576b
 
-docs/architecture.md	src/db/schema/source-intelligence.ts	820e89659494
+docs/architecture.md	src/db/schema/source-intelligence.ts	d03d14af70d3
 
 docs/architecture.md	src/db/schema/themes.ts	b2783b048069
 
-docs/architecture.md	src/db/schema/thesis.ts	e155f75ef723
+docs/architecture.md	src/db/schema/thesis.ts	a8375fb81aa1
 
-docs/architecture.md	src/db/schema/valuation.ts	d1583c1bb7d6
+docs/architecture.md	src/db/schema/valuation.ts	398e6ccb3faa
 
 docs/architecture.md	src/db/schema/workbench.ts	2050236a11b3
 
-docs/architecture.md	src/db/schema/workflow.ts	7845b8309d63
+docs/architecture.md	src/db/schema/workflow.ts	d6e3958aa7ca
 
 docs/architecture.md	src/lib/research/run-queue.ts	c079def23201
 
@@ -196,11 +198,11 @@ docs/security.md	.env.example	2ac27571431e
 
 docs/security.md	.gitignore	8ba09d1efc94
 
-docs/security.md	next.config.ts	e68fdd2b2a9b
+docs/security.md	next.config.ts	0cb840992afa
 
-docs/security.md	src/app/api/session/route.ts	d66f5d1e7921
+docs/security.md	src/app/api/session/route.ts	11af4af99d19
 
-docs/security.md	src/lib/api/auth.ts	8eaefe01719e
+docs/security.md	src/lib/api/auth.ts	5e872c46feef
 
 docs/security.md	src/lib/html-scan.ts	d594627bc88c
 

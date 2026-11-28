@@ -86,6 +86,10 @@ export const metric_observations = pgTable(
       foreignColumns: [table.id],
       name: "metric_observations_supersedes_id_fk",
     }),
+    index("metric_observations_evidence_claim_id_idx").on(table.evidence_claim_id),
+    index("metric_observations_research_run_id_idx").on(table.research_run_id),
+    index("metric_observations_source_document_id_idx").on(table.source_document_id),
+    index("metric_observations_supersedes_id_idx").on(table.supersedes_id),
   ]
 );
 
@@ -99,7 +103,10 @@ export const metric_observation_inputs = pgTable("metric_observation_inputs", {
   input_metric_observation_id: uuid("input_metric_observation_id").notNull().references(() => metric_observations.id),
   relationship_type: text("relationship_type").notNull().default("calculation_input"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("metric_observation_inputs_input_metric_observation_id_idx").on(table.input_metric_observation_id),
+  index("metric_observation_inputs_metric_observation_id_idx").on(table.metric_observation_id),
+]);
 
 // ============================================================
 // Relations

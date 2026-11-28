@@ -66,7 +66,10 @@ export const notebook_annotations = pgTable("notebook_annotations", {
   body: text("body").notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("notebook_annotations_asset_idx").on(t.asset_id, t.created_at)]);
+}, (t) => [
+  index("notebook_annotations_asset_idx").on(t.asset_id, t.created_at),
+  index("notebook_annotations_research_run_id_idx").on(t.research_run_id),
+]);
 
 /** A dated thesis journal entry with the KPI readings at the time it was written. */
 export const notebook_journal_entries = pgTable("notebook_journal_entries", {
@@ -82,4 +85,7 @@ export const notebook_journal_entries = pgTable("notebook_journal_entries", {
   kpi_snapshot: jsonb("kpi_snapshot").notNull().default([]),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("notebook_journal_asset_idx").on(t.asset_id, t.entry_date)]);
+}, (t) => [
+  index("notebook_journal_asset_idx").on(t.asset_id, t.entry_date),
+  index("notebook_journal_entries_research_run_id_idx").on(t.research_run_id),
+]);

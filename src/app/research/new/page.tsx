@@ -78,6 +78,8 @@ function NewResearch() {
   }, [assets, q, remote]);
   const flat: Hit[] = [...hits.mine.map((asset) => ({ kind: "mine" as const, asset })), ...hits.yahoo.map((listed) => ({ kind: "yahoo" as const, listed }))];
   const active = Math.min(sel, Math.max(flat.length - 1, 0));
+  // Arrow keys can move past the visible part of the results list; keep the active option on screen.
+  useEffect(() => { document.getElementById(`company-option-${active}`)?.scrollIntoView({ block: "nearest" }); }, [active]);
 
   async function addCompany(body: { canonical_name: string; slug: string; sector?: string | null; industry?: string | null }) {
     setBusy(body.slug); setError("");
@@ -120,7 +122,7 @@ function NewResearch() {
     const i = index++;
     const isTheme = fromTheme && (hit.kind === "mine" ? hit.asset.slug : hit.listed.symbol.toLowerCase()) === prefillTicker.toLowerCase();
     const key = hit.kind === "mine" ? hit.asset.id : hit.listed.symbol;
-    const common = { role: "option", "aria-selected": i === active, className: styles.hit, onMouseEnter: () => setSel(i), onClick: () => pick(hit) } as const;
+    const common = { id: `company-option-${i}`, role: "option", "aria-selected": i === active, className: styles.hit, onMouseEnter: () => setSel(i), onClick: () => pick(hit) } as const;
     if (hit.kind === "mine") {
       const a = hit.asset;
       return <button type="button" key={key} {...common}>
@@ -152,6 +154,7 @@ function NewResearch() {
         {searching ? <span className={styles.spin} aria-hidden /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>}
         <span className="sr-only">Search companies</span>
         <input ref={input} type="search" value={query} autoFocus autoComplete="off" spellCheck={false} role="combobox" aria-expanded={!!q} aria-controls="company-results"
+          aria-autocomplete="list" aria-activedescendant={q && flat.length ? `company-option-${active}` : undefined}
           placeholder="Search any listed company by name or ticker" onChange={(e) => { setQuery(e.target.value); setSel(0); }} onKeyDown={onKey} />
         {!q && <span className={styles.source}><i aria-hidden />Yahoo Finance</span>}
       </label>

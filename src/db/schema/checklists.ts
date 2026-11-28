@@ -38,4 +38,7 @@ export const checklist_evaluations = pgTable("checklist_evaluations", {
   judged_by: text("judged_by").notNull().default("none"),
   judgement_note: text("judgement_note").notNull().default(""),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("checklist_evaluations_asset_idx").on(t.asset_id, t.created_at)]);
+}, (t) => [
+  index("checklist_evaluations_asset_idx").on(t.asset_id, t.created_at),
+  index("checklist_evaluations_research_run_id_idx").on(t.research_run_id),
+]);
