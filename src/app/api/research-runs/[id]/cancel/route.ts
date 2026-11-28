@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
+import { ApiError, handleApiError, requireSameOrigin, successResponse } from "@/lib/api/errors";
 import { cancelRun } from "@/lib/workflow/orchestrator";
 
 /**
@@ -13,8 +13,7 @@ export async function POST(
 ) {
   try {
     const { id: runId } = await params;
-    const origin = request.headers.get("origin");
-    if (origin && origin !== request.nextUrl.origin) throw new ApiError("Cross-origin requests are not allowed", 403, "FORBIDDEN");
+    requireSameOrigin(request);
     const body = await request.json().catch(() => ({}));
     const result = await cancelRun(runId, String(body.actor || "user"));
     if (!result) throw new ApiError("Research run not found", 404, "NOT_FOUND");

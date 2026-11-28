@@ -76,6 +76,11 @@ test("API writes declaring a body over 1 MB are refused before any handler reads
   }
   assert.ok(passes(proxy(request("/api/research-runs/1/chat", "POST", headers(MAX_API_BODY_BYTES)))));
   assert.ok(passes(proxy(request("/api/research-runs/1/sources/ingest", "POST", headers(20 * 1024 * 1024)))));
+  // A chunked body has no length to check, so it is refused; an upload keeps its own rules.
+  const chunked = { host: "localhost:3000", "sec-fetch-site": "same-origin", "transfer-encoding": "chunked" };
+  assert.equal(proxy(request("/api/assets", "POST", chunked)).status, 411);
+  assert.ok(passes(proxy(request("/api/research-runs/1/sources/ingest", "POST", chunked))));
+  assert.ok(passes(proxy(request("/api/research-runs/1/cancel", "POST", { host: "localhost:3000", "sec-fetch-site": "same-origin" }))), "a write with no body passes");
   // A page path or a GET is never refused by length.
   assert.ok(passes(proxy(request("/api/assets", "GET", headers(big)))));
 });
@@ -107,11 +112,28 @@ test("chat accepts the app's own origin when it is served from 127.0.0.1 (#8)", 
   }
 });
 
+test("cancel accepts the app's own origin at 127.0.0.1 and refuses another (#123)", async () => {
+  const { POST } = await import("../src/app/api/research-runs/[id]/cancel/route");
+  const params = { params: Promise.resolve({ id: crypto.randomUUID() }) };
+  const cancelFrom = (origin: string) => new NextRequest("http://127.0.0.1:3000/api/research-runs/x/cancel", {
+    method: "POST", body: "{}", headers: { host: "127.0.0.1:3000", origin, "content-type": "application/json" } });
+  assert.equal((await POST(cancelFrom("https://unrelated.example"), params)).status, 403);
+  const { requireSameOrigin } = await import("../src/lib/api/errors");
+  assert.doesNotThrow(() => requireSameOrigin(cancelFrom("http://127.0.0.1:3000")));
+});
+
+test("jsonbText binds JSON as a parameter and drops NUL from strings, not escaped text (#128)", async () => {
+  const { jsonbText } = await import("../src/db/pipeline-sql");
+  // b holds the six characters \u0000 (kept as text); c holds a real NUL (dropped).
+  assert.equal(jsonbText({ a: "it's", b: "x\\u0000y", c: "n\u0000ul" }), JSON.stringify({ a: "it's", b: "x\\u0000y", c: "nul" }));
+  assert.equal(jsonbText(undefined), "null");
+});
+
 test("no page can be framed (S1)", async () => {
   const rules = await nextConfig.headers!();
   const headers = Object.fromEntries(rules.find((rule) => rule.source === "/:path*")!.headers.map((header) => [header.key, header.value]));
   assert.equal(headers["X-Frame-Options"], "DENY");
-  assert.equal(headers["Content-Security-Policy"], "frame-ancestors 'none'");
+  assert.equal(headers["Content-Security-Policy"], "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
 });
 
 test("the dev and start servers bind to loopback (#8)", () => {

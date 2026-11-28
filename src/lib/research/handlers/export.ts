@@ -2,7 +2,7 @@ import type { ResearchRunContext, StageHandler, ValidationResult } from "../run-
 import { makeValidationResult } from "../run-context";
 import { generateReport } from "@/lib/export/report-generator";
 import type { ResearchReportData } from "@/lib/export/report-generator";
-import { pipelineSql } from "@/db/pipeline-sql";
+import { jsonbText, pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "../version";
 import { getReportState, loadReportInputs, saveReportArtifact } from "../reporting/store";
 import { assertReportApproval } from "../reporting/report";
@@ -270,7 +270,7 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
     await sql`
       UPDATE exports SET storage_path = ${result.storagePath},
         content_hash = ${result.contentHash}, generated_at = NOW(),
-        metadata_json = ${JSON.stringify({ exportId: result.exportId, pipelineVersion: CURRENT_PIPELINE_VERSION })}::jsonb
+        metadata_json = ${jsonbText({ exportId: result.exportId, pipelineVersion: CURRENT_PIPELINE_VERSION })}::text::jsonb
       WHERE research_run_id = ${ctx.runId} AND export_type = 'markdown_memo'
     `;
     await sql`
@@ -281,7 +281,7 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       SELECT
         ${ctx.assetId}, ${ctx.runId}, 'markdown_memo', '3.0.0',
         ${result.storagePath}, ${result.contentHash}, 'system-research-os', NOW(),
-        ${JSON.stringify({ exportId: result.exportId, pipelineVersion: CURRENT_PIPELINE_VERSION })}::jsonb
+        ${jsonbText({ exportId: result.exportId, pipelineVersion: CURRENT_PIPELINE_VERSION })}::text::jsonb
       WHERE NOT EXISTS (
         SELECT 1 FROM exports
         WHERE research_run_id = ${ctx.runId} AND export_type = 'markdown_memo'

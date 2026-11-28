@@ -4,7 +4,7 @@
  */
 import type { NextRequest } from "next/server";
 import { pipelineSql } from "@/db/pipeline-sql";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, requireSameOrigin } from "@/lib/api/errors";
 import { ThemeRequest } from "@/lib/research/themes";
 import { runThemeResearch, themeBudgetUsd, type ThemeBudget, type ThemeDeps } from "@/lib/research/themes/pipeline";
 
@@ -22,10 +22,7 @@ export function themeId(id: string) {
 }
 
 /** Refuses a write whose Origin names another origin, as the chat does. */
-export function sameOrigin(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (origin && origin !== `${request.nextUrl.protocol}//${request.headers.get("host")}`) throw new ApiError("Cross-origin requests are not allowed.", 403);
-}
+export const sameOrigin = (request: NextRequest) => requireSameOrigin(request);
 
 export async function readThemeBody(request: NextRequest): Promise<unknown> {
   const text = await request.text();

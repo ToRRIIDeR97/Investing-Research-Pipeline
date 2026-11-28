@@ -1,6 +1,6 @@
 import type { ResearchRunContext, StageHandler, ValidationResult } from "../run-context";
 import { makeValidationResult } from "../run-context";
-import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
+import { jsonbText, pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 import { createArtifactRepository } from "../artifacts/repository";
 import { getAllStagesForRun } from "@/lib/workflow/stages";
 import { STANDARD_VERSION, COVERAGE, RESEARCH_DOCTRINE } from "../reporting/contracts";
@@ -150,14 +150,14 @@ export const researchPlanHandler: StageHandler<unknown> = {
       created_by: "system-research-os",
     });
 
-    const completionCriteria = JSON.stringify({
+    const completionCriteria = jsonbText({
       requiredOutputs: ["research_plan_json"],
       plan_artifact_id: artifact.id,
       research_plan: plan,
-    }).replace(/'/g, "''");
+    });
     await sql`
       UPDATE research_stages
-      SET completion_criteria_json = ${sql.unsafe(`'${completionCriteria}'::jsonb`)}, updated_at = NOW()
+      SET completion_criteria_json = ${completionCriteria}::text::jsonb, updated_at = NOW()
       WHERE research_run_id = ${ctx.runId} AND stage_key = 'research_plan'
     `;
     return { status: "success", artifactId: artifact.id, researchPlan: plan };
