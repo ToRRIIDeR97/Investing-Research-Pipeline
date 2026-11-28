@@ -216,3 +216,10 @@ test("structured-data fetches time out and cap their bodies (#23)", async () => 
   const stooq = await fetchStooqCloses("ACME", new Date("2024-01-01"), new Date("2024-02-01"), endlessFetch);
   assert.equal(stooq.status, "unavailable");
 });
+
+test("readCapped truncates a body whose Content-Length is over the cap when asked to (#126)", async () => {
+  const body = () => new Response("x".repeat(5_000), { headers: { "content-length": "5000" } });
+  await assert.rejects(readCapped(body(), 1_000), /exceeds 1000 bytes/);
+  const truncated = await readCapped(body(), 1_000, true);
+  assert.equal(truncated.byteLength, 1_000);
+});
