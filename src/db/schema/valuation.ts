@@ -2,13 +2,10 @@ import {
   pgTable,
   uuid,
   text,
-  integer,
   numeric,
   boolean,
   timestamp,
-  date,
   jsonb,
-  unique,
   index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";

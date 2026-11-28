@@ -23,9 +23,8 @@ import { buildDemandBackdrop } from "../sources/demand";
 import postgres from "postgres";
 import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "../version";
-import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
-import { readStoredFile, readStoredText } from "@/lib/storage/stored-file";
+import { readStoredText } from "@/lib/storage/stored-file";
 
 /** persistMetrics keeps at most this many model rows. */
 const MAX_NORMALIZED_OBSERVATIONS = 60;

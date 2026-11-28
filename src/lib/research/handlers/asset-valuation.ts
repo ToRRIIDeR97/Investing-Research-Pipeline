@@ -10,7 +10,6 @@ import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
 import { CURRENT_PIPELINE_VERSION } from "../version";
 import { dominantCurrency, latestSecInstantFact, latestSecQuarterlyFact, secFactSpan } from "../history/sec-companyfacts";
-import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { calculateValuationSchedule, cashFlowBuildErrors, validateMethodInputs, ModelMethodInput, type ValuationMethodInput } from "../valuation/schedules";
 import { valuationDatePrice } from "@/lib/market-data/price-history";
@@ -30,7 +29,7 @@ import {
   BANK_METHOD_RULES, CET1_KEY, bankAssumptionsFormat, bankCapitalBase, buildBankValuation, currentCet1Ratio, defaultBankAssumptions,
   isDepositFundedBank, type BankAssumptions, type BankAssumptionsOutput, type ScenarioInput,
 } from "../valuation/bank";
-import { readStoredFile, readStoredText } from "@/lib/storage/stored-file";
+import { readStoredText } from "@/lib/storage/stored-file";
 
 /** Shared by both valuation prompts: anchor discount rates on the sourced beta and equity risk premium. */
 const COST_OF_CAPITAL_RULE = "cost_of_capital_inputs holds a regression beta against the S&P 500 (beta), a dated implied equity risk premium (equity_risk_premium) and the CAPM cost of equity they give with risk_free_rate (capm_cost_of_equity). Build each discount rate from them, cite their values and as-of dates in rationale, and explain any departure from the CAPM rate. Flag an input marked unverified or stale; when one is null, say so and state the assumption used instead.";

@@ -1,8 +1,8 @@
 import { createHash } from "crypto";
-import { mkdir, writeFile, readFile } from "fs/promises";
+import { mkdir, writeFile } from "fs/promises";
 import { join } from "path";
 import { pipelineSql } from "@/db/pipeline-sql";
-import { readStoredFile, readStoredText } from "@/lib/storage/stored-file";
+import { readStoredFile } from "@/lib/storage/stored-file";
 
 const STORAGE_ROOT = join(process.cwd(), "storage", "sources");
 

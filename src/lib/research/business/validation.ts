@@ -10,11 +10,6 @@ import {
   CompetitiveResponseMatrix,
   ManagementAssessment,
   MANAGEMENT_AXES,
-  type SegmentDetails,
-  type CustomerDecision,
-  type ProcessNode,
-  type Bottleneck,
-  type CompetitorEntry,
 } from "./contracts";
 
 export type ValidationResult = {

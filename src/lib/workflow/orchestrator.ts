@@ -9,7 +9,7 @@ import { readyStages, dependentStages } from "@/lib/research/team-plan";
 import { getStageOutputContract } from "@/lib/research/stage-contracts";
 import { FOUNDER_GAP_ERROR } from "@/lib/research/handlers/evidence-extraction";
 import { getTeamRequests, rerunRequestStages, skipRequestRerun } from "@/lib/research/team";
-import { STAGE_CONFIGS, STAGE_CONFIG_MAP, getAllStagesForRun, getApplicableStages, getStageConfig } from "./stages";
+import { getAllStagesForRun, getStageConfig } from "./stages";
 import { evaluateResearchQuality } from "./quality-gates";
 import {
   validateStageCompletion,
