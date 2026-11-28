@@ -1,10 +1,9 @@
 // Stores a document's passages as a `research-memory` parse next to its raw chunks.
 import type postgres from "postgres";
-import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { parseDocument } from "./passages";
 import { EMBEDDING_BATCH_SIZE, embedTexts, passageEmbeddingText, type EmbeddingProvider } from "./embeddings";
-import { readStoredFile, readStoredText } from "@/lib/storage/stored-file";
+import { readStoredText } from "@/lib/storage/stored-file";
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 

@@ -1,4 +1,3 @@
-import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import type {Sql,ResearchRunContext} from '../run-context';
 import {saveReportArtifact} from '../reporting/store';
@@ -7,7 +6,7 @@ import {HistoricalObservation} from './contracts';
 import {needsStatementRepair,repairStatements,type ModuleWriter,type RepairFiling} from '../repair/statement-repair';
 import {extractHeadcount,filingPlainText,headcountObservations,type FiscalPeriod,type HeadcountSource} from './headcount';
 import {extractReleaseStatements,depositaryRatioFromText} from './press-release';
-import { readStoredFile, readStoredText } from "@/lib/storage/stored-file";
+import { readStoredText } from "@/lib/storage/stored-file";
 
 /**
  * Capture primary statements from the run's stored filings. With a module writer, filings the

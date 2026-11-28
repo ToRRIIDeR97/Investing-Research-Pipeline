@@ -1,7 +1,7 @@
 import { jsonbText } from "@/db/pipeline-sql";
 import postgres from "postgres";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { canonicalResearchKey } from "@/lib/research/v2-contracts";
 import { canonicalMetricPlan, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
@@ -19,7 +19,7 @@ import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
 import { fxSeriesFor } from "@/lib/research/valuation/v2";
 import { SourceRole } from "@/lib/research/sources/roles";
 import { syncAssetPriceHistory, syncBenchmarkPriceHistory, type PriceHistorySync } from "@/lib/market-data/price-history";
-import { readStoredFile, readStoredText } from "@/lib/storage/stored-file";
+import { readStoredFile } from "@/lib/storage/stored-file";
 
 type Sql = ReturnType<typeof postgres>;
 export interface RunContext {

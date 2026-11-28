@@ -5,7 +5,6 @@ import {
   buildSourcePacket,
   persistEvidence,
   deterministicEvidenceFallback,
-  loadAcceptedEvidencePacket,
   reconcileSourceGaps,
   SOURCE_META_CLAIM,
 } from "../sources/corpus";

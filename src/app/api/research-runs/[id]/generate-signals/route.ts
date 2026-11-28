@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { generateValuationSignals } from "@/lib/valuation/signal-generator";
-import { handleApiError, successResponse, createdResponse, ApiError } from "@/lib/api/errors";
+import { handleApiError, createdResponse, ApiError } from "@/lib/api/errors";
 
 /**
  * POST /api/research-runs/:id/generate-signals

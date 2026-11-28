@@ -1,6 +1,6 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 import { getStageOutputContract, validateArtifactContent } from "@/lib/research/stage-contracts";
-import { STAGE_CONFIG_MAP, getStageConfig } from "./stages";
+import { getStageConfig } from "./stages";
 import { evaluateResearchQuality, VALUATION_WITHHELD_KEY } from "./quality-gates";
 
 // ============================================================

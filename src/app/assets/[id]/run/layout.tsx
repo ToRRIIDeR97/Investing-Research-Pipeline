@@ -1,7 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-
 /**
  * Custom layout for Run Research — no sidebar per §24.2.
  */

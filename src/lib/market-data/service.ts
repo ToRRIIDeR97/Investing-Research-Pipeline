@@ -14,11 +14,9 @@ import {
   market_price_bars,
   corporate_actions,
   market_data_fetches,
-  instrument_provider_mappings,
 } from "@/db/schema/market-data";
 import { instruments, listings } from "@/db/schema/core";
 import { eq, and, gte, lte, desc, sql } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
 
 export type MarketDataServiceConfig = {
   db: PostgresJsDatabase<any>;
