@@ -71,7 +71,7 @@ Any model variable (stage, tier, fallback, all-agents, per-agent, or the Setting
 - **Anthropic:** `latest:haiku`, `latest:sonnet`, `latest:opus`.
 - **OpenCode Go:** `latest:deepseek-flash`, `latest:deepseek-pro`, `latest:qwen-plus`, `latest:kimi-code`, `latest:glm`.
 
-Each provider lists its models through `listModels()` (`GET <base URL>/models`, with `?limit=1000` on Anthropic), which is the same allowlisted host the runner already calls. Just before its attempts, the runner (`resolveModels` in `src/lib/agent-harness/latest-model.ts`) swaps each alias for a concrete ID, and attempt telemetry records that ID.
+Each provider lists its models through `listModels()` (`GET <base URL>/models`, with `?limit=1000` on Anthropic), which is the same allowlisted host the runner already calls. The request (`fetchModelList` in `src/lib/agent-harness/providers/model-list.ts`) never follows a redirect and gives up after 15 s, body included (`MODEL_LIST_TIMEOUT_MS`): a stalled provider fails as `provider_timeout` and an unreachable one as `connection` instead of hanging the Settings page or the job. Just before its attempts, the runner (`resolveModels` in `src/lib/agent-harness/latest-model.ts`) swaps each alias for a concrete ID, and attempt telemetry records that ID.
 
 How the newest model is picked (`pickLatest` in `src/lib/agent-harness/model-family.ts`):
 

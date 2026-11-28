@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const researchRunId = url.searchParams.get("research_run_id");
     const claimCategory = url.searchParams.get("claim_category");
     const confidenceMin = url.searchParams.get("confidence_min");
-    const limit = Math.min(parseInt(url.searchParams.get("limit") || "20"), 100);
+    const limit = Math.min(Math.max(Number.parseInt(url.searchParams.get("limit") || "", 10) || 20, 1), 100);
 
     // If we have a text query, search document_chunks using FTS
     if (query) {

@@ -8,6 +8,7 @@ import {
   date,
   jsonb,
   foreignKey,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { assets } from "./core";
@@ -29,7 +30,10 @@ export const theses = pgTable("theses", {
   reviewed_at: timestamp("reviewed_at", { withTimezone: true }),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("theses_asset_id_idx").on(table.asset_id),
+  index("theses_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // thesis_drivers — §27.11
@@ -44,7 +48,9 @@ export const thesis_drivers = pgTable("thesis_drivers", {
   confidence: numeric("confidence"),
   evidence_claim_ids: uuid("evidence_claim_ids").array().notNull().default([]),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("thesis_drivers_thesis_id_idx").on(table.thesis_id),
+]);
 
 // ============================================================
 // risks — §27.11
@@ -64,7 +70,10 @@ export const risks = pgTable("risks", {
   what_would_disconfirm: text("what_would_disconfirm"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("risks_asset_id_idx").on(table.asset_id),
+  index("risks_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // catalysts — §27.11
@@ -83,7 +92,10 @@ export const catalysts = pgTable("catalysts", {
   status: text("status").notNull().default("open"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("catalysts_asset_id_idx").on(table.asset_id),
+  index("catalysts_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // review_decisions — §27.11
@@ -104,7 +116,10 @@ export const review_decisions = pgTable("review_decisions", {
   reviewed_by: text("reviewed_by").notNull(),
   reviewed_at: timestamp("reviewed_at", { withTimezone: true }).notNull().defaultNow(),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("review_decisions_asset_id_idx").on(table.asset_id),
+  index("review_decisions_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // notebooks — §27.11
@@ -118,7 +133,10 @@ export const notebooks = pgTable("notebooks", {
   created_by: text("created_by").notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("notebooks_asset_id_idx").on(table.asset_id),
+  index("notebooks_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // note_blocks — §27.11
@@ -145,6 +163,8 @@ export const note_blocks = pgTable(
       foreignColumns: [table.id],
       name: "note_blocks_parent_block_id_fk",
     }),
+    index("note_blocks_notebook_id_idx").on(table.notebook_id),
+    index("note_blocks_parent_block_id_idx").on(table.parent_block_id),
   ]
 );
 
@@ -158,7 +178,9 @@ export const note_links = pgTable("note_links", {
   target_id: uuid("target_id").notNull(),
   relationship_type: text("relationship_type").notNull().default("references"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("note_links_note_block_id_idx").on(table.note_block_id),
+]);
 
 // ============================================================
 // exports — §27.11
@@ -175,7 +197,10 @@ export const exports = pgTable("exports", {
   generated_by: text("generated_by").notNull(),
   generated_at: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
   metadata_json: jsonb("metadata_json").notNull().default({}),
-});
+}, (table) => [
+  index("exports_asset_id_idx").on(table.asset_id),
+  index("exports_research_run_id_idx").on(table.research_run_id),
+]);
 
 // ============================================================
 // Relations

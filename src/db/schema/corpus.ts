@@ -43,7 +43,11 @@ export const source_documents = pgTable(
     metadata_json: jsonb("metadata_json").notNull().default({}),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique("source_documents_file_hash_unique").on(table.file_hash)]
+  (table) => [
+    unique("source_documents_file_hash_unique").on(table.file_hash),
+    index("source_documents_asset_id_idx").on(table.asset_id),
+    index("source_documents_research_run_id_idx").on(table.research_run_id),
+  ]
 );
 
 // A raw document may support many research runs. The legacy research_run_id on
@@ -65,6 +69,7 @@ export const research_run_sources = pgTable(
       table.source_document_id
     ),
     index("research_run_sources_run_idx").on(table.research_run_id),
+    index("research_run_sources_source_document_id_idx").on(table.source_document_id),
   ]
 );
 
@@ -90,6 +95,7 @@ export const source_document_relations = pgTable(
       table.child_source_document_id,
       table.relationship_type
     ),
+    index("source_document_relations_child_source_document_id_idx").on(table.child_source_document_id),
   ]
 );
 
@@ -195,7 +201,10 @@ export const extracted_tables = pgTable("extracted_tables", {
   confidence: numeric("confidence"),
   metadata_json: jsonb("metadata_json").notNull().default({}),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("extracted_tables_document_parse_id_idx").on(table.document_parse_id),
+  index("extracted_tables_source_document_id_idx").on(table.source_document_id),
+]);
 
 // ============================================================
 // source_locations — §27.7
@@ -218,6 +227,8 @@ export const source_locations = pgTable("source_locations", {
 }, (table) => [
   index("source_locations_chunk_idx").on(table.document_chunk_id),
   index("source_locations_source_document_idx").on(table.source_document_id),
+  index("source_locations_document_parse_id_idx").on(table.document_parse_id),
+  index("source_locations_extracted_table_id_idx").on(table.extracted_table_id),
 ]);
 
 // ============================================================

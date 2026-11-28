@@ -45,7 +45,10 @@ export const research_runs = pgTable("research_runs", {
   prior_run_id: uuid("prior_run_id").references((): AnyPgColumn => research_runs.id, { onDelete: "set null" }),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (table) => [index("research_runs_prior_run_idx").on(table.prior_run_id)]);
+}, (table) => [
+  index("research_runs_prior_run_idx").on(table.prior_run_id),
+  index("research_runs_asset_id_idx").on(table.asset_id),
+]);
 
 // ============================================================
 // research_stages — §27.6
@@ -162,6 +165,7 @@ export const research_tasks = pgTable(
     ),
     index("research_tasks_run_stage_idx").on(table.research_run_id, table.stage_id),
     index("research_tasks_idempotency_idx").on(table.idempotency_key),
+    index("research_tasks_stage_id_idx").on(table.stage_id),
   ]
 );
 
@@ -174,7 +178,10 @@ export const task_dependencies = pgTable("task_dependencies", {
   depends_on_task_id: uuid("depends_on_task_id").notNull().references(() => research_tasks.id),
   dependency_type: text("dependency_type").notNull().default("success"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("task_dependencies_depends_on_task_id_idx").on(table.depends_on_task_id),
+  index("task_dependencies_task_id_idx").on(table.task_id),
+]);
 
 // ============================================================
 // stage_validation_results — §27.6
@@ -188,7 +195,10 @@ export const stage_validation_results = pgTable("stage_validation_results", {
   findings_json: jsonb("findings_json").notNull().default([]),
   required_missing_json: jsonb("required_missing_json").notNull().default([]),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("stage_validation_results_research_run_id_idx").on(table.research_run_id),
+  index("stage_validation_results_stage_id_idx").on(table.stage_id),
+]);
 
 // ============================================================
 // Relations

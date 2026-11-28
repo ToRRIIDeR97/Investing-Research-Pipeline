@@ -4,7 +4,8 @@ import { calculateCost, oneHourCacheWriteSurcharge } from "../telemetry";
 import { anthropicPromptFields, isClaudeModel } from "./anthropic-cache";
 import { anthropicWireSchema, isRejectedSchema, rememberRejectedSchema } from "./anthropic-schema";
 import { validateEndpointUrl } from "../../net";
-import { parseModelList, type ListedModel } from "../model-family";
+import { type ListedModel } from "../model-family";
+import { fetchModelList } from "./model-list";
 
 export interface AnthropicProviderOptions {
   baseUrl: string;
@@ -65,12 +66,8 @@ export class AnthropicCompatibleProvider implements ModelProvider {
 
   /** GET /models, one page of up to 1,000 (Anthropic lists 20 by default). */
   async listModels(): Promise<ListedModel[]> {
-    const response = await fetch(`${this.baseUrl}/models?limit=1000`, {
-      headers: { "x-api-key": this.options.apiKey, "anthropic-version": "2023-06-01", ...this.options.headers },
-      redirect: "error",
-    });
-    if (!response.ok) throw new ProviderError(`Model list: HTTP ${response.status}`, response.status === 401 || response.status === 403 ? "authentication" : "server_error", { status: response.status });
-    return parseModelList(await response.json().catch(() => ({})));
+    return fetchModelList(`${this.baseUrl}/models?limit=1000`,
+      { "x-api-key": this.options.apiKey, "anthropic-version": "2023-06-01", ...this.options.headers });
   }
 
   async healthCheck(): Promise<ProviderHealth> {

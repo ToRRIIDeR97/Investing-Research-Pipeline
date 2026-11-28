@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
 import cards from "@/components/asset-cards.module.css";
@@ -16,16 +17,37 @@ const KIND_LABELS = kinds.map(([, label]) => label);
 const kindLabelOf = (value: string) => kinds.find(([v]) => v === value)?.[1] ?? "All";
 const stages = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Decided"], ["idea", "Not started"], ["stopped", "Stopped"]] as const;
 
-/** Research: one row per company with its stage and value, filtered by stage (with counts), type and search. */
 export default function AssetsPage() {
+  return <Suspense fallback={<div className={ui.page}><PageLoading shape="cards" label="Loading your companies" /></div>}><Assets /></Suspense>;
+}
+
+/**
+ * Research: one row per company with its stage and value, filtered by stage (with counts), type and search.
+ * The filters live in the address (?stage=&kind=&q=&layout=), so Back from a company and a shared link restore them.
+ */
+function Assets() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [assets, setAssets] = useState<AssetOverview[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [kind, setKind] = useState("");
-  const [stage, setStage] = useState("");
-  const [query, setQuery] = useState("");
-  const [layout, setLayout] = useState<"cards" | "list">("list");
+  const [kind, setKind] = useState(() => kinds.some(([v]) => v && v === params.get("kind")) ? params.get("kind")! : "");
+  const [stage, setStage] = useState(() => stages.some(([v]) => v === params.get("stage")) ? params.get("stage")! : "");
+  const [query, setQuery] = useState(() => (params.get("q") ?? "").slice(0, 200));
+  const [layout, setLayout] = useState<"cards" | "list">(() => params.get("layout") === "cards" ? "cards" : "list");
   const [reviewing, setReviewing] = useState<ReadonlySet<string>>(new Set());
+
+  // Replace, not push: typing in the search box must not fill the history with one entry per letter.
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (stage) next.set("stage", stage);
+    if (kind) next.set("kind", kind);
+    if (query.trim()) next.set("q", query.trim());
+    if (layout === "cards") next.set("layout", "cards");
+    const search = next.toString();
+    if (search !== params.toString()) router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
+  }, [stage, kind, query, layout, params, pathname, router]);
 
   async function load() {
     setLoading(true);

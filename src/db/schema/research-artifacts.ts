@@ -58,6 +58,8 @@ export const research_artifacts = pgTable(
       foreignColumns: [table.id],
       name: "research_artifacts_supersedes_id_fk",
     }),
+    index("research_artifacts_asset_id_idx").on(table.asset_id),
+    index("research_artifacts_supersedes_artifact_id_idx").on(table.supersedes_artifact_id),
   ]
 );
 
@@ -83,6 +85,7 @@ export const research_artifact_dependencies = pgTable(
       table.artifact_id,
       table.depends_on_artifact_id
     ),
+    index("research_artifact_dependencies_depends_on_artifact_id_idx").on(table.depends_on_artifact_id),
   ]
 );
 
@@ -109,6 +112,7 @@ export const research_artifact_claim_links = pgTable(
       table.evidence_claim_id,
       table.support_type
     ),
+    index("research_artifact_claim_links_evidence_claim_id_idx").on(table.evidence_claim_id),
   ]
 );
 
@@ -154,6 +158,7 @@ export const research_assumptions = pgTable(
       foreignColumns: [table.id],
       name: "research_assumptions_supersedes_id_fk",
     }),
+    index("research_assumptions_supersedes_assumption_id_idx").on(table.supersedes_assumption_id),
   ]
 );
 
@@ -180,6 +185,7 @@ export const research_assumption_claim_links = pgTable(
       table.evidence_claim_id,
       table.support_type
     ),
+    index("research_assumption_claim_links_evidence_claim_id_idx").on(table.evidence_claim_id),
   ]
 );
 

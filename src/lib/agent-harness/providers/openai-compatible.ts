@@ -1,5 +1,6 @@
 import type { ModelEvent, ModelProvider, ModelRequest, ProviderHealth, ToolCall } from "../types";
-import { parseModelList, type ListedModel } from "../model-family";
+import { type ListedModel } from "../model-family";
+import { fetchModelList } from "./model-list";
 import { ProviderError, upstreamServerErrorBody, usageLimitBody, type HarnessErrorCategory } from "../errors";
 import { validateEndpointUrl } from "../../net";
 
@@ -47,9 +48,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   get endpoint() { return this.baseUrl; }
 
   async listModels(): Promise<ListedModel[]> {
-    const response = await fetch(`${this.baseUrl}/models`, { headers: this.headers(), redirect: "error" });
-    if (!response.ok) throw new ProviderError(`Model list: HTTP ${response.status}`, response.status === 401 || response.status === 403 ? "authentication" : "server_error", { status: response.status });
-    return parseModelList(await response.json().catch(() => ({})));
+    return fetchModelList(`${this.baseUrl}/models`, this.headers());
   }
 
   async healthCheck(): Promise<ProviderHealth> {

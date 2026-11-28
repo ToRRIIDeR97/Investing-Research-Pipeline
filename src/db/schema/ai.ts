@@ -34,7 +34,11 @@ export const agent_output_staging = pgTable("agent_output_staging", {
   accepted_at: timestamp("accepted_at", { withTimezone: true }),
   rejected_at: timestamp("rejected_at", { withTimezone: true }),
   rejection_reason: text("rejection_reason"),
-});
+}, (table) => [
+  index("agent_output_staging_research_run_id_idx").on(table.research_run_id),
+  index("agent_output_staging_stage_id_idx").on(table.stage_id),
+  index("agent_output_staging_task_id_idx").on(table.task_id),
+]);
 
 // ============================================================
 // model_call_logs — §27.13
@@ -66,6 +70,8 @@ export const model_call_logs = pgTable(
     index("model_call_logs_run_idx").on(table.research_run_id),
     index("model_call_logs_agent_model_idx").on(table.agent_name, table.model_name),
     index("model_call_logs_created_idx").on(table.created_at),
+    index("model_call_logs_stage_id_idx").on(table.stage_id),
+    index("model_call_logs_task_id_idx").on(table.task_id),
   ]
 );
 
@@ -115,6 +121,8 @@ export const model_budget_ledger = pgTable(
     index("model_budget_ledger_run_idx").on(table.research_run_id),
     index("model_budget_ledger_stage_idx").on(table.stage_id),
     index("model_budget_ledger_tier_idx").on(table.model_tier),
+    index("model_budget_ledger_model_call_log_id_idx").on(table.model_call_log_id),
+    index("model_budget_ledger_task_id_idx").on(table.task_id),
   ]
 );
 
@@ -132,7 +140,10 @@ export const agent_traces = pgTable("agent_traces", {
   tool_output_json: jsonb("tool_output_json"),
   status: text("status").notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("agent_traces_research_run_id_idx").on(table.research_run_id),
+  index("agent_traces_task_id_idx").on(table.task_id),
+]);
 
 // ============================================================
 // Relations

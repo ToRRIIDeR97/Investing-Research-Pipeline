@@ -43,6 +43,7 @@ export const backtest_runs = pgTable(
     index("backtest_runs_research_run_idx").on(table.research_run_id),
     index("backtest_runs_task_idx").on(table.research_task_id),
     index("backtest_runs_status_idx").on(table.status),
+    index("backtest_runs_asset_id_idx").on(table.asset_id),
   ]
 );
 

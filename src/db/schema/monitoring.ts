@@ -23,5 +23,8 @@ export const asset_monitor_checks = pgTable(
     checked_at: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("asset_monitor_checks_asset_checked_idx").on(table.asset_id, table.checked_at)]
+  (table) => [
+    index("asset_monitor_checks_asset_checked_idx").on(table.asset_id, table.checked_at),
+    index("asset_monitor_checks_research_run_id_idx").on(table.research_run_id),
+  ]
 );

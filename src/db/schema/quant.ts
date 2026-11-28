@@ -1,4 +1,4 @@
-import { check, date, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, date, jsonb, pgTable, primaryKey, text, timestamp, uuid, index } from "drizzle-orm/pg-core";
 import { assets } from "./core";
 import { sql } from "drizzle-orm";
 
@@ -28,4 +28,6 @@ export const watchlist_items = pgTable("watchlist_items", {
   name: text("name"),
   asset_id: uuid("asset_id").references(() => assets.id, { onDelete: "set null" }),
   added_at: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  index("watchlist_items_asset_id_idx").on(table.asset_id),
+]);
