@@ -1,7 +1,7 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 import {NextRequest} from 'next/server';
 import {z} from 'zod';
-import {ApiError,handleApiError,successResponse} from '@/lib/api/errors';
+import {ApiError,handleApiError,successResponse, readJson } from '@/lib/api/errors';
 import {callResearchAgent,exactJsonPrompt,loadRunContext} from '@/lib/research/run-context';
 import {getReportState,saveReportArtifact} from '@/lib/research/reporting/store';
 import {outputContract} from '@/lib/research/reporting/contracts';
@@ -30,7 +30,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
    // so nextUrl.origin refused the app's own http://127.0.0.1 origin.
    const origin=request.headers.get('origin');
    if(origin&&origin!==`${request.nextUrl.protocol}//${request.headers.get('host')}`)throw new ApiError('Cross-origin chat requests are not allowed.',403);
-   const {id}=await params;z.string().guid().parse(id);const {message,passage}=ChatRequest.parse(await request.json());
+   const {id}=await params;z.string().guid().parse(id);const {message,passage}=ChatRequest.parse(await readJson(request));
    if(!enabled())throw new ApiError('AI chat is not enabled for this workspace. Enable paid research with a configured budget, or use the mock provider for testing.',503);
    const ctx=await loadRunContext(sql,id);const state=await getReportState(sql,id);if(!state.document)throw new ApiError('Research must be available before you can ask about it.',409);
    const [prior]=await sql`SELECT content_json,artifact_version FROM research_artifacts WHERE research_run_id=${id} AND artifact_type='research_chat' ORDER BY artifact_version DESC LIMIT 1`;

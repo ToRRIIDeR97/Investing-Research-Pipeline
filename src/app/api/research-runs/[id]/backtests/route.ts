@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { research_runs } from "@/db/schema/workflow";
-import { handleApiError, successResponse, createdResponse, ApiError } from "@/lib/api/errors";
+import { handleApiError, successResponse, createdResponse, ApiError, readJson } from "@/lib/api/errors";
 import {
   createBacktestRequest,
   listBacktestsForRun,
@@ -54,7 +54,7 @@ export async function POST(
       throw new ApiError("Invalid research run id", 400, "VALIDATION_ERROR");
     }
 
-    const body = await request.json();
+    const body = await readJson(request);
     const backtest = await createBacktestRequest(runId, body);
 
     return createdResponse(backtest);

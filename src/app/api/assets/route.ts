@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { assets } from "@/db/schema/core";
-import { handleApiError, successResponse, createdResponse } from "@/lib/api/errors";
+import { handleApiError, successResponse, createdResponse, readJson } from "@/lib/api/errors";
 import { createAssetSchema } from "@/lib/api/validation";
 import { ApiError } from "@/lib/api/errors";
 import { and, eq, asc, ne } from "drizzle-orm";
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const body = await readJson(request);
     const parsed = createAssetSchema.parse(body);
 
     // Check for slug uniqueness

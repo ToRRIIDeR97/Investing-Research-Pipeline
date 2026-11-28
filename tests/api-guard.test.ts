@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
-import { config, proxy } from "../src/proxy";
+import { config, MAX_API_BODY_BYTES, proxy } from "../src/proxy";
 import { loginReturnPath, safeNextPath } from "../src/lib/api/auth";
 import nextConfig from "../next.config";
 
@@ -65,6 +65,19 @@ test("state-changing API calls must come from the app's own origin (S1, #8)", ()
       assert.equal(proxy(request("/api/research-runs/1/approve-plan", method, { host, ...headers })).status, 403, `${method} ${JSON.stringify(headers)}`);
     }
   }
+});
+
+test("API writes declaring a body over 1 MB are refused before any handler reads them; uploads keep their own cap", () => {
+  const headers = (length: number) => ({ host: "localhost:3000", "sec-fetch-site": "same-origin", "content-length": String(length) });
+  const big = MAX_API_BODY_BYTES + 1;
+  for (const path of ["/api/research-runs/1/chat", "/api/assets", "/api/settings/models"]) {
+    const refused = proxy(request(path, "POST", headers(big)));
+    assert.equal(refused.status, 413, path);
+  }
+  assert.ok(passes(proxy(request("/api/research-runs/1/chat", "POST", headers(MAX_API_BODY_BYTES)))));
+  assert.ok(passes(proxy(request("/api/research-runs/1/sources/ingest", "POST", headers(20 * 1024 * 1024)))));
+  // A page path or a GET is never refused by length.
+  assert.ok(passes(proxy(request("/api/assets", "GET", headers(big)))));
 });
 
 test("chat accepts the app's own origin when it is served from 127.0.0.1 (#8)", async () => {

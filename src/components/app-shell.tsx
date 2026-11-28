@@ -10,14 +10,14 @@ import { CompanyLogo } from "@/components/company/company";
 import { reviewCount } from "@/lib/review/queue-rules";
 import styles from "./app-shell.module.css";
 import { InlineLoading } from "@/components/ui/loading";
-
-interface Asset { id: string; canonical_name: string; slug: string; }
+import { assetSearchLabel, isSearchShortcut, matchAssets, type SearchableAsset as Asset } from "@/lib/ui/asset-search";
 
 /** Pragma Research chrome: wordmark, the main links as one pill group (current one a white pill), a pill asset search with logos, a navy pill Start research. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   // The nav scrolls sideways on phones, so touch swipes scroll it rather than drag the pill.
   const nav = useSlidingIndicator<HTMLElement>({ dragTouch: false });
   const [assets, setAssets] = useState<Asset[] | null>(null);
@@ -32,8 +32,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const pointer = () => { document.documentElement.dataset.input = "pointer"; };
     const keyboard = () => { document.documentElement.dataset.input = "keyboard"; };
     const outside = (event: PointerEvent) => { if (box.current && !box.current.contains(event.target as Node)) setOpen(false); };
+    // "/" or Ctrl/Cmd+K jumps to the asset search from anywhere except a text field ("/" is typed there).
+    const shortcut = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
+      if (!input.current || !isSearchShortcut(event, typing)) return;
+      event.preventDefault();
+      input.current.focus();
+      input.current.select();
+    };
     window.addEventListener("pointerdown", pointer); window.addEventListener("keydown", keyboard); window.addEventListener("pointerdown", outside);
-    return () => { window.removeEventListener("pointerdown", pointer); window.removeEventListener("keydown", keyboard); window.removeEventListener("pointerdown", outside); };
+    window.addEventListener("keydown", shortcut);
+    return () => { window.removeEventListener("pointerdown", pointer); window.removeEventListener("keydown", keyboard); window.removeEventListener("pointerdown", outside); window.removeEventListener("keydown", shortcut); };
   }, []);
   // The review count beside Reviews; refreshed on navigation so a submitted decision lowers it.
   useEffect(() => {
@@ -54,8 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     } catch { setSearchError(true); }
   }
 
-  const needle = query.trim().toLowerCase();
-  const matches = (assets ?? []).filter((asset) => `${asset.canonical_name} ${asset.slug}`.toLowerCase().includes(needle)).slice(0, 8);
+  const matches = matchAssets(assets ?? [], query);
   const go = (asset: Asset) => { setOpen(false); router.push(`/assets/${asset.id}/view`); };
   const current = (prefix: string) => (prefix === "/" ? pathname === "/" : pathname.startsWith(prefix)) ? "page" as const : undefined;
 
@@ -78,7 +87,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={styles.tools}>
             <div className={styles.search} ref={box}>
               <Search size={14} aria-hidden="true" />
-              <input type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search assets" placeholder="Search assets"
+              <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search assets" placeholder="Search assets"
+                aria-autocomplete="list" aria-keyshortcuts="/ Control+K Meta+K"
+                aria-activedescendant={open && matches[active] ? `asset-search-${matches[active].id}` : undefined}
                 value={query}
                 onFocus={() => { void loadAssets(); setOpen(true); }}
                 onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
@@ -92,8 +103,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {searchError ? <p role="alert">Search is unavailable. <button type="button" onClick={() => void loadAssets()}>Try again</button></p>
                   : !assets ? <InlineLoading label="Loading assets" />
                   : !matches.length ? <p>No assets found.</p>
-                  : matches.map((asset, index) => <button type="button" role="option" aria-selected={index === active} key={asset.id} onMouseEnter={() => setActive(index)} onClick={() => go(asset)}>
-                    <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} size={26} /><span className={styles.resultName}>{asset.canonical_name}</span><span className={styles.ticker}>{asset.slug}</span>
+                  : matches.map((asset, index) => <button type="button" role="option" id={`asset-search-${asset.id}`} aria-selected={index === active} key={asset.id} onMouseEnter={() => setActive(index)} onClick={() => go(asset)}>
+                    <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} size={26} /><span className={styles.resultName}>{asset.canonical_name}</span><span className={styles.ticker}>{assetSearchLabel(asset)}</span>
                   </button>)}
               </div>}
             </div>

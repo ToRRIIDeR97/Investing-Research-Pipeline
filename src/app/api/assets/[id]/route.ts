@@ -4,7 +4,7 @@ import { assets, asset_classifications, instruments, listings } from "@/db/schem
 import { research_profiles } from "@/db/schema/profiles";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 import { ApiError } from "@/lib/api/errors";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 export async function GET(
   _request: NextRequest,
@@ -23,36 +23,17 @@ export async function GET(
       throw new ApiError("Asset not found", 404, "NOT_FOUND");
     }
 
-    const classifications = await db
-      .select()
-      .from(asset_classifications)
-      .where(eq(asset_classifications.asset_id, id));
-
-    const assetInstruments = await db
-      .select()
-      .from(instruments)
-      .where(eq(instruments.asset_id, id));
-
-    // Get listings for all instruments of this asset
-    const instrumentIds = assetInstruments.map((i) => i.id);
-    let assetListings: typeof listings.$inferSelect[] = [];
-    if (instrumentIds.length > 0) {
-      assetListings = await db
-        .select()
-        .from(listings)
-        .where(inArray(listings.instrument_id, instrumentIds));
-    }
-
-    // Fetch assigned profile name if primary_profile_id is set
-    let profileName: string | null = null;
-    if (asset.primary_profile_id) {
-      const [profile] = await db
-        .select({ name: research_profiles.name })
-        .from(research_profiles)
-        .where(eq(research_profiles.id, asset.primary_profile_id))
-        .limit(1);
-      profileName = profile?.name ?? null;
-    }
+    // Independent reads, so one round trip's wait instead of four in a row.
+    const [classifications, assetInstruments, assetListings, [profile]] = await Promise.all([
+      db.select().from(asset_classifications).where(eq(asset_classifications.asset_id, id)),
+      db.select().from(instruments).where(eq(instruments.asset_id, id)),
+      db.select({ listing: listings }).from(listings).innerJoin(instruments, eq(instruments.id, listings.instrument_id))
+        .where(eq(instruments.asset_id, id)).then((rows) => rows.map((row) => row.listing)),
+      asset.primary_profile_id
+        ? db.select({ name: research_profiles.name }).from(research_profiles).where(eq(research_profiles.id, asset.primary_profile_id)).limit(1)
+        : Promise.resolve([] as { name: string }[]),
+    ]);
+    const profileName = profile?.name ?? null;
 
     return successResponse({
       ...asset,
