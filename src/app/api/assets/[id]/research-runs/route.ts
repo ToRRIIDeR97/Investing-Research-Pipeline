@@ -4,7 +4,7 @@ import { assets } from "@/db/schema/core";
 import { asset_profile_assignments, research_profiles } from "@/db/schema/profiles";
 import { research_runs, research_stages } from "@/db/schema/workflow";
 import { review_decisions } from "@/db/schema/thesis";
-import { handleApiError, successResponse, createdResponse, ApiError } from "@/lib/api/errors";
+import { handleApiError, successResponse, createdResponse, ApiError, readJson } from "@/lib/api/errors";
 import { createResearchRunSchema } from "@/lib/api/validation";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 
@@ -72,7 +72,7 @@ export async function POST(
       throw new ApiError("Asset not found", 404, "NOT_FOUND");
     }
 
-    const body = await request.json();
+    const body = await readJson(request);
     const parsed = createResearchRunSchema.parse(body);
     // An asset added before profiles were set on creation has none: the run starts from its kind's default.
     const profileId =

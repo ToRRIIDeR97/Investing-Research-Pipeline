@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { pipelineSql } from "@/db/pipeline-sql";
-import { handleApiError, successResponse, createdResponse, ApiError } from "@/lib/api/errors";
+import { handleApiError, successResponse, createdResponse, ApiError, readJson } from "@/lib/api/errors";
 import { approveHumanReview, isApprovedHumanDecision, isKnownHumanDecision } from "@/lib/workflow/orchestrator";
 import { enqueueResearchRun, getLatestResearchRunJob } from "@/lib/research/run-queue";
 import { reviewDecisionSchema } from "@/lib/api/validation";
@@ -21,7 +21,7 @@ export async function POST(
 ) {
   try {
     const { id: runId } = await params;
-    const body = await request.json();
+    const body = await readJson(request);
     const parsed = reviewDecisionSchema.parse({
       status: body.status,
       conviction: body.conviction,

@@ -97,7 +97,7 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 <summary>Routes and methods</summary>
 
 <!-- BEGIN GENERATED: run routes -->
-80 route files, 98 handlers.
+78 route files, 95 handlers.
 
 | Route | Methods |
 | --- | --- |
@@ -143,7 +143,7 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/research-runs/[id]/indicators` | GET |
 | `/api/research-runs/[id]/jobs` | GET |
 | `/api/research-runs/[id]/metrics` | GET |
-| `/api/research-runs/[id]/model-calls` | GET, POST |
+| `/api/research-runs/[id]/model-calls` | GET |
 | `/api/research-runs/[id]/quality` | GET |
 | `/api/research-runs/[id]/refresh` | POST |
 | `/api/research-runs/[id]/report` | GET |
@@ -158,7 +158,6 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/research-runs/[id]/stage-output` | POST |
 | `/api/research-runs/[id]/stages` | GET |
 | `/api/research-runs/[id]/strategy-combinations` | GET |
-| `/api/research-runs/[id]/tasks` | POST |
 | `/api/research-runs/[id]/thesis` | GET |
 | `/api/research-runs/[id]/valuation-models` | GET |
 | `/api/research-runs/[id]/valuation-signals` | GET |
@@ -178,7 +177,6 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/themes` | GET, POST |
 | `/api/themes/[id]` | GET |
 | `/api/themes/[id]/run` | POST |
-| `/api/thesis/[id]` | PATCH |
 | `/api/watchlist` | GET, POST |
 | `/api/watchlist/[ticker]` | DELETE |
 <!-- END GENERATED -->

@@ -60,6 +60,15 @@ function isPostgresError(error: unknown, code: string): boolean {
   return false;
 }
 
+/** The request body as JSON; a body that isn't JSON is the caller's mistake (400), not a server fault. */
+export async function readJson(request: Request): Promise<any> {
+  try {
+    return await request.json();
+  } catch {
+    throw new ApiError("Request body must be JSON", 400, "INVALID_JSON");
+  }
+}
+
 export function successResponse<T>(data: T, status = 200) {
   return NextResponse.json(data, { status });
 }

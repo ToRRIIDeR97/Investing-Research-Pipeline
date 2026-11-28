@@ -12,6 +12,9 @@ import { apiToken, configuredHosts, SESSION_COOKIE, tokenMatches } from "@/lib/a
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const SESSION_PATH = "/api/session";
+// JSON request bodies stay small; only source uploads carry files, and that route enforces its own 50 MB cap.
+export const MAX_API_BODY_BYTES = 1024 * 1024;
+const UPLOAD_PATH = /^\/api\/research-runs\/[^/]+\/sources\/ingest$/;
 
 function hostAllowed(host: string): boolean {
   let hostname: string;
@@ -38,6 +41,11 @@ export function proxy(request: NextRequest) {
     const origin = request.headers.get("origin");
     if (!(site === "same-origin" || site === "none" || origin === `${request.nextUrl.protocol}//${host}`)) {
       return NextResponse.json({ error: "Cross-site request refused" }, { status: 403 });
+    }
+    // Refused before the token check or any handler reads the body, so a large body costs no memory.
+    const length = Number(request.headers.get("content-length") || 0);
+    if (length > MAX_API_BODY_BYTES && !UPLOAD_PATH.test(pathname)) {
+      return NextResponse.json({ error: "Request body is too large", code: "BODY_TOO_LARGE" }, { status: 413 });
     }
   }
   const token = apiToken();

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { stageOutput } from "@/lib/agents/staging";
-import { handleApiError, createdResponse, ApiError } from "@/lib/api/errors";
+import { handleApiError, createdResponse, ApiError, readJson } from "@/lib/api/errors";
 
 /**
  * POST /api/research-runs/:id/stage-output
@@ -15,7 +15,7 @@ export async function POST(
 ) {
   try {
     const { id: runId } = await params;
-    const body = await request.json();
+    const body = await readJson(request);
     const sql = pipelineSql();
 
     // Find the current running stage

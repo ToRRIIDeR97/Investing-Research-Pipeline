@@ -147,7 +147,10 @@ async function markBacktestFailed(backtestRunId: string, message: string) {
 export async function executeBacktestTask(task: ResearchTask): Promise<void> {
   const backtest = await getBacktestForTask(task.id);
   if (!backtest) {
-    throw new Error(`No backtest_run found for task ${task.id}`);
+    // Closed here, or the claimed task would stay 'running' for ever: nothing else fails a task without a backtest.
+    const message = `No backtest_run found for task ${task.id}`;
+    await failTask(task.id, message);
+    throw new Error(message);
   }
 
   const sql = pipelineSql();

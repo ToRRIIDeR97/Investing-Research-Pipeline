@@ -9,7 +9,7 @@ import { AssetHero } from "@/components/company/company";
 import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
 import { FramingEditor, type FramingEdits } from "@/components/framing-editor";
-import { pollTick, runProgressIsLive } from "@/lib/research/run-polling";
+import { pollTick, qualityNeedsRefresh, qualityRefreshKey, runProgressIsLive } from "@/lib/research/run-polling";
 import { Card, Tag } from "@/components/ui/primitives";
 import { runStatusWord, stateTone, statusTone } from "@/lib/research/run-status";
 import { flowStep, formatEstimate, phaseProgress, runFeed, runNow, type RunEstimate } from "@/lib/research/run-flow";
@@ -376,6 +376,8 @@ export default function RunResearchPage() {
   const [runId, setRunId] = useState<string | null>(null);
   const activeRunRef = useRef<string | null>(null);
   const progressRequest = useRef(0);
+  // The run and key the quality gates on screen were evaluated for (qualityNeedsRefresh).
+  const qualityShown = useRef<{ runId: string; key: string; at: number } | null>(null);
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const [quality, setQuality] = useState<ResearchQuality | null>(null);
   const [theater, setTheater] = useState<TheaterData>({
@@ -622,10 +624,9 @@ export default function RunResearchPage() {
     const current = () => activeRunRef.current === id && progressRequest.current === request;
     try {
       // The run route also returns the latest job and worker health, so /jobs is not polled.
-      const [runRes, qualityRes, sourcesRes, tracesRes, modelCallsRes, backtestsRes] =
+      const [runRes, sourcesRes, tracesRes, modelCallsRes, backtestsRes] =
         await Promise.all([
           fetch(`/api/research-runs/${id}`),
-          fetch(`/api/research-runs/${id}/quality`),
           fetch(`/api/research-runs/${id}/sources?summary=1`),
           fetch(`/api/research-runs/${id}/agent-traces?summary=1`),
           fetch(`/api/research-runs/${id}/model-calls?summary=1`),
@@ -634,11 +635,16 @@ export default function RunResearchPage() {
 
       if (!runRes.ok) throw new Error("Unable to refresh this run.");
       const data = await runRes.json();
-      const qualityData = qualityRes.ok ? await qualityRes.json() : null;
       const sources = sourcesRes.ok ? await sourcesRes.json() : [];
       const traces = tracesRes.ok ? await tracesRes.json() : [];
       const modelCalls = modelCallsRes.ok ? await modelCallsRes.json() : [];
       const backtests = backtestsRes.ok ? await backtestsRes.json() : [];
+      // The gates are about twenty queries; they are re-evaluated only when the run has moved (or every 30 s).
+      const qualityKey = qualityRefreshKey(data, { sources: Array.isArray(sources) ? sources.length : 0,
+        modelCalls: Array.isArray(modelCalls) ? modelCalls.length : 0, backtests: Array.isArray(backtests) ? backtests.length : 0 });
+      const lastQuality = qualityShown.current?.runId === id ? qualityShown.current : null;
+      const qualityRes = qualityNeedsRefresh(lastQuality, qualityKey) ? await fetch(`/api/research-runs/${id}/quality`) : null;
+      const qualityData = qualityRes?.ok ? await qualityRes.json() : undefined;
       const planWaiting = data.stages?.some((stage: any) => stage.stage_key === "research_plan" && stage.status === "waiting_for_human");
       // The page shows only the research plan, and only while it waits for approval.
       const planRes = planWaiting ? await fetch(`/api/research-runs/${id}/artifacts?type=research_plan`) : null;
@@ -698,7 +704,11 @@ export default function RunResearchPage() {
         modelCalls: Array.isArray(modelCalls) ? modelCalls : [],
         backtests: Array.isArray(backtests) ? backtests : [],
       });
-      setQuality(qualityData);
+      if (qualityRes) {
+        // A failed evaluation clears the panel and is retried on the next poll.
+        setQuality(qualityData ?? null);
+        qualityShown.current = qualityData ? { runId: id, key: qualityKey, at: Date.now() } : null;
+      }
       setLoadError("");
     } catch (error) {
       if (current()) setLoadError("Unable to refresh this run. Displayed progress may be out of date.");
@@ -839,7 +849,7 @@ export default function RunResearchPage() {
   if (loading) return <div className={ui.page}><PageLoading shape="detail" label="Loading the research run" /></div>;
   const finalReviewWaiting = progress?.stages.some((stage) => stage.key === "human_review" && stage.status === "waiting_for_human");
   const lastMessage = messages[messages.length - 1];
-  const startNew = () => { activeRunRef.current = null; window.history.replaceState(null, "", `/assets/${assetId}/run?new=1`); setRunId(null); setProgress(null); setQuality(null); setResearchPlan(null); setPhase("intake"); setMessages([]); setTheater({ sources: [], traces: [], modelCalls: [], backtests: [] }); setLoadError(""); };
+  const startNew = () => { activeRunRef.current = null; window.history.replaceState(null, "", `/assets/${assetId}/run?new=1`); setRunId(null); setProgress(null); setQuality(null); qualityShown.current = null; setResearchPlan(null); setPhase("intake"); setMessages([]); setTheater({ sources: [], traces: [], modelCalls: [], backtests: [] }); setLoadError(""); };
   // Where the person is in the guided flow (Company, Question, Plan, Research, Review).
   const step = phase === "intake" ? 1 : phase === "plan" ? 2 : flowStep({ hasRun: !!runId, status: progress?.status, stages: progress?.stages ?? [] }).index;
   const stagesDone = progress?.stages.filter((stage) => stage.status === "completed" || stage.status === "skipped").length ?? 0;
