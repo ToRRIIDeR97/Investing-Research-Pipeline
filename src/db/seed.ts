@@ -2,18 +2,13 @@ import postgres from "postgres";
 
 const sql = postgres(process.env.DATABASE_URL!);
 
-/** Create a raw SQL fragment for JSONB insertion */
+/** A JSONB parameter. */
 function jsonbSql(value: unknown) {
-  return sql.unsafe("'" + JSON.stringify(value) + "'");
+  return sql.json(value as postgres.JSONValue);
 }
 
-// ── Stable UUIDs (deterministic per run) ────────────────────────────
-function stableId(namespace: string, key: string): string {
-  // Use crypto.randomUUID() seeded deterministically for reproducibility.
-  // For simplicity we generate fresh UUIDs on first run and rely on
-  // ON CONFLICT DO NOTHING for idempotency on subsequent runs.
-  return crypto.randomUUID();
-}
+// The seed can run again on a seeded database (#127): rows found by their natural key are reused, so the
+// profile, asset and instrument ids that later rows point at are the stored ones, not freshly generated ones.
 
 // ── Research Profiles ───────────────────────────────────────────────
 
@@ -423,11 +418,9 @@ async function seed(): Promise<void> {
   const profileIdByKeyVersion: Record<string, string> = {};
 
   for (const p of profiles) {
-    const id = crypto.randomUUID();
     const profileKey = `${p.profile_key}_v${p.version}`;
-    profileIdByKeyVersion[profileKey] = id;
 
-    await sql`
+    const [{ id }] = await sql`
       INSERT INTO research_profiles (
         id, profile_key, name, version, status, asset_kinds,
         description, required_modules_json, optional_modules_json,
@@ -435,7 +428,7 @@ async function seed(): Promise<void> {
         required_scenario_drivers_json, completion_criteria_json,
         validator_config_json, created_at, updated_at
       ) VALUES (
-        ${id},
+        ${crypto.randomUUID()},
         ${p.profile_key},
         ${p.name},
         ${p.version},
@@ -452,8 +445,10 @@ async function seed(): Promise<void> {
         NOW(),
         NOW()
       )
-      ON CONFLICT (profile_key, version) DO NOTHING
+      ON CONFLICT (profile_key, version) DO UPDATE SET updated_at = research_profiles.updated_at
+      RETURNING id
     `;
+    profileIdByKeyVersion[profileKey] = String(id);
 
     console.log(`   ${p.profile_key} v${p.version} -> ${id}`);
   }
@@ -496,16 +491,13 @@ async function seed(): Promise<void> {
   const assetIdBySlug: Record<string, string> = {};
 
   for (const a of assets) {
-    const id = crypto.randomUUID();
-    assetIdBySlug[a.slug] = id;
-
-    await sql`
+    const [{ id }] = await sql`
       INSERT INTO assets (
         id, canonical_name, slug, asset_kind, base_currency,
         home_country, sector, industry, description, status,
         created_at, updated_at
       ) VALUES (
-        ${id},
+        ${crypto.randomUUID()},
         ${a.canonical_name},
         ${a.slug},
         ${a.asset_kind},
@@ -518,8 +510,10 @@ async function seed(): Promise<void> {
         NOW(),
         NOW()
       )
-      ON CONFLICT (slug) DO NOTHING
+      ON CONFLICT (slug) DO UPDATE SET updated_at = assets.updated_at
+      RETURNING id
     `;
+    assetIdBySlug[a.slug] = String(id);
 
     console.log(`   ${a.canonical_name} (${a.slug}) -> ${id}`);
   }
@@ -551,7 +545,7 @@ async function seed(): Promise<void> {
         INSERT INTO asset_profile_assignments (
           id, asset_id, profile_id, assignment_reason,
           assigned_by, status, created_at
-        ) VALUES (
+        ) SELECT
           ${crypto.randomUUID()},
           ${assetId},
           ${profileId},
@@ -559,8 +553,8 @@ async function seed(): Promise<void> {
           'seed',
           'active',
           NOW()
-        )
-        ON CONFLICT DO NOTHING
+        WHERE NOT EXISTS (SELECT 1 FROM asset_profile_assignments
+          WHERE asset_id = ${assetId} AND profile_id = ${profileId} AND assigned_by = 'seed')
       `;
 
       console.log(`   ${link.assetSlug} -> ${link.profileKey}`);
@@ -570,113 +564,39 @@ async function seed(): Promise<void> {
   // ── 4. Instruments ────────────────────────────────────────────────
   console.log("\n[4/5] Seeding instruments …");
 
-  const aaplInstrumentId = crypto.randomUUID();
-  const btcInstrumentId = crypto.randomUUID();
+  /** The asset's instrument of this type, inserted when it has none. */
+  async function instrument(assetId: string, type: string, name: string, specs: Record<string, unknown>) {
+    const [existing] = await sql`SELECT id FROM instruments WHERE asset_id = ${assetId} AND instrument_type = ${type} ORDER BY created_at LIMIT 1`;
+    if (existing) return String(existing.id);
+    const [created] = await sql`
+      INSERT INTO instruments (id, asset_id, instrument_type, name, currency, contract_specs_json, created_at, updated_at)
+      VALUES (${crypto.randomUUID()}, ${assetId}, ${type}, ${name}, 'USD', ${jsonbSql(specs)}, NOW(), NOW())
+      RETURNING id`;
+    return String(created.id);
+  }
 
-  await sql`
-    INSERT INTO instruments (
-      id, asset_id, instrument_type, name, currency,
-      contract_specs_json, created_at, updated_at
-    ) VALUES (
-      ${aaplInstrumentId},
-      ${assetIdBySlug["apple"]},
-      'common_stock',
-      'Apple Inc. Common Stock',
-      'USD',
-      ${jsonbSql({})},
-      NOW(),
-      NOW()
-    )
-    ON CONFLICT (id) DO NOTHING
-  `;
+  const aaplInstrumentId = await instrument(assetIdBySlug["apple"], "common_stock", "Apple Inc. Common Stock", {});
   console.log(`   Apple common stock -> ${aaplInstrumentId}`);
-
-  await sql`
-    INSERT INTO instruments (
-      id, asset_id, instrument_type, name, currency,
-      contract_specs_json, created_at, updated_at
-    ) VALUES (
-      ${btcInstrumentId},
-      ${assetIdBySlug["bitcoin"]},
-      'crypto',
-      'Bitcoin',
-      'USD',
-      '{"base":"BTC","quote":"USD"}'::jsonb,
-      NOW(),
-      NOW()
-    )
-    ON CONFLICT (id) DO NOTHING
-  `;
+  const btcInstrumentId = await instrument(assetIdBySlug["bitcoin"], "crypto", "Bitcoin", { base: "BTC", quote: "USD" });
   console.log(`   Bitcoin crypto instrument -> ${btcInstrumentId}`);
 
   // ── 5. Listings ───────────────────────────────────────────────────
   console.log("\n[5/5] Seeding listings …");
 
-  // AAPL on NASDAQ
-  const aaplNasdaqId = crypto.randomUUID();
-  await sql`
-    INSERT INTO listings (
-      id, instrument_id, symbol, exchange, mic, currency,
-      listing_type, is_primary, created_at, metadata_json
-    ) VALUES (
-      ${aaplNasdaqId},
-      ${aaplInstrumentId},
-      'AAPL',
-      'NASDAQ',
-      'XNAS',
-      'USD',
-      'equity',
-      true,
-      NOW(),
-      ${jsonbSql({})}
-    )
-    ON CONFLICT (id) DO NOTHING
-  `;
-  console.log(`   AAPL / NASDAQ (primary) -> ${aaplNasdaqId}`);
+  /** The instrument's listing on this exchange, inserted when it has none. */
+  async function listing(instrumentId: string, symbol: string, exchange: string, mic: string | null, listingType: string, isPrimary: boolean) {
+    const [existing] = await sql`SELECT id FROM listings WHERE instrument_id = ${instrumentId} AND exchange = ${exchange} LIMIT 1`;
+    if (existing) return String(existing.id);
+    const [created] = await sql`
+      INSERT INTO listings (id, instrument_id, symbol, exchange, mic, currency, listing_type, is_primary, created_at, metadata_json)
+      VALUES (${crypto.randomUUID()}, ${instrumentId}, ${symbol}, ${exchange}, ${mic}, 'USD', ${listingType}, ${isPrimary}, NOW(), ${jsonbSql({})})
+      RETURNING id`;
+    return String(created.id);
+  }
 
-  // BTC on Coinbase
-  const btcCoinbaseId = crypto.randomUUID();
-  await sql`
-    INSERT INTO listings (
-      id, instrument_id, symbol, exchange, mic, currency,
-      listing_type, is_primary, created_at, metadata_json
-    ) VALUES (
-      ${btcCoinbaseId},
-      ${btcInstrumentId},
-      'BTC',
-      'Coinbase',
-      null,
-      'USD',
-      'crypto',
-      true,
-      NOW(),
-      ${jsonbSql({})}
-    )
-    ON CONFLICT (id) DO NOTHING
-  `;
-  console.log(`   BTC / Coinbase (primary) -> ${btcCoinbaseId}`);
-
-  // BTC on Binance
-  const btcBinanceId = crypto.randomUUID();
-  await sql`
-    INSERT INTO listings (
-      id, instrument_id, symbol, exchange, mic, currency,
-      listing_type, is_primary, created_at, metadata_json
-    ) VALUES (
-      ${btcBinanceId},
-      ${btcInstrumentId},
-      'BTC',
-      'Binance',
-      null,
-      'USD',
-      'crypto',
-      false,
-      NOW(),
-      ${jsonbSql({})}
-    )
-    ON CONFLICT (id) DO NOTHING
-  `;
-  console.log(`   BTC / Binance -> ${btcBinanceId}`);
+  console.log(`   AAPL / NASDAQ (primary) -> ${await listing(aaplInstrumentId, "AAPL", "NASDAQ", "XNAS", "equity", true)}`);
+  console.log(`   BTC / Coinbase (primary) -> ${await listing(btcInstrumentId, "BTC", "Coinbase", null, "crypto", true)}`);
+  console.log(`   BTC / Binance -> ${await listing(btcInstrumentId, "BTC", "Binance", null, "crypto", false)}`);
 
   console.log("\n=== Seed complete ===");
 }
