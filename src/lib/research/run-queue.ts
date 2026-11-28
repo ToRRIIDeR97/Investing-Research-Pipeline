@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "./version";
-import { resumeResearchRun } from "@/lib/workflow/orchestrator";
+import { failRun, resumeResearchRun } from "@/lib/workflow/orchestrator";
 
 export const RESEARCH_RUN_JOB_TYPE = "pipeline" as const;
 export const DEFAULT_RESEARCH_RUN_LEASE_MS = 5 * 60 * 1000;
@@ -245,22 +245,43 @@ export async function releaseResearchRunJob(
 }
 
 /**
+ * How many replacement jobs reconcile may queue for a run since a person or the pipeline last queued it. A worker
+ * that dies on the same stage every time (out of memory, a crashing parser) would otherwise be requeued forever,
+ * repeating that stage's model calls on each attempt (#96).
+ */
+export const MAX_RECONCILE_JOBS = 2;
+const RECONCILE_REQUESTER = "worker:reconcile";
+
+/**
  * Queue a job for each running v3 run that was queued before but has had no job activity for a minute:
  * an approval whose enqueue failed, or a job that failed or exhausted its leases outside the pipeline.
- * The one-active-job index makes this safe beside enqueueResearchRun.
+ * The one-active-job index makes this safe beside enqueueResearchRun. A run that already had MAX_RECONCILE_JOBS
+ * replacement jobs since it was last queued by anyone else is failed instead, so it stops visibly and can be resumed.
  */
 export async function reconcileOrphanedResearchRuns(options: { runId?: string } = {}): Promise<string[]> {
   const sql = database();
-  const rows = await sql`
-    INSERT INTO research_run_jobs (research_run_id, job_type, status, requested_by, max_attempts, queued_at, created_at, updated_at)
-    SELECT rr.id, ${RESEARCH_RUN_JOB_TYPE}, 'queued', 'worker:reconcile', 3, NOW(), NOW(), NOW()
-    FROM research_runs rr
-    WHERE rr.status = 'running' AND rr.pipeline_version = ${CURRENT_PIPELINE_VERSION}
+  const runFilter = options.runId ?? null;
+  const orphaned = sql`rr.status = 'running' AND rr.pipeline_version = ${CURRENT_PIPELINE_VERSION}
       AND rr.updated_at < NOW() - INTERVAL '60 seconds'
-      AND (${options.runId ?? null}::uuid IS NULL OR rr.id = ${options.runId ?? null}::uuid)
+      AND (${runFilter}::uuid IS NULL OR rr.id = ${runFilter}::uuid)
       AND EXISTS (SELECT 1 FROM research_run_jobs j WHERE j.research_run_id = rr.id AND j.job_type = ${RESEARCH_RUN_JOB_TYPE})
       AND NOT EXISTS (SELECT 1 FROM research_run_jobs j WHERE j.research_run_id = rr.id AND j.job_type = ${RESEARCH_RUN_JOB_TYPE}
-        AND (j.status IN ('queued', 'running') OR j.updated_at > NOW() - INTERVAL '60 seconds'))
+        AND (j.status IN ('queued', 'running') OR j.updated_at > NOW() - INTERVAL '60 seconds'))`;
+  // Replacement jobs queued since the newest job anyone else queued.
+  const replacements = sql`(SELECT count(*) FROM research_run_jobs j WHERE j.research_run_id = rr.id
+      AND j.job_type = ${RESEARCH_RUN_JOB_TYPE} AND j.requested_by = ${RECONCILE_REQUESTER}
+      AND j.created_at > COALESCE((SELECT max(o.created_at) FROM research_run_jobs o WHERE o.research_run_id = rr.id
+        AND o.job_type = ${RESEARCH_RUN_JOB_TYPE} AND o.requested_by IS DISTINCT FROM ${RECONCILE_REQUESTER}), '-infinity'::timestamptz))`;
+  const exhausted = await sql`SELECT rr.id FROM research_runs rr WHERE ${orphaned} AND ${replacements} >= ${MAX_RECONCILE_JOBS}`;
+  for (const row of exhausted) {
+    await failRun(String(row.id), `The worker stopped mid-run ${MAX_RECONCILE_JOBS + 1} times in a row (lease expired). ` +
+      "Check the worker log for a crash, then resume the run.");
+  }
+  const rows = await sql`
+    INSERT INTO research_run_jobs (research_run_id, job_type, status, requested_by, max_attempts, queued_at, created_at, updated_at)
+    SELECT rr.id, ${RESEARCH_RUN_JOB_TYPE}, 'queued', ${RECONCILE_REQUESTER}, 3, NOW(), NOW(), NOW()
+    FROM research_runs rr
+    WHERE ${orphaned} AND ${replacements} < ${MAX_RECONCILE_JOBS}
     ON CONFLICT (research_run_id) WHERE job_type = 'pipeline' AND status IN ('queued', 'running') DO NOTHING
     RETURNING research_run_id
   `;

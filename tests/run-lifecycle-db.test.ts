@@ -311,6 +311,30 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     assert.equal((await jobs(orphan)).filter((job) => job.status === "queued").length, 1);
   });
 
+  test("#96: a run whose replacement jobs keep losing their lease stops as failed instead of requeueing forever", async () => {
+    const runId = await newRun("running");
+    const stale = async (requestedBy: string, minutesAgo: number) => sql`INSERT INTO research_run_jobs
+      (research_run_id, status, requested_by, failure_reason, updated_at, created_at, queued_at)
+      VALUES (${runId}, 'failed', ${requestedBy}, 'Lease expired after maximum attempts', NOW() - INTERVAL '2 minutes',
+        NOW() - make_interval(mins => ${minutesAgo}), NOW() - make_interval(mins => ${minutesAgo}))`;
+    const idle = () => sql`UPDATE research_runs SET updated_at = NOW() - INTERVAL '2 minutes' WHERE id = ${runId}`;
+    await stale("user", 30);
+    await stale("worker:reconcile", 20);
+    await idle();
+    assert.deepEqual(await reconcileOrphanedResearchRuns({ runId }), [runId], "one replacement used: one more is allowed");
+    await sql`UPDATE research_run_jobs SET status = 'failed', updated_at = NOW() - INTERVAL '2 minutes'
+      WHERE research_run_id = ${runId} AND status = 'queued'`;
+    await idle();
+    assert.deepEqual(await reconcileOrphanedResearchRuns({ runId }), [], "two replacements used: no third");
+    const run = await runRow(runId);
+    assert.equal(run.status, "failed");
+    assert.match(String(run.failure_reason), /stopped mid-run 3 times/);
+    // A new job from a person (a resume) starts the count again.
+    await sql`UPDATE research_runs SET status = 'running', updated_at = NOW() - INTERVAL '2 minutes' WHERE id = ${runId}`;
+    await stale("user", 1);
+    assert.deepEqual(await reconcileOrphanedResearchRuns({ runId }), [runId]);
+  });
+
   test("RO1: retrying an approval whose enqueue failed queues the export", async () => {
     const runId = await newRun("running");
     await sql`UPDATE research_stages SET status = 'completed' WHERE research_run_id = ${runId}
