@@ -272,6 +272,7 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
         content_hash = ${result.contentHash}, generated_at = NOW(),
         metadata_json = ${jsonbText({ exportId: result.exportId, pipelineVersion: CURRENT_PIPELINE_VERSION })}::text::jsonb
       WHERE research_run_id = ${ctx.runId} AND export_type = 'markdown_memo'
+        AND generated_by = 'system-research-os'
     `;
     await sql`
       INSERT INTO exports (
@@ -285,6 +286,7 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       WHERE NOT EXISTS (
         SELECT 1 FROM exports
         WHERE research_run_id = ${ctx.runId} AND export_type = 'markdown_memo'
+          AND generated_by = 'system-research-os'
       )
     `;
 

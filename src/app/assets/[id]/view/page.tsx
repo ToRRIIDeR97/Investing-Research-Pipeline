@@ -16,7 +16,8 @@ import { ResearchReport } from "@/components/research-report";
 import { FinancialStatements } from "@/components/financial-statements";
 import { KPIDashboard } from '@/components/research-dashboards';
 import { ResearchChat } from '@/components/research-chat';
-import { artifactContent, researchObservations } from '@/lib/research/reporting/data-views';
+import { artifactContent, pickShownRun, researchObservations, runIsTerminal } from '@/lib/research/reporting/data-views';
+import { safeUrl } from '@/lib/research/reporting/presentation.mjs';
 import { assetSnapshot } from "@/lib/research/asset-snapshot";
 import { AssetHero, Leadership } from "@/components/company/company";
 import { KeyNumbers, KpiGauges } from "@/components/visuals/valuation-visuals";
@@ -116,6 +117,8 @@ function ViewResearch() {
   // Whether the report on screen is the full one. A quiet refresh keeps it while the run row is unchanged; once the
   // row changes, a refresh fetches what the current view needs, so Overview drops back to the summary.
   const shownFull = useRef(false);
+  // Without ?run=, the run first shown stays on screen; a newer run started elsewhere doesn't replace it (#130).
+  const pinnedRunId = useRef<string | null>(null);
   // The interval's loadResearch is from an earlier render, so it reads the current tab here.
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
@@ -142,9 +145,13 @@ function ViewResearch() {
       );
       if (version !== loadVersion.current) return;
       const targetRunId = requestedRunId;
-      // A ?run= wins; otherwise primaryRun's choice (the report waiting for the decision before a later stopped draft).
-      const activeRun = targetRunId ? sortedRuns.find((run) => run.id === targetRunId) : primaryRunChoice(sortedRuns as (ResearchRecord & PrimaryRunInput)[])?.run ?? null;
+      // A ?run= wins; otherwise the run already on screen, else primaryRun's choice (the report waiting for the decision before a later stopped draft).
+      const preferred = primaryRunChoice(sortedRuns as (ResearchRecord & PrimaryRunInput)[])?.run as ResearchRecord | undefined;
+      const orderedRuns = preferred ? [preferred, ...sortedRuns.filter((run) => run.id !== preferred.id)] : sortedRuns;
+      const activeRun = pickShownRun(orderedRuns, targetRunId, pinnedRunId.current);
       if (targetRunId && !activeRun) throw new Error("Research run not found.");
+      if (activeRun) pinnedRunId.current = activeRun.id;
+      else pinnedRunId.current = null;
 
       if (!activeRun) {
         shownRun.current = null;
@@ -211,12 +218,16 @@ function ViewResearch() {
   useEffect(() => {
     // Tab links pin ?run= to the run already on screen. That is navigation, not a new run, so keep the page mounted.
     if (requestedRunId && data.asset?.id === assetId && data.activeRun?.id === requestedRunId) return;
+    pinnedRunId.current = null;
     void loadResearch();
     return () => { loadVersion.current++; };
   }, [assetId, requestedRunId]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadResearch(true); }, 60_000);
+    // A completed or cancelled run doesn't change, so its page stops refreshing (#130).
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !runIsTerminal(shownRun.current?.status)) void loadResearch(true);
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [assetId, requestedRunId]);
 
@@ -629,15 +640,15 @@ function SourcesSection({
             source.document_date ?? source.published_at ?? "n/a",
             <StatusPill key="status" value={source.ingest_status ?? source.status} />,
             formatPercent(source.trust_score),
-            source.uri ? (
+            safeUrl(source.url) ? (
               <a
                 key="uri"
-                href={String(source.uri)}
+                href={safeUrl(source.url)!}
                 target="_blank"
                 rel="noreferrer"
                 className={`${ui.textLink} max-w-[260px] truncate`}
               >
-                {String(source.uri)}
+                {String(source.url)}
               </a>
             ) : (
               "n/a"
