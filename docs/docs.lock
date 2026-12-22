@@ -142,7 +142,7 @@ docs/architecture.md	tools/gen_routes.py	d1075262e83d
 
 docs/architecture.md	tools/gen_stages.py	41f42ecb38bb
 
-docs/local-agent-harness.md	.env.example	1bcc38ed8033
+docs/local-agent-harness.md	.env.example	7e0be1d3342a
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	5dfffef8481b
 
@@ -196,7 +196,7 @@ docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	59a2965
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	325fdbdb6bf3
 
-docs/security.md	.env.example	1bcc38ed8033
+docs/security.md	.env.example	7e0be1d3342a
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -232,7 +232,7 @@ docs/system.md	src/lib/research/framing.ts	0f25ee7a3454
 
 docs/system.md	src/lib/research/handlers/index.ts	8198b46f77c3
 
-docs/system.md	src/lib/research/model-tiering.ts	819ee363d6ee
+docs/system.md	src/lib/research/model-tiering.ts	cde0bdd7033c
 
 docs/system.md	src/lib/research/pipeline-contracts.ts	ab95a56dbefa
 

@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { canonicalResearchKey } from "@/lib/research/v2-contracts";
 import { canonicalMetricPlan, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
 import { ensureDocumentIndexed, evidenceNeeds, rolePassageCounts, evidencePassageBudget, FOUNDER_NEED_KEYS, getEmbeddingProvider, indexDocumentContent, openingPassages, recordContradictions,
-  retrievePassages, runDocuments, type RetrievedPassage } from "@/lib/research/memory";
+  retrievePassages, runDocuments, coreDocuments, corePassageMax, passageCounts, readsCoreDocuments, selectCorePassages,
+  type RetrievalNeed, type RetrievedPassage, type RunDocument } from "@/lib/research/memory";
+import { questionNeed, type CoreCoverage, type PlanQuestion } from "@/lib/research/sources/reading-coverage";
 import { getAgentConfig } from "@/lib/agent-harness/registry";
 import { discoverRoleSources, type SearchFailure } from "@/lib/research/sources/role-discovery";
 import { classifyFetchFailure } from "@/lib/research/sources/retrieval-log";
@@ -168,45 +170,91 @@ function packetChunk(passage: RetrievedPassage, sourceType: string, need: string
   };
 }
 
+const RECENT_MS = 2 * 365 * 86_400_000;
+
 /**
- * The source-reader corpus: each source role present asks the research memory for its own
- * need, so long documents contribute the sections that answer it, not their opening pages.
- * A role whose need matches nothing contributes its documents' first passages instead,
- * except founder history, which reports the gap rather than reading a cover page.
- * The passage budget grows with the number of documents; `kpis` adds a headline-KPI need over filings and earnings material.
+ * The source-reader corpus and what it covers. A full report reads its core documents properly (`coreDocuments`: the
+ * newest earnings release and quarterly report in full, the annual report, investor material and proxy by section),
+ * gives each approved plan question its own search over the last two years' documents, and samples the rest. A sampled
+ * role asks the research memory for its own need, so long documents contribute the sections that answer it, not their
+ * opening pages. A role whose need matches nothing contributes its documents' first passages instead, except founder
+ * history, which reports the gap rather than reading a cover page. `kpis` adds a headline-KPI need. Quick updates and
+ * documents fetched for a specialist's request (no `readCore`) only sample, on a budget that grows with the number of documents.
  */
-export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: StoredSource[], options: { kpis?: string[] } = {}) {
+export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: StoredSource[],
+  options: { kpis?: string[]; questions?: PlanQuestion[]; cutoff?: Date; readCore?: boolean } = {}) {
   const sourceIds = [...new Set(sources.filter((source) => !source.sourceId.startsWith("candidate-")).map((source) => source.sourceId))];
-  if (!sourceIds.length) return [];
+  const chunks: ReturnType<typeof packetChunk>[] = [];
+  const empty = { documents: 0, documents_read: 0, passages: 0, passages_read: 0, core: [] as CoreCoverage[] };
+  if (!sourceIds.length) return { chunks, coverage: empty, recentIds: [] as string[], thorough: false };
   const documents = (await runDocuments(sql, ctx.runId)).filter((doc) => sourceIds.includes(doc.id));
   const typeOf = new Map(documents.map((doc) => [doc.id, doc.sourceType]));
-  const roles = [...new Set(documents.map((doc) => doc.role).filter((role): role is string => Boolean(role)))];
-  const needs = evidenceNeeds(roles, { name: ctx.assetName }, { passageBudget: evidencePassageBudget(documents.length), kpis: options.kpis,
-    rolePassages: await rolePassageCounts(sql, ctx.runId, documents) });
-  const roleless = documents.filter((doc) => !doc.role).map((doc) => doc.id);
-  if (roleless.length) needs.push({ key: "general", query: `${ctx.assetName} business revenue growth risk strategy`, sourceIds: roleless, maxPassages: 4 });
   // With embeddings configured, every passage the packet can draw on gets a vector first. Only run documents
   // are retrieved from, so the companyfacts context (left out of them) is not indexed into XBRL fragments here.
   const embeddings = getEmbeddingProvider();
   if (embeddings) for (const sourceId of sourceIds) {
     if (typeOf.has(sourceId)) await ensureDocumentIndexed(sql, { sourceId, runId: ctx.runId, embeddings });
   }
-  const chunks: ReturnType<typeof packetChunk>[] = [];
+  const stored = await passageCounts(sql, ctx.runId, documents);
+  // Plan questions are searched even when the run holds no recognised filing.
+  const thorough = Boolean(options.readCore) && readsCoreDocuments(ctx.runType);
+  const core = thorough ? coreDocuments(documents, options.cutoff?.toISOString().slice(0, 10)) : [];
+  // Documents read in full leave the sampled set, so its places go to the documents nothing else reads.
+  const fullIds = new Set(core.filter((item) => item.mode === "full").map((item) => item.doc.id));
+  const sampled = documents.filter((doc) => !fullIds.has(doc.id));
+  const roles = [...new Set(documents.map((doc) => doc.role).filter((role): role is string => Boolean(role)))];
+  const budget = evidencePassageBudget(sampled.length);
+  const needs = evidenceNeeds(roles, { name: ctx.assetName }, { passageBudget: core.length ? Math.max(32, Math.floor(budget / 2)) : budget, kpis: options.kpis,
+    rolePassages: await rolePassageCounts(sql, ctx.runId, sampled) });
+  const roleless = documents.filter((doc) => !doc.role).map((doc) => doc.id);
+  if (roleless.length) needs.push({ key: "general", query: `${ctx.assetName} business revenue growth risk strategy`, sourceIds: roleless, maxPassages: 4 });
+
   const seen = new Set<string>();
   const add = (passage: RetrievedPassage, need: string) => {
     if (seen.has(passage.passage_id)) return;
     seen.add(passage.passage_id);
     chunks.push(packetChunk(passage, typeOf.get(passage.source_id) || "", need));
   };
-  for (const need of needs) {
-    const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: need.sourceIds || sourceIds }, embeddings });
+  const search = async (need: RetrievalNeed, scope: RunDocument[]) => {
+    const inScope = scope.filter((doc) => need.sourceIds ? need.sourceIds.includes(doc.id) : need.sourceRoles?.includes(doc.role || ""));
+    // An empty list means "no limit" to retrievePassages.
+    if (!inScope.length) return;
+    const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: inScope.map((doc) => doc.id) }, embeddings });
     for (const passage of result.passages) add(passage, need.key);
-    if (!result.passages.length && !FOUNDER_NEED_KEYS.includes(need.key)) {
-      const ids = documents.filter((doc) => need.sourceIds ? need.sourceIds.includes(doc.id) : need.sourceRoles?.includes(doc.role || "")).map((doc) => doc.id);
-      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: ids, perDocument: 2 })) add(passage, `${need.key}:opening`);
+    if (!result.passages.length && !FOUNDER_NEED_KEYS.includes(need.key) && !need.key.startsWith("question:")) {
+      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: inScope.map((doc) => doc.id), perDocument: 2 })) add(passage, `${need.key}:opening`);
     }
-  }
-  return chunks;
+  };
+  // Founder needs first, so their passages keep the founder tag when a core document holds them too.
+  for (const need of needs.filter((item) => FOUNDER_NEED_KEYS.includes(item.key))) await search(need, documents);
+  const reading = core.length ? selectCorePassages(core,
+    await openingPassages(sql, { runId: ctx.runId, sourceIds: core.map((item) => item.doc.id), perDocument: 100_000 }), corePassageMax()) : [];
+  for (const item of reading) for (const passage of item.passages) add(passage, `core:${item.kind}`);
+
+  const dateOf = (doc: RunDocument) => Date.parse(doc.periodEnd || doc.publishedAt || "");
+  const newest = Math.max(...documents.map(dateOf).filter(Number.isFinite), 0);
+  const recentIds = documents.filter((doc) => !Number.isFinite(dateOf(doc)) || dateOf(doc) >= newest - RECENT_MS).map((doc) => doc.id);
+  if (thorough) for (const question of options.questions || []) await search(questionNeed(question, recentIds), documents);
+  for (const need of needs.filter((item) => !FOUNDER_NEED_KEYS.includes(item.key))) await search(need, sampled);
+
+  const coverage = {
+    documents: documents.length, documents_read: new Set(chunks.map((chunk) => chunk.source_id)).size,
+    passages: [...stored.values()].reduce((sum, count) => sum + count, 0), passages_read: chunks.length,
+    // A document with nothing but cover or legal pages (an 8-K cover beside its release) is not a coverage gap.
+    core: reading.filter((item) => item.eligible > 0).map((item): CoreCoverage => ({ source_id: item.doc.id, title: item.doc.title, kind: item.kind, mode: item.mode,
+      stored: stored.get(item.doc.id) || 0, eligible: item.eligible, read: item.passages.length })),
+  };
+  return { chunks, coverage, recentIds, thorough };
+}
+
+/** Unread passages for a plan question the first reading left with too few facts, from a wider search. */
+export async function widerQuestionPassages(sql: Sql, runId: string, question: PlanQuestion, sourceIds: string[], readIds: Set<string>, limit: number) {
+  if (!sourceIds.length) return [];
+  const typeOf = new Map((await runDocuments(sql, runId)).map((doc) => [doc.id, doc.sourceType]));
+  const need = questionNeed(question, sourceIds, true);
+  const found = await retrievePassages(sql, { runId, need, embeddings: getEmbeddingProvider() });
+  return found.passages.filter((passage) => !readIds.has(passage.passage_id)).slice(0, limit)
+    .map((passage) => packetChunk(passage, typeOf.get(passage.source_id) || "", need.key));
 }
 
 function factRows(companyFacts: Record<string, unknown>, taxonomy: string, conceptNames: string[], unit = "USD"): Record<string, unknown>[] {
@@ -1960,12 +2008,15 @@ export async function persistEvidence(
 
 /** Longest supporting quote an evidence packet carries per claim. */
 export const EVIDENCE_QUOTE_CHARS = 280;
+/** Claims an analysis packet guarantees each plan question, when it has them. */
+const CLAIMS_PER_QUESTION = 6;
 const RECENCY_WINDOW_MS = 5 * 365 * 86_400_000;
 
 /**
  * Orders claims for an analysis packet. Each claim scores its confidence plus up to 0.2 for recency (its period, or
  * its source's date, against the newest such date in the set, over five years). Claims are then taken round-robin
- * across claim types, best first, so one topic cannot fill the packet; source-inventory claims come last.
+ * across claim types, best first, so one topic cannot fill the packet; source-inventory claims come last. Before that,
+ * each plan question the claims are tagged with (`question_ids`) gets its best few, so none is left without evidence.
  * `evidence_date` is read for ranking only. The reference date is capped at `asOf` (the run's cutoff), so a far-future
  * period end can't push every other claim down. Ties break on id, so the same claims give the same order.
  */
@@ -1984,19 +2035,27 @@ export function rankEvidencePacket<T extends Record<string, any>>(rows: T[], lim
     .sort((a, b) => b.score - a.score || String(a.row.id).localeCompare(String(b.row.id)))
     .map((item) => item.row);
   const inventory = sorted.filter((row) => row.claim_type === "source_inventory_fact");
+  const picked = new Set<T>();
+  const questionIds = [...new Set(sorted.flatMap((row) => Array.isArray(row.question_ids) ? row.question_ids.map(String) : []))].sort();
+  for (let round = 0; round < CLAIMS_PER_QUESTION; round += 1) {
+    for (const id of questionIds) {
+      const next = sorted.find((row) => !picked.has(row) && Array.isArray(row.question_ids) && row.question_ids.includes(id));
+      if (next && picked.size < limit) picked.add(next);
+    }
+  }
   const byType = new Map<string, T[]>();
   for (const row of sorted) {
-    if (row.claim_type === "source_inventory_fact") continue;
+    if (row.claim_type === "source_inventory_fact" || picked.has(row)) continue;
     const type = String(row.claim_type || "").trim().toLowerCase();
     byType.set(type, [...(byType.get(type) || []), row]);
   }
-  const ranked: T[] = [];
+  const ranked: T[] = [...picked];
   for (let round = 0; ranked.length < limit; round += 1) {
     const taken = [...byType.values()].map((bucket) => bucket[round]).filter(Boolean);
     if (!taken.length) break;
     ranked.push(...taken);
   }
-  return [...ranked, ...inventory].slice(0, limit);
+  return [...ranked, ...inventory.filter((row) => !picked.has(row))].slice(0, limit);
 }
 
 /** The supporting quote, bounded; none when the stored quote only repeats the claim. */
@@ -2008,13 +2067,13 @@ export function evidenceQuote(quote: unknown, claimText: unknown): string | null
 
 /** Accepted claims for analysis stages, ranked by `rankEvidencePacket`, each with its best-supported location and quote. */
 export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
-  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 120));
+  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 200));
   const rows = await sql`
     SELECT DISTINCT ON (ec.id)
       ec.id, ec.claim_text, ec.claim_type, ec.claim_category,
       ec.period_start, ec.period_end, ec.as_of_date, ec.confidence,
       sl.source_document_id AS source_id, sl.document_chunk_id,
-      sl.char_start, sl.char_end, el.quoted_text,
+      sl.char_start, sl.char_end, el.quoted_text, ec.metadata_json->'agent_output'->'question_ids' AS question_ids,
       COALESCE(ec.period_end, ec.as_of_date, sd.period_end, sd.published_at) AS evidence_date
     FROM evidence_claims ec
     LEFT JOIN evidence_links el ON el.evidence_claim_id = ec.id
@@ -2024,8 +2083,8 @@ export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
     ORDER BY ec.id, el.confidence DESC NULLS LAST, el.id
   `;
   const asOf = ctx.marketDataCutoffAt ? Date.parse(ctx.marketDataCutoffAt) : Date.now();
-  return rankEvidencePacket([...rows], limit, asOf).map(({ evidence_date: _date, quoted_text, ...row }) => ({
-    ...row, quote: evidenceQuote(quoted_text, row.claim_text),
+  return rankEvidencePacket([...rows], limit, asOf).map(({ evidence_date: _date, quoted_text, question_ids, ...row }) => ({
+    ...row, ...(Array.isArray(question_ids) && question_ids.length ? { question_ids } : {}), quote: evidenceQuote(quoted_text, row.claim_text),
   }));
 }
 

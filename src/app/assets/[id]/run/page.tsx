@@ -8,6 +8,7 @@ import ui from "@/components/research-ui.module.css";
 import { AssetHero } from "@/components/company/company";
 import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
+import type { SourceCoverage } from "@/lib/research/sources/reading-coverage";
 import { FramingEditor, type FramingEdits } from "@/components/framing-editor";
 import { pollTick, qualityNeedsRefresh, qualityRefreshKey, runProgressIsLive } from "@/lib/research/run-polling";
 import { listRows } from "@/lib/research/reporting/data-views";
@@ -36,6 +37,7 @@ interface RunProgress {
   } | null;
   workerHealthy: boolean;
   sourceRoleCount: number;
+  sourceCoverage: SourceCoverage | null;
   budgetLimit: number | null;
   currentStage: string | null;
   stages: {
@@ -307,6 +309,18 @@ function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
   </>;
 }
 
+function SourceCoverageCard({ coverage }: { coverage: SourceCoverage }) {
+  return <Card flush className={ui.s12} title="Source coverage" action={<span className={styles.count}>{coverage.passages_read.toLocaleString()} of {coverage.passages.toLocaleString()} passages</span>}>
+    <div className={styles.inset}><p className={ui.muted}>{coverage.claims} facts from {coverage.documents_read} of {coverage.documents} documents.{coverage.core.length ? " Key documents are read in full or by section; the rest are sampled." : " Documents were sampled."}</p></div>
+    {coverage.core.length > 0 && <div className={ui.table}><table><thead><tr><th>Key document</th><th>Reading</th><th className={ui.num}>Passages read</th></tr></thead><tbody>
+      {coverage.core.map((doc) => <tr key={doc.source_id}><td>{doc.title}</td><td>{doc.mode === "full" ? "In full" : "Main sections"}</td><td className={ui.num}>{doc.read} of {doc.eligible}</td></tr>)}
+    </tbody></table></div>}
+    {coverage.questions.length > 0 && <div className={ui.table}><table><thead><tr><th>Plan question</th><th>Search</th><th className={ui.num}>Facts</th></tr></thead><tbody>
+      {coverage.questions.map((question) => <tr key={question.id}><td>{question.question}</td><td>{question.searched_again ? "Searched again" : "Searched once"}</td><td className={ui.num}>{question.claims}</td></tr>)}
+    </tbody></table></div>}
+  </Card>;
+}
+
 function RunDetails({ progress, theater, quality, messages }: { progress: RunProgress; theater: TheaterData; quality: ResearchQuality | null; messages: Message[] }) {
   const completed = progress.stages.filter((stage) => stage.status === "completed").length;
   const running = progress.stages.filter((stage) => ["running", "waiting_for_human", "failed"].includes(stage.status));
@@ -354,6 +368,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       </div>
       <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason || humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
     </Card>
+    {progress.sourceCoverage && <SourceCoverageCard coverage={progress.sourceCoverage} />}
     <Card flush className={ui.s12} title="Model calls" action={<span className={styles.count}>{theater.modelCalls.length}</span>}>
       {theater.modelCalls.length ? <div className={`${ui.table} ${styles.scroll}`}><table><thead><tr><th>Agent</th><th>Model</th><th>Tier</th><th>Status</th><th className={ui.num}>Cost</th></tr></thead><tbody>
         {theater.modelCalls.map((call) => <tr key={call.id}><td>{call.agent_name || call.model_tier}{call.error_message && <div className={ui.error}>{call.error_message}</div>}</td><td className={ui.mono}>{call.model_provider}/{call.model_name}</td><td>{call.model_tier}</td><td><StatusBadge status={call.status} /></td><td className={ui.num}>{formatMoney(call.cost_usd)}</td></tr>)}
@@ -670,6 +685,7 @@ export default function RunResearchPage() {
         latestJob: data.latest_job || null,
         workerHealthy: Boolean(data.worker_health?.healthy),
         sourceRoleCount: Number(data.source_role_count || new Set((data.source_role_coverage || []).map((row: any) => row.source_role)).size),
+        sourceCoverage: data.metadata_json?.source_coverage ?? null,
         budgetLimit: data.budget_limit_usd ? Number(data.budget_limit_usd) : null,
         currentStage: data.stages?.find((s: any) => s.status === "running")?.stage_key || null,
         stages: data.stages?.map((s: any) => ({

@@ -106,6 +106,7 @@ export function effectiveRunConfig() {
     forecast_years_default: env("RESEARCH_FORECAST_YEARS"),
     agent_concurrency: env("RESEARCH_AGENT_CONCURRENCY"),
     evidence_passages_max: env("RESEARCH_EVIDENCE_PASSAGES_MAX"),
+    core_passages_max: env("RESEARCH_CORE_PASSAGES_MAX"),
     evidence_target_max: env("RESEARCH_EVIDENCE_TARGET_MAX"),
     max_output_tokens: env("RESEARCH_MAX_OUTPUT_TOKENS"),
     agent_timeout_ms: env("RESEARCH_AGENT_TIMEOUT_MS"),

@@ -7,7 +7,9 @@ import {
   deterministicEvidenceFallback,
   reconcileSourceGaps,
   SOURCE_META_CLAIM,
+  widerQuestionPassages,
 } from "../sources/corpus";
+import { claimsPerQuestion, cleanQuestionIds, MIN_QUESTION_CLAIMS, planQuestions, recordSourceCoverage } from "../sources/reading-coverage";
 import {
   createSourceReaderBatches,
   mergeSourceReaderOutputs,
@@ -51,15 +53,17 @@ export const ABSENCE_STATEMENT = /\b(?:does|do|did)\s+not\b|\bdoesn['’]t\b|\bc
 
 /**
  * How many claims evidence extraction aims for. `target` grows with the number of documents
- * (base + per source, capped); `floor` is the minimum the deterministic fallback tops up to.
+ * (base + per source, capped at 160) and, when `passageCount` is given, with what is read: one claim per passage, capped
+ * at 600. RESEARCH_EVIDENCE_TARGET_MAX replaces both caps. `floor` is the minimum the deterministic fallback tops up to.
  */
-export function evidenceTargets(runType: string, sourceCount: number, env: Record<string, string | undefined> = process.env) {
+export function evidenceTargets(runType: string, sourceCount: number, env: Record<string, string | undefined> = process.env, passageCount = 0) {
   const deep = runType === "deep_dive" || runType === "full_initiation_report";
   const base = Number(env.RESEARCH_EVIDENCE_TARGET_BASE || (deep ? 40 : 20));
   const perSource = Number(env.RESEARCH_EVIDENCE_TARGET_PER_SOURCE || 3);
   const max = Number(env.RESEARCH_EVIDENCE_TARGET_MAX || 160);
+  const readingMax = Number(env.RESEARCH_EVIDENCE_TARGET_MAX || 600);
   const floor = deep ? 25 : 12;
-  return { target: Math.max(floor, Math.min(max, Math.round(base + perSource * sourceCount))), floor };
+  return { target: Math.max(floor, Math.min(max, Math.round(base + perSource * sourceCount)), Math.min(readingMax, passageCount)), floor };
 }
 
 const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<string, unknown>) => exactJsonPrompt({
@@ -76,6 +80,7 @@ const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<s
     NO_META_CLAIMS,
     CONTRADICTION_SHAPE,
     "Prefer annual and quarterly SEC filings for financial facts.",
+    "When research_framing.key_questions is present, add question_ids to each claim that helps answer or disprove one of them: the matching key question ids copied exactly. Leave it out for a claim that bears on none.",
     "Extract at least one decision-relevant claim from every substantive source_corpus chunk before taking additional claims from the same chunk.",
     "For source_role=founder_and_company_history, prioritize the founder's identity, background, stated motivation, problem being solved, company origin, early constraints, and first proof point.",
     "For source_role=industry_primary or peer_company_primary, prioritize independent industry structure and comparative evidence rather than repeating issuer claims.",
@@ -151,8 +156,8 @@ export async function extractEvidenceForSources(sql: ReturnType<typeof postgres>
   const sources = rows.map(row => ({ sourceId: String(row.sourceId), parseId: String(row.parseId), chunkId: String(row.chunkId),
     content: "", title: String(row.title), sourceType: String(row.sourceType), metadata: (row.metadata as Record<string, any>) || {} }));
   const kpis = await runHeadlineKpis(sql, ctx);
-  const sourcePacket = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
-  const batches = createSourceReaderBatches(sourcePacket as any[], {
+  const { chunks: sourcePacket } = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
+  const batches = createSourceReaderBatches(sourcePacket, {
     maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
     maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
   });
@@ -249,16 +254,19 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
 
     // 3. Build Source Packet (chunks)
     const kpis = await runHeadlineKpis(sql, ctx);
-    const sourcePacket = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
+    const questions = planQuestions(ctx.researchFraming);
+    const { chunks: sourcePacket, coverage, recentIds, thorough } = await buildSourcePacket(sql, v2Ctx, sources, { kpis, questions, cutoff: ctx.cutoffAt, readCore: true });
     if (!(sourcePacket as any[]).some((chunk) => FOUNDER_NEED_KEYS.includes(chunk.need))) {
       await requestFounderSources(sql, ctx, sources.map((source) => source.sourceId));
     }
 
-    const { target: evidenceTarget, floor: evidenceFloor } = evidenceTargets(ctx.runType, sources.length);
-    const batches = createSourceReaderBatches(sourcePacket as any[], {
+    const { target: evidenceTarget, floor: evidenceFloor } = evidenceTargets(ctx.runType, sources.length, process.env,
+      thorough ? sourcePacket.length : 0);
+    const batchLimits = {
       maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
       maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
-    });
+    };
+    const batches = createSourceReaderBatches(sourcePacket, batchLimits);
 
     if (!batches.length) {
       throw new Error("Source-reader has no persisted source chunks to analyze");
@@ -306,6 +314,36 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       }));
       outputs.push(...gapOutputs);
       evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+    }
+
+    // A plan question still short of facts gets one wider search and one more reader call on passages not read yet.
+    const searchedAgain = new Set<string>();
+    if (thorough) {
+      const counts = claimsPerQuestion(evidenceOutput.evidence_claims, questions);
+      const readIds = new Set(sourcePacket.map((chunk) => chunk.document_chunk_id));
+      const followUps = [];
+      for (const question of questions.filter((item) => counts[item.id] < MIN_QUESTION_CLAIMS)) {
+        searchedAgain.add(question.id);
+        const chunks = await widerQuestionPassages(sql, ctx.runId, question, recentIds, readIds, batchLimits.maxChunks);
+        for (const chunk of chunks) readIds.add(chunk.document_chunk_id);
+        const [batch] = createSourceReaderBatches(chunks, batchLimits);
+        if (batch) followUps.push({ question, batch: { ...batch, id: `question-${question.id}` } });
+      }
+      const answers = await mapWithConcurrency(followUps, ({ question, batch }) => callResearchAgent<Record<string, unknown>>({
+        sql, ctx, stageKey: "evidence_extraction",
+        taskKey: `source-reader:question:${question.id}:${sourceReaderBatchFingerprint(batch)}`,
+        taskType: "evidence_extraction_question", agentName: "source-reader", modelTier: "cheap",
+        packet: { asset: v2Ctx, batch: { id: batch.id, count: followUps.length, claim_target: batch.chunks.length + 1, focus_question_id: question.id }, source_corpus: batch.chunks },
+        promptFactory: promptFactory(batch.chunks.length + 1), perCallKeys: BATCH_KEYS,
+      }));
+      if (answers.length) {
+        // First, so the evidence cap never drops the facts this search went looking for.
+        outputs.unshift(...answers);
+        batches.unshift(...followUps.map((item) => item.batch));
+        evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+        coverage.passages_read += followUps.reduce((sum, item) => sum + item.batch.chunks.length, 0);
+        coverage.documents_read = new Set(batches.flatMap((batch) => batch.chunks.map((chunk) => chunk.source_id))).size;
+      }
     }
 
     let founderPassTaskKey: string | undefined;
@@ -360,8 +398,11 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       }
     }
 
-    // The cap leaves room for the founder pass, which is merged first.
-    let persistedEvidenceCount = await persistEvidence(sql, v2Ctx, sources, evidenceOutput, evidenceTarget + 10);
+    // Question tags come from a model: keep only the plan's own ids before they are stored.
+    for (const claim of usableClaims(evidenceOutput)) claim.question_ids = cleanQuestionIds(claim.question_ids, questions);
+    // The cap leaves room for the founder pass and question searches, which are merged first, and each batch's rounding.
+    let persistedEvidenceCount = await persistEvidence(sql, v2Ctx, sources, evidenceOutput,
+      evidenceTarget + Math.max(10, batches.length) + searchedAgain.size * batchLimits.maxChunks);
 
     if (persistedEvidenceCount < evidenceFloor) {
       // Fallback: inventory claims top up to the floor only, never to the scaled target.
@@ -376,6 +417,9 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     }
 
     await reconcileSourceGaps(sql, v2Ctx, evidenceOutput, "system:source-reader");
+    // Coverage is a report on the run; a failed write never fails the stage.
+    await recordSourceCoverage(sql, ctx.runId, coverage, thorough ? questions : [], searchedAgain)
+      .catch((error) => console.warn(`source_coverage write failed for run ${ctx.runId}:`, error));
 
     return {
       status: "success",

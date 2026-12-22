@@ -297,7 +297,7 @@ Report requests (one round per run, before drafting; none after the review) are 
 | Run cancellation | State, Sequence | `src/app/api/research-runs/[id]/cancel/route.ts`, Cancel run action in `src/app/assets/[id]/run/page.tsx` |
 | Request re-run decision (legacy pending rows only) | State, Sequence, Trust | `src/app/api/research-runs/[id]/request-reset/route.ts`, run page panel in `src/app/assets/[id]/run/page.tsx`, `team.ts` (`requestResetPlan`, `settleRerunRequests`, `rerunRequestStages`, `skipRequestRerun`) |
 | Agent harness and prompt caching | Component, Sequence, Trust | `src/lib/agent-harness/**` |
-| Research memory and evidence graph | Component, Class, Sequence | `src/lib/research/memory/**` (`filing-passages.ts`: `loadFilingPassages`, `latestFilings`, `passageScore`, `selectFilingPassages`) |
+| Research memory and evidence graph | Component, Class, Sequence | `src/lib/research/memory/**` (`core-documents.ts`: `coreDocuments`, `selectCorePassages`; `filing-passages.ts`: `loadFilingPassages`, `latestFilings`, `passageScore`, `selectFilingPassages`) |
 | Sources, ingestion and market data | Component, Deployment, Trust | `src/lib/research/sources/**`, `src/lib/ingestion/**`, `src/lib/market-data/**`, `src/lib/net.ts` (public-host check, capped reads, endpoint URLs), `src/lib/html-scan.ts` |
 | Backtesting | Component, Deployment, State, Trust | `src/lib/backtesting/**` (`framework-runner.ts:frameworkBenchmarks`), `handlers/backtest-execution.ts`, `python/backtesting/**` |
 | Repair specialist sandbox | Component, Deployment, Trust | `src/lib/research/repair/**` |
