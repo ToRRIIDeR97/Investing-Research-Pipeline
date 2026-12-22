@@ -7,6 +7,7 @@ import { FinancialAnalytics, buildFinancialAnalytics } from "../history/analytic
 import { buildStatementSummary } from "../history/statement-summary";
 import { mergeObservations } from "../reporting/data-views";
 import { buildReportFacts } from "../reporting/facts";
+import { effectivePublicationDateSql } from "../reporting/store";
 
 type Row = Record<string, any>;
 export interface ScoredArtifact { id: string; artifact_type: string; scope_key: string; artifact_version: number; content_json: any; computed?: boolean }
@@ -35,8 +36,8 @@ export async function loadRunSnapshot(sql: Sql, runId: string): Promise<RunSnaps
     ?? reviews.sort((a, b) => Number(b.content_json?.round ?? 0) - Number(a.content_json?.round ?? 0))[0]?.content_json ?? null;
   const cutoff = new Date(run.source_cutoff_at ?? run.created_at).toISOString();
   const [hygiene] = await sql`SELECT count(DISTINCT ec.id)::int AS accepted_claims,
-      count(DISTINCT ec.id) FILTER (WHERE sd.published_at > ${cutoff}::timestamptz)::int AS claims_after_cutoff,
-      count(DISTINCT ec.id) FILTER (WHERE sd.published_at IS NULL)::int AS undated_claims
+      count(DISTINCT ec.id) FILTER (WHERE ${sql.unsafe(effectivePublicationDateSql("sd"))} > ${cutoff}::timestamptz)::int AS claims_after_cutoff,
+      count(DISTINCT ec.id) FILTER (WHERE ${sql.unsafe(effectivePublicationDateSql("sd"))} IS NULL)::int AS undated_claims
     FROM evidence_claims ec JOIN evidence_links el ON el.evidence_claim_id = ec.id
     JOIN source_locations sl ON sl.id = el.source_location_id JOIN source_documents sd ON sd.id = sl.source_document_id
     WHERE ec.research_run_id = ${runId} AND ec.review_status = 'accepted'`;

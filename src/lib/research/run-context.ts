@@ -92,6 +92,7 @@ type RunRow = {
   profile_id: string | null;
   research_question: string | null;
   source_cutoff_at: string | Date | null;
+  created_at: string | Date | null;
   market_data_cutoff_at: string | Date | null;
   budget_limit_usd: string | number | null;
   forecast_years: number | null;
@@ -121,7 +122,7 @@ export async function loadRunContext(sql: Sql, runId: string): Promise<ResearchR
   const rows = await sql<RunRow[]>`
     SELECT
       rr.id, rr.run_type, rr.status, rr.asset_id, rr.profile_id,
-      rr.research_question, rr.source_cutoff_at, rr.market_data_cutoff_at,
+      rr.research_question, rr.source_cutoff_at, rr.created_at, rr.market_data_cutoff_at,
       rr.budget_limit_usd, rr.forecast_years, rr.actual_cost_usd, rr.pipeline_version, rr.metadata_json,
       a.canonical_name, a.slug,
       rp.profile_key,
@@ -167,7 +168,9 @@ export async function loadRunContext(sql: Sql, runId: string): Promise<ResearchR
     }
   }
 
-  const cutoffAt = row.source_cutoff_at ? new Date(row.source_cutoff_at) : new Date();
+  // Runs store their cutoff at creation; older rows without one fall back to the
+  // creation time so every stage, retry and resume sees the same point in time.
+  const cutoffAt = new Date(row.source_cutoff_at ?? row.created_at ?? Date.now());
   const budgetLimit = Number(row.budget_limit_usd || 0);
   const budgetSpent = Number(row.actual_cost_usd || 0);
 

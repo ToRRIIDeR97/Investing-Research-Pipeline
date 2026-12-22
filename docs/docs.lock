@@ -176,17 +176,17 @@ docs/local-development.md	src/db/migrate.ts	6d96ed068348
 
 docs/operations.md	scripts/monitor-check.ts	bba043ca4851
 
-docs/operations.md	scripts/research-store.ts	aea78a10f3a9
+docs/operations.md	scripts/research-store.ts	63043281b507
 
 docs/operations.md	scripts/storage-gc.ts	2b57a48132a8
 
-docs/operations.md	src/lib/maintenance/research-store.ts	d86ba2c31392
+docs/operations.md	src/lib/maintenance/research-store.ts	b0b98fccd766
 
 docs/operations.md	src/lib/maintenance/storage-compact.ts	b468be3ede86
 
 docs/operations.md	src/lib/maintenance/storage-gc.ts	50bd5e80dd1f
 
-docs/operations.md	src/lib/research/monitoring/monitor-check.ts	901bd09c8203
+docs/operations.md	src/lib/research/monitoring/monitor-check.ts	914c1a4ccac4
 
 docs/operations.md	src/lib/research/monitoring/monitor-score.ts	dc07c7b71f38
 
@@ -208,7 +208,7 @@ docs/security.md	src/lib/api/auth.ts	5e872c46feef
 
 docs/security.md	src/lib/html-scan.ts	d594627bc88c
 
-docs/security.md	src/lib/maintenance/research-store.ts	d86ba2c31392
+docs/security.md	src/lib/maintenance/research-store.ts	b0b98fccd766
 
 docs/security.md	src/lib/net.ts	710e42b13599
 
@@ -254,7 +254,7 @@ docs/system.md	src/lib/research/report-tabs.ts	2a4f3ec06df8
 
 docs/system.md	src/lib/research/run-bars.ts	0983b246a650
 
-docs/system.md	src/lib/research/run-context.ts	7402a73caec4
+docs/system.md	src/lib/research/run-context.ts	f337d1ca89d9
 
 docs/system.md	src/lib/research/run-flow.ts	2352348d3a0c
 
@@ -264,7 +264,7 @@ docs/system.md	src/lib/research/run-queue-error.ts	08aa739b6465
 
 docs/system.md	src/lib/research/run-queue.ts	efe9dfc3f162
 
-docs/system.md	src/lib/research/run-service.ts	e01b7f9b6e7a
+docs/system.md	src/lib/research/run-service.ts	ac8e294ab24c
 
 docs/system.md	src/lib/research/run-status.ts	089467e1c966
 

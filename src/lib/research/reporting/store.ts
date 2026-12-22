@@ -19,6 +19,18 @@ export function isPointInTimeRun(run: { run_type?: string | null; source_cutoff_
   return new Date(run.created_at).getTime() - new Date(run.source_cutoff_at).getTime() > 24 * 60 * 60 * 1000;
 }
 
+/**
+ * SQL expression for a source document's publication date. Generated documents (Yahoo market snapshot, FRED DGS10,
+ * FRED FX series, World Bank context) have no publication date of their own: corpus.ts stores their retrieval time
+ * as published_at and the same value in metadata_json.retrieved_at. Treat that stamp as undated (NULL) so the
+ * undated-document rule applies; any other published_at, including a real date after the cutoff, stays as stored.
+ */
+export function effectivePublicationDateSql(alias = "sd"): string {
+  const publishedAt = `${alias}.published_at`;
+  const retrievedAt = `${alias}.metadata_json->>'retrieved_at'`;
+  return `(CASE WHEN ${retrievedAt} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' AND ${publishedAt} = (${retrievedAt})::timestamptz THEN NULL ELSE ${publishedAt} END)`;
+}
+
 /** Report inputs that the document embeds and hashes but no model packet carries: code-built displays such as the stock rating. */
 export const MODEL_HIDDEN_REPORT_TYPES = ["stock_rating"];
 /** The artifacts a model packet may carry. */
@@ -44,7 +56,7 @@ export async function loadReportInputs(sql: Sql, runId: string, cutoff: string,
   const keepUndated = !isPointInTimeRun(run);
   const claims = options.evidence === false ? [] : await sql`
     SELECT DISTINCT ON (ec.id) ec.id, ec.claim_text, sd.title AS source_title, sd.url,
-      sd.published_at, el.quoted_text AS quote,
+      ${sql.unsafe(effectivePublicationDateSql("sd"))} AS published_at, el.quoted_text AS quote,
       concat('Source ', sd.id::text, ', page ', COALESCE(sl.page_start::text, 'n/a'), ', chars ',
         COALESCE(sl.char_start::text, 'n/a'), '-', COALESCE(sl.char_end::text, 'n/a')) AS location
     FROM evidence_claims ec JOIN evidence_links el ON el.evidence_claim_id = ec.id
@@ -52,7 +64,7 @@ export async function loadReportInputs(sql: Sql, runId: string, cutoff: string,
     JOIN source_documents sd ON sd.id = sl.source_document_id
     WHERE ec.research_run_id = ${runId} AND ec.review_status = 'accepted'
       AND el.support_type IN ('supports', 'calculation_source')
-      AND (sd.published_at <= ${cutoff}::timestamptz OR (${keepUndated} AND sd.published_at IS NULL)) AND sd.url ~ '^https?://'
+      AND (${sql.unsafe(effectivePublicationDateSql("sd"))} <= ${cutoff}::timestamptz OR (${keepUndated} AND ${sql.unsafe(effectivePublicationDateSql("sd"))} IS NULL)) AND sd.url ~ '^https?://'
       AND length(trim(COALESCE(el.quoted_text, ''))) > 0
     ORDER BY ec.id, el.confidence DESC NULLS LAST, el.id
   `;
