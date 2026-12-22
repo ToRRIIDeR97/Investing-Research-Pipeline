@@ -10,6 +10,8 @@ import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
 import { FramingEditor, type FramingEdits } from "@/components/framing-editor";
 import { pollTick, qualityNeedsRefresh, qualityRefreshKey, runProgressIsLive } from "@/lib/research/run-polling";
+import { listRows } from "@/lib/research/reporting/data-views";
+import { safeUrl } from "@/lib/research/reporting/presentation.mjs";
 import { Card, Tag } from "@/components/ui/primitives";
 import { runStatusWord, stateTone, statusTone } from "@/lib/research/run-status";
 import { flowStep, formatEstimate, phaseProgress, runFeed, runNow, type RunEstimate } from "@/lib/research/run-flow";
@@ -148,6 +150,9 @@ interface TimelineEvent {
   detail: string;
   status: string;
 }
+
+// The run page lists at most this many agent traces and model calls, newest first (#130).
+const THEATER_ROW_LIMIT = 200;
 
 function humanize(value: string | null | undefined) {
   return value ? value.replace(/_/g, " ") : "unknown";
@@ -628,20 +633,20 @@ export default function RunResearchPage() {
         await Promise.all([
           fetch(`/api/research-runs/${id}`),
           fetch(`/api/research-runs/${id}/sources?summary=1`),
-          fetch(`/api/research-runs/${id}/agent-traces?summary=1`),
-          fetch(`/api/research-runs/${id}/model-calls?summary=1`),
+          fetch(`/api/research-runs/${id}/agent-traces?summary=1&limit=${THEATER_ROW_LIMIT}`),
+          fetch(`/api/research-runs/${id}/model-calls?summary=1&limit=${THEATER_ROW_LIMIT}`),
           fetch(`/api/research-runs/${id}/backtests?summary=1`),
         ]);
 
       if (!runRes.ok) throw new Error("Unable to refresh this run.");
       const data = await runRes.json();
-      const sources = sourcesRes.ok ? await sourcesRes.json() : [];
-      const traces = tracesRes.ok ? await tracesRes.json() : [];
-      const modelCalls = modelCallsRes.ok ? await modelCallsRes.json() : [];
-      const backtests = backtestsRes.ok ? await backtestsRes.json() : [];
+      const sourceRows = listRows<SourceDocument>(sourcesRes.ok ? await sourcesRes.json() : []);
+      const traceRows = listRows<AgentTrace>(tracesRes.ok ? await tracesRes.json() : []);
+      const modelCallRows = listRows<ModelCall>(modelCallsRes.ok ? await modelCallsRes.json() : []);
+      const backtestRows = listRows<BacktestRun>(backtestsRes.ok ? await backtestsRes.json() : []);
       // The gates are about twenty queries; they are re-evaluated only when the run has moved (or every 30 s).
-      const qualityKey = qualityRefreshKey(data, { sources: Array.isArray(sources) ? sources.length : 0,
-        modelCalls: Array.isArray(modelCalls) ? modelCalls.length : 0, backtests: Array.isArray(backtests) ? backtests.length : 0 });
+      const qualityKey = qualityRefreshKey(data, { sources: sourceRows.length,
+        modelCalls: modelCallRows.length, backtests: backtestRows.length });
       const lastQuality = qualityShown.current?.runId === id ? qualityShown.current : null;
       const qualityRes = qualityNeedsRefresh(lastQuality, qualityKey) ? await fetch(`/api/research-runs/${id}/quality`) : null;
       const qualityData = qualityRes?.ok ? await qualityRes.json() : undefined;
@@ -690,7 +695,7 @@ export default function RunResearchPage() {
           started_at: t.started_at,
           completed_at: t.completed_at,
         })),
-        sourceCount: Array.isArray(sources) ? sources.length : 0,
+        sourceCount: sourceRows.length,
         exportCount: data.metadata_json?.export_count || 0,
         totalCost: parseFloat(data.actual_cost_usd || "0"),
         createdAt: data.created_at,
@@ -699,10 +704,10 @@ export default function RunResearchPage() {
       });
 
       setTheater({
-        sources: Array.isArray(sources) ? sources : [],
-        traces: Array.isArray(traces) ? traces : [],
-        modelCalls: Array.isArray(modelCalls) ? modelCalls : [],
-        backtests: Array.isArray(backtests) ? backtests : [],
+        sources: sourceRows,
+        traces: traceRows,
+        modelCalls: modelCallRows,
+        backtests: backtestRows,
       });
       if (qualityRes) {
         // A failed evaluation clears the panel and is retried on the next poll.
@@ -958,7 +963,7 @@ export default function RunResearchPage() {
         <div className={ui.grid}>
           <RunDetails progress={progress} theater={theater} quality={quality} messages={messages} />
           <Card flush className={ui.s6} title="Sources" action={<span className={styles.count}>{theater.sources.length}</span>}>
-            <div className={styles.scroll}>{theater.sources.length ? theater.sources.map((source) => <div key={source.id} className={ui.row}><div><div className={ui.rowTitle}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="hover:underline">{source.title}</a> : source.title}</div><p className={ui.rowMeta}>{[humanize(source.source_type), source.publisher].filter(Boolean).join(" · ")}</p></div></div>) : <p className={ui.empty}>No sources attached.</p>}</div>
+            <div className={styles.scroll}>{theater.sources.length ? theater.sources.map((source) => <div key={source.id} className={ui.row}><div><div className={ui.rowTitle}>{safeUrl(source.url) ? <a href={safeUrl(source.url)!} target="_blank" rel="noreferrer" className="hover:underline">{source.title}</a> : source.title}</div><p className={ui.rowMeta}>{[humanize(source.source_type), source.publisher].filter(Boolean).join(" · ")}</p></div></div>) : <p className={ui.empty}>No sources attached.</p>}</div>
             <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" aria-label="Upload source file" />
             {showLinkInput && <form className={`${ui.form} ${ui.tileBody}`} onSubmit={(event) => { event.preventDefault(); handleLinkAttach(); }}><label className={ui.field}>Source URL<input type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} required disabled={isUploading} /></label><div className="flex gap-3"><button className={ui.primary} disabled={isUploading || !linkUrl.trim()}>Attach source</button><button type="button" className={ui.secondary} onClick={() => { setShowLinkInput(false); setLinkUrl(""); }}>Cancel</button></div></form>}
             <div className={ui.actions}><button className={ui.textLink} onClick={() => setShowLinkInput(!showLinkInput)} disabled={isUploading}>Attach link</button><button className={ui.secondary} onClick={() => fileInputRef.current?.click()} disabled={isUploading}>{isUploading ? "Attaching…" : "Attach file"}</button></div>
