@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 450" role="img" font-family="sans-serif"><title>Audit fixes: current and proposed behaviour</title><rect width="680" height="450" fill="#fff"/><text x="250" y="30" text-anchor="middle" font-size="14">Current</text><text x="520" y="30" text-anchor="middle" font-size="14">Proposed</text>
+<text x="30" y="78" font-size="14">Numbers</text>
+<rect x="140" y="46" width="220" height="56" rx="8" fill="#FAEEDA" stroke="#854F0B"/><text x="250" y="70" text-anchor="middle" font-size="14">Cutoff-day close visible</text><text x="250" y="89" text-anchor="middle" font-size="12">FX and ADS steps skipped</text>
+<rect x="410" y="46" width="220" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/><text x="520" y="70" text-anchor="middle" font-size="14">Only final closes used</text><text x="520" y="89" text-anchor="middle" font-size="12">One currency and share basis</text>
+<path d="M364 74H402m-6-5l6 5l-6 5" fill="none" stroke="#555"/>
+<text x="30" y="158" font-size="14">Workflow</text>
+<rect x="140" y="126" width="220" height="56" rx="8" fill="#FAEEDA" stroke="#854F0B"/><text x="250" y="150" text-anchor="middle" font-size="14">Optional stage fails the run</text><text x="250" y="169" text-anchor="middle" font-size="12">Empty model list loops</text>
+<rect x="410" y="126" width="220" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/><text x="520" y="150" text-anchor="middle" font-size="14">Stage skipped with reason</text><text x="520" y="169" text-anchor="middle" font-size="12">Configuration error at once</text>
+<path d="M364 154H402m-6-5l6 5l-6 5" fill="none" stroke="#555"/>
+<text x="30" y="238" font-size="14">Context</text>
+<rect x="140" y="206" width="220" height="56" rx="8" fill="#FAEEDA" stroke="#854F0B"/><text x="250" y="230" text-anchor="middle" font-size="14">Cutoff moves per stage</text><text x="250" y="249" text-anchor="middle" font-size="12">Foreign filings missed</text>
+<rect x="410" y="206" width="220" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/><text x="520" y="230" text-anchor="middle" font-size="14">Cutoff fixed at creation</text><text x="520" y="249" text-anchor="middle" font-size="12">20-F, 40-F, 6-K covered</text>
+<path d="M364 234H402m-6-5l6 5l-6 5" fill="none" stroke="#555"/>
+<text x="30" y="318" font-size="14">Sources</text>
+<rect x="140" y="286" width="220" height="56" rx="8" fill="#FAEEDA" stroke="#854F0B"/><text x="250" y="310" text-anchor="middle" font-size="14">One search fails the stage</text><text x="250" y="329" text-anchor="middle" font-size="12">Store pushes to public</text>
+<rect x="410" y="286" width="220" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/><text x="520" y="310" text-anchor="middle" font-size="14">Failure recorded as a gap</text><text x="520" y="329" text-anchor="middle" font-size="12">Push needs private remote</text>
+<path d="M364 314H402m-6-5l6 5l-6 5" fill="none" stroke="#555"/>
+<text x="30" y="398" font-size="14">API and UI</text>
+<rect x="140" y="366" width="220" height="56" rx="8" fill="#FAEEDA" stroke="#854F0B"/><text x="250" y="390" text-anchor="middle" font-size="14">User memos overwritten</text><text x="250" y="409" text-anchor="middle" font-size="12">Finished runs polled</text>
+<rect x="410" y="366" width="220" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56"/><text x="520" y="390" text-anchor="middle" font-size="14">Only own record updated</text><text x="520" y="409" text-anchor="middle" font-size="12">Polling stops when done</text>
+<path d="M364 394H402m-6-5l6 5l-6 5" fill="none" stroke="#555"/>
+</svg>
