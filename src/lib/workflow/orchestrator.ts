@@ -10,7 +10,7 @@ import { getStageOutputContract } from "@/lib/research/stage-contracts";
 import { FOUNDER_GAP_ERROR } from "@/lib/research/handlers/evidence-extraction";
 import { getTeamRequests, rerunRequestStages, skipRequestRerun } from "@/lib/research/team";
 import { getAllStagesForRun, getStageConfig } from "./stages";
-import { evaluateResearchQuality } from "./quality-gates";
+import { evaluateResearchQuality, type ResearchQualityGateResult } from "./quality-gates";
 import {
   validateStageCompletion,
   validateSourceLinks,
@@ -222,10 +222,10 @@ export async function advanceStage(
         await failRun(runId, `Stage "${currentStage.stage_key}" exceeded budget: $${spent.toFixed(2)} > $${limit.toFixed(2)}`);
         return { success: false, action: "fail_run", error: "Budget exceeded" };
       } else {
-        // Skip and continue
+        // Skip and continue: the stage is skipped (reason kept) so its dependents and the human gate can proceed.
         await sql`
           UPDATE research_stages
-          SET status = 'failed',
+          SET status = 'skipped',
               failure_reason = ${`Budget exceeded: $${spent.toFixed(2)} > $${limit.toFixed(2)}`},
               completed_at = NOW(),
               updated_at = NOW()
@@ -244,23 +244,26 @@ export async function advanceStage(
     validation = await validateStageCompletion(runId, currentStage.stage_key);
   }
   if (validation.valid && config?.validationRules && config.validationRules.length > 0) {
+    // The quality data is loaded at most once per stage validation, however many rules read it.
+    let loadedQuality: Promise<ResearchQualityGateResult> | undefined;
+    const quality = () => (loadedQuality ??= evaluateResearchQuality(runId));
     for (const rule of config.validationRules) {
       let ruleResult: ValidationResult;
       switch (rule) {
         case "source_validation":
-          ruleResult = await validateSourceDepth(runId);
+          ruleResult = await validateSourceDepth(runId, await quality());
           break;
         case "analysis_coverage_validation":
-          ruleResult = await validateAnalysisCoverage(runId);
+          ruleResult = await validateAnalysisCoverage(runId, await quality());
           break;
         case "valuation_depth_validation":
-          ruleResult = await validateValuationDepth(runId);
+          ruleResult = await validateValuationDepth(runId, await quality());
           break;
         case "review_outcome_validation":
-          ruleResult = await validateReviewOutcome(runId);
+          ruleResult = await validateReviewOutcome(runId, await quality());
           break;
         case "human_review_validation":
-          ruleResult = await validateHumanReviewOutcome(runId);
+          ruleResult = await validateHumanReviewOutcome(runId, await quality());
           break;
         case "source_link_validation":
           ruleResult = await validateSourceLinks(runId);
@@ -349,10 +352,10 @@ export async function advanceStage(
       await pauseForHumanReview(runId, `Stage "${currentStage.stage_key}" needs human input: ${validation.errors.join("; ")}`);
       return { success: true, action: "pause_for_human" };
     } else {
-      // skip_and_continue
+      // skip_and_continue: skipped, not failed, so dependents and the human gate are not blocked.
       await sql`
         UPDATE research_stages
-        SET status = 'failed',
+        SET status = 'skipped',
             failure_reason = ${`Failed after ${maxRetries} retries: ${validation.errors.join("; ")}`},
             validation_result_json = ${sql.json(validation as any)},
             completed_at = NOW(),
@@ -710,7 +713,7 @@ export async function startNextStage(
       LIMIT 1
     `;
     if (!depStage[0] || depStage[0].status !== "completed") {
-      await failRun(runId, "Asset valuation requires completed operating_scenarios stage.");
+      await failRun(runId, "Asset valuation requires completed operating_scenarios stage.", "needs_more_work");
       return undefined;
     }
   }
@@ -973,18 +976,14 @@ export async function completeRun(runId: string): Promise<void> {
   const validation = await validateCompletionCriteria(runId);
   const quality = await evaluateResearchQuality(runId);
 
-  if (!validation.valid) {
-    throw new Error(
-      `Cannot complete run — completion criteria not met: ${validation.errors.join("; ")}`
-    );
-  }
-
-  if (quality.status !== "pass") {
+  // A skipped export or refresh schedule (skip_and_continue) leaves the criteria unmet: the run stops for more work.
+  if (!validation.valid || quality.status !== "pass") {
     await sql`
       UPDATE research_runs
       SET status = 'needs_more_work',
           completed_at = NOW(),
           updated_at = NOW(),
+          failure_reason = ${validation.valid ? null : `Completion criteria not met: ${validation.errors.join("; ")}`},
           metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object' THEN metadata_json ELSE '{}'::jsonb END) || ${sql.json({
             completion_validation: validation as any,
             quality_gate: quality as any,
@@ -1014,16 +1013,26 @@ export async function resumeResearchRun(runId: string) {
     if (!run || Number(run.pipeline_version) !== CURRENT_PIPELINE_VERSION || !["needs_more_work", "failed"].includes(run.status)) return;
     const active = await tx`SELECT id FROM research_run_jobs WHERE research_run_id = ${runId} AND status IN ('queued', 'running') LIMIT 1`;
     if (active.length) return;
-    const stages = await tx`
-      SELECT id, stage_key, stage_order, status FROM research_stages
-      WHERE research_run_id = ${runId} AND status IN ('failed', 'running', 'waiting_for_human')
+    const allStages = await tx`
+      SELECT id, stage_key, stage_order, status, failure_reason FROM research_stages
+      WHERE research_run_id = ${runId}
       ORDER BY stage_order
     `;
+    // A delivery stage skipped after failing counts like a failed one; a run-type skip carries its own reason.
+    const failedDelivery = (stage: (typeof allStages)[number]) => {
+      const reason = String(stage.failure_reason || "");
+      return stage.status === "skipped" && (stage.stage_key === "export" || stage.stage_key === "refresh_schedule")
+        && Boolean(reason) && !reason.startsWith("Skipped for run type:");
+    };
+    const stages = allStages.filter((stage) =>
+      ["failed", "running", "waiting_for_human"].includes(String(stage.status)) || failedDelivery(stage));
     if (!stages.length) throw new Error("Cannot resume: expected failed stages and no active stage");
     // A gate left open waits for its reviewer again; no handler can run human_review, so it is never restarted.
     const gate = stages[0].status === "waiting_for_human" || stages[0].stage_key === "human_review";
     // A stopped run cannot have active stages; these were left by an interrupted transition.
-    const leftActive = stages.filter((stage, i) => stage.status !== "failed" && !(gate && i === 0)).map((stage) => String(stage.id));
+    const leftActive = stages
+      .filter((stage, i) => stage.status !== "failed" && !failedDelivery(stage) && !(gate && i === 0))
+      .map((stage) => String(stage.id));
     if (leftActive.length) await tx`
       UPDATE research_stages SET status = 'failed', failure_reason = 'Left active when the run stopped',
         completed_at = NOW(), updated_at = NOW()
@@ -1041,12 +1050,18 @@ export async function resumeResearchRun(runId: string) {
           started_at = NOW(), completed_at = NULL, updated_at = NOW()
       WHERE id = ${stages[0].id}
     `;
-    await tx`
+    // A reopened export invalidates its follow-on schedule even when that stage was marked completed.
+    const reopened = allStages
+      .filter((stage) => stage.stage_order > stages[0].stage_order && (
+        stage.status === "failed" || stage.status === "cancelled" || failedDelivery(stage)
+        || (stages[0].stage_key === "export" && stage.stage_key === "refresh_schedule")
+      ))
+      .map((stage) => String(stage.id));
+    if (reopened.length) await tx`
       UPDATE research_stages
       SET status = 'pending', failure_reason = NULL, started_at = NULL,
           completed_at = NULL, validation_result_json = NULL, transient_failures = 0, last_transient_error = NULL, updated_at = NOW()
-      WHERE research_run_id = ${runId} AND stage_order > ${stages[0].stage_order}
-        AND status IN ('failed', 'cancelled')
+      WHERE id = ANY(${reopened}::uuid[])
     `;
     await tx`
       UPDATE research_runs

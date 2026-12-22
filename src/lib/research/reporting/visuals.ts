@@ -3,6 +3,7 @@ import type { ReportArtifact, ReportDocument } from './report';
 import { resolveTable } from './tables';
 import { calculateValuationSchedule } from '../valuation/schedules';
 import { withheldValuationReason } from '../valuation/contracts';
+import { columnKind } from '../history/column-kind';
 
 const text = z.string().min(1).max(240);
 const observed = { artifact_id:z.string().min(1), path:z.string(), unit:z.string().min(1), currency:z.string(), reporting_basis:z.string(), periodicity:z.string() };
@@ -26,11 +27,14 @@ export const ReportVisual = z.discriminatedUnion('kind', [
   z.object({ kind:z.literal('ratio'), title:text, caption:z.string().max(400), ...observed, numerator:Line, denominator:Line }).strict(),
   z.object({ kind:z.literal('scenarios'), title:text, caption:z.string().max(400), artifact_id:z.string().min(1), metric:z.string().min(1), unit:z.string() }).strict(),
   z.object({ kind:z.literal('valuation_bridge'), title:text, caption:z.string().max(400), artifact_id:z.string().min(1), scenario:z.enum(['bear','base','bull']) }).strict(),
+  // A trend from a financial_analytics table ({columns, rows}, one row per period): each line names a column, and a segment for the segments tables.
+  z.object({ kind:z.literal('analytics'), title:text, caption:z.string().max(400), artifact_id:z.string().min(1), table:z.string().min(1),
+    lines:z.array(z.object({ label:z.string().min(1).max(60), column:z.string().min(1), segment:z.string().nullable() }).strict()).min(1).max(6), stacked:z.boolean() }).strict(),
 ]);
 export type VisualSpec = z.infer<typeof ReportVisual>;
 export type HistoryVisual = Extract<VisualSpec,{kind:'history'}>;
-export type ChartVisual = Extract<VisualSpec,{kind:'series'|'ratio'|'scenarios'|'valuation_bridge'}>;
-export const QUANTITATIVE_VISUALS: string[] = ['history','series','ratio','scenarios','valuation_bridge'];
+export type ChartVisual = Extract<VisualSpec,{kind:'series'|'ratio'|'scenarios'|'valuation_bridge'|'analytics'}>;
+export const QUANTITATIVE_VISUALS: string[] = ['history','series','ratio','scenarios','valuation_bridge','analytics'];
 type ObservedSpec = Extract<VisualSpec,{kind:'history'|'series'|'ratio'}>;
 type Dims = { segment:string|null; geography:string|null };
 const dim = (v:unknown) => v == null || v === '' ? null : String(v);
@@ -214,11 +218,66 @@ function valuationBridge(spec: Extract<VisualSpec,{kind:'valuation_bridge'}>, ar
       `Equity value divided by ${calc.diluted_shares.toLocaleString('en-US',{maximumFractionDigits:1})} million diluted shares gives ${calc.value_per_share.toLocaleString('en-US',{maximumFractionDigits:2})} ${calc.currency} a share today.`] };
 }
 
-/** Every number of a series, ratio, scenario or bridge chart comes from here. */
+const KIND_UNIT: Record<string, string> = { ratio:'%', x:'x', days:'days', shares:'million shares' };
+
+/**
+ * A trend read from a financial_analytics table: the code-computed pack's {columns, rows}, one row per period (and per
+ * segment in the segments tables). Lines must share a unit; ratios and multiples (capex/D&A, FCF/net income) may share
+ * one chart, drawn as multiples. A missing value stays missing.
+ */
+function analyticsSeries(spec: Extract<VisualSpec,{kind:'analytics'}>, artifacts: ReportArtifact[]): BuiltVisual {
+  const artifact = storedArtifact(spec.artifact_id, artifacts, ['financial_analytics']);
+  const table = resolveTable({ title: spec.title, artifact_id: artifact.id, path: spec.table.replace(/^financial_analytics\./, '') }, artifacts) as { columns?: unknown; rows?: unknown };
+  if (!table || !Array.isArray(table.columns) || !Array.isArray(table.rows)) throw new Error(`financial_analytics ${spec.table} is not a {columns, rows} table`);
+  const columns = table.columns as string[];
+  const periodColumn = columns.includes('period') ? 'period' : columns.includes('fiscal_year') ? 'fiscal_year' : null;
+  if (!periodColumn) throw new Error(`financial_analytics ${spec.table} has no period column`);
+  const at = (name: string) => columns.indexOf(name);
+  const segmented = columns.includes('segment');
+  for (const line of spec.lines) {
+    if (at(line.column) < 0 || line.column === periodColumn || line.column === 'segment') throw new Error(`financial_analytics ${spec.table} has no numeric column ${line.column}; its columns are ${columns.join(', ')}`);
+    if (segmented !== Boolean(line.segment)) throw new Error(segmented ? `Name the segment of line ${line.label}: ${spec.table} has one row per segment` : `${spec.table} has no segments; set segment null`);
+  }
+  const ids = spec.lines.map(l => `${l.column}|${l.segment ?? ''}`);
+  if (new Set(ids).size !== ids.length) throw new Error('Duplicate chart series');
+  const kinds = [...new Set(spec.lines.map(l => columnKind(l.column)))];
+  const multiples = kinds.every(k => k === 'ratio' || k === 'x') && kinds.length > 1;
+  if (kinds.length > 1 && !multiples) throw new Error(`Chart lines mix units (${kinds.join(', ')}); chart one unit at a time`);
+  if (spec.stacked && (new Set(spec.lines.map(l => l.column)).size > 1 || !segmented)) throw new Error('A stacked analytics chart stacks the segments of one column');
+  const rows = (table.rows as unknown[][]).filter(Array.isArray);
+  const segmentNames = segmented ? new Set(rows.map(r => String(r[at('segment')]))) : null;
+  for (const line of spec.lines) if (segmentNames && !segmentNames.has(String(line.segment))) throw new Error(`Unknown segment ${line.segment}; segments are ${[...segmentNames].join(', ')}`);
+  const periods = [...new Set(rows.map(r => String(r[at(periodColumn)])))].sort();
+  const value = (period: string, line: (typeof spec.lines)[number]) => {
+    const row = rows.find(r => String(r[at(periodColumn)]) === period && (!segmented || String(r[at('segment')]) === line.segment));
+    const v = row?.[at(line.column)];
+    if (v != null && !finite(v)) throw new Error(`Invalid value in ${spec.table}.${line.column}`);
+    return finite(v) ? v : null;
+  };
+  const kind = multiples ? 'x' : kinds[0];
+  const money = kind === 'money';
+  const currency = (artifact.content_json as { currency?: string | null }).currency ?? null;
+  const unit = money ? `${currency ?? 'currency'} millions` : KIND_UNIT[kind] ?? kind;
+  const scale = kind === 'ratio' ? 100 : 1;
+  const show = (v: number | null, k: string) => v == null ? 'Not available'
+    : k === 'ratio' ? percent(v) : k === 'x' ? `${v.toLocaleString('en-US',{maximumFractionDigits:2})}x`
+    : `${v.toLocaleString('en-US',{maximumFractionDigits:2})} ${money ? unit : KIND_UNIT[k] ?? k}`;
+  const points = periods.map(period => ({ key:period, period,
+    values:spec.lines.map(l => { const v = value(period, l); return v == null ? null : v * scale; }),
+    exact:spec.lines.map(l => show(value(period, l), columnKind(l.column))) }));
+  if (spec.stacked && points.some(p => p.values.some(v => v != null && v < 0))) throw new Error('A stacked chart cannot show negative values');
+  if (observedPeriods(points) < 2) throw new Error('Chart needs at least two observed periods');
+  const labels = spec.lines.map(l => l.label);
+  return { display:spec.stacked ? 'stacked' : 'lines', category:'Period', labels, columns:labels, unit, points,
+    notes:[`From financial_analytics.${spec.table.replace(/^financial_analytics\./, '')}, computed by code from the captured statements${multiples ? '; ratios are drawn as multiples (0.5x = 50%)' : ''}.`] };
+}
+
+/** Every number of a series, ratio, scenario, bridge or analytics chart comes from here. */
 export function buildVisual(visual: ChartVisual, artifacts: ReportArtifact[], cutoff?: string): BuiltVisual {
   if (visual.kind === 'series') return lineSeries(visual, artifacts, cutoff);
   if (visual.kind === 'ratio') return ratioSeries(visual, artifacts, cutoff);
   if (visual.kind === 'scenarios') return scenarioSeries(visual, artifacts);
+  if (visual.kind === 'analytics') return analyticsSeries(visual, artifacts);
   return valuationBridge(visual, artifacts);
 }
 

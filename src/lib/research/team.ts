@@ -41,6 +41,7 @@ export type TeamAnswer = {
  * `source_searched`: the collector already searched for this request, so it is never searched again.
  * `rework_stage`: a review finding sent this analysis stage back; code asks for its rerun, and `reworked`
  * records that the rerun was granted, so the request is then answered instead of rerun again.
+
  */
 export type TeamRequest = Request & { id: string; response?: TeamAnswer; source_searched?: boolean;
   rework_stage?: ReworkStage; section_id?: string; reworked?: boolean };

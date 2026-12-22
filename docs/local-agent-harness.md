@@ -93,9 +93,10 @@ Pricing: a model missing from `PRICING_DB`, or an alias, is priced as its family
 
 Fallbacks: a stage model falls back only to `RESEARCH_STAGE_<KEY>_FALLBACK_MODEL`, and a tier model only to `RESEARCH_<TIER>_FALLBACK_MODEL` (none when unset). A stage pinned to one model never inherits its tier's fallback. Other models keep the agent's own fallback rules.
 
-Effort (anthropic-direct only), first match wins: `RESEARCH_STAGE_<KEY>_EFFORT`, `RESEARCH_<TIER>_EFFORT`, `RESEARCH_EFFORT`, then the tier default.
+Effort (anthropic-direct only), first match wins: `RESEARCH_STAGE_<KEY>_EFFORT`, the stage's code default (`STAGE_EFFORT_DEFAULTS` in `model-tiering.ts`), `RESEARCH_<TIER>_EFFORT`, `RESEARCH_EFFORT`, then the tier default.
 
 - **Tier defaults:** premium `high`, mid `medium`, cheap `low`.
+- **Stage default:** `operating_scenarios` runs at `medium`. At `high` its hidden thinking used up the 65,536-token cap and the doubled retry spent 121,702 tokens.
 - **Values:** `low`, `medium`, `high`, `xhigh` or `max`. `default` sends none, leaving the model's own default (`medium` on Opus 5.5 and Haiku 5.5, `high` on Sonnet 5.5).
 - **Wire shape:** the request sends `output_config: {effort, format}` and `thinking: {type: "adaptive"}`. It never sends `budget_tokens`, which Claude 5.5 models reject with a 400.
 - **Turning it off:** `RESEARCH_ANTHROPIC_EFFORT=0`.
@@ -147,7 +148,7 @@ Prompt layout follows the same order on every provider, so DeepSeek and OpenCode
 
 For Claude models, `anthropic-direct` sends the task's output schema as `output_config.format` ([Anthropic structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)), so the model can't return the wrong shape. `src/lib/agent-harness/providers/anthropic-schema.ts` converts the contract's JSON schema to the subset the API accepts: every object is closed, and length, range, `pattern`, `maxItems` and `minItems` above 1 are dropped. The runner still parses, validates against the full zod contract and repairs as before, so dropped constraints are still enforced.
 
-A schema stays plain text when it can't be expressed: open objects or records (`additionalProperties` that isn't `false`, `propertyNames`), recursive `$ref`, more than 24 optional properties or more than 16 union-typed schemas. Today that covers the valuation, operating-scenario and reviewer contracts and every registry default schema. If the API rejects a schema with a 400 (for example "Schema is too complex for compilation"), the provider resends the request once without `output_config` and doesn't send that schema again until the process restarts. Each pass records `structuredOutput: { sent, fallback }` under `model_call_logs.response_metadata_json.provider_requests[]`.
+A schema stays plain text when it can't be expressed: open objects or records (`additionalProperties` that isn't `false`, `propertyNames`), recursive `$ref`, more than 24 optional properties or more than 16 union-typed schemas. Today that covers the valuation, operating-scenario and reviewer contracts and every registry default schema. If the API rejects a schema with a 400 (for example "Schema is too complex for compilation"), the provider resends the request once without the schema (`output_config.format`) and, if that request is accepted, doesn't send the schema again until the process restarts. A 400 about another `output_config` field, such as effort, isn't treated as a schema rejection. Each pass records `structuredOutput: { sent, fallback }` under `model_call_logs.response_metadata_json.provider_requests[]`.
 
 OpenCode Go (including Qwen and MiniMax on `/messages`), OpenAI-compatible providers and the mock never send `output_config`.
 
@@ -225,7 +226,9 @@ Retries:
 
 - Rate limits, timeouts, dropped connections, malformed streams, exhausted output and server errors are retried, and the next attempt may go to the agent's fallback model. Server errors include HTTP 5xx, Anthropic's 529 and its mid-stream `overloaded_error` and `api_error` events, and OpenCode's 400 "Upstream request failed". A mid-stream `rate_limit_error` counts as a rate limit.
 - Server errors and rate limits wait `RESEARCH_OVERLOAD_RETRY_DELAY_MS` (5 s) before the second attempt, doubling after that; other retries wait `RESEARCH_RETRY_BASE_DELAY_MS`, doubling. A `retry-after` header sets the wait instead. Waits are capped at 60 s and end early when the run is aborted.
-- A reply cut off at its output limit (`max_tokens` or `length`) that doesn't parse isn't repaired: the next attempt regenerates with twice the limit. Claude models are capped at 128,000 output tokens (64,000 for Claude Haiku 4.5).
+- A reply cut off at its output limit (`max_tokens` or `length`) that doesn't parse isn't repaired: the next attempt regenerates with twice the limit. Claude models are capped at 128,000 output tokens (64,000 for Claude Haiku 4.5). A model with no documented cap keeps its configured limit but is never doubled past `RESEARCH_UNKNOWN_MODEL_OUTPUT_CAP` (65,536), so with that default a long-output stage on such a model gets no larger retry.
+- Attempts stop early when the next one would repeat a paid request that can't do better: the same model at an output limit it already used up, or a second reply with no usable JSON after its repair.
+- An agent whose model settings are all empty fails with `invalid_request` before any request is sent.
 - Authentication, quota, invalid requests, context limits and schema failures after repair aren't retried.
 - The built-in fallback models (`deepseek-v4-pro`, `qwen3.7-plus`) are OpenCode Go model IDs, so `anthropic-direct` doesn't use them. A `RESEARCH_<AGENT>_FALLBACK_MODEL` you set still applies.
 
