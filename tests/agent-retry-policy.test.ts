@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ProviderError, ResearchAgentRunError } from "../src/lib/agent-harness/errors";
-import { FULL_TASK_REPAIR_CHARS, runResearchAgent } from "../src/lib/agent-harness/runner";
+import { attemptTimeoutMs, FULL_TASK_REPAIR_CHARS, runResearchAgent } from "../src/lib/agent-harness/runner";
 import { AnthropicCompatibleProvider } from "../src/lib/agent-harness/providers/anthropic-compatible";
 import { OpenAICompatibleProvider } from "../src/lib/agent-harness/providers/openai-compatible";
 import type { ModelEvent, ModelProvider, ModelRequest } from "../src/lib/agent-harness/types";
@@ -150,6 +150,46 @@ test("a model without a documented cap escalates no further than RESEARCH_UNKNOW
     await assert.rejects(runResearchAgent({ agentName: "asset-classifier", title: "unknown cap", taskPacket: {}, provider,
       policy: { maxAttempts: 4, retryBaseDelayMs: 1, maxOutputTokens: 32_768 } }));
     assert.deepEqual(provider.requests.map((request) => request.maxTokens), [32_768, 65_536]);
+  });
+});
+
+test("once a call runs out of output, later calls in its scope start at the raised limit", async () => {
+  await withEnv({ RESEARCH_ALL_AGENTS_MODEL: "some-open-model", RESEARCH_UNKNOWN_MODEL_OUTPUT_CAP: undefined }, async () => {
+    const provider = new ScriptedProvider((request) => request.maxTokens! < 32_768
+      ? textResponse('{"selected_profile_key":"op', "length", request.maxTokens)
+      : textResponse(JSON.stringify(classifierOutput)));
+    const call = (limitScope?: string) => runResearchAgent({ agentName: "asset-classifier", title: "batch", taskPacket: {}, provider,
+      ...(limitScope ? { limitScope } : {}), policy: { maxAttempts: 2, retryBaseDelayMs: 1, maxOutputTokens: 16_384 } });
+    const limits = async (run: () => Promise<unknown>) => {
+      const before = provider.requests.length;
+      await run();
+      return provider.requests.slice(before).map((request) => request.maxTokens);
+    };
+    assert.deepEqual(await limits(() => call("run-1:evidence:batch")), [16_384, 32_768]);
+    assert.deepEqual(await limits(() => call("run-1:evidence:batch")), [32_768], "a sibling skips the cut-off attempt");
+    assert.deepEqual(await limits(() => call("run-2:evidence:batch")), [16_384, 32_768], "another run starts fresh");
+    assert.deepEqual(await limits(() => call()), [16_384, 32_768], "a call without a scope neither learns nor teaches");
+  });
+});
+
+test("a learned limit stays within the model's cap and still stops when it is used up", async () => {
+  await withEnv({ RESEARCH_ALL_AGENTS_MODEL: "some-open-model", RESEARCH_UNKNOWN_MODEL_OUTPUT_CAP: undefined }, async () => {
+    const provider = new ScriptedProvider((request) => textResponse('{"selected_profile_key":"op', "length", request.maxTokens));
+    const call = () => assert.rejects(runResearchAgent({ agentName: "asset-classifier", title: "capped", taskPacket: {}, provider,
+      limitScope: "run-3:evidence:batch", policy: { maxAttempts: 4, retryBaseDelayMs: 1, maxOutputTokens: 32_768 } }));
+    await call();
+    await call();
+    assert.deepEqual(provider.requests.map((request) => request.maxTokens), [32_768, 65_536, 65_536]);
+  });
+});
+
+test("an attempt's time grows with its output limit, except where the task sets its own", async () => {
+  await withEnv({ RESEARCH_MIN_OUTPUT_TOKENS_PER_SECOND: undefined }, async () => {
+    assert.equal(attemptTimeoutMs(240_000, 16_384, false), 240_000);
+    assert.equal(attemptTimeoutMs(240_000, 65_536, false), 655_360);
+    assert.equal(attemptTimeoutMs(1_200_000, 65_536, false), 1_200_000, "never shortened");
+    assert.equal(attemptTimeoutMs(25, 65_536, true), 25);
+    assert.equal(attemptTimeoutMs(240_000, undefined, false), 240_000);
   });
 });
 

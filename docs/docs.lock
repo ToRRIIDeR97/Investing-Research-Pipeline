@@ -142,7 +142,7 @@ docs/architecture.md	tools/gen_routes.py	d1075262e83d
 
 docs/architecture.md	tools/gen_stages.py	41f42ecb38bb
 
-docs/local-agent-harness.md	.env.example	edd150ebc6d6
+docs/local-agent-harness.md	.env.example	1bcc38ed8033
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	5dfffef8481b
 
@@ -196,7 +196,7 @@ docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	59a2965
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	325fdbdb6bf3
 
-docs/security.md	.env.example	edd150ebc6d6
+docs/security.md	.env.example	1bcc38ed8033
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -254,7 +254,7 @@ docs/system.md	src/lib/research/report-tabs.ts	2a4f3ec06df8
 
 docs/system.md	src/lib/research/run-bars.ts	0983b246a650
 
-docs/system.md	src/lib/research/run-context.ts	f337d1ca89d9
+docs/system.md	src/lib/research/run-context.ts	bd999062e814
 
 docs/system.md	src/lib/research/run-flow.ts	2352348d3a0c
 

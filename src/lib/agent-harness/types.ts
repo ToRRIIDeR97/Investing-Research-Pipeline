@@ -161,6 +161,8 @@ export interface AgentRequest<T = unknown> {
   provider?: ModelProvider;
   /** Local grouping for provider cache affinity, such as a research run ID. Never sent verbatim. */
   cacheScope?: string;
+  /** Groups sibling calls (one run, stage and task type): once one runs out of output, later ones start at the raised limit. */
+  limitScope?: string;
   /**
    * Packet keys that differ between sibling calls sharing the rest of the packet (report sections,
    * extraction batches). They come last in the packet, and the prompt-cache breakpoint ends before them.

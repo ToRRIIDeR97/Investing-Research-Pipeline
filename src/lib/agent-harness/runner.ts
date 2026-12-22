@@ -42,6 +42,31 @@ export function outputLimitFor(limit: number | undefined, model: string, configu
   return Math.min(limit, Math.max(configured ?? 0, numberEnv("RESEARCH_UNKNOWN_MODEL_OUTPUT_CAP", 65_536)));
 }
 
+/**
+ * Output limits raised after an attempt ran out, by limitScope, agent, provider, model and configured limit. Sibling
+ * calls that have not started yet (the remaining source-reader batches) begin at the raised limit instead of each
+ * paying for the same cut-off attempt. In memory only, so a restarted worker learns again.
+ */
+const learnedLimits = new Map<string, number>();
+const MAX_LEARNED_LIMITS = 1_000;
+
+function rememberLimit(key: string, limit: number) {
+  const known = learnedLimits.get(key) ?? 0;
+  learnedLimits.delete(key);
+  learnedLimits.set(key, Math.max(known, limit));
+  if (learnedLimits.size > MAX_LEARNED_LIMITS) learnedLimits.delete(learnedLimits.keys().next().value!);
+}
+
+/**
+ * The time an attempt gets: the configured timeout, or longer when a full answer at its output limit needs it at
+ * RESEARCH_MIN_OUTPUT_TOKENS_PER_SECOND (100; DeepSeek V4.1 Flash measured 143-218 on SoFi 4bb64807). A timeout the
+ * caller set for the task is used as it is, and the inactivity timeout still ends a stalled stream.
+ */
+export function attemptTimeoutMs(configuredMs: number, outputLimit: number | undefined, callerSet: boolean) {
+  if (callerSet || outputLimit === undefined) return configuredMs;
+  return Math.max(configuredMs, Math.ceil(outputLimit / numberEnv("RESEARCH_MIN_OUTPUT_TOKENS_PER_SECOND", 100) * 1_000));
+}
+
 /** Previous output a full-task repair keeps: whole answers fit, a 1 MB runaway does not. */
 export const FULL_TASK_REPAIR_CHARS = 100_000;
 
@@ -503,6 +528,8 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
   const originalPromptBytes = Buffer.byteLength(promptText, "utf8");
   const cacheScope = input.cacheScope || `agent:${input.agentName}`;
   let outputLimit = policy.maxOutputTokens;
+  const limitKey = (model: string) => input.limitScope === undefined ? undefined
+    : JSON.stringify([input.limitScope, input.agentName, provider.id, model, policy.maxOutputTokens]);
   // Largest limit each model has used up; resending that model at no larger a limit would be the same paid request.
   const exhaustedLimits = new Map<string, number>();
 
@@ -512,6 +539,9 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
     const fallback = model !== primaryModel;
     const modelAttempt = candidates.slice(0, index + 1).filter((candidate) => candidate === model).length;
     const compactedFallback = fallback ? compactFallback(input) : { request: input, compacted: false };
+    // Read at each attempt, so a sibling's lesson learned meanwhile counts too.
+    const learned = learnedLimits.get(limitKey(model) ?? "");
+    if (learned !== undefined && outputLimit !== undefined) outputLimit = Math.max(outputLimit, learned);
     const attemptOutputLimit = outputLimitFor(outputLimit, model, policy.maxOutputTokens);
     const currentInput = compactedFallback.request;
     const attemptPrompt = compactedFallback.compacted ? buildTaskPrompt(currentInput, config) : promptText;
@@ -519,7 +549,8 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
     await input.hooks?.beforeAttempt?.({ attempt: attemptNumber, provider: provider.id, model });
     const started = Date.now();
     const startedAt = new Date(started).toISOString();
-    const deadline = createDeadlineController(input.signal, policy.totalTimeoutMs, policy.inactivityTimeoutMs);
+    const deadline = createDeadlineController(input.signal,
+      attemptTimeoutMs(policy.totalTimeoutMs, attemptOutputLimit, input.policy?.totalTimeoutMs !== undefined), policy.inactivityTimeoutMs);
     let pass: PassResult = { rawText: "", usage: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0 } };
     let repairAttempted = false;
     let validationErrors: SchemaValidationError[] = [];
@@ -735,6 +766,8 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
       if (errorCategory === "output_exhausted" && attemptOutputLimit !== undefined) {
         outputLimit = Math.min(attemptOutputLimit * 2, Math.max(attemptOutputLimit, outputTokenCeiling()));
         exhaustedLimits.set(model, Math.max(exhaustedLimits.get(model) ?? 0, attemptOutputLimit));
+        const key = limitKey(model);
+        if (key !== undefined) rememberLimit(key, outputLimitFor(outputLimit, model, policy.maxOutputTokens) ?? outputLimit);
         // Stop once the next attempt would resend a model at a limit it has already used up (its cap or the ceiling).
         const next = candidates[index + 1];
         const used = next === undefined ? undefined : exhaustedLimits.get(next);

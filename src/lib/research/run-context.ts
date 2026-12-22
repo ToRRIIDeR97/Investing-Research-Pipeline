@@ -596,6 +596,7 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
       builtPrompt: request.prompt,
       outputFormat: params.outputFormat,
       cacheScope: params.ctx.runId,
+      limitScope: `${params.ctx.runId}:${params.stageKey}:${params.taskType}`,
       perCallKeys: params.perCallKeys,
       signal: params.ctx.signal,
       model: execution.model,
