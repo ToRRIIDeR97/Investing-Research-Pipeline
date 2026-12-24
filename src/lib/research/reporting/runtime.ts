@@ -20,7 +20,7 @@ import { cleanReaderFields } from "./reader-prose";
 
 /** Computed inputs every report call shares; they lead the packet instead of riding in each section's artifacts. */
 export const SHARED_REPORT_TYPES = ["financial_analytics", "financial_statement_summary", "report_facts"];
-export const REPORT_FACTS_RULE = "financial_analytics (computed history: statistics, segment economics, cash conversion, working capital, capital allocation), financial_statement_summary (which statements were captured) and report_facts (present values, terminal-value share, yields, implied multiples and no-rerating returns computed from the stored schedules) are code-computed. Cite their artifact_id for any figure they hold and never derive it again in prose; for statistics give the median and where the latest value sits. Code builds the report's tables and charts from them and the stored scenario and valuation sets. Report a statement gap only where financial_statement_summary shows one. report_facts.valuation_check is code's plausibility check of the valuation; when it is flagged, treat the valuation figures as unreliable and say why.";
+export const REPORT_FACTS_RULE = "financial_analytics (computed history: statistics, segment economics, cash conversion, working capital, capital allocation), financial_statement_summary (which statements were captured) and report_facts (present values, terminal-value share, yields, implied multiples and no-rerating returns computed from the stored schedules, and scenario_assumptions, the yearly driver assumptions of each case) are code-computed. Cite their artifact_id for any figure they hold and never derive it again in prose; for statistics give the median and where the latest value sits. Code builds the report's tables and charts from them and the stored scenario and valuation sets. Report a statement gap only where financial_statement_summary shows one. Describe report_facts.scenario_assumptions as analyst assumptions, never as company figures or guidance, and never report them as unavailable when they are listed. report_facts.valuation_check is code's plausibility check of the valuation; when it is flagged, treat the valuation figures as unreliable and say why.";
 
 /** The outline packet's exhibit rule: code places the catalogue, so the outline plans no chart or table. */
 export const EXHIBIT_CATALOGUE_RULE = "exhibit_catalogue lists the tables and charts code builds from stored data (available false when the data cannot support one). Code places each available exhibit in the first chapter, other than the opening summary, whose coverage includes its home area. Plan no charts or tables; let coverage decide where each exhibit appears.";
@@ -212,7 +212,7 @@ export function reportSectionCall<A extends { id: string; content_json: any }>(c
 /** Save report_facts from the current valuation and analytics, so writers can cite it like any artifact. */
 export async function saveReportFacts(sql: Sql, ctx: ResearchRunContext) {
   const { artifacts } = await loadReportInputs(sql, ctx.runId, ctx.cutoffAt.toISOString(),
-    { types: ["valuation_scenario_set", "financial_analytics"], fingerprint: false, evidence: false });
+    { types: ["valuation_scenario_set", "operating_scenario_set", "financial_analytics"], fingerprint: false, evidence: false });
   const facts = buildReportFacts(artifacts);
   if (facts) await saveReportArtifact(sql, ctx, "report_facts", `${ctx.assetSlug}-report-facts`, facts);
   return facts;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {extractFilingStatements,statementObservations,filingCoverage} from '../src/lib/research/history/filing-statements';
 import {buildHistoricalRecord} from '../src/lib/research/history/normalizer';
 import {HistoricalObservation} from '../src/lib/research/history/contracts';
+import {buildFinancialAnalytics,tableRows} from '../src/lib/research/history/analytics';
 import {recentByMetric} from '../src/lib/research/handlers/operating-model';
 
 const id='00000000-0000-4000-8000-000000000001';
@@ -48,4 +49,32 @@ test('consolidated TTM ignores segment rows and the operating model gets segment
  assert.deepEqual(history.revenue,{unit:'USD',values:{'2025Q1':10,'2025Q2':10,'2025Q3':10,'2025Q4':10},source_document_ids:[]});
  const annual={...row(4,40,'meta:RealityLabsMember'),periodicity:'annual',fiscal_quarter:null};
  assert.equal(Object.keys(recentByMetric([annual,row(4,10)],8).revenue.values).at(-1),'FY2025');
+});
+
+const OPS=member('srt:ConsolidationItemsAxis','us-gaap:OperatingSegmentsMember');
+const NET='us-gaap:RevenuesNetOfInterestExpense';
+const CONTRACT='us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax';
+const lender=html.slice(0,html.indexOf('<xbrli:context'))+`${context('y')}${context('lend-ops',OPS+member(SEG,'x:LendingMember'))}${context('fs-ops',OPS+member(SEG,'x:FinancialServicesMember'))}${context('fs',member(SEG,'x:FinancialServicesMember'))}${context('elim',member('srt:ConsolidationItemsAxis','us-gaap:IntersegmentEliminationMember')+member(SEG,'x:LendingMember'))}
+<h2>Consolidated Statements of Income</h2><table><tr><td>Total net revenue</td><td>${fact('y',NET,'1,300')}</td></tr></table>
+<p>Note 17. Business Segment Information</p><table>
+<tr><td>Lending net revenue</td><td>${fact('lend-ops',NET,'800')}</td></tr>
+<tr><td>Lending eliminations</td><td>${fact('elim',NET,'(7)')}</td></tr>
+<tr><td>Financial Services net revenue</td><td>${fact('fs-ops',NET,'500')}</td></tr></table>
+<p>Revenue from contracts with customers</p><table><tr><td>Financial Services</td><td>${fact('fs',CONTRACT,'110')}</td></tr></table>`;
+
+test('segments tagged as operating segments keep their full net revenue, not the contract-revenue part',()=>{
+ const observations=statementObservations(extractFilingStatements(lender,source)).map(o=>HistoricalObservation.parse(o)).filter(o=>o.periodicity==='annual');
+ assert.deepEqual(observations.filter(o=>o.segment).map(o=>[o.metric_key,o.segment,o.value_numeric]).sort(),[
+  ['contract_revenue','x:FinancialServicesMember',110_000_000],['net_revenue','x:FinancialServicesMember',500_000_000],['net_revenue','x:LendingMember',800_000_000]]);
+ const pack=buildFinancialAnalytics({observations,endFiscalYear:2025,endFiscalQuarter:4});
+ assert.deepEqual(tableRows(pack.segments.annual).map(r=>[r.segment,r.revenue]),[['FinancialServices',500],['Lending',800]]);
+ assert.deepEqual(tableRows(pack.segments.members).map(r=>[r.role,r.cumulative_operating_income]),[[null,null],[null,null]]);
+});
+
+test('a segment tagged both ways keeps the plain segment total, and segment-only net revenue never relabels consolidated revenue',()=>{
+ const both=html.replace('<h2>',`${context('foa-ops',OPS+member(SEG,'meta:FamilyOfAppsMember'))}<h2>`)
+  .replace('<tr><td>Unparsed',`<tr><td>Before eliminations</td><td>${fact('foa-ops',CONTRACT,'199,999')}${fact('foa-ops',NET,'5')}</td></tr><tr><td>Unparsed`);
+ const observations=statementObservations(extractFilingStatements(both,source)).filter(o=>o.periodicity==='annual');
+ assert.deepEqual(observations.filter(o=>o.metric_key==='revenue'&&o.segment==='meta:FamilyOfAppsMember').map(o=>o.value_numeric),[198_759_000_000]);
+ assert.equal(observations.find(o=>o.metric_key==='revenue'&&!o.segment)?.value_numeric,200_966_000_000);
 });

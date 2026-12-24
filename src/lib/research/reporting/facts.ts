@@ -27,6 +27,7 @@ export const REPORT_FACT_DEFINITIONS: Record<string, string> = {
   tangible_book_per_share: "Opening tangible common equity ÷ diluted shares (excess-return method)",
   price_to_tangible_book: "Market price ÷ tangible book per share (excess-return method)",
   no_rerating_return_annualized: "no_rerating_return compounded per explicit year",
+  scenario_assumptions: "The operating scenarios' analyst assumptions by driver, case and fiscal year, in the stated unit; model inputs, not company figures or guidance",
   weighted_pv_per_share: "Probability-weighted PV per share over bear, base and bull",
   fcf_yield: "TTM free cash flow ÷ market cap at the market price",
   fcf_ex_sbc_yield: "(TTM free cash flow − TTM stock-based compensation) ÷ market cap",
@@ -67,6 +68,31 @@ export function valuationCheck(cases: { case: string; method?: string; explicit_
   if (base?.tv_share_of_ev != null && base.tv_share_of_ev > MAX_BASE_TV_SHARE)
     reasons.push(`The terminal value is ${Math.round(base.tv_share_of_ev * 100)}% of the base case's value, so the forecast years carry almost none of it.`);
   return { status: reasons.length ? "flagged" : "pass", reasons };
+}
+
+export function scenarioAssumptions(operating: Row | null) {
+  const scenarios: Row[] = Array.isArray(operating?.scenarios) ? operating.scenarios : [];
+  const entries = CASES.flatMap((type) => {
+    const list = scenarios.find((s) => s.scenario_type === type)?.numeric_assumptions;
+    return (Array.isArray(list) ? list as Row[] : [])
+      .filter((a) => a.driver_key && typeof a.value === "number" && Number.isFinite(a.value) && Number.isInteger(Number(a.fiscal_year)))
+      .map((a) => ({ driver: String(a.driver_key), unit: String(a.unit ?? ""), type, year: Number(a.fiscal_year), value: a.value as number }));
+  });
+  if (!entries.length) return null;
+  const years = [...new Set(entries.map((e) => e.year))].sort((a, b) => a - b);
+  const drivers = [...new Set(entries.map((e) => e.driver))];
+  const sameMeasure = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+  const rows: { driver: string; type: string; units: { from: number; unit: string }[]; values: Num[] }[] = [];
+  for (const e of [...entries].sort((a, b) => a.year - b.year)) {
+    const at = years.indexOf(e.year);
+    let row = rows.find((r) => r.driver === e.driver && r.type === e.type && r.values[at] === null && r.units.every((u) => sameMeasure(u.unit, e.unit)));
+    if (!row) rows.push(row = { driver: e.driver, type: e.type, units: [], values: years.map(() => null) });
+    row.values[at] = r4(e.value);
+    if (row.units.at(-1)?.unit !== e.unit) row.units.push({ from: e.year, unit: e.unit });
+  }
+  const unitText = (units: { from: number; unit: string }[]) => units.length === 1 ? units[0].unit : units.map((u) => `from ${u.from}: ${u.unit}`).join("; ");
+  const rank = (r: { driver: string; type: string }) => drivers.indexOf(r.driver) * CASES.length + CASES.findIndex((c) => c === r.type);
+  return { columns: ["driver", "case", "unit", ...years.map(String)], rows: rows.sort((a, b) => rank(a) - rank(b)).map((r) => [r.driver, r.type, unitText(r.units), ...r.values]) };
 }
 
 /** The facts writers cite; withheld valuations give only the market block. Null when nothing is stored. */
@@ -141,6 +167,7 @@ export function buildReportFacts(artifacts: Row[]) {
   const weighted = cases.length === 3 && weights.every((w) => w !== null) && Math.abs(weights.reduce((a, b) => a! + b!, 0)! - 1) <= 0.001
     ? cases.reduce((n, c) => n + unrounded.get(c.case)! * c.probability!, 0) : null;
   const check = cases.length ? valuationCheck(cases, weighted, price) : null;
+  const assumptions = scenarioAssumptions(latestContent(artifacts, "operating_scenario_set"));
   return {
     artifact_type: "report_facts",
     note: "Computed by code from valuation_scenario_set and financial_analytics. Per-share values are currency per share; amounts are currency millions. Cite these instead of deriving figures.",
@@ -153,6 +180,7 @@ export function buildReportFacts(artifacts: Row[]) {
       rows: cases.map((c) => Object.values(c)) },
     weighted: { pv_per_share: r2(weighted), return_to_pv: r4(weighted !== null && price ? weighted / price - 1 : null) },
     ...(check ? { valuation_check: check } : {}),
+    ...(assumptions ? { scenario_assumptions: assumptions } : {}),
     market: {
       analytics_period: typeof cash.period === "string" ? cash.period : null,
       diluted_shares: shares, equity_bridge: bridge, market_cap: r2(marketCap), enterprise_value: r2(ev),

@@ -94,7 +94,7 @@ export const ANALYTICS_DEFINITIONS: Record<string, string> = {
   sbc_to_revenue: "Stock-based compensation (cash-flow statement) ÷ revenue, quarter",
   "segments.share_of_operating_income": "Segment operating income ÷ consolidated income from operations",
   "segments.loss_to_earner_operating_income": "A burner segment's operating loss ÷ the earner segments' operating income, same period",
-  "segments.role": "earner when the segment's operating income summed over the window is positive, burner otherwise",
+  "segments.role": "earner when the segment's operating income summed over the window is positive, burner otherwise; null when the filings tag no segment operating income",
   fcf_ttm: "Operating cash flow − capex, trailing 12 months",
   fcf_after_lease_principal_ttm: "FCF − finance-lease principal payments, trailing 12 months",
   fcf_to_net_income: "TTM FCF ÷ TTM net income",
@@ -299,7 +299,7 @@ function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], c
   // Latest filing wins when the fb: and meta: members (or recasts) report the same period.
   const latest = new Map<string, Row>();
   for (const r of rows) {
-    if (r.metadata_json?.statement !== "segment" || !r.segment || r.geography) continue;
+    if (r.metadata_json?.statement !== "segment" || !r.segment || r.geography || r.metric_key === "contract_revenue") continue;
     const row = { ...r, segment: null, segment_name: segmentName(String(r.segment)) };
     const key = JSON.stringify([row.segment_name, r.metric_key, r.periodicity, r.fiscal_year, r.fiscal_quarter, r.unit]);
     const prior = latest.get(key);
@@ -313,7 +313,8 @@ function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], c
   const income = (name: string, p: PeriodRef) => books.get(name)!.quarterly.get("operating_income", p).value;
   const revenue = (name: string, p: PeriodRef) => books.get(name)!.quarterly.get("revenue", p).value;
   const cumulative = new Map(names.map((name) => [name, window.reduce((sum, p) => sum + (income(name, p) ?? 0), 0)]));
-  const role = (name: string) => cumulative.get(name)! >= 0 ? "earner" : "burner";
+  const quartersWithIncome = (name: string) => window.filter((p) => income(name, p) !== null).length;
+  const role = (name: string) => quartersWithIncome(name) === 0 ? null : cumulative.get(name)! >= 0 ? "earner" : "burner";
   const earners = names.filter((n) => role(n) === "earner");
   const earnerIncome = (at: (name: string) => Num): Num => {
     const values = earners.map(at);
@@ -341,8 +342,8 @@ function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], c
     const rev = book.ttm("revenue", end).value, oi = book.ttm("operating_income", end).value;
     const lastFour = consolidatedIncome.slice(-4);
     const totalIncome = lastFour.length === 4 && lastFour.every((v) => v !== null) ? (lastFour as number[]).reduce((a, b) => a + b, 0) : null;
-    return { segment: name, role: role(name), quarters_with_operating_income: window.filter((p) => income(name, p) !== null).length,
-      cumulative_operating_income: round(millions(cumulative.get(name)!), "money"),
+    return { segment: name, role: role(name), quarters_with_operating_income: quartersWithIncome(name),
+      cumulative_operating_income: quartersWithIncome(name) ? round(millions(cumulative.get(name)!), "money") : null,
       revenue_ttm: round(millions(rev), "money"), operating_income_ttm: round(millions(oi), "money"), operating_margin_ttm: round(div(oi, rev), "ratio"),
       share_of_operating_income_ttm: round(totalIncome !== null && totalIncome > 0 && oi !== null ? oi / totalIncome : null, "ratio"),
       loss_to_earner_operating_income_ttm: round(lossShare(name, oi, earnerIncome((n) => books.get(n)!.quarterly.ttm("operating_income", end).value)), "ratio") };
