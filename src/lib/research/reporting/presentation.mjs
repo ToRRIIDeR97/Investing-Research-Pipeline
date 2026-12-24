@@ -54,6 +54,9 @@ function roundTwo(whole,fraction){
 export function tidyDecimals(text){
   return String(text).replace(/(?<![\d.,])([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)\.(\d{3,})(?![\d.])/g,(_,whole,fraction)=>roundTwo(whole,fraction));
 }
+/**
+ * @param {string} text
+ * @returns {string} */
 const estimateYears=(text)=>text.replace(/\b((?:19|20)\d{2})e\b/g,'$1E');
 export function readerText(value){
   return estimateYears(tidyDecimals(String(value).replace(/\s*(?:\[\s*[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\s*\])+/gi,'').replace(uuid,'[reference]').replace(/\bevidence claim [a-f0-9]{8}\b/gi,'the cited evidence').replace(/\b[a-zA-Z][a-zA-Z0-9]*(?:_[a-zA-Z0-9]+)+\b/g,label)));
