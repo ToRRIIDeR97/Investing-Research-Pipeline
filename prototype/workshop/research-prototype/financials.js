@@ -1,5 +1,5 @@
 // The Financials tab: summary, three statements, ratios and segments, all driven by metrics.js.
-const FT = { summary: 'Summary', income: 'Income', balance: 'Balance sheet', cash: 'Cash flow', ratios: 'Ratios', segments: 'Segments' };
+const FT = { summary: 'Summary', master: 'Master table', income: 'Income', balance: 'Balance sheet', cash: 'Cash flow', ratios: 'Ratios', segments: 'Segments' };
 const STMT = { income: 'Income', balance: 'Balance sheet', cash: 'Cash flow', segments: 'Segments' };
 const F = { m: 'a', range: '10', show: 'Amounts', q: '', pins: {}, open: {}, unit: 'm' };
 const PINS = { AAPL: { income: ['l:rev', 'l:ni', 'l:eps'], balance: ['m:Cash and investments', 'm:Total debt', 'l:eq'], cash: ['l:ocf', 'm:Free cash flow', 'l:bb'], ratios: ['m:Return on invested capital', 'm:Price to earnings', 'm:Free cash flow margin'], segments: [] },
@@ -15,7 +15,7 @@ const EXTRA = {
 const HEADS = { AAPL: { income: { rev: 'Revenue to operating income', oth: 'Operating income to net income', epsb: 'Per share and other' }, balance: { cash: 'What it owns', ap: 'What it owes', apic: 'What shareholders own', so: 'Shares' }, cash: { ni2: 'Operations', capex: 'Investing', div: 'Financing', txp: 'Also paid' }, segments: { s1: 'By product', r1: 'By region' } },
   SOFI: { income: { iil: 'Interest', fee: 'Fees and other income', rd: 'Costs', pt: 'Profit', epsb: 'Per share' }, balance: { cash: 'What it owns', ibd: 'What it owes', tmp: 'What shareholders own', so: 'Shares' }, cash: { ni2: 'Operations', capex: 'Investing', cdep: 'Financing' }, segments: { lr: 'Revenue by segment', lp: 'Contribution profit', aebitda: 'As the company adjusts it', mem: 'Members and products' } } };
 const isLine = u => ['%', '×', '×2', 'd', '9'].includes(u);
-const cellFmt = (u, v) => { if (v == null) return '—'; if (u !== '$' || curTab() === 'ratios') return fmt(u, v); const s = v < 0 ? '−' : '', a = Math.abs(v); return s + (F.unit === 'bn' ? (a / 1000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : a.toLocaleString('en-US', { maximumFractionDigits: a < 100 ? 1 : 0 })); };
+const cellFmt = (u, v, filed) => { if (v == null) return '—'; if (u !== '$' || (!filed && curTab() === 'ratios')) return fmt(u, v); const s = v < 0 ? '−' : '', a = Math.abs(v); return s + (F.unit === 'bn' ? (a / 1000).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : a.toLocaleString('en-US', { maximumFractionDigits: a < 100 ? 1 : 0 })); };
 const span = (t, m) => { const n = periods(t, m).length, k = F.range === 'All' ? n : +F.range * (m === 'a' ? 1 : 4), first = curTab() === 'segments' ? Math.max(0, line(t, m, t === 'AAPL' ? 's1' : 'lr').findIndex(v => v != null)) : 0; return Math.max(first, n - k); };
 const cardW = () => innerWidth <= 620 ? innerWidth * .86 - 40 : 365;
 const enough = s => s && s.vals.filter(v => v != null).length > 0;
@@ -49,10 +49,10 @@ function groupsOf(t, tab) {
 }
 const base = (t, tab, k) => tab === 'balance' ? 'l:ta' : tab === 'cash' || tab === 'income' || tab === 'segments' ? 'l:rev' : null;
 /** Applies the "Show as" choice to a filed amount. */
-function shown(t, tab, s) {
-  if (F.show === 'Amounts' || !s.filed) return s;
+function shown(t, tab, s, show = F.show) {
+  if (show === 'Amounts' || !s.filed) return s;
   const L = lagOf(F.m), b = series(t, F.m, base(t, tab));
-  if (F.show === 'Growth') return { ...s, unit: '%', vals: s.vals.map((v, i) => { const p = s.vals[i - L]; return v == null || p == null || p <= 0 ? null : v / p - 1; }) };
+  if (show === 'Growth') return { ...s, unit: '%', vals: s.vals.map((v, i) => { const p = s.vals[i - L]; return v == null || p == null || p <= 0 ? null : v / p - 1; }) };
   return s.unit !== '$' ? { ...s, vals: s.vals.map(() => null) } : { ...s, unit: '%', vals: s.vals.map((v, i) => v == null || !b.vals[i] ? null : v / b.vals[i]) };
 }
 function table(t, tab) {
@@ -70,7 +70,7 @@ function table(t, tab) {
   }).join('');
   return `<div class="tw" id="tw" tabindex="0" aria-label="${FT[tab]} table"><table class="ft"><thead><tr><th scope="col">${R ? 'Ratio' : F.show !== 'Amounts' ? F.show : F.unit === 'bn' ? 'US$ billions' : 'US$ millions'}</th><th class="tr">Trend</th>${P.map(p => `<th scope="col">${p}</th>`).join('')}${cols.map((c, i) => `<th scope="col" class="${i ? '' : 'first'} end">${c}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${W}" style="text-align:left;padding:30px 0">Nothing matches “${esc(F.q)}”. Try a shorter word, such as margin or cash.</td></tr>`}</tbody></table></div>`;
 }
-const pinned = (t, tab) => F.pins[t + tab] || PINS[t][tab];
+const pinned = (t, tab) => tab === 'master' ? M.sel[t].map(x => x[0]) : F.pins[t + tab] || PINS[t][tab];
 function tray(t, tab) {
   const ids = pinned(t, tab), from = span(t, F.m), P = periods(t, F.m).slice(from).map(p => periodLabel(t, F.m, p));
   return ids.length ? `<div class="tray">${ids.map(id => { const s = series(t, F.m, id), c = change(s, F.m), i = s.vals.findLastIndex(v => v != null); return `<section class="card cc"><div class="row"><button class="nm" data-metric="${id}">${s.label}</button><button class="x" data-pin="${id}" aria-label="Remove ${s.label} chart">×</button></div><div class="row" style="justify-content:flex-start;align-items:baseline;margin:2px 0 6px"><span class="num" style="font-size:22px">${fmt(s.unit, s.vals[i])}</span><span class="${c[1]} sm">${c[0] ? c[0] + ' on the year' : ''}</span></div>${chart(cut(s, from), P)}</section>`; }).join('')}</div>` : '';
@@ -112,6 +112,7 @@ function summary(t) {
 function financials(t, tab) {
   const total = CATALOGUE[t].flatMap(g => g[1]).filter(r => enough(series(t, 'q', 'm:' + r[0])) || enough(series(t, 'a', 'm:' + r[0]))).length;
   const head = `<div class="subnav">${pills('ftab', Object.entries(FT).map(([k, v]) => [k, v, `#/company/${t}/financials/${k}`]), tab)}</div>`;
+  if (tab === 'master') return head + master(t);
   if (tab === 'summary') return head + `<div class="stack">${summary(t)}</div>`;
   const ctl = `<div class="ctl">${seg('m', [...(t === 'SOFI' && tab === 'segments' ? [] : [['a', 'Annual']]), ['q', 'Quarterly'], ['l', 'Last 12 months']], F.m)}${seg('range', [['5', '5 years'], ['10', '10 years'], ['All', 'All']], F.range)}${tab === 'ratios' ? '' : `<label class="sel">Show <select id="show">${['Amounts', 'Growth', tab === 'balance' ? 'Share of assets' : 'Share of revenue'].map(o => `<option ${F.show === o || (F.show.startsWith('Share') && o.startsWith('Share')) ? 'selected' : ''}>${o}</option>`).join('')}</select></label>${seg('unit', [['m', '$m'], ['bn', '$bn']], F.unit)}`}<input class="q find2" id="fq" type="search" placeholder="${tab === 'ratios' ? `Search ${total} ratios` : 'Find a line'}" aria-label="Find a row" value="${esc(F.q)}"><button class="b2" data-act="copytable">Copy table</button></div>`;
   const seg2 = tab === 'segments' ? `<div class="g2">${t === 'AAPL' ? stack(t, ['s1', 's2', 's3', 's4', 's5'], 'Revenue by product') + stack(t, ['r1', 'r2', 'r3', 'r4', 'r5'], 'Revenue by region') : stack(t, ['lr', 'fr', 'tr'], 'Revenue by segment, before corporate items') + stack(t, ['prf', 'prl'], 'Products held by members').replaceAll('$', '')}</div>` : '';
