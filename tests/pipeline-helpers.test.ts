@@ -147,10 +147,8 @@ test("quarterly reconciliation flags material annual discrepancies and demotes t
   const Q3 = { ...common, period_start: "2025-07-01", period_end: "2025-09-30", value_numeric: 700 };
   const Q4 = { ...common, period_start: "2025-10-01", period_end: "2025-12-31", value_numeric: 800 };
   
-  // Annual is 2600. Sum of quarters is 2600. No conflict.
   const consistentAnnual = { ...common, period_start: "2025-01-01", period_end: "2025-12-31", value_numeric: 2600 };
   
-  // Annual is 3000. Difference is 400 (which exceeds tolerance of max(10M, 30)). Conflict!
   const inconsistentAnnual = { ...common, period_start: "2025-01-01", period_end: "2025-12-31", value_numeric: 3000 };
 
   const resultOk = reconcileMetricObservations([consistentAnnual, Q1, Q2, Q3, Q4], []);
@@ -158,7 +156,6 @@ test("quarterly reconciliation flags material annual discrepancies and demotes t
   assert.equal(resultOk.conflicts.length, 0);
 
   const resultErr = reconcileMetricObservations([inconsistentAnnual, Q1, Q2, Q3, Q4], []);
-  // Inconsistent annual is demoted/deleted, so only 4 quarters are accepted
   assert.equal(resultErr.accepted.length, 4);
   assert.equal(resultErr.conflicts.length, 1);
   assert.equal(resultErr.conflicts[0].rejected_value, 3000);

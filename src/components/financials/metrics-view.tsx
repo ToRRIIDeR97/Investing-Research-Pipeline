@@ -17,7 +17,6 @@ type Filter = 'all' | 'available' | 'missing';
 
 const marks = (r: MetricResult) => `${r.derivedQuarter ? '†' : ''}${r.unverified ? '‡' : ''}`;
 
-/** The 39-metric catalogue: grouped tables, a formula drawer and the shared chart panel. */
 export function MetricsView({ observations, frequency, book, periods, chartPeriods, saved, boardHref, options = [] }: {
   observations: Row[]; frequency: Frequency; book: MetricBook; periods: PeriodRef[]; chartPeriods: PeriodRef[]; saved: SavedChartsApi; boardHref: string; options?: SeriesOptionGroup[];
 }) {

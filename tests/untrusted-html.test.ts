@@ -9,8 +9,6 @@ const MB = 1_000_000;
 const fill = (unit: string, size = MB) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
 const relevant = `<html><head><title>Acme founder history</title></head><body><p>${"documented founder history of Acme ".repeat(90)}</p>`;
 
-// Each body defeated one of the old backtracking patterns (cubic links, quadratic script/tag/title
-// stripping) or the DOM parser behind htmlToStructuredText (nesting, misnesting, reconstruction).
 const hostilePages: Record<string, string> = {
   "unterminated anchors": fill("<a href='x' "),
   "unclosed script": fill("<script"),
@@ -20,27 +18,21 @@ const hostilePages: Record<string, string> = {
   "unclosed article": fill("<article "),
   "relevant page nested 200,000 deep": (relevant + fill("<div>")).slice(0, MB),
   "relevant page of unmatched end tags": (relevant + fill("<b>", MB / 2) + fill("</i>", MB / 2)).slice(0, MB),
-  // The parser's adoption agency nests each misnested formatting close one level deeper.
   "relevant page of misnested <b><div></b>": (relevant + fill("<b><div></b>")).slice(0, MB),
   "relevant page of misnested <a><div></a>": (relevant + fill("<a><div></a>")).slice(0, MB),
   "relevant page of misnested <font><div></font>": (relevant + fill("<font><div></font>")).slice(0, MB),
-  // Tags a scan can miss: an open tag with '<' in an attribute, a close tag inside a comment.
   "relevant page of tags hidden in attributes": (relevant + fill('<div x="<">')).slice(0, MB),
   "relevant page of end tags hidden in comments": (relevant + fill("<div><!--</div>-->")).slice(0, MB),
-  // Formatting elements the parser re-creates in every block, or one more of in each paragraph.
   "relevant page reconstructing formatting": (relevant + "<p>"
     + "<a><b><big><code><em><font><i><nobr><s><small><strike><strong><tt><u>".repeat(3) + fill("<div>x</div>")).slice(0, MB),
   "relevant page of distinct unclosed formatting": (relevant
     + Array.from({ length: MB / 16 }, (_, index) => `<p><b id=${index}></p>`).join("")).slice(0, MB),
-  // Content in a table outside any cell, which the parser moves in front of the table node by node.
   "relevant page of <table> then <br>": (relevant + "<table>" + fill("<br>")).slice(0, MB),
   "relevant page of <table> then </p>": (relevant + "<table>" + fill("</p>")).slice(0, MB),
   "relevant page of <table> then <p>x": (relevant + "<table>" + fill("<p>x")).slice(0, MB),
   "relevant page of <table> then <li>": (relevant + "<table>" + fill("<li>")).slice(0, MB),
   "relevant page of <table> then </td><br>": (relevant + "<table><tr><td>" + fill("</td><br>")).slice(0, MB),
-  // More rows than a spread call takes arguments.
   "relevant page of <table> then <tr>": (relevant + "<table>" + fill("<tr>")).slice(0, MB),
-  // List items and definition terms each nest inside the other without limit.
   "relevant page of <li><dt>": (relevant + fill("<li><dt>")).slice(0, MB),
   "relevant page of <dd><li> served as XML": (relevant + fill("<dd><li>")).slice(0, MB),
 };
@@ -69,16 +61,10 @@ async function discoverPage(body: string, mimeType: string) {
   const sources = await withDiscoveryEnv(() => discoverRoleSources({
     assetName: "Acme Company", symbol: "ACME", seedUrls: ["https://acme.example/investors"],
   }, ["founder_and_company_history", "company_investor_relations"], fetchMock));
-  // Research memory later splits what discovery stored into blocks.
   for (const source of sources) contentBlocks(source.content, source.mimeType);
   return { sources, elapsed: performance.now() - started };
 }
 
-// The backtracking and DOM blowups these pages target took seconds to minutes per MB, so every page must scale
-// linearly: its 1 MB time stays under 25x its first 125 KB (the best of two runs, floored at 20 ms so millisecond
-// noise can't inflate the ratio). Linear work measures ~8x idle and up to ~19x with four copies of the pages parsed
-// in parallel on four cores; a quadratic scan in stripHtml that made the old flat budget fail by 37% measured 32-49x.
-// A page over a limit is timed once more at both sizes, since contention spikes are random. 5 s is a loose ceiling.
 const SMALL_PAGE_BYTES = MB / 8;
 const SMALL_PAGE_FLOOR_MS = 20;
 const LINEAR_SCALING_LIMIT = 25;
@@ -156,7 +142,6 @@ test("untrusted pages are parsed from a balanced rebuild that keeps the structur
   assert.deepEqual(events("<b><div>Title</b> body</div><!-- unclosed </b>"),
     ["<b>", "<div>", "Title", "</div>", "</b>", " body"]);
 
-  // Well-formed pages read exactly as the raw parse reads them.
   const page = [
     "<!DOCTYPE html><html><head><title>Acme</title><style>p { color: red }</style></head><body>",
     '<nav><a href="/">Home</a></nav><!-- banner <div>ad</div> -->',
@@ -174,7 +159,6 @@ test("untrusted pages are parsed from a balanced rebuild that keeps the structur
     .join("\n\n"), expected);
   assert.equal(htmlToStructuredText(page), expected);
   assert.equal(htmlToStructuredText("<b><div>Title</b> body</div>"), "Title\n\nbody");
-  // Cells and rows are never closed in the rebuild, so stray text between cells joins a cell.
   assert.equal(htmlToStructuredText("<table><tr><td>a</td>stray<td>b</td></tr></table>"), "astray | b");
 });
 

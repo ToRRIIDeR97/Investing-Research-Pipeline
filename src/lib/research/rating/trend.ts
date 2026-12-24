@@ -1,14 +1,3 @@
-/**
- * Technical trend conditions, ported from Pragma's PragTrend (`pragma-web/api/app/services/pragtrend.py`):
- * nine trend-template rules, an RS rating against the S&P 500 and Mansfield relative strength.
- *
- * Differences from Pragma, on purpose:
- * - A rule without enough history is `unavailable` and leaves the denominator, instead of counting as failed.
- * - RS compares with the S&P 500 only; the pipeline stores no sector ETF series.
- * - Mansfield RS uses 52 weekly closes (the usual definition), not 52 daily bars.
- * Inputs are daily closes on one split basis, oldest first.
- */
-
 export type Close = { day: string; close: number };
 export type RuleStatus = "pass" | "fail" | "unavailable";
 export type TrendRule = { key: string; label: string; status: RuleStatus; reason?: string; detail?: Record<string, number> };
@@ -28,7 +17,6 @@ function smaAt(prefix: number[], window: number, end: number): number {
   return (prefix[end + 1] - prefix[end + 1 - window]) / window;
 }
 
-/** Pragma's RS rating: weighted 3/6/9/12-month return over the benchmark's, mapped 50 + 140 × difference, 1-99. */
 export function rsRating(stock: number[], bench: number[]): number {
   const intervals = [63, 126, 189, 252];
   const weights = [0.4, 0.2, 0.2, 0.2];
@@ -46,7 +34,7 @@ function weekKey(day: string): string {
 
 function weeklyCloses(closes: Close[]): Map<string, number> {
   const weeks = new Map<string, number>();
-  for (const bar of closes) weeks.set(weekKey(bar.day), bar.close); // ascending input: the last bar of a week wins
+  for (const bar of closes) weeks.set(weekKey(bar.day), bar.close);
   return weeks;
 }
 

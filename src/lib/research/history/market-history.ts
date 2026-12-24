@@ -13,11 +13,6 @@ import { regressionBeta } from "../valuation/cost-of-capital";
 
 type Row = Record<string, any>;
 
-/**
- * Save the `market_price_history` artifact: period-end closes and market caps for every filed
- * period up to the market-data cutoff, the valuation-date price and the regression beta against the
- * S&P 500. Reads bars stored by source discovery; it fetches nothing.
- */
 export async function captureMarketHistory(sql: Sql,
   ctx: Pick<ResearchRunContext, "runId" | "assetId" | "assetSlug" | "symbol" | "cutoffAt" | "marketDataCutoffAt">,
   statementObservations: Row[], sync?: PriceHistorySync | null) {
@@ -63,7 +58,6 @@ export async function captureMarketHistory(sql: Sql,
   return content;
 }
 
-/** Source discovery's price sync summary from the latest source review, validated or accepted at the second gate. */
 export async function latestPriceHistorySync(sql: Sql, runId: string): Promise<PriceHistorySync | null> {
   const [review] = await sql`
     SELECT content_json->'price_history_sync' AS sync FROM research_artifacts
@@ -73,7 +67,6 @@ export async function latestPriceHistorySync(sql: Sql, runId: string): Promise<P
   return review?.sync ?? null;
 }
 
-/** The Stooq cross-check outcome of source discovery's price sync, or unknown when no summary was recorded. */
 export function crossCheckStatus(sync?: PriceHistorySync | null): { status: "checked" | "not_needed" | "unavailable" | "unknown"; reason?: string } {
   if (!sync) return { status: "unknown", reason: "No price sync summary was recorded for this run." };
   if (sync.cross_check) return { status: sync.cross_check.status, ...(sync.cross_check.reason ? { reason: sync.cross_check.reason } : {}) };

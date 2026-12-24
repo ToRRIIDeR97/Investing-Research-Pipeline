@@ -6,11 +6,6 @@ import { valuationFinancialInputs } from "../valuation/financial-inputs";
 import { createArtifactRepository } from "../artifacts/repository";
 import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 
-/**
- * Latest reported values per metric, oldest first: { unit, values: { period: value }, source_document_ids }. Annual
- * periods sort after the quarters of their year. A metric reported in more than one unit keeps one row per value.
- * Per-row document ids made SoFi's history 129 KB for 222 metrics; listing each metric's documents once halves it.
- */
 export function recentByMetric(observations: Array<Record<string, any>>, limit: number) {
   const byMetric = new Map<string, Array<Record<string, any>>>();
   for (const observation of observations) {
@@ -31,11 +26,6 @@ export function recentByMetric(observations: Array<Record<string, any>>, limit: 
   }));
 }
 
-/**
- * Code-owned reconciliation fields: a non-positive TAM or customer budget is a missing bound (null), and
- * bottom_up_forecast_total is the segment revenue sum whenever every segment has revenue. The TAM check
- * runs on the result, both on the model's answer and on the stored artifact.
- */
 export function normalizeReconciliation(output: Record<string, any>): Record<string, any> {
   const source = output?.top_down_bottom_up_reconciliation;
   if (!source || typeof source !== "object") return output;
@@ -53,10 +43,6 @@ export function normalizeReconciliation(output: Record<string, any>): Record<str
   return { ...output, top_down_bottom_up_reconciliation: reconciliation };
 }
 
-/**
- * The operating model forecasts the fiscal year after the latest reported one; scenarios and valuation take their
- * first forecast year from it. A consolidated revenue within 0.5% of the reported base year restates that year.
- */
 export function forecastPeriodErrors(output: Record<string, any>, period: { fiscal_year: number; base_fiscal_year: number; base_revenue_millions: number | null }) {
   if (!(Number(period.base_revenue_millions) > 0)) return [];
   const first = operatingModelFirstYear(output?.operating_model, period.base_revenue_millions);
@@ -64,7 +50,6 @@ export function forecastPeriodErrors(output: Record<string, any>, period: { fisc
   return [{ path: "operating_model.consolidated_revenue", message: `consolidated_revenue repeats reported FY${period.base_fiscal_year} revenue; it must be the FY${period.fiscal_year} forecast.` }];
 }
 
-/** The first call: the driver tree and the forecast. */
 export const OPERATING_FORECAST_RULES = [
   "Construct a driver-based forecast tree structure, mapping historical inputs to future drivers.",
   "Forecast each segment's revenue as price × volume and bridge operating margin from the base year to the forecast (gross margin, operating cost lines, mix, operating leverage), naming the driver of each step and why it moves.",
@@ -74,7 +59,6 @@ export const OPERATING_FORECAST_RULES = [
   "Use recent_reported_history as the quantitative anchor. Label units and forecast horizon in optional explanatory fields.",
 ];
 
-/** The second call: the reconciliation and the reinvestment model, against the accepted forecast. */
 export const OPERATING_RECONCILIATION_RULES = [
   "Set bottom_up_forecast_total to the sum of the segment forecast revenue in accepted_artifacts.operating_model. Independently derive top_down_forecast_total from sourced market and customer constraints when available.",
   "If TAM or customer budget cannot be supported, set the unavailable limit and top_down_forecast_total to null, mark reconciliation_status as blocked_source_gap, and list the gap. Never use zero as a missing-data placeholder or invent a bound.",
@@ -97,11 +81,9 @@ export const operatingModelHandler: StageHandler<Record<string, unknown>> = {
     const history = Array.isArray(upstream.historical_record?.observations)
       ? upstream.historical_record.observations as Array<Record<string, any>> : [];
     const recentHistory = recentByMetric(history.filter((observation) => !observation.segment), 6);
-    // Reported segment revenue and operating income from the filings' segment note, keyed by segment member.
     const segmentRows = history.filter((observation) => observation.segment && observation.metadata_json?.statement === "segment");
     const reportedSegmentHistory = Object.fromEntries([...new Set(segmentRows.map((row) => String(row.segment)))].map((segment) =>
       [segment, recentByMetric(segmentRows.filter((row) => row.segment === segment), 8)]));
-    // Code fixes the forecast period: the year after the latest captured fiscal year, as operating scenarios use.
     const [statementSet] = await sql`
       SELECT content_json->'observations' AS observations, content_json ? 'quarter_coverage' AS foreign_issuer FROM research_artifacts
       WHERE research_run_id = ${ctx.runId} AND artifact_type = 'financial_statement_set' AND status IN ('validated', 'accepted')
@@ -136,7 +118,6 @@ export const operatingModelHandler: StageHandler<Record<string, unknown>> = {
       })),
     };
 
-    // Two calls: the forecast, then the reconciliation and reinvestment built on it (split-calls.ts).
     const output = await runSplitStage({
       sql, ctx, stageKey: "operating_model", taskKey, taskType: "operating_model", agentName: "asset-analyst", modelTier: "premium",
       packet, rules: ["Follow output_schema exactly, including every nested required field and primitive type."],
@@ -144,7 +125,6 @@ export const operatingModelHandler: StageHandler<Record<string, unknown>> = {
         { name: "forecast", contract: OPERATING_FORECAST_CONTRACT, rules: OPERATING_FORECAST_RULES,
           validate: (value) => forecastPeriodErrors(value, forecastPeriod) },
         { name: "reconciliation", contract: OPERATING_RECONCILIATION_CONTRACT, rules: OPERATING_RECONCILIATION_RULES, after: ["forecast"],
-          // The bottom-up total is the accepted segments' forecast revenue; TAM bounds of 0 are missing, not zero.
           normalize: (value, accepted) => {
             const { operating_model: _, ...rest } = normalizeReconciliation({ ...value, operating_model: accepted.operating_model }); // eslint-disable-line @typescript-eslint/no-unused-vars
             return rest;
@@ -153,7 +133,6 @@ export const operatingModelHandler: StageHandler<Record<string, unknown>> = {
     });
     output.top_down_bottom_up_reconciliation = normalizeReconciliation(output).top_down_bottom_up_reconciliation;
 
-    // Persist generated sub-artifacts
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
     const subKeys = OPERATING_MODEL_CONTRACT.requiredKeys;

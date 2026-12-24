@@ -61,8 +61,6 @@ _MAX_REVIEW_SAMPLES = 5
 
 
 class _ConceptReview:
-    """Unmapped facts of one concept in one filing."""
-
     def __init__(self, fact: XbrlFact, decision: MappingDecision) -> None:
         self.fact = fact
         self.decision = decision
@@ -76,8 +74,6 @@ class _ConceptReview:
 
 
 class CanonicalMapper:
-    """Map raw facts without destroying or mutating the as-filed layer."""
-
     def __init__(
         self,
         metrics: dict[str, CanonicalMetric],
@@ -88,7 +84,6 @@ class CanonicalMapper:
         self.metrics = metrics
         self.candidate_rules = candidate_rules
         self.repository = repository
-        # (namespace family, concept) -> priority within its metric and family (1 first).
         self.candidate_priorities = candidate_priorities or {}
 
     @classmethod
@@ -98,7 +93,6 @@ class CanonicalMapper:
         seed_path: Path,
         repository: MappingRepository,
     ) -> CanonicalMapper:
-        """Load metric definitions and unapproved seed candidates from YAML."""
         metrics_payload = yaml.safe_load(metrics_path.read_text(encoding="utf-8")) or {}
         seed_payload = yaml.safe_load(seed_path.read_text(encoding="utf-8")) or {}
         metrics: dict[str, CanonicalMetric] = {}
@@ -132,14 +126,6 @@ class CanonicalMapper:
         )
 
     async def map_fact(self, fact: XbrlFact, filing: FilingRef) -> MappingDecision:
-        """Apply mapping precedence and return a fully explainable decision.
-
-        1. Query approved concept+taxonomy+CIK mappings via the repository.
-        2. Resolve multiple matches by explicit specificity/version rules; never
-           choose arbitrarily.
-        3. Seed mappings remain candidates until reviewed.
-        4. Return no mapping and enqueue review when ambiguous/unmapped.
-        """
         approved = await self.repository.approved_mappings_for_concept(
             fact.concept_namespace,
             fact.concept_name,
@@ -279,7 +265,6 @@ class CanonicalMapper:
         approved: dict[tuple[str, str, str | None], Sequence[ConceptMapping]] = {}
         batch_lookup = getattr(self.repository, "approved_mappings_for_concepts", None)
         if batch_lookup is not None and isinstance(facts, Sequence):
-            # One query for every concept of the filing instead of one per concept.
             approved = dict(
                 await batch_lookup(
                     [
@@ -291,8 +276,6 @@ class CanonicalMapper:
                 )
             )
         mapped: list[CanonicalFact] = []
-        # One review request per concept per filing: the first unmapped fact's
-        # decision plus a count and sample fact IDs, sent after the last batch.
         reviews: dict[tuple[str, str], _ConceptReview] = {}
         count = size = 0
         for fact in facts:

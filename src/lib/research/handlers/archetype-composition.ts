@@ -11,8 +11,6 @@ export const archetypeCompositionHandler: StageHandler<Record<string, unknown>> 
     let archetypes: string[] = [];
     let overlays: string[] = [];
 
-    // Archetypes named at run creation win. Otherwise the asset's stored sector and industry pick them
-    // (classificationArchetypes); the framing call may add more, and the reviewer can change them at the plan gate.
     const [run] = await sql`SELECT metadata_json->>'v3_archetypes_source' AS source FROM research_runs WHERE id = ${ctx.runId}`;
     let source = String(run?.source || "request");
     if (ctx.archetypeKeys && ctx.archetypeKeys.length > 0) {

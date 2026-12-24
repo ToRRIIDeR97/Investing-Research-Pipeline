@@ -1,5 +1,3 @@
-// Phase 0 of the 2026-10-21 research-depth review: undated evidence, governance filings, the 10-Q window, the
-// passage split, team-request search, the cost ledger and flat report tables.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evidenceNeeds, rolePassageShares, sectionScore, passageScore } from "../src/lib/research/memory";
@@ -24,7 +22,6 @@ test("undated documents are excluded only from point-in-time runs", () => {
 });
 
 test("the passage budget follows the square root of each role's stored passages and reassigns what a role cannot use", () => {
-  // META 4fae0fb1: 17 filings, one aggregator IR page, small macro and market documents.
   const counts = { regulatory_filing: 4602, company_investor_relations: 20, industry_primary: 60, peer_company_primary: 80,
     earnings_release: 40, macro_dataset: 2, market_data: 1 };
   const shares = rolePassageShares(Object.keys(counts), 88, counts);
@@ -34,7 +31,6 @@ test("the passage budget follows the square root of each role's stored passages 
   assert.equal(shares.macro_dataset, 2, "a role never gets more than it stores");
   assert.equal(shares.market_data, 1);
   for (const role of ["industry_primary", "peer_company_primary", "earnings_release"]) assert.ok(shares[role] >= 3, role);
-  // Without counts the split stays equal.
   assert.deepEqual(rolePassageShares(["a", "b"], 20), { a: 10, b: 10 });
 
   const needs = evidenceNeeds(Object.keys(counts), { name: "Meta" }, { passageBudget: 128, kpis: ["ad impressions"], rolePassages: counts });
@@ -77,7 +73,6 @@ test("domestic issuers fetch the newest proxy statement and up to three ownershi
   const governance = selected.filter(filing => filing.semanticRole === "proxy_and_governance");
   assert.deepEqual(governance.map(filing => `${filing.form} ${filing.filingDate}`),
     ["DEF 14A 2026-04-17", "SCHEDULE 13G/A 2026-02-10", "SCHEDULE 13G 2025-11-12", "SC 13D 2024-08-01"]);
-  // Foreign issuers report ownership in the 20-F instead.
   assert.ok(!selectResearchFilings([{ form: "20-F", filingDate: "2026-03-01" }, { form: "SC 13G", filingDate: "2026-02-01" }], "2021-01-01", "2026-10-01")
     .some(filing => filing.form === "SC 13G"));
   assert.equal(mapToSourceRole("sec_filing_def_14a", "Meta DEF 14A", { source_role: "proxy_and_governance" }), "proxy_and_governance");
@@ -93,7 +88,6 @@ test("10-Q selection covers every quarter of the 20-quarter window", () => {
   }
   rows.sort((a, b) => b.filingDate.localeCompare(a.filingDate));
   const quarterly = selectResearchFilings(rows, "2021-04-01", "2026-10-20").filter(filing => filing.form === "10-Q");
-  // 2021Q3 to 2026Q2: 20 quarters, 5 of them Q4s from 10-Ks.
   assert.equal(quarterly.length, 15);
   assert.equal(quarterly.at(-1)!.reportDate, "2021-09-30");
   assert.equal(quarterly[0].reportDate, "2026-06-30");
@@ -111,10 +105,8 @@ test("a team request searches its named document, not the question prose", () =>
 });
 
 test("the cost ledger prices Haiku's long prompts, Opus and Sonnet, and warns about unknown Claude models", () => {
-  // Haiku 5.5: $0.10/$0.50 up to 100K prompt tokens, $0.50/$2.50 above.
   assert.equal(calculateCost("claude-haiku-5-5", 100_000, 10_000), 0.015);
   assert.equal(calculateCost("claude-haiku-5-5", 150_000, 10_000), 0.1);
-  // Cache reads count toward the prompt and are scaled too: 140K reads at $0.05 plus 10K at $0.50.
   assert.equal(calculateCost("claude-haiku-5-5", 150_000, 0, { cacheReadTokens: 140_000 }), 0.012);
   assert.equal(oneHourCacheWriteSurcharge("claude-haiku-5-5", 100_000, 150_000), oneHourCacheWriteSurcharge("claude-haiku-5-5", 100_000) * 5);
   assert.equal(calculateCost("claude-opus-5-5", 1_000_000, 1_000_000), 24);
@@ -169,7 +161,6 @@ test("lists of plain values print as one cell, year-keyed records print a row pe
     [{ name: "Regulation", evidence_ids: "e1; e2", mitigants: "Lobbying; Diversification", "impact.severity": 4 }]);
   assert.deepEqual(flatTable(t("scenarios.0.resulting_financial_statements_json.years"), artifacts).rows,
     [{ fiscal_year: 2026, revenue: 100, fcff: 8 }, { fiscal_year: 2027, revenue: 110, fcff: 9 }]);
-  // A row nested too deep is rejected without suggesting a field inside the row.
   assert.throws(() => flatTable(t("events"), artifacts), (error: Error) => /not a list of flat rows/.test(error.message) && !/Request/.test(error.message));
   assert.throws(() => flatTable(t(""), artifacts), /Request risks instead/);
 });
@@ -188,7 +179,6 @@ test("driver-input tables point to a path that renders: method_inputs to method_
   assert.match(message("val", "method_inputs"), /Request method_schedules\.0 instead/);
   assert.match(message("val", "method_inputs.2"), /Request method_schedules\.2 instead/);
   assert.match(message("ops", "scenarios"), /Request scenarios\.0\.yearly_drivers instead/);
-  // Every suggestion renders when followed; competitors nests too deep, so the root suggests attacks.
   assert.match(message("moat", ""), /Request attacks instead/);
   for (const [id, path] of [["val", "method_schedules.0"], ["ops", "scenarios.0.yearly_drivers"], ["moat", "attacks"]]) assert.equal(message(id, path), "");
 });
@@ -201,8 +191,6 @@ const reportInput = (tables: ReportSection["tables"], evidence: ReportInput["evi
   sections: [section(tables, evidence.map(e => e.id))], coverage: [{ key: "valuation", status: "qualified", rationale: "r", section_ids: ["valuation"] }],
   questions: [], evidence, artifacts: tableArtifacts });
 
-// Under adaptive-3 code builds the exhibits, so the flat-table rendering of model tables is tested on an adaptive-2
-// document (the standard that introduced it), and a new report is checked to print no model table.
 test("adaptive-2 reports render flat tables, new reports print no model tables, and adaptive-1 reports re-render unchanged", () => {
   const undated = { id: "e1", claim_text: "c", source_title: "IAB report", url: "https://example.com/iab", published_at: null, location: "Source 1", quote: "q" };
   const adaptive2 = (input: ReportInput) => ({ ...input, standard_version: "asset-framework-2.1-adaptive-2" }) as ReportInput;
@@ -216,12 +204,10 @@ test("adaptive-2 reports render flat tables, new reports print no model tables, 
   assert.equal(fresh.standard_version, STANDARD_VERSION);
   assert.doesNotMatch(fresh.markdown, /fiscal\\_year/, "a new report prints code-built exhibits, not model tables");
   assert.match(fresh.markdown, /IAB report\]\(https:\/\/example\.com\/iab\) · undated ·/);
-  // An adaptive-1 document keeps its renderer, so getReportState's integrity check still passes.
   const legacy = { ...reportInput([table("method_schedules")]), standard_version: "asset-framework-2.1-adaptive-1" };
   const rendered = createReport(legacy);
   assert.equal(rendered.standard_version, "asset-framework-2.1-adaptive-1");
   assert.match(rendered.markdown, /\{"/, "the old renderer printed nested values as JSON");
   assert.equal(createReport({ ...legacy, markdown: rendered.markdown } as ReportInput).content_hash, rendered.content_hash);
-  // A dated source after the cutoff is still rejected.
   assert.throws(() => createReport(reportInput([], [{ ...undated, published_at: "2026-07-01T00:00:00.000Z" }])), /beyond cutoff/);
 });

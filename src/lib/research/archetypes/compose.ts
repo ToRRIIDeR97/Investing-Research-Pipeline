@@ -1,7 +1,3 @@
-/**
- * Composable archetype composition logic for Research OS v3.
- */
-
 import { businessArchetypes, archetypeOverlays, getArchetype, getOverlay } from "./registry";
 import type {
   ComposedProfile,
@@ -24,7 +20,6 @@ function dedupeByKey<T extends { [key: string]: any }>(items: T[], key: keyof T)
       seen.set(k, item);
       continue;
     }
-    // For booleans like required, prefer true
     const existing = seen.get(k)!;
     const merged = { ...existing } as T;
     if ("required" in item && "required" in existing) {
@@ -76,7 +71,6 @@ export function composeProfile(
     return o;
   }).filter((o): o is NonNullable<typeof o> => o !== undefined);
 
-  // Conflict detection
   const allKeys = new Set(archetypeKeys);
   for (const a of resolvedArchetypes) {
     for (const conflict of a.conflicts_with) {
@@ -90,7 +84,6 @@ export function composeProfile(
     }
   }
 
-  // Valuation method conflicts
   const methodRules: ValuationMethodRule[] = [];
   for (const a of resolvedArchetypes) methodRules.push(...a.valuation_methods);
   for (const o of resolvedOverlays) methodRules.push(...o.valuation_methods);

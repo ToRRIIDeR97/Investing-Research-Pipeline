@@ -7,7 +7,6 @@ import type { AgentOutputFormat, ModelEvent, ModelProvider, ModelRequest } from 
 import { cleanup, corpusCtx, createRun, loadEnv, payload, skipDb as skip, stageCtx, type Ctx } from "../acceptance/fixtures";
 
 loadEnv();
-// Never fall through to a paid provider if the scripted provider option is ignored.
 process.env.RESEARCH_MODEL_PROVIDER = "mock";
 
 class Scripted implements ModelProvider {

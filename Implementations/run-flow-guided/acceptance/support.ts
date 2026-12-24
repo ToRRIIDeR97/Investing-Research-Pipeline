@@ -1,4 +1,3 @@
-// Test support: CSS modules resolve to their class names; read repository files.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 

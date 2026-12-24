@@ -1,17 +1,8 @@
-/**
- * Report exhibits built by code from stored artifacts: the launch catalogue of tables and charts, their placement
- * by chapter coverage, and a chapter's exhibits read back from a stored document.
- *
- * Client-safe: the report view imports this module, so it has no Node or database imports. history/analytics.ts
- * pulls in the market-data service (postgres), so its column-kind map is mirrored here instead of imported.
- */
 import type { ReportArtifact, ReportDocument } from './report';
 import { buildVisual, type BuiltVisual } from './visuals';
 import { withheldValuationReason } from '../valuation/contracts';
 
-/** The first report standard whose sections carry code-placed `exhibits`. */
 export const EXHIBIT_STANDARD = 'asset-framework-2.1-adaptive-3';
-/** Every standard whose sections carry code-placed `exhibits`: adaptive-3 and adaptive-4 (fixed chapters). */
 export const EXHIBIT_STANDARDS: readonly string[] = [EXHIBIT_STANDARD, 'asset-framework-2.1-adaptive-4'];
 export const hasCodeExhibits = (standard: unknown) => typeof standard === 'string' && EXHIBIT_STANDARDS.includes(standard);
 
@@ -21,7 +12,6 @@ export type ExhibitKey =
   | 'sensitivity_grid' | 'stress_cases';
 export type ExhibitEntry = { key: ExhibitKey; title: string; home: string; fallback: string[] };
 
-/** The launch catalogue, in report order. `home` and `fallback` are chapter coverage keys. */
 export const EXHIBITS: readonly ExhibitEntry[] = [
   { key: 'quarterly_results', title: 'Quarterly results', home: 'history', fallback: ['business'] },
   { key: 'history_statistics', title: 'Historical statistics', home: 'history', fallback: ['business'] },
@@ -38,7 +28,6 @@ export const EXHIBITS: readonly ExhibitEntry[] = [
 ];
 
 export type ExhibitColumn = { key: string; label: string; numeric: boolean };
-/** Formatted cells, ready to print. */
 export type ExhibitTable = { columns: ExhibitColumn[]; rows: string[][] };
 type Base = { key: ExhibitKey; title: string; caption: string; home: string; table: ExhibitTable; notes: string[] };
 export type BuiltExhibit = (Base & { kind: 'table' }) | (Base & { kind: 'chart'; chart: BuiltVisual });
@@ -47,10 +36,7 @@ export type Exhibit = BuiltExhibit | UnavailableExhibit;
 
 export const isAvailable = (e: Exhibit): e is BuiltExhibit => !('unavailable' in e);
 
-// ---------------------------------------------------------------- formatting
-
 type Kind = 'money' | 'ratio' | 'days' | 'x' | 'shares' | 'per_share' | 'year' | 'text';
-// Mirrors columnKind in history/analytics.ts (not importable on the client).
 const MONEY = new Set(['revenue', 'operating_income', 'fcf_ttm', 'fcf_after_lease_principal_ttm', 'growth_capex_ttm', 'nopat_ttm', 'net_income_ttm', 'invested_capital',
   'cash', 'marketable_securities', 'long_term_debt', 'net_cash', 'buybacks_ttm', 'dividends_ttm', 'sbc_ttm', 'market_cap',
   'change_in_revenue_ttm', 'change_in_nopat_ttm', 'change_in_invested_capital', 'cumulative_operating_income', 'revenue_ttm', 'operating_income_ttm']);
@@ -67,7 +53,6 @@ function kindOf(column: string): Kind {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** Fixed decimals with thousands separators; a value that rounds to zero loses its sign. */
 function fixed(value: number, decimals: number, trimZeros = false): string {
   let text = Math.abs(value).toFixed(decimals);
   if (trimZeros && text.includes('.')) text = text.replace(/\.?0+$/, '');
@@ -91,7 +76,6 @@ function formatCell(value: unknown, kind: Kind): string {
     default: return String(value);
   }
 }
-/** Stored short words ("base", "conservative") read capitalised; other text is kept. */
 const readerWords = (text: string) => /^[a-z][a-z0-9_]*$/.test(text) ? label(text) : text;
 
 const ACRONYMS: Record<string, string> = {
@@ -103,7 +87,6 @@ const LABELS: Record<string, string> = {
   period: 'Quarter', fiscal_year: 'Year', loss_to_earner_operating_income: 'Loss vs profitable segments’ operating income',
   return_to_value: 'Return to value', return: 'Return', value_per_share: 'Value per share',
 };
-/** Reader words for a stored key: no underscores, acronyms upper case. */
 export function label(key: string): string {
   if (LABELS[key]) return LABELS[key];
   const words = key.split(/[_\s]+/).filter(Boolean).map(w => ACRONYMS[w.toLowerCase()] ?? w);
@@ -111,8 +94,6 @@ export function label(key: string): string {
   if (!ACRONYMS[words[0].toLowerCase()] && words[0] !== words[0].toUpperCase()) words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1);
   return words.join(' ');
 }
-
-// ---------------------------------------------------------------- stored tables
 
 type Columnar = { columns: string[]; rows: unknown[][] };
 function columnar(value: unknown, name: string): Columnar {
@@ -123,7 +104,6 @@ function columnar(value: unknown, name: string): Columnar {
 }
 class Unavailable extends Error {}
 
-/** Selected columns of a columnar table, formatted by kind; columns absent from the source are left out. */
 function tableOf(source: Columnar, wanted: string[] | null, options: { last?: number; kinds?: (column: string, row: unknown[]) => Kind } = {}): ExhibitTable {
   const keys = (wanted ?? source.columns).filter(c => source.columns.includes(c));
   const at = keys.map(c => source.columns.indexOf(c));
@@ -141,7 +121,6 @@ const priceCurrency = (c: Record<string, any>) => {
   return typeof currency === 'string' && currency ? currency : 'the reported currency';
 };
 
-/** The newest artifact of a type: highest artifact_version, the first listed on a tie. */
 function newest(artifacts: ReportArtifact[], type: string): ReportArtifact | undefined {
   let best: ReportArtifact | undefined;
   for (const a of artifacts) if (a?.artifact_type === type && (!best || Number(a.artifact_version) > Number(best.artifact_version))) best = a;
@@ -153,8 +132,6 @@ const contentOf = (artifact: ReportArtifact | undefined, type: string, name: str
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new Unavailable(`The stored ${name} is malformed.`);
   return c;
 };
-
-// ---------------------------------------------------------------- builders
 
 type Context = { artifacts: ReportArtifact[]; cutoff?: string; analytics?: ReportArtifact; operating?: ReportArtifact; valuation?: ReportArtifact };
 type Own = 'key' | 'title' | 'home';
@@ -254,16 +231,11 @@ function valuationSet(ctx: Context): Record<string, any> {
   if (withheld) throw new Unavailable(withheld);
   return c;
 }
-/**
- * A builder's error as reader text: a short plain sentence is kept (with a full stop); validation dumps, JSON and
- * anything naming a stored field are replaced by a fixed sentence.
- */
 export function readerReason(message: unknown, fallback = 'The stored valuation inputs are incomplete.'): string {
   const text = typeof message === 'string' ? message.trim().replace(/\s+/g, ' ') : '';
   if (!text || text.length > 200 || !/^[A-Z][A-Za-z0-9 ,.;:'’()%$&-]*$/.test(text) || /[_{}[\]"]/.test(text)) return fallback;
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
-/** A chart built by visuals.ts; its errors become the unavailable reason. */
 function visual(spec: Parameters<typeof buildVisual>[0], ctx: Context): BuiltVisual {
   try { return buildVisual(spec, ctx.artifacts, ctx.cutoff); }
   catch (error) { throw new Unavailable(readerReason(error instanceof Error ? error.message : '')); }
@@ -332,7 +304,6 @@ const BUILDERS: Record<ExhibitKey, (ctx: Context) => Built> = {
   valuation_matrix: valuationMatrix, sensitivity_grid: sensitivityGrid, stress_cases: stressCases,
 };
 
-/** Every launch exhibit, in catalogue order, built from the newest stored artifact of each type. Never throws. */
 export function buildExhibits(artifacts: ReportArtifact[], options: { cutoff?: string } = {}): Exhibit[] {
   const list = Array.isArray(artifacts) ? artifacts : [];
   const ctx: Context = { artifacts: list, cutoff: options.cutoff, analytics: newest(list, 'financial_analytics'),
@@ -347,10 +318,6 @@ export function buildExhibits(artifacts: ReportArtifact[], options: { cutoff?: s
   });
 }
 
-/**
- * Exhibit keys per section: each available exhibit goes to the first non-conclusion section covering its home area,
- * else the first covering a fallback (in order), else nowhere; each at most once.
- */
 export function placeExhibits(sections: { id: string; coverage: string[] }[], exhibits: Exhibit[]): Record<string, string[]> {
   const placed: Record<string, string[]> = Object.fromEntries(sections.map(s => [s.id, [] as string[]]));
   const body = sections.filter(s => !(Array.isArray(s.coverage) && s.coverage.includes('conclusion')));
@@ -368,7 +335,6 @@ export function placeExhibits(sections: { id: string; coverage: string[] }[], ex
   return placed;
 }
 
-/** The built exhibits a stored chapter names, in its order; [] for an unknown section or a document of an earlier standard. */
 export function chapterExhibits(document: ReportDocument, sectionId: string): BuiltExhibit[] {
   if (!hasCodeExhibits(document?.standard_version)) return [];
   const section = (document.sections ?? []).find(s => s.id === sectionId);

@@ -1,5 +1,3 @@
-// Fixtures for the research-request-routing acceptance tests.
-// Requests and the market-history header are copied from META run 1d427f3f (2026-10-10).
 import assert from "node:assert/strict";
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
@@ -18,10 +16,8 @@ export const TEAM = "../../../src/lib/research/team";
 export const ORCHESTRATOR = "../../../src/lib/workflow/orchestrator";
 export const RESET_ROUTE = "../../../src/app/api/research-runs/[id]/request-reset/route";
 export const SOURCE_REQUESTS = "../../../src/lib/research/sources/source-requests";
-// REQUEST_TAIL_STAGES: report_draft joined the tail in architecture-9 P4.
 export const TAIL = ["report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"];
 
-/** Never a paid provider, embedding endpoint or OCR service. Only DATABASE_URL is read from .env.local. */
 export function loadEnv() {
   process.env.RESEARCH_MODEL_PROVIDER = "mock";
   delete process.env.RESEARCH_EMBEDDING_PROVIDER;
@@ -32,7 +28,6 @@ export function loadEnv() {
   if (line) process.env.DATABASE_URL = line.trim().slice("DATABASE_URL=".length).replace(/^['"]|['"]$/g, "");
 }
 
-/** A new export fails its test with "export X is missing", not an import crash for the whole file. */
 export function exported<T = any>(modulePath: string, name: string): T {
   let mod: any;
   try {
@@ -56,7 +51,6 @@ export const REQUEST_1_5 = { id: "request-1-5", role: "business" as const, mater
 export const RISK_FREE = { id: "request-1-6", role: "valuation" as const, material: true, needs_sources: false, source_role: "macro_dataset" as const,
   question: "Which 10-year Treasury yield should anchor the discount rate, and as of which date?" };
 
-/** The header of 1d427f3f's validated market_price_history artifact (version 4). */
 export const MARKET_HISTORY = {
   artifact_type: "market_price_history", provider: "yahoo", provider_symbol: "META", market_data_cutoff: "2026-10-10T11:04:48.258Z",
   bars_available: 1506, first_trading_day: "2020-10-12", last_trading_day: "2026-10-09", splits: [],
@@ -65,7 +59,6 @@ export const MARKET_HISTORY = {
   observations: [], method: [],
 };
 
-/** FRED DGS10 as corpus.ts stores it (header, then observation rows). The latest value is 5.22 on 2026-10-08. */
 export function fredCsv(nonce: string = randomUUID()) {
   const seed = parseInt(nonce.replace(/-/g, "").slice(0, 8), 16);
   const history = Array.from({ length: 20 }, (_, i) => `2026-09-${String(i + 1).padStart(2, "0")},${(4 + ((seed >>> (i % 24)) % 90) / 100).toFixed(2)}`);
@@ -74,7 +67,6 @@ export function fredCsv(nonce: string = randomUUID()) {
 
 export type Run = { runId: string; assetId: string; assetSlug: string; assetName: string; symbol: string; cutoffAt: Date };
 
-/** Every stage completed, the report stage running, the tail pending: the moment team requests are processed. */
 export const REPORT_STAGE = Object.fromEntries(STAGE_CONFIGS.map(s => [s.key,
   s.key === "ai_reviewer" ? "running" : ["human_review", "export", "refresh_schedule"].includes(s.key) ? "pending" : "completed"]));
 
@@ -93,7 +85,6 @@ export async function createRun(sql: postgres.Sql, statuses: Record<string, stri
   return run;
 }
 
-/** The stage context handlers and processResearchRequests receive. */
 export const stageCtx = (run: Run) => ({ ...run, runType: "deep_dive", pipelineVersion: 3, marketDataCutoffAt: null,
   profileId: null, profileKey: null, researchQuestion: "Evaluate the company.", budgetLimitUsd: 10, budgetSpentUsd: 0,
   budgetRemainingUsd: 10, testMode: true, syntheticFixtureId: null, composedProfile: null, archetypeKeys: [], overlayKeys: [],
@@ -103,7 +94,6 @@ const corpusCtx = (run: Run) => ({ runId: run.runId, runType: "deep_dive", asset
   assetSlug: run.assetSlug, symbol: run.symbol, profileId: "", profileKey: "", requiredModules: [], requiredLenses: [],
   marketDataCutoffAt: null, pipelineVersion: 3 });
 
-/** Store one document for the run through the normal path (raw file, chunks and research-memory passages). */
 export async function storeDoc(sql: postgres.Sql, run: Run, input: { title: string; content: string; role?: string;
   mimeType?: string; sourceType?: string; metadata?: Record<string, unknown> }) {
   const [stored] = await storeDiscoveredSources(sql, corpusCtx(run) as any, [{
@@ -115,7 +105,6 @@ export async function storeDoc(sql: postgres.Sql, run: Run, input: { title: stri
   return String(stored.sourceId);
 }
 
-/** The FRED document exactly as macroSourcePayload stores it. */
 export const storeFred = (sql: postgres.Sql, run: Run, csv: string) => storeDoc(sql, run, {
   title: `${run.assetName} macro context: US 10-year Treasury yield`, content: csv, mimeType: "text/csv", sourceType: "macro_context",
   metadata: { system_generated: true, source: "fred", series_id: "DGS10", retrieved_at: "2026-10-10T11:00:00.000Z" } });
@@ -130,7 +119,6 @@ export async function stageStatuses(sql: postgres.Sql, runId: string): Promise<R
 
 export async function runState(sql: postgres.Sql, runId: string) {
   const [row] = await sql`SELECT status, metadata_json FROM research_runs WHERE id = ${runId}`;
-  // Re-run state lives in research_run_resets (architecture-9 P3): the pending approval and the automatic re-run.
   const [pending] = await sql`SELECT stages, request_ids, estimated_cost_usd FROM research_run_resets
     WHERE research_run_id = ${runId} AND status = 'pending'`;
   const [auto] = await sql`SELECT stages, request_ids, round FROM research_run_resets WHERE research_run_id = ${runId} AND kind = 'auto'`;
@@ -140,7 +128,6 @@ export async function runState(sql: postgres.Sql, runId: string) {
     autoReset: (auto ?? null) as Record<string, any> | null };
 }
 
-/** Call processResearchRequests as the runner loop would, until the batch is answered or the run leaves running. */
 export async function drain(sql: postgres.Sql, run: Run, rounds = 5) {
   for (let i = 0; i < rounds; i++) {
     if ((await runState(sql, run.runId)).status !== "running") return;
@@ -157,10 +144,6 @@ export async function seedCost(sql: postgres.Sql, runId: string, stageKey: strin
 }
 
 export type ModelCall = { agent: string; contract: string; packet: any; prompt: string };
-/**
- * Script the mock provider. `respond` returns the JSON output, an Error to fail the call, or undefined
- * to fall through to the normal mock. Every call is recorded with its parsed task packet.
- */
 export function scriptModel(respond: (packet: any, call: number) => Record<string, unknown> | Error | undefined) {
   const original = MockProvider.prototype.stream;
   const calls: ModelCall[] = [];
@@ -180,10 +163,6 @@ export function scriptModel(respond: (packet: any, call: number) => Record<strin
   return { calls, answers: () => calls.filter(c => c.contract === "team_answer"), restore() { MockProvider.prototype.stream = original; } };
 }
 
-/**
- * Replace global fetch for web discovery. Search requests go to search.example and return `results(query)`;
- * other URLs return the matching fixture page or 404. Nothing reaches the network.
- */
 export function stubWeb(pages: Record<string, string> = {}, results: (query: string) => { url: string; title: string }[] = () => []) {
   const settings: Record<string, string | undefined> = { RESEARCH_WEB_SEARCH_ENDPOINT: "https://search.example/api", RESEARCH_WEB_DISCOVERY_ENABLED: "1",
     RESEARCH_ACCEPTANCE_PROVIDER: undefined, RESEARCH_TEST_MODE: undefined, RESEARCH_WEB_SEARCH_API_KEY: undefined };
@@ -210,14 +189,12 @@ export function stubWeb(pages: Record<string, string> = {}, results: (query: str
   };
 }
 
-/** A fetched proxy-statement page that passes discovery's identity, role and cutoff checks. */
 export const PROXY_URL = "https://governance.example/investors/proxy-statement-2026";
 export const proxyPage = (run: Run) => `<html><head><title>${run.assetName} 2026 proxy statement</title>
 <meta property="article:published_time" content="2026-04-15"></head><body><h1>Executive officers and board governance</h1>
 ${`<p>${run.assetName} executive officers: Jane Example, Chief Executive Officer since 2019, reports to the board of directors; Omar Sample, Chief Financial Officer since 2021, reports to the Chief Executive Officer. Proxy statement fixture ${run.runId}.</p>`.repeat(8)}
 </body></html>`;
 
-/** Remove the fixture runs, the documents they created, and those documents' stored files. */
 export async function cleanup(sql: postgres.Sql, runIds: string[], assetIds: string[]) {
   const documents = await sql`SELECT id, storage_path FROM source_documents WHERE research_run_id = ANY(${runIds}::uuid[])`;
   const ids = documents.map(d => String(d.id));

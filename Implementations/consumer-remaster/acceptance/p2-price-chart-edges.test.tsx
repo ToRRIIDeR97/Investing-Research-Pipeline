@@ -1,4 +1,3 @@
-// P2 (added by the implementor): PriceChart edge cases from review — a flat series and the scrub announcement.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

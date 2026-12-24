@@ -1,15 +1,8 @@
-/**
- * The research-quality trend in evals/scores.csv: per eval case, the latest scored run against the run before it.
- * Pure functions, no I/O; scripts/score-research.ts --check prints the result and fails on a regression.
- */
-
 export type ScoreRow = Record<string, string | number | null>;
 
-/** Columns read as numbers; everything else stays text. An empty field is null either way. */
 const NUMERIC = new Set(["checks_passed", "checks_applicable", "probes_flagged", "probes_total", "traits_present", "traits_total",
   "figure_trace_rate", "reader_leaks", "human_rating_mean"]);
 
-/** Parses the scores.csv format: a header row, then one comma-separated row per scored run (no quoted fields). */
 export function parseScores(csv: string): ScoreRow[] {
   const lines = csv.split(/\r?\n/).filter((line) => line.trim() !== "");
   if (!lines.length) return [];
@@ -29,7 +22,6 @@ export function parseScores(csv: string): ScoreRow[] {
 export interface CaseTrend {
   case: string; runs: number; latest_run_id: string; pass_rate: number | null; previous_pass_rate: number | null;
   regressed: boolean; reasons: string[];
-  /** reader_leaks of the latest and the previous run, when scored. */
   leaks: number | null; previous_leaks: number | null;
 }
 
@@ -42,11 +34,6 @@ const passRate = (row: ScoreRow) => {
 };
 const pct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 
-/**
- * One entry per case, in first-seen order. A case's runs are ordered by run_created_at; a run scored more than once
- * counts once, with its latest scored_at row. A regression is a lower pass rate than the previous run, or more
- * reader leaks when both runs counted them. A case with one run never regresses.
- */
 export function scoreTrend(rows: ScoreRow[]): CaseTrend[] {
   const byCase = new Map<string, Map<string, ScoreRow>>();
   for (const row of rows) {
@@ -72,7 +59,6 @@ export function scoreTrend(rows: ScoreRow[]): CaseTrend[] {
   });
 }
 
-/** One line per case for --check: runs, previous and latest pass rate, leaks and the verdict. */
 export function formatTrend(trend: CaseTrend[]): string[] {
   const rate = (value: number | null) => (value === null ? "n/a" : pct(value));
   const leaks = (value: number | null) => (value === null ? "n/a" : String(value));

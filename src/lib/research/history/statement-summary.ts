@@ -5,11 +5,6 @@ type Row = Record<string, any>;
 const CURRENT_DEBT = /(LongTermDebtCurrent|DebtCurrent|ShortTermBorrowings|CommercialPaper|ShortTermDebt)/;
 const FINANCE_LEASE = /FinanceLeaseLiability/;
 
-/**
- * A few-KB account of the captured primary statements for agents that never see the 6 MB statement set
- * (report writers, the reviewer, team owners, decision synthesis): which filings were captured, which window
- * quarters have no filing, how the balance checks came out, and which lines the latest balance sheet presents.
- */
 export function buildStatementSummary(set: { tables: FilingTable[]; coverage: Row[]; reconciliation: Row[]; observations: unknown[]; failures?: string[] },
   windowQuarters: string[]) {
   const primary = set.tables.filter((t) => t.statement !== "segment");

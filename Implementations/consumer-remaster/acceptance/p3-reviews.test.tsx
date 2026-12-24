@@ -1,4 +1,3 @@
-// P3: AC-10 one per company, AC-11 allowed decisions, AC-12 decision body, AC-13 decision card.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

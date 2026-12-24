@@ -21,7 +21,6 @@ test("V-4.2 (AC-4.5): a revision request and a re-run pause handle both report s
 });
 
 test("V-4.3 (AC-4.2): draft calls are recorded under report_draft, the review under ai_reviewer", () => {
-  // The mock run's own placement assertions are AC-4.6, in tests/sofi-research-e2e.test.ts.
   assert.equal(STAGE_HANDLERS.report_draft?.stageKey, "report_draft");
   const e2e = read("tests/sofi-research-e2e.test.ts");
   assert.match(e2e, /report_draft/);
@@ -44,7 +43,6 @@ describe("report_draft migration", { skip: !DB }, () => {
     for (const statement of read("drizzle/0018_report_draft_stage.sql").split("--> statement-breakpoint").map(s => s.trim()).filter(Boolean))
       await sql.unsafe(statement);
   };
-  /** A 24-stage ledger as runs had before this change. */
   async function legacyRun(statuses: Record<string, string>) {
     const runId = await fx.newRun("running");
     for (const [i, key] of LEGACY.entries())

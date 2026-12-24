@@ -256,24 +256,20 @@ function buildTimeline(
     .slice(0, 36);
 }
 
-/** Readable stage name, e.g. "Asset identity". */
 function stageLabel(key: string) {
   const name = STAGE_CONFIG_MAP[key]?.name ?? humanize(key);
   return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 }
 
-/** The run's state in the one status vocabulary (run-status.ts). */
 function RunStatusTag({ status, waiting }: { status: string; waiting?: string | null }) {
   const word = runStatusWord(status, waiting);
   return <Tag tone={statusTone(word)}>{word}</Tag>;
 }
 
-/** A stage, task, job or check state as a neutral pill; colour only on its dot. */
 function StatusBadge({ status }: { status: string }) {
   return <Tag tone={stateTone(status)}>{humanize(status).replace(/^./, (letter) => letter.toUpperCase())}</Tag>;
 }
 
-/** Forecast horizon set at the plan gate (3-10 years); sent with the approval. */
 function ForecastYearsField({ value, onChange, disabled }: { value: number; onChange: (years: number) => void; disabled: boolean }) {
   return <label className={ui.field}>Forecast years<input type="number" min={3} max={10} step={1} value={value} disabled={disabled}
     onChange={(event) => onChange(Math.max(3, Math.min(10, Math.round(Number(event.target.value) || 5))))} /></label>;
@@ -376,7 +372,6 @@ export default function RunResearchPage() {
   const [runId, setRunId] = useState<string | null>(null);
   const activeRunRef = useRef<string | null>(null);
   const progressRequest = useRef(0);
-  // The run and key the quality gates on screen were evaluated for (qualityNeedsRefresh).
   const qualityShown = useRef<{ runId: string; key: string; at: number } | null>(null);
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const [quality, setQuality] = useState<ResearchQuality | null>(null);
@@ -400,7 +395,6 @@ export default function RunResearchPage() {
   const [feedAll, setFeedAll] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Typical cost and time of past runs by run type, for the start form and the plan decision. Read-only.
   useEffect(() => {
     fetch("/api/research-runs/estimates").then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((data) => setEstimates(data && typeof data === "object" ? data : {})).catch(() => setEstimatesFailed(true));
@@ -457,8 +451,6 @@ export default function RunResearchPage() {
     loadAssetContext();
   }, [assetId]);
 
-  // Poll only while the run or its job is active, one request at a time and not while the tab is hidden.
-  // Approving the plan, a re-run decision and a run start all refresh progress, which re-arms polling for the queued job.
   const runLive = runProgressIsLive(progress?.status, progress?.latestJob?.status);
   useEffect(() => {
     if (!runId || phase !== "pipeline" || !runLive) return;
@@ -487,7 +479,6 @@ export default function RunResearchPage() {
     ]);
 
     try {
-      // Create the research run
       const res = await fetch(`/api/assets/${assetId}/research-runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -523,7 +514,6 @@ export default function RunResearchPage() {
         },
       ]);
 
-      // Fetch initial progress
       fetchProgress(run.id);
     } catch (error) {
       setMessages((prev) => [
@@ -619,11 +609,9 @@ export default function RunResearchPage() {
   }
 
   async function fetchProgress(id: string) {
-    // A slower, older response must not overwrite a newer one (for example a poll that started before an approval).
     const request = ++progressRequest.current;
     const current = () => activeRunRef.current === id && progressRequest.current === request;
     try {
-      // The run route also returns the latest job and worker health, so /jobs is not polled.
       const [runRes, sourcesRes, tracesRes, modelCallsRes, backtestsRes] =
         await Promise.all([
           fetch(`/api/research-runs/${id}`),
@@ -639,14 +627,12 @@ export default function RunResearchPage() {
       const traces = tracesRes.ok ? await tracesRes.json() : [];
       const modelCalls = modelCallsRes.ok ? await modelCallsRes.json() : [];
       const backtests = backtestsRes.ok ? await backtestsRes.json() : [];
-      // The gates are about twenty queries; they are re-evaluated only when the run has moved (or every 30 s).
       const qualityKey = qualityRefreshKey(data, { sources: Array.isArray(sources) ? sources.length : 0,
         modelCalls: Array.isArray(modelCalls) ? modelCalls.length : 0, backtests: Array.isArray(backtests) ? backtests.length : 0 });
       const lastQuality = qualityShown.current?.runId === id ? qualityShown.current : null;
       const qualityRes = qualityNeedsRefresh(lastQuality, qualityKey) ? await fetch(`/api/research-runs/${id}/quality`) : null;
       const qualityData = qualityRes?.ok ? await qualityRes.json() : undefined;
       const planWaiting = data.stages?.some((stage: any) => stage.stage_key === "research_plan" && stage.status === "waiting_for_human");
-      // The page shows only the research plan, and only while it waits for approval.
       const planRes = planWaiting ? await fetch(`/api/research-runs/${id}/artifacts?type=research_plan`) : null;
       const artifactsData = planRes?.ok ? await planRes.json() : { artifacts: [] };
       if (!current()) return;
@@ -705,7 +691,6 @@ export default function RunResearchPage() {
         backtests: Array.isArray(backtests) ? backtests : [],
       });
       if (qualityRes) {
-        // A failed evaluation clears the panel and is retried on the next poll.
         setQuality(qualityData ?? null);
         qualityShown.current = qualityData ? { runId: id, key: qualityKey, at: Date.now() } : null;
       }
@@ -749,7 +734,6 @@ export default function RunResearchPage() {
           content: `File uploaded successfully: ${doc.title || file.name} (${doc.id})`,
         },
       ]);
-      // Refresh progress to pick up updated source count
       fetchProgress(runId);
     } catch (error: any) {
       setMessages((prev) => [
@@ -850,7 +834,6 @@ export default function RunResearchPage() {
   const finalReviewWaiting = progress?.stages.some((stage) => stage.key === "human_review" && stage.status === "waiting_for_human");
   const lastMessage = messages[messages.length - 1];
   const startNew = () => { activeRunRef.current = null; window.history.replaceState(null, "", `/assets/${assetId}/run?new=1`); setRunId(null); setProgress(null); setQuality(null); qualityShown.current = null; setResearchPlan(null); setPhase("intake"); setMessages([]); setTheater({ sources: [], traces: [], modelCalls: [], backtests: [] }); setLoadError(""); };
-  // Where the person is in the guided flow (Company, Question, Plan, Research, Review).
   const step = phase === "intake" ? 1 : phase === "plan" ? 2 : flowStep({ hasRun: !!runId, status: progress?.status, stages: progress?.stages ?? [] }).index;
   const stagesDone = progress?.stages.filter((stage) => stage.status === "completed" || stage.status === "skipped").length ?? 0;
   const stopped = !!progress && ["failed", "cancelled", "needs_more_work"].includes(progress.status);

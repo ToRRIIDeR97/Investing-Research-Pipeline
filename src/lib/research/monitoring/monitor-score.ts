@@ -1,8 +1,3 @@
-/**
- * Score a run's monitoring dashboard against statements captured from filings newer than the run. Pure: no
- * database, network or model. An item is scored only from a new filing's reading; an item without one is
- * not_checkable, never healthy, so a stale analyst level cannot pass for a fresh check.
- */
 import { kpiStatus, type KpiStatus } from "../reporting/kpi-health";
 import { kpiSeries, parseUnit } from "../reporting/dashboard-series";
 import { MetricBook, evaluateMetric, metricDef, type PeriodRef } from "../reporting/metric-catalogue";
@@ -19,11 +14,9 @@ export interface MonitorItemResult {
   bear_threshold: number | null;
   bull_threshold: number | null;
   reason: string;
-  /** "notebook" for a KPI the operator tracks in the investing notebook; absent for the run's monitoring dashboard. */
   source?: "notebook";
 }
 
-/** Ratios the dashboard names that the metric catalogue lacks, built from the same statement inputs. */
 const MONITOR_RATIOS: { match: RegExp; inputs: [string, string]; name: string }[] = [
   { match: /^capex_(intensity|pct_revenue|to_revenue|percent_of_revenue)/, inputs: ["capex", "revenue"], name: "Capital expenditure ÷ revenue" },
 ];
@@ -31,9 +24,7 @@ const MONITOR_RATIOS: { match: RegExp; inputs: [string, string]; name: string }[
 const quarterKey = (p: PeriodRef) => `${p.year}-Q${p.quarter}`;
 const num = (value: unknown) => value === null || value === undefined || value === "" ? null : Number.isFinite(Number(value)) ? Number(value) : null;
 
-/** A catalogue ratio is a decimal; a dashboard item may state its thresholds in percent. */
 function inItemUnits(value: number, item: Row): number {
-  // A notebook KPI states its lines in the metric's display unit (percent, currency millions) and names the scale.
   if (typeof item.display_scale === "number" && Number.isFinite(item.display_scale)) return value * item.display_scale;
   const percent = parseUnit(item.unit)?.base === "%";
   const scale = Math.max(Math.abs(num(item.bear_threshold) ?? 0), Math.abs(num(item.bull_threshold) ?? 0));
@@ -57,10 +48,6 @@ function ratioReading(item: Row, book: MetricBook, periods: PeriodRef[]): { valu
   return null;
 }
 
-/**
- * newObservations: statement rows from the new filings only. context: the run's earlier observations, which a
- * catalogue metric may need (trailing twelve months, averages); a reading is still taken only for a new period.
- */
 export function scoreDashboard(items: Row[], newObservations: Row[], context: Row[] = []): MonitorItemResult[] {
   const newPeriods = [...new Set(newObservations.filter(o => o.periodicity === "quarterly" && o.fiscal_quarter)
     .map(o => quarterKey({ year: o.fiscal_year, quarter: o.fiscal_quarter })))].sort().reverse();
@@ -93,7 +80,6 @@ const round = (value: number) => Math.abs(value) >= 100 ? value.toFixed(0) : Mat
 export interface MonitorFiling { form: string; filing_date: string; report_date: string | null; accession: string; url: string; captured: boolean }
 export interface RefreshDecision { refresh_due: boolean; reasons: string[] }
 
-/** A refresh is due on a new 10-Q/10-K, a KPI past its danger line, or a passed scheduled refresh date. */
 export function refreshDecision(input: { filings: MonitorFiling[]; kpis: MonitorItemResult[]; nextRefreshAt: string | null; now: Date }): RefreshDecision {
   const reasons: string[] = [];
   for (const f of input.filings) reasons.push(`New ${f.form} filed ${f.filing_date}${f.report_date ? ` for the period ending ${f.report_date}` : ""}.`);

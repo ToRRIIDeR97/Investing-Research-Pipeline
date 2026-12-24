@@ -1,4 +1,3 @@
-// AC-4: the key numbers every asset page and card leads with.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assetSnapshot } from "../../../src/lib/research/asset-snapshot";

@@ -1,8 +1,5 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 
-/**
- * Parse result from Docling or other parsers.
- */
 export interface ParseResult {
   chunks: ParsedChunk[];
   tables: ParsedTable[];
@@ -30,9 +27,6 @@ export interface ParsedTable {
   confidence?: number;
 }
 
-/**
- * Store parsed results (chunks, tables) in the database.
- */
 export async function storeParseResults(params: {
   sourceDocumentId: string;
   parserName: string;
@@ -42,7 +36,6 @@ export async function storeParseResults(params: {
 }): Promise<{ parseId: string; chunkCount: number; tableCount: number }> {
   const sql = pipelineSql();
 
-  // Create document_parse record
   const parseRows = await sql`
     INSERT INTO document_parses (
       source_document_id, parser_name, parser_version,
@@ -60,7 +53,6 @@ export async function storeParseResults(params: {
   `;
   const parseId = parseRows[0].id;
 
-  // Store chunks
   for (const chunk of params.parseResult.chunks) {
     await sql`
       INSERT INTO document_chunks (
@@ -82,7 +74,6 @@ export async function storeParseResults(params: {
     `;
   }
 
-  // Store tables
   for (const table of params.parseResult.tables) {
     await sql`
       INSERT INTO extracted_tables (
@@ -109,10 +100,6 @@ export async function storeParseResults(params: {
   };
 }
 
-/**
- * Invoke the Docling Python parser on a source file.
- * This calls a Python subprocess that wraps Docling.
- */
 export async function invokeDoclingParser(filePath: string): Promise<ParseResult> {
   const { execFile } = await import("child_process");
   const { join } = await import("path");
@@ -121,7 +108,6 @@ export async function invokeDoclingParser(filePath: string): Promise<ParseResult
   const parserScript = join(process.cwd(), "python", "parsers", "docling_parser.py");
 
   try {
-    // Asynchronous, so a 2-minute parse doesn't stall every other request (#24).
     const { stdout } = await promisify(execFile)(
       "python3",
       [parserScript, filePath],
@@ -129,21 +115,16 @@ export async function invokeDoclingParser(filePath: string): Promise<ParseResult
     );
     return JSON.parse(stdout) as ParseResult;
   } catch (error) {
-    // If Docling is not available, fall back to basic text extraction
     console.warn("Docling parser not available, using basic extraction:", error);
     return basicTextExtraction(filePath);
   }
 }
 
-/**
- * Basic text extraction fallback when Docling is not available.
- */
 async function basicTextExtraction(filePath: string): Promise<ParseResult> {
   const { readStoredText } = await import("@/lib/storage/stored-file");
 
   const content = await readStoredText(filePath);
 
-  // Split into chunks of ~2000 characters
   const chunkSize = 2000;
   const chunks: ParsedChunk[] = [];
   for (let i = 0; i < content.length; i += chunkSize) {

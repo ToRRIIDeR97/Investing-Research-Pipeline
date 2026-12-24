@@ -1,7 +1,3 @@
-// Every research asset with its newest run and the key numbers of the run a company page would show (primaryRun's
-// order, among runs that have report_facts), for the home feed and the Research list. Reads only the small,
-// code-computed artifacts (report_facts, the target path, the KPI dashboard and the price fields of
-// valuation_scenario_set), never a report body. Test assets are left out.
 import { sqlClient } from "@/db";
 import { assetSnapshot, type AssetSnapshot } from "./asset-snapshot";
 import { primaryRunChoice } from "./primary-run";
@@ -11,9 +7,7 @@ export { isTestAsset } from "./test-assets";
 
 interface OverviewRun {
   id: string; status: string; created_at: string;
-  /** The stage the run waits at for a person (prefers research_plan or human_review), else null. */
   waiting_stage_key: string | null;
-  /** The newest review_decisions.status for the run, else null. */
   latest_decision: string | null;
 }
 
@@ -22,7 +16,6 @@ export interface AssetOverview {
   ticker: string | null;
   latest_run: (OverviewRun & { run_type: string }) | null;
   snapshot: AssetSnapshot | null;
-  /** The run whose valuation `snapshot` shows: primaryRun's order among runs with report_facts. */
   snapshot_run: OverviewRun | null;
 }
 
@@ -46,7 +39,6 @@ export async function listAssetOverviews(): Promise<AssetOverview[]> {
     ORDER BY a.canonical_name ASC`;
   const assets = rows.filter((a) => !isTestAsset({ slug: String(a.slug), canonical_name: String(a.canonical_name), status: textOrNull(a.status) }));
   const assetIds = assets.map((a) => String(a.id));
-  // Every run that still has report_facts, with what primaryRun needs to choose between them.
   const valued = assetIds.length ? await sqlClient`
     SELECT rr.id, rr.asset_id, rr.status, rr.created_at,
       (SELECT s.stage_key FROM research_stages s WHERE s.research_run_id = rr.id AND s.status = 'waiting_for_human'

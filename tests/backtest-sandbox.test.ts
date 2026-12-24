@@ -34,7 +34,6 @@ test("backtest sandbox wraps the command in sandbox-exec on macOS and bwrap on L
   const args = bwrapArgs(policy).join(" ");
   assert.match(args, /--unshare-all --die-with-parent --new-session/);
   assert.match(args, /--tmpfs \/tmp --tmpfs \/var\/tmp /);
-  // A missing read path must not abort bwrap: --ro-bind-try skips it.
   assert.match(args, /--tmpfs \/home\/dev --tmpfs \/repo --ro-bind-try \/repo\/python\/backtesting \/repo\/python\/backtesting --bind \/work\/bt \/work\/bt/);
   assert.doesNotMatch(args, /--ro-bind \/repo/);
 });
@@ -98,8 +97,6 @@ test("sandbox-exec blocks network, fork, Mach lookups, outside writes, and repos
 });
 
 test("run_backtest.py run starts inside sandbox-exec with its cwd outside the repository", { skip: noSandboxExec }, async () => {
-  // Stub numpy and pandas, so the test needs no Python packages: read_csv raising proves the runner
-  // got past its imports, cwd-free storage-root check and output directory, into reading prices.
   const root = join(process.cwd(), "storage", "tmp-sandbox-runner-test");
   const work = join(root, "run", "bt");
   const stubs = join(work, "stubs");

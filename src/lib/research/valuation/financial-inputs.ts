@@ -1,21 +1,5 @@
-/**
- * Compact, typed valuation inputs built from observations the pipeline already captured
- * (financial_statement_set and market_price_history). Request-only: the stored artifacts stay
- * canonical. The layout is fixed (column order, rounding, chronological rows) so identical inputs
- * serialize to identical bytes for prompt caching and task reuse.
- */
-
 type Row = Record<string, any>;
 
-// First captured alias wins for each period, then the first key matching `pattern` (company-prefixed tags such as
-// meta_NonmarketableEquitySecuritiesCarryingValue). Sums are used only for split lease balances.
-/**
- * Borrowings the long_term_debt and current_debt aliases miss, summed per period (other_borrowings), for foreign
- * private issuers only: short-term borrowings and commercial paper; separately tagged notes, bonds and loans only when
- * no long-term debt total (LongTermDebt, LongTermDebtNoncurrent) is captured for the period, because those totals
- * already include them; and the face lines of an earnings release (press_ keys). US filers' inputs and bridges are
- * unchanged: a US lender's loans payable (Mercado Libre's) fund its credit book and are not acquisition debt.
- */
 const ALWAYS_SEPARATE = ["us_gaap_ShortTermBorrowings", "us_gaap_CommercialPaper"];
 const NOTE_COMPONENTS = /^us_gaap_(?:SeniorNotes|NotesPayable|ConvertibleNotesPayable|UnsecuredDebt|SecuredDebt|LongTermLoansPayable|LoansPayable|BondsPayable)(?:Current|Noncurrent)?$/;
 const LONG_TERM_TOTALS = ["us_gaap_LongTermDebt", "us_gaap_LongTermDebtNoncurrent"];
@@ -25,7 +9,6 @@ export function otherBorrowingKeys(keys: string[], hasLongTermTotal: boolean) {
 }
 
 const COLUMNS: { key: string; aliases: string[]; pattern?: RegExp; sum?: string[]; debtLines?: true; scale: "millions" | "count" }[] = [
-  // net_revenue (RevenuesNetOfInterestExpense) is a bank's total net revenue; it is used only when no other revenue line is captured.
   { key: "revenue", aliases: ["revenue", "us_gaap_Revenues", "us_gaap_RevenueFromContractWithCustomerExcludingAssessedTax", "ifrs_full_Revenue", "net_revenue", "us_gaap_RevenuesNetOfInterestExpense"], scale: "millions" },
   { key: "cost_of_revenue", aliases: ["us_gaap_CostOfRevenue", "us_gaap_CostOfGoodsAndServicesSold"], scale: "millions" },
   { key: "operating_income", aliases: ["operating_income", "us_gaap_OperatingIncomeLoss", "ifrs_full_ProfitLossFromOperatingActivities"], scale: "millions" },
@@ -41,10 +24,8 @@ const COLUMNS: { key: string; aliases: string[]; pattern?: RegExp; sum?: string[
   { key: "current_debt", aliases: ["us_gaap_LongTermDebtCurrent", "us_gaap_DebtCurrent"], scale: "millions" },
   { key: "other_borrowings", aliases: [], debtLines: true, scale: "millions" },
   { key: "operating_lease_liabilities", aliases: ["us_gaap_OperatingLeaseLiability"], sum: ["us_gaap_OperatingLeaseLiabilityCurrent", "us_gaap_OperatingLeaseLiabilityNoncurrent"], scale: "millions" },
-  // IFRS 16 has one lease liability: no operating/finance split, and lease cost sits below operating income.
   { key: "lease_liabilities_ifrs", aliases: ["ifrs_full_LeaseLiabilities"], sum: ["ifrs_full_CurrentLeaseLiabilities", "ifrs_full_NoncurrentLeaseLiabilities"], scale: "millions" },
   { key: "finance_lease_liabilities", aliases: ["us_gaap_FinanceLeaseLiability"], sum: ["us_gaap_FinanceLeaseLiabilityCurrent", "us_gaap_FinanceLeaseLiabilityNoncurrent"], scale: "millions" },
-  // Equity-method and non-marketable stakes: non-operating assets the equity bridge adds.
   { key: "long_term_investments", aliases: ["us_gaap_LongTermInvestments", "us_gaap_EquityMethodInvestments", "us_gaap_EquitySecuritiesWithoutReadilyDeterminableFairValueAmount"],
     pattern: /^[a-z]+_Non[Mm]arketableEquitySecuritiesCarryingValue$/, scale: "millions" },
   { key: "noncontrolling_interest", aliases: ["us_gaap_MinorityInterest"], scale: "millions" },
@@ -58,7 +39,6 @@ const OPTIONAL_COLUMNS = ["other_borrowings", "lease_liabilities_ifrs"];
 
 export type ValuationFinancialInputs = {
   currency: string | null;
-  /** The taxonomy the captured statements use: us-gaap, or ifrs-full (IFRS 16 leases are debt-like). Optional for stored inputs. */
   accounting_standard?: "us-gaap" | "ifrs-full";
   units: string;
   basis: string[];
@@ -72,7 +52,6 @@ export type ValuationFinancialInputs = {
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 const day = (value: unknown) => (typeof value === "string" ? value.slice(0, 10) : null);
 
-/** Consolidated, point-in-time rows: no segment or dimension, numeric, public by the cutoff. */
 function usable(row: Row, cutoffDay: string) {
   return !row.segment && !row.geography && !row.metadata_json?.dimensions
     && typeof row.value_numeric === "number" && Number.isFinite(row.value_numeric)
@@ -80,7 +59,6 @@ function usable(row: Row, cutoffDay: string) {
     && (!row.available_at || day(row.available_at)! <= cutoffDay);
 }
 
-/** The latest restatement known by the cutoff wins when one period has several rows. */
 function preferred(a: Row, b: Row) {
   const rank = (row: Row) => [Number(row.restatement_version) || 0, day(row.available_at) || ""] as const;
   const [ra, rb] = [rank(a), rank(b)];
@@ -105,7 +83,6 @@ export function valuationFinancialInputs(params: {
   marketObservations?: Row[];
   marketCrossCheck?: Row | null;
   cutoff: Date;
-  /** A 20-F/40-F filer whose statements come from releases: only then is other_borrowings computed. */
   foreignIssuer?: boolean;
   quarters?: number;
   years?: number;
@@ -114,7 +91,6 @@ export function valuationFinancialInputs(params: {
   const revenueCurrency = params.statementObservations.find(
     (row) => row.metric_key === "revenue" && usable(row, cutoffDay) && row.currency
   )?.currency ?? null;
-  // Mixed reporting currencies would make the table ambiguous; keep the revenue currency only.
   const statements = params.statementObservations.filter(
     (row) => !revenueCurrency || !row.currency || row.currency === revenueCurrency
   );
@@ -165,7 +141,6 @@ export function valuationFinancialInputs(params: {
   const annual = table("annual", params.years ?? 4);
   if (!quarterly.length && !annual.length) return null;
   const allColumns = ["period_end", "fiscal_year", "fiscal_quarter", ...COLUMNS.map((c) => c.key), ...MARKET_COLUMNS];
-  // Drop value columns empty in both tables and name them, so absence is explicit.
   const empty = allColumns.map((_, i) => i >= 3 && [...quarterly, ...annual].every((row) => row[i] === null));
   const keep = (row: unknown[]) => row.filter((_, i) => !empty[i]) as (string | number | boolean | null)[];
   const crossCheck = params.marketCrossCheck;
@@ -173,7 +148,6 @@ export function valuationFinancialInputs(params: {
   const gaap = statements.filter((row) => String(row.metadata_json?.concept ?? "").startsWith("us-gaap:")).length;
   return {
     currency: revenueCurrency,
-    // Set only for IFRS filers, so a US filer's inputs serialize exactly as before.
     ...(ifrs > gaap ? { accounting_standard: "ifrs-full" as const } : {}),
     units: `Amounts in ${revenueCurrency ?? "reporting currency"} millions. diluted_shares in millions (weighted-average diluted). employees is a headcount. period_end_close is per share; market_cap in millions.`,
     basis: [
@@ -185,7 +159,6 @@ export function valuationFinancialInputs(params: {
     columns: keep(allColumns) as string[],
     quarterly: quarterly.map(keep),
     annual: annual.map(keep),
-    // The foreign-issuer columns are optional: their absence is not a gap, and US inputs stay unchanged.
     not_captured: allColumns.filter((column, i) => empty[i] && !OPTIONAL_COLUMNS.includes(column)),
     price_cross_check: crossCheck ? {
       provider: String(crossCheck.provider ?? "stooq"),
@@ -195,7 +168,6 @@ export function valuationFinancialInputs(params: {
   };
 }
 
-/** True when the inputs carry at least one depreciation and amortization value. */
 export function hasDepreciationInputs(inputs: ValuationFinancialInputs | null): boolean {
   if (!inputs) return false;
   const at = inputs.columns.indexOf("depreciation_amortization");

@@ -12,7 +12,6 @@ import { businessArchetypes, archetypeOverlays } from "../archetypes/registry";
 
 export interface PlanFeedback { notes: string; requested_by: string; requested_at: string }
 
-/** The plan artifact: code-built scope plus the model's framing (hypotheses until the reviewer approves them). */
 export function buildResearchPlan(ctx: import("../run-context").ResearchRunContext,
   extras: { framing?: ResearchFraming | null; feedback?: PlanFeedback[]; framingSource?: "model" | "reviewer" } = {}) {
   const profile = ctx.composedProfile;
@@ -73,7 +72,6 @@ export function buildResearchPlan(ctx: import("../run-context").ResearchRunConte
       ledger_status,
       skip_reason,
     })),
-    // The explicit forecast horizon; the reviewer may change it when approving the plan (research_runs.forecast_years).
     forecast_years: forecastYears(ctx.forecastYears),
     cutoffs: {
       source_cutoff_at: ctx.cutoffAt.toISOString(),
@@ -88,7 +86,6 @@ export function buildResearchPlan(ctx: import("../run-context").ResearchRunConte
   };
 }
 
-/** One framing call; a redraft carries every feedback note and the previous framing. */
 async function draftFraming(sql: Sql, ctx: ResearchRunContext, feedback: PlanFeedback[]): Promise<ResearchFraming> {
   const [asset] = await sql`SELECT sector, industry, home_country, asset_kind FROM assets WHERE id = ${ctx.assetId}`;
   const [previous] = feedback.length ? await sql`SELECT content_json->'framing' AS framing FROM research_artifacts
@@ -119,13 +116,10 @@ export const researchPlanHandler: StageHandler<unknown> = {
     const repo = createArtifactRepository(db);
     const [run] = await sql`SELECT metadata_json FROM research_runs WHERE id = ${ctx.runId}`;
     const metadata = (run?.metadata_json || {}) as Record<string, any>;
-    // The shape the notes had in metadata_json. Only `notes` reaches the framing prompt; the plan artifact stores the
-    // objects as jsonb, which keeps no key order, so the order built here does not matter.
     const feedback: PlanFeedback[] = (await sql`SELECT notes, requested_by, requested_at FROM research_plan_feedback
       WHERE research_run_id = ${ctx.runId} ORDER BY requested_at, id`).map(row => ({ notes: String(row.notes),
       requested_by: String(row.requested_by), requested_at: new Date(row.requested_at).toISOString() }));
     const framing = await draftFraming(sql as unknown as Sql, ctx, feedback);
-    // The framing may add archetypes unless the run was created with them or the reviewer chose them.
     let planCtx = ctx;
     const merged = ["request", "reviewer"].includes(String(metadata.v3_archetypes_source))
       ? null : mergeFramingArchetypes({ archetypes: ctx.archetypeKeys, overlays: ctx.overlayKeys }, framing, ctx.assetId);

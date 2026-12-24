@@ -7,7 +7,6 @@ import styles from '../research-report.module.css';
 
 const FIRST_ROWS=12;
 
-/** The formatted cells of a code-built exhibit. Numeric columns are right-aligned; the first column labels the row. */
 function ExhibitTable({table,title}:{table:BuiltExhibit['table'];title:string}) {
   const [all,setAll]=useState(false);
   const rows=all?table.rows:table.rows.slice(0,FIRST_ROWS);
@@ -25,11 +24,6 @@ function ExhibitTable({table,title}:{table:BuiltExhibit['table'];title:string}) 
   </>;
 }
 
-/**
- * One exhibit that code built from stored artifacts (reports of standard adaptive-3). A table exhibit shows its
- * formatted cells; a chart exhibit draws the chart and keeps its data table one click away. Every number comes from
- * buildExhibits; this component only lays them out.
- */
 export function ExhibitTile({exhibit,id}:{exhibit:BuiltExhibit;id:string}) {
   return <section id={id} className={styles.tile} data-tile data-exhibit data-exhibit-key={exhibit.key}>
     <header className={styles.tileHead}><h3 data-tile-title>{exhibit.title}</h3></header>

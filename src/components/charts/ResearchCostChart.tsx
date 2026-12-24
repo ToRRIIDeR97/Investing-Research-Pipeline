@@ -84,7 +84,6 @@ export function ResearchCostChart({ data }: ResearchCostChartProps) {
           />
         </PieChart>
       </ResponsiveContainer>
-      {/* Center label */}
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
         <div className="text-center mt-2">
           <div className="text-[13px] font-bold text-black">

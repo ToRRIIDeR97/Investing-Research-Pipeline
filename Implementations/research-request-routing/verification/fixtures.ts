@@ -1,5 +1,3 @@
-// Fixtures for the research-request-routing verification tests. Self-contained: they do not import the
-// acceptance fixtures, so this folder can be kept outside a worker's checkout.
 import assert from "node:assert/strict";
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
@@ -18,7 +16,6 @@ export const TEAM = "../../../src/lib/research/team";
 export const ORCHESTRATOR = "../../../src/lib/workflow/orchestrator";
 export const RESET_ROUTE = "../../../src/app/api/research-runs/[id]/request-reset/route";
 export const SOURCE_REQUESTS = "../../../src/lib/research/sources/source-requests";
-// REQUEST_TAIL_STAGES: report_draft joined the tail in architecture-9 P4.
 export const TAIL = ["report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"];
 
 export function loadEnv() {
@@ -40,7 +37,6 @@ export function exported<T = any>(modulePath: string, name: string): T {
   return value as T;
 }
 
-/** A verified price history: every period cross-checked, quarter-end last trading day. */
 export const VERIFIED_HISTORY = {
   artifact_type: "market_price_history", provider: "yahoo", provider_symbol: "VHQA", market_data_cutoff: "2026-09-30T23:59:59.000Z",
   bars_available: 1012, first_trading_day: "2022-09-30", last_trading_day: "2026-09-30", splits: [],
@@ -49,7 +45,6 @@ export const VERIFIED_HISTORY = {
   observations: [], method: [],
 };
 
-/** FRED rows ending in a holiday blank (2026-10-12, Columbus Day): the latest value is 4.12 on 2026-10-09. */
 export const fredWithTrailingBlank = (nonce: string) => ["observation_date,DGS10",
   `2026-09-${String(10 + (parseInt(nonce.slice(0, 2), 16) % 18)).padStart(2, "0")},4.0${parseInt(nonce.slice(2, 3), 16) % 10}`,
   `2026-09-29,4.${String(parseInt(nonce.slice(3, 5), 16) % 90 + 10)}`,
@@ -106,7 +101,6 @@ export async function stageStatuses(sql: postgres.Sql, runId: string): Promise<R
 
 export async function runState(sql: postgres.Sql, runId: string) {
   const [row] = await sql`SELECT status, metadata_json FROM research_runs WHERE id = ${runId}`;
-  // Re-run state lives in research_run_resets (architecture-9 P3): the pending approval and the automatic re-run.
   const [pending] = await sql`SELECT stages, request_ids, estimated_cost_usd FROM research_run_resets
     WHERE research_run_id = ${runId} AND status = 'pending'`;
   const [auto] = await sql`SELECT stages, request_ids, round FROM research_run_resets WHERE research_run_id = ${runId} AND kind = 'auto'`;
@@ -131,10 +125,9 @@ export async function seedCost(sql: postgres.Sql, runId: string, stageKey: strin
     FROM research_stages WHERE research_run_id = ${runId} AND stage_key = ${stageKey}`;
 }
 
-/** Simulate the worker finishing the reopened stages: they complete and the report stage runs again. */
 export async function finishReopenedStages(sql: postgres.Sql, runId: string) {
   await sql`UPDATE research_stages SET status = 'completed', completed_at = NOW()
-    WHERE research_run_id = ${runId} AND status = 'pending' AND stage_key != ALL(${TAIL.slice(1)}::text[])`;  // report_draft finishes too
+    WHERE research_run_id = ${runId} AND status = 'pending' AND stage_key != ALL(${TAIL.slice(1)}::text[])`;
   await sql`UPDATE research_stages SET status = 'running', started_at = NOW() WHERE research_run_id = ${runId} AND stage_key = 'ai_reviewer'`;
 }
 

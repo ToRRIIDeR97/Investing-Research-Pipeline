@@ -1,4 +1,3 @@
-// Verification: edge cases of the same contract (AC-1 to AC-6), different fixtures from acceptance.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STAGE_CONFIGS, getAllStagesForRun } from "../../../src/lib/workflow/stages";

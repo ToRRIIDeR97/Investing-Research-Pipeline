@@ -1,6 +1,4 @@
 "use client";
-// Company identity on every page: the logo (or a monogram), the asset hero and the leadership with photos.
-// Images come only from Wikimedia hosts (checked on the server) and load without a referrer.
 import { useState, type ReactNode } from "react";
 import { SLOW_LOOKUP_NOTE, useCompanyProfile, type CompanyPerson, type ProfileSubject } from "./use-company-profiles";
 import styles from "./company.module.css";
@@ -11,7 +9,6 @@ import { WatchStar } from "@/components/watchlist/watch-star";
 const initials = (name: string) => name.replace(/\(.*?\)/g, "").replace(/,?\s+(inc|corp|ltd|plc|llc)\.?$/i, "").split(/\s+/).filter(Boolean)
   .slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
 
-/** A company's logo, normalized to a common visual size; a ticker or initials monogram when there is none (or it fails to load). */
 export function CompanyLogo({ subject, name, ticker, size = 40, shape = "square", maxWidth }: { subject: ProfileSubject | null; name: string; ticker?: string | null; size?: number; shape?: "square" | "round"; maxWidth?: number }) {
   const { profile, loading, throttled } = useCompanyProfile(subject);
   const [broken, setBroken] = useState<string | null>(null);
@@ -23,7 +20,6 @@ export function CompanyLogo({ subject, name, ticker, size = 40, shape = "square"
     return <span className={styles.logo} data-shape={shape} style={{ width: maxWidth ? Math.max(size, box.width) : size, height: size }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- remote Wikimedia logo, sized by its shape */}
       <img src={src} alt={`${name} logo`} referrerPolicy="no-referrer" loading="lazy" style={box}
-        // A cached image can finish loading before hydration attaches onLoad, so measure on mount too.
         ref={(i) => { if (i?.complete && i.naturalWidth && i.naturalHeight && ratio?.src !== src) setRatio({ src, r: i.naturalWidth / i.naturalHeight }); }}
         onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setRatio({ src, r: i.naturalWidth / i.naturalHeight }); }}
         onError={() => setBroken(src)} />
@@ -44,7 +40,6 @@ function Avatar({ person, small }: { person: CompanyPerson; small?: boolean }) {
   </span>;
 }
 
-/** Founders and executives with their photos, from the company's Wikipedia infobox (or Wikidata). */
 export function Leadership({ subject, title = "Leadership", compact = false, className }: { subject: ProfileSubject | null; title?: string; compact?: boolean; className?: string }) {
   const { profile, loading, throttled } = useCompanyProfile(subject);
   const people = profile?.people ?? [];
@@ -71,10 +66,8 @@ export function Leadership({ subject, title = "Leadership", compact = false, cla
   </section>;
 }
 
-/** The page header for an asset: logo, name, ticker, kind and sector, a status chip and the page's actions. */
 export function AssetHero({ assetId, name, ticker, meta, status, actions, eyebrow, watch }: {
   assetId: string; name: string; ticker?: string | null; meta?: (string | null | undefined)[]; status?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode;
-  /** Show the watchlist star (needs a ticker). */
   watch?: boolean;
 }) {
   const details = (meta ?? []).filter((item): item is string => !!item);

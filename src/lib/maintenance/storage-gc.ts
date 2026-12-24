@@ -1,6 +1,3 @@
-// Storage hygiene (optimisation audit M10 and the RMEM3 cleanup): find files under storage/ that no database
-// references, and SEC filing copies that differ from an earlier copy only by SEC's per-request bot script.
-// Planning only reads. applyStorageGc changes rows and deletes files; scripts/storage-gc.ts runs it only with --apply.
 import postgres from "postgres";
 import { createHash } from "node:crypto";
 import { readdir, rm, stat } from "node:fs/promises";
@@ -26,16 +23,12 @@ export interface GcPlan {
   minAgeMs: number;
   includeParseTexts: boolean;
   repoints: SecRepoint[];
-  /** Duplicate rows left alone: their file is missing, or differs from the canonical copy by more than the script. */
   skippedDuplicates: Array<{ database: string; sourceId: string; reason: string }>;
   parseTextRows: Array<{ database: string; rows: number }>;
   candidates: GcCandidate[];
-  /** Entries that look unreferenced but are newer than the age cutoff. */
   tooNew: number;
 }
 
-// SEC inserts this tag, with a random path, just before </body> (or </BODY>, in .txt-wrapped filings) on every
-// Archives response; older downloads have none. EDGAR rejects active content, so filings never carry it themselves.
 const SEC_BOT_SCRIPT = /<script type="text\/javascript"\s+src="\/[^"]*"><\/script>(?=<\/body>)/i;
 
 export function normalizedSecHtml(content: string): string {
@@ -55,7 +48,6 @@ async function sizeOf(path: string): Promise<number> {
   return total;
 }
 
-/** Newest modification time of a file, or of anything inside a directory. */
 async function newestMtime(path: string): Promise<number> {
   const info = await stat(path);
   if (!info.isDirectory()) return info.mtimeMs;
@@ -68,18 +60,12 @@ async function fileHash(path: string): Promise<string | null> {
   try { return createHash("sha256").update(await readStoredFile(path)).digest("hex"); } catch { return null; }
 }
 
-/** Referenced paths plus their compacted `.gz` twins (scripts/storage-compact.ts), which rows name by the plain path. */
 export function referencedWithGz(paths: Set<string>): Set<string> {
   const out = new Set(paths);
   for (const p of paths) out.add(p + GZ_SUFFIX);
   return out;
 }
 
-/**
- * Rows the SEC fetcher stored for one Archives URL (the same filter storedSecFiling reuses). The first row whose
- * file still matches its hash is canonical; a later row whose file equals it once the bot script is removed is
- * pointed at the canonical file. Its own row, chunks and citations stay; only the redundant file goes.
- */
 async function planSecRepoints(db: GcDatabase, projectRoot: string, plan: GcPlan) {
   const rows = await db.sql`SELECT id, url, storage_path, file_hash FROM source_documents
     WHERE url LIKE 'https://www.sec.gov/Archives/%' AND source_type LIKE 'sec\\_filing\\_%' AND mime_type = 'text/html'
@@ -112,13 +98,11 @@ async function planSecRepoints(db: GcDatabase, projectRoot: string, plan: GcPlan
   }
 }
 
-/** Every storage path any database still refers to, as absolute paths, plus every research run id. */
 async function references(dbs: GcDatabase[], projectRoot: string, plan: Pick<GcPlan, "repoints" | "includeParseTexts">) {
   const paths = new Set<string>();
   const runIds = new Set<string>();
   const add = (value: unknown) => { if (typeof value === "string" && value) paths.add(resolve(projectRoot, value)); };
   for (const db of dbs) {
-    // A repointed row's old file, and its system-source-payload parse path (the same file), no longer count.
     const repointed = new Map(plan.repoints.filter(r => r.database === db.name).map(r => [r.sourceId, r.from]));
     for (const row of await db.sql`SELECT id, storage_path FROM source_documents`) {
       if (repointed.get(String(row.id)) !== row.storage_path) add(row.storage_path);
@@ -133,7 +117,6 @@ async function references(dbs: GcDatabase[], projectRoot: string, plan: Pick<GcP
     for (const row of await db.sql`SELECT content_json->>'storagePath' AS path FROM research_artifacts WHERE artifact_type = 'synthetic_report'`) add(row.path);
     for (const row of await db.sql`SELECT id FROM research_runs`) runIds.add(String(row.id));
   }
-  // A directory is in use when it holds a referenced path.
   const holders = new Set<string>();
   for (const path of paths) for (let dir = dirname(path); dir !== dirname(dir) && !holders.has(dir); dir = dirname(dir)) holders.add(dir);
   return { paths: referencedWithGz(paths), holders, runIds };
@@ -159,7 +142,6 @@ async function candidates(storageRoot: string, minAgeMs: number, refs: Awaited<R
   return { found, tooNew };
 }
 
-/** Databases a research worker sent a healthy heartbeat to in the last 30 s, with those worker ids. */
 export async function liveWorkers(dbs: GcDatabase[]) {
   const found: Array<{ database: string; workers: string[] }> = [];
   for (const db of dbs) {
@@ -191,11 +173,6 @@ export async function planStorageGc(dbs: GcDatabase[], options: { storageRoot: s
   return plan;
 }
 
-/**
- * Repoints the planned SEC duplicates, clears parse-text paths when asked, then deletes only the candidates that
- * are still unreferenced after a fresh look at every database. Planning can take a while, so it checks for live
- * workers again before changing rows and before deleting, and skips any file changed since the age cutoff.
- */
 export async function applyStorageGc(dbs: GcDatabase[], plan: GcPlan, hooks: { beforeDelete?: () => Promise<void> } = {}) {
   await refuseWhileWorkersLive(dbs);
   const byName = new Map(dbs.map(db => [db.name, db]));

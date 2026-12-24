@@ -159,7 +159,6 @@ test("a ledger failure after a successful call is not recorded as a failed attem
 });
 
 test("the response size check counts each delta once", async () => {
-  // Re-measuring the whole response on every delta made this quadratic: tens of seconds for 4 MB in 40,000 deltas.
   const chunk = "x".repeat(100);
   const provider = new ScriptedProvider(() => (async function* () {
     yield { type: "response.started" } as ModelEvent;

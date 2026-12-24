@@ -27,7 +27,6 @@ const REVIEW_CONTRACT = outputContract({
 type SourceReview = { sufficient: boolean; assessment: string; searches: SourceSearch[]; accepted_gaps: { source_role: SourceRole; reason: string }[] };
 type DiscoveryRound = Omit<SourceReview, "searches"> & { round: number; searches: SearchResult[] };
 
-/** The collector reviews the current corpus and either hands it to the specialists or names what to search next. */
 async function reviewSources(sql: Sql, ctx: ResearchRunContext, plan: SourcePlan, covered: Set<SourceRole>,
   sources: CoverageSource[], rounds: DiscoveryRound[]): Promise<SourceReview> {
   const round = rounds.length + 1;
@@ -62,17 +61,12 @@ export const sourceDiscoveryHandler: StageHandler<Record<string, unknown>> = {
     const sql = pipelineSql();
     const v2Ctx = v2RunContext(ctx);
 
-    // Fetch public/SEC context
     const secContext = await fetchProfileResearchContext(v2Ctx);
 
-    // Store source corpus in database (creates source_documents, parses, chunks, etc.).
-    // Team requests never reopen discovery; processResearchRequests asks the collector instead.
     const sourceCorpus = await storeSourceCorpus(sql, v2Ctx, secContext);
     const sourcePlan = sourcePlanFor(ctx);
 
-    // Replays must remove obsolete role/artifact matches from earlier source discovery.
     await sql`DELETE FROM source_role_coverage WHERE research_run_id = ${ctx.runId}`;
-    // Role gaps were once owned by the source reader; the collector owns them now.
     await sql`UPDATE source_gaps SET status = 'resolved', resolved_at = NOW(),
       resolution_note = 'Superseded: role coverage gaps are owned by the source collector.'
       WHERE research_run_id = ${ctx.runId} AND owner = 'system:source-reader' AND status = 'open'
@@ -81,10 +75,8 @@ export const sourceDiscoveryHandler: StageHandler<Record<string, unknown>> = {
     let sources = await withLinkedRunSources(sql, ctx.runId, sourceCorpus.sources);
     let coveredRoles = await recordSourceCoverage(sql, ctx.runId, sources, sourcePlan);
 
-    // The collector decides when the corpus is sufficient for the specialists to start.
     const rounds: DiscoveryRound[] = [];
     for (let round = 1; round <= MAX_DISCOVERY_ROUNDS; round += 1) {
-      // A failed review must not strand the run: the corpus goes forward with its gaps recorded.
       const review = await reviewSources(sql, ctx, sourcePlan, coveredRoles, sources, rounds).catch((error): SourceReview => ({
         sufficient: false, searches: [], accepted_gaps: [],
         assessment: `Collector review failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -106,7 +98,6 @@ export const sourceDiscoveryHandler: StageHandler<Record<string, unknown>> = {
     await saveReportArtifact(sql, ctx, "source_review", "discovery", {
       sufficient: Boolean(final?.sufficient), assessment: final?.assessment || "", rounds,
       covered_roles: [...coveredRoles], missing_required_roles: missingRoles,
-      // Read by historical_record, so market_price_history reports whether the Stooq check ran.
       price_history_sync: sourceCorpus.priceHistory,
     });
 

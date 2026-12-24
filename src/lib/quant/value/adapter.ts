@@ -1,9 +1,3 @@
-/**
- * Quant inputs (SEC fundamentals + stored prices) → Pragma's data shape, using the yfinance row and info names
- * PragValue reads. Y0 is the latest fiscal year (Pragma read trailing-twelve-month `info` values; here the latest
- * annual figure stands in, recorded in the page's notes). Analyst forward EPS and the effective tax rate have no SEC
- * source, so those keys are absent and PragValue falls back exactly as Pragma did without them.
- */
 import type { AnnualFundamentals } from "../fundamentals";
 import type { QuantBar } from "../inputs";
 import type { PragmaData, Statement } from "./model";
@@ -65,7 +59,6 @@ export function toPragmaData(f: AnnualFundamentals, bars: QuantBar[], sharesOver
   const quarters = f.quarters ?? [];
   return {
     info, income, balance, cashflow,
-    // Pragma's quarterly margin check (two falling quarters mark operating leverage "Decreasing").
     income_quarterly: quarters.length ? {
       periods: quarters.map((q) => q.period_end),
       rows: { "Total Revenue": quarters.map((q) => q.revenue), "Operating Income": quarters.map((q) => q.ebit) },

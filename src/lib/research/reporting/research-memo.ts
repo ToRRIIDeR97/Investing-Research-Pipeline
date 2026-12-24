@@ -4,14 +4,6 @@ import {money,percent,plainLabel,price} from './plain-english';
 import {withheldValuationReason} from '../valuation/contracts';
 import {isFinalDecision} from '../run-status';
 
-/**
- * The research memo: one reading view of a run, built on the server from stored, code-computed artifacts.
- * Every screen that shows a run's value, signals or open questions reads this object, so no two places disagree.
- *
- * "Value" always means value per share today (report_facts pv_per_share). Terminal-year prices appear only as
- * labelled price targets in `valuation.cases`. Nothing here is re-derived when the valuation code stored it.
- */
-
 type Row=Record<string,any>;
 export type MemoCase='bear'|'base'|'bull';
 export const MEMO_CASES:MemoCase[]=['bear','base','bull'];
@@ -23,7 +15,6 @@ export interface MemoSignal {
   label:string;note:string|null;value:number;display:string;
   bear:number;bull:number;bearDisplay:string;bullDisplay:string;
   baseLow:number|null;baseHigh:number|null;baseDisplay:string|null;
-  /** Positions on a bad-to-good scale: 0 is the bear threshold, 1 the bull threshold, whatever the metric's direction. */
   position:number;baseFrom:number|null;baseTo:number|null;
   status:SignalStatus;
 }
@@ -37,7 +28,6 @@ export interface MemoRisk {name:string;probability:number|null;severity:number|n
 export interface MemoSnapshotRow {label:string;latest:number;prior:number;latestDisplay:string;priorDisplay:string;change:number|null;better:boolean|null}
 export interface MemoQuestion {question:string;status:string;followUp:string|null;evidenceIds:string[]}
 export interface MemoReason {headline:string;detail:string|null;
-  /** The one figure the reason rests on ("16.9% CET1"), when the conclusion stored key reasons. */
   figure:string|null;evidenceIds:string[]}
 export interface MemoEvidence {id:string;claim:string|null;quote:string|null;url:string|null;title:string|null;publishedAt:string|null}
 
@@ -45,9 +35,7 @@ export interface ResearchMemo {
   version:1;
   currency:string;
   status:MemoStatus|null;
-  /** The final human review is open, so a decision can be recorded from the memo. */
   reviewOpen:boolean;
-  /** A validated valuation stored after the report's. The memo keeps to the report's and says so. */
   newerValuation:{version:number;createdAt:string}|null;
   verdict:{
     price:number|null;priceVerified:boolean;priceDate:string|null;
@@ -69,7 +57,6 @@ export interface ResearchMemo {
 }
 
 export interface MemoRunState {runStatus?:string|null;humanReviewStatus?:string|null;latestDecision?:string|null;
-  /** A validated valuation stored after the one the report was built from. */
   newerValuation?:{version:number;createdAt:string}|null}
 
 const num=(v:unknown):number|null=>{
@@ -81,28 +68,19 @@ const text=(v:unknown):string|null=>typeof v==='string'&&v.trim()?v.trim():null;
 const round=(v:number|null,places=2)=>v==null?null:Math.round(v*10**places)/10**places;
 const ids=(v:unknown):string[]=>Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];
 
-/** One status vocabulary for a run: cards, the asset hero and the memo all use it. */
 export function memoStatus(state:MemoRunState):MemoStatus|null {
   const run=String(state.runStatus??'').toLowerCase();
   const decision=String(state.latestDecision??'').toLowerCase();
   if(!run)return null;
-  // A final decision (approved, watchlist, reject) settles the run, the same rule as runStatusWord.
   if(isFinalDecision(decision))return {key:'decided',label:'Decided'};
   if(['failed','cancelled','canceled'].includes(run))return {key:'failed',label:'Stopped'};
-  // The run's own needs_more_work means the pipeline stopped it. A needs_more_work decision is a reviewer's send-back:
-  // the run redrafts or waits again, so the run status and the human-review gate decide, not the decision.
   if(run==='needs_more_work')return {key:'needs_more_work',label:'Stopped'};
   if(state.humanReviewStatus==='waiting_for_human')return {key:'needs_decision',label:'Needs your decision'};
-  // Waiting at a gate other than the final review: the research plan.
   if(run==='waiting_for_human')return state.humanReviewStatus==null?{key:'needs_decision',label:'Needs your decision'}:{key:'needs_plan_approval',label:'Needs plan approval'};
   if(['completed','approved'].includes(run))return {key:'decided',label:'Decided'};
   return {key:'researching',label:'Researching'};
 }
 
-/**
- * Model prose as reader prose, mechanically: amounts written in thousands become millions or billions
- * ("240,989 thousand" → "241.0 million"). Wording is otherwise untouched.
- */
 export function tidyProse(input:string):string {
   return input.replace(/(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?) thousand\b/g,(_,digits:string)=>{
     const value=Number(digits.replace(/,/g,''))*1e3;
@@ -112,13 +90,11 @@ export function tidyProse(input:string):string {
   });
 }
 
-/** First sentence and the rest. Decimals ("14.28") and initials don't end a sentence. */
 export function splitLead(paragraph:string):{lead:string;rest:string} {
   const m=/^(.+?[.!?])\s+(?=[A-Z“"(])/.exec(paragraph);
   return m?{lead:m[1].trim(),rest:paragraph.slice(m[0].length).trim()}:{lead:paragraph.trim(),rest:''};
 }
 
-/** The rest of a paragraph cut at a sentence boundary near `max` characters. */
 function firstSentences(rest:string,max=260):string|null {
   if(!rest)return null;
   let out='';let remaining=rest;
@@ -126,19 +102,12 @@ function firstSentences(rest:string,max=260):string|null {
   return out||null;
 }
 
-/** How many units one figure stands for when the KPI unit names a scale: "USD thousands" is 1e3. */
 const unitScale=(u:string)=>/\bthousands?\b/.test(u)?1e3:/\bmillions?\b/.test(u)?1e6:/\bbillions?\b/.test(u)?1e9:1;
 
-/**
- * "1.30bn to 1.36bn", "14.5% to 17%", "-9000 to 0", "0% to 8%", "9 to 10 billion dollars" in the KPI's own unit (a
- * "USD thousands" KPI gets thousands). Null for one value, or when the two numbers mix a percent with an amount
- * ("Above 9.5 billion dollars with CET1 ratio above 12%").
- */
 export function parseBaseRange(range:unknown,unit:unknown):[number,number]|null {
   const raw=text(range);if(!raw)return null;
   const u=String(unit??'').toLowerCase();
   const scale=unitScale(u);
-  // A digit inside a word ("CET1", "Q4") is not a figure.
   const hits=[...raw.matchAll(/(?<![A-Za-z\d.])(-?\d+(?:\.\d+)?)\s*(bn|billion|b|million|m|k|%)?/gi)].map(m=>({v:Number(m[1]),suffix:(m[2]??'').toLowerCase()})).filter(h=>Number.isFinite(h.v));
   if(hits.length<2)return null;
   const [a,b]=hits;
@@ -148,13 +117,11 @@ export function parseBaseRange(range:unknown,unit:unknown):[number,number]|null 
     const amount=suffix==='bn'||suffix==='b'||suffix==='billion'?v*1e9:suffix==='m'||suffix==='million'?v*1e6:suffix==='k'?v*1e3:null;
     return amount===null?v:amount/scale;
   };
-  // A unit-less figure next to a scaled one ("9 to 10 billion") takes the same scale.
   const sa=a.suffix||b.suffix,sb=b.suffix||a.suffix;
   const x=value({v:a.v,suffix:sa}),y=value({v:b.v,suffix:sb});
   return [Math.min(x,y),Math.max(x,y)];
 }
 
-/** A KPI level as reader text in its unit: 16.9%, 1.30bn, −$8.8B, 7.6%. */
 export function formatLevel(value:number,unit:unknown):string {
   const u=String(unit??'').toLowerCase();
   const trim=(n:number,p:number)=>String(Number(n.toFixed(p)));
@@ -172,7 +139,6 @@ export function formatLevel(value:number,unit:unknown):string {
 }
 
 const clamp01=(v:number)=>Math.max(0,Math.min(1,v));
-/** Position on the bad-to-good scale: bear threshold 0, bull threshold 1. */
 export const signalPosition=(value:number,bear:number,bull:number)=>bull===bear?0.5:clamp01((value-bear)/(bull-bear));
 
 function signals(items:Row[]):MemoSignal[] {
@@ -195,7 +161,6 @@ function signals(items:Row[]):MemoSignal[] {
   });
 }
 
-/** Exit valuation in words: "9x net_income_2030" → "9× net income in 2030". */
 export function exitText(terminal:unknown):string|null {
   const raw=text(terminal);if(!raw)return null;
   const m=/^([\d.]+)\s*x\s+([a-z_]+?)_(\d{4})$/i.exec(raw);
@@ -220,7 +185,6 @@ function caseTable(facts:Row|null):{rows:MemoCaseRow[];columnsFound:boolean} {
   return {rows:out,columnsFound:at('case')>=0};
 }
 
-/** Base-case bridge from the stored schedule; null unless terminal + explicit reproduce value today within a cent. */
 function bridge(valuation:Row,valueToday:number|null):MemoBridge|null {
   const schedules:Row[]=Array.isArray(valuation.method_schedules)?valuation.method_schedules:[];
   const s=schedules.find(x=>x?.scenario_type==='base'&&x?.method===valuation.methods?.[0])??schedules.find(x=>x?.scenario_type==='base');
@@ -242,7 +206,6 @@ const SNAPSHOT_METRICS:[string,string,boolean][]=[
   ['total_revenue','Revenue',true],['net_interest_income','Net interest income',true],['income_from_operations','Operating income',true],
   ['net_income','Net income',true],['operating_cash_flow','Cash from operations',true],
 ];
-/** Metric keys the memo's snapshot reads, so the server can filter a large statement set before loading it. */
 export const SNAPSHOT_METRIC_KEYS:string[]=[...new Set(SNAPSHOT_METRICS.flatMap(([key])=>kpiCandidateKeys(key)))];
 
 const quarterName=(year:number,quarter:number)=>`Q${quarter} ${year}`;
@@ -272,11 +235,6 @@ function conclusionSection(document:Row|null):Row|null {
   return sections.find(s=>Array.isArray(s?.coverage)&&s.coverage.includes('conclusion'))??null;
 }
 
-/**
- * The memo's reasons. A conclusion written under the key-reasons contract stores them (`key_reasons`: headline,
- * explanation, figure, evidence ids), and those are used as written. Older reports fall back to the lead sentence of
- * the conclusion's evidence-bearing fact or analysis paragraphs, after its opening paragraph, at most three.
- */
 function reasons(section:Row|null):MemoReason[] {
   const stored:Row[]=Array.isArray(section?.key_reasons)?section!.key_reasons:[];
   const written=stored.filter(r=>text(r?.headline)).slice(0,3).map(r=>{
@@ -372,7 +330,6 @@ export function buildResearchMemo(artifacts:Row[],document:Row|null,state:MemoRu
   };
 }
 
-/** The verdict in one sentence, built from the numbers (never from model prose). */
 export function verdictLine(memo: ResearchMemo): string {
   const v = memo.verdict, c = memo.currency;
   if (!v.valuationComplete) return "The valuation was withheld, so there is no value per share to compare with the price.";

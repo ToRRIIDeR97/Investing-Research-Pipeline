@@ -1,13 +1,3 @@
-/**
- * Deterministic total-headcount capture from filing text (10-K Human Capital, 10-Q MD&A,
- * earnings releases). Only explicit company-wide statements with an as-of date are accepted;
- * anything forward-looking, partial (segment, team, country) or mixed with contractors is
- * dropped. When unsure the extractor returns nothing: it never estimates.
- *
- * TODO(headcount-llm-fallback): filings where this returns nothing could go to a reviewed
- * model extraction. Add it behind `HeadcountFallback` below, keep its output separate
- * (metric_type 'calculated' or lower confidence) and require the evidence sentence.
- */
 import { dropElements } from '@/lib/html-scan';
 import { fiscalCalendar, type FiscalPeriod } from './fiscal-calendar';
 
@@ -15,20 +5,15 @@ export type HeadcountFinding = {
   value: number;
   as_of: string;
   approximate: boolean;
-  /** The sentence the value and date were read from, whitespace-normalized. */
   evidence: string;
-  /** Character offset of the sentence in `filingPlainText(html)`. */
   offset: number;
 };
 
-/** Hook for a later fallback extractor; not wired in this change. */
 export type HeadcountFallback = (text: string) => Promise<HeadcountFinding[]>;
 
 const NAMED: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', ensp: ' ', emsp: ' ', thinsp: ' ' };
-// `[^<>]*` rather than `[^>]*`: a tag can't span another '<', so unclosed tags cost linear time.
 const BLOCK = /<\/?(?:p|div|br|tr|td|th|li|ul|ol|table|tbody|thead|h[1-6]|section|article|header|footer|title)\b[^<>]*>/gi;
 
-/** Filing HTML to text with one block element per line and entities such as &#160; decoded. */
 export function filingPlainText(html: string): string {
   return dropElements(html, ['script', 'style', 'ix:header'])
     .replace(BLOCK, '\n')
@@ -47,29 +32,21 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const MONTH = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\.?';
 const DATE = `(${MONTH}\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}\\s+${MONTH}\\s+\\d{4}|\\d{4}-\\d{2}-\\d{2})`;
 const NUM = '(\\d{1,3}(?:,\\d{3})+|\\d{1,7})';
-// "Over", "more than", "nearly" and "up to" are bounds, not counts; they never match.
 const QUALIFIER = '((?:a total of\\s+)?(?:approximately|about|around|roughly|an estimated)\\s+|a total of\\s+)?';
 const SUBJECT = '\\b(?:we|the company|our company)\\s+(?:had|employed)\\s+(?:a\\s+(?:global\\s+|total\\s+|worldwide\\s+)?workforce\\s+of\\s+)?';
 const KIND = '((?:(?:full[- ]time|total|permanent|global)\\s+)*)(?:employees|people)\\b';
 const AS_OF = '(?:as of|at|on)\\s+';
-// Earnings releases label the bullet: "• Headcount – Headcount was ...".
 const LEAD = '^[^A-Za-z0-9]*(?:headcount\\s*[–—:-]\\s*)?(?:(?:our|total|global|worldwide|company-wide)\\s+){0,2}headcount\\s+';
 const VERB = '(?:was|totaled|totalled|stood at)\\s+';
 
 const PATTERNS: { re: RegExp; num: number; date: number; qual: number; tail?: number }[] = [
-  // "Headcount was 75,472 as of June 30, 2026"
   { re: new RegExp(`${LEAD}${VERB}${QUALIFIER}${NUM}\\s+${AS_OF}${DATE}`, 'i'), qual: 1, num: 2, date: 3 },
-  // "Headcount as of June 30, 2026 was 75,472"
   { re: new RegExp(`${LEAD}${AS_OF}${DATE},?\\s+${VERB}${QUALIFIER}${NUM}\\b`, 'i'), date: 1, qual: 2, num: 3 },
-  // "As of December 31, 2025, we had approximately 78,000 full-time employees"
   { re: new RegExp(`\\b${AS_OF}${DATE},?\\s+${SUBJECT}${QUALIFIER}${NUM}\\s+${KIND}(.*)$`, 'i'), date: 1, qual: 2, num: 3, tail: 5 },
-  // "We had 78,865 employees as of December 31, 2025"
   { re: new RegExp(`${SUBJECT}${QUALIFIER}${NUM}\\s+${KIND}\\s*(?:globally\\s+|worldwide\\s+|in total\\s+)?,?\\s*${AS_OF}${DATE}`, 'i'), qual: 1, num: 2, date: 4 },
 ];
 
-// Subset, outlook and conditional wording before the count disqualifies the sentence.
 const PREFIX_REJECT = /\b(?:expect|expects|anticipate|anticipates|plan|plans|intend|intends|project|projects|forecast|target|will|would|could|might|if|segment|segments|division|subsidiary|subsidiaries|business unit|team|contractors?|consultants?|contingent|temporary|seasonal|part-time|excluding|excludes|including|includes|acquisition|acquired)\b/i;
-// After "employees" only a sentence break, a breakdown clause or a global qualifier is accepted.
 const TAIL_REJECT = /^\s*,?\s*(?:and|or|plus|including|excluding|as well as)\s+(?:[\w-]+\s+){0,3}(?:contractors?|consultants?|contingent|temporary|interns?|seasonal)/i;
 const TAIL_OK = /^\s*(?:$|[,;.:)]|(?:globally|worldwide|around the world)\b|(?:in|across)\s+(?:(?:over|more than|approximately|about)\s+)?\d+\s+countries\b)/i;
 
@@ -104,7 +81,6 @@ function* sentences(text: string): Generator<{ sentence: string; offset: number 
   }
 }
 
-/** One finding per as-of date. A date with conflicting counts in the same text yields nothing. */
 export function extractHeadcount(text: string): HeadcountFinding[] {
   const byDate = new Map<string, HeadcountFinding[]>();
   for (const { sentence, offset } of sentences(text)) {
@@ -122,7 +98,6 @@ export function extractHeadcount(text: string): HeadcountFinding[] {
       break;
     }
   }
-  // A breakdown table ("number of our employees by country as of <date>") whose Total row is the company count.
   const lines = text.split('\n');
   for (let i = 0, offset = 0; i < lines.length; offset += lines[i].length + 1, i++) {
     const header = TABLE_HEADER.exec(lines[i]);
@@ -143,12 +118,6 @@ export function extractHeadcount(text: string): HeadcountFinding[] {
 export type HeadcountSource = { id: string; url: string; published_at: string; form: string };
 export type { FiscalPeriod };
 
-/**
- * Place findings on the run's fiscal calendar and shape them as `employees` observations.
- * The as-of date must be a known period end from the captured statements or fall on the
- * quarter grid from the nearest one (within 10 days); otherwise the finding is left unplaced.
- * Per as-of date the latest filing wins; a periodic report beats an 8-K filed the same day.
- */
 export function headcountObservations(found: { source: HeadcountSource; findings: HeadcountFinding[] }[], periods: FiscalPeriod[]) {
   const place = fiscalCalendar(periods);
   const periodic = (form: string) => /^10-[KQ]/.test(form);

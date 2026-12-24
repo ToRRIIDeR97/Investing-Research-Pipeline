@@ -1,4 +1,3 @@
-// Independent checks for P1 (W-1 to W-3): different edits and boundaries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeWhatIf, scenarioProposalErrors, scenarioSummary, workbenchInputs } from "../../../src/lib/research/valuation/whatif";

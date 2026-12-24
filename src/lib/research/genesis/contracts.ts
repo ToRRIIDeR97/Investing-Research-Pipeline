@@ -1,7 +1,3 @@
-/**
- * Company genesis and strategic identity artifact contracts for Research OS v3.
- */
-
 import { z } from "zod/v4";
 
 export const FounderMotivation = z.enum([

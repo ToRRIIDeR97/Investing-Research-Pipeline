@@ -5,14 +5,12 @@ import { attackTargetErrors, capMoatClassifications } from "../moat/validation";
 import { createArtifactRepository } from "../artifacts/repository";
 import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 
-/** The first call: each claimed moat, tested and classified. */
 export const MOAT_ASSESSMENT_RULES = [
   "Test each claimed moat source (network effects, switching costs, cost advantage, intangibles, efficient scale) against a specific KPI and its trend: retention or churn, pricing versus peers, unit cost versus competitors, share stability, or return on incremental capital above the cost of capital.",
   "Explain how each advantage shows up in margins or returns, and state the counter-evidence: competitor entry, price cuts, rising acquisition cost, falling take rate or retention. A source without KPI support is unproven; no demonstrated moat is a valid conclusion.",
   "Classify each moat as unproven, weak, moderate, strong or exceptional and score the six scores 0-5. Cite evidence_claims ids in supporting_claim_ids and the computed data you tested it against in artifact_paths: financial_analytics paths for the multi-year record (margins, returns, segment economics; for example financial_analytics.segments.quarterly) and peer_benchmark.peers.<TICKER> for a named peer's growth and margins. Strong or exceptional needs a history path, a peer path and a supporting claim; code checks each against the stored data and caps the moat at moderate otherwise.",
 ];
 
-/** The second call: the attacks on the accepted assessment and the no-moat counterfactual. */
 export const MOAT_ATTACK_RULES = [
   "Build the attack table from the named attackers, including competitors the filing passages name (for example in risk factors) and research_framing.named_peers. Each attack names the claimed_moat it tests in targets_moat, exactly as accepted_artifacts.moat_assessment names it, and says whether the moat survives fully, partially or not at all, with competitor numbers from peer_benchmark where stored.",
   "Write no_moat_counterfactual against the moats accepted_artifacts.moat_assessment classifies.",
@@ -30,7 +28,6 @@ export const moatAnalysisHandler: StageHandler<Record<string, unknown>> = {
       symbol: ctx.symbol,
       profileKey: ctx.profileKey,
     };
-    // Two calls: the assessment, then the attacks and the counterfactual that test it (split-calls.ts).
     const output = await runSplitStage({
       sql, ctx, stageKey: "moat_analysis", taskKey, taskType: "moat_analysis", agentName: "asset-analyst", modelTier: "premium",
       packet: { asset, required_modules: ["moat_durability", "competitive_advantage_sources"] },
@@ -43,7 +40,6 @@ export const moatAnalysisHandler: StageHandler<Record<string, unknown>> = {
       ],
     });
     if (output.moat_assessment) {
-      // Cited paths and claims are checked against what this run stores, not trusted as strings.
       const stored = await sql`SELECT DISTINCT ON (artifact_type) artifact_type, content_json FROM research_artifacts
         WHERE research_run_id = ${ctx.runId} AND status IN ('validated', 'accepted')
           AND artifact_type IN ('financial_analytics', 'historical_record', 'historical_diagnosis', 'peer_benchmark')
@@ -54,7 +50,6 @@ export const moatAnalysisHandler: StageHandler<Record<string, unknown>> = {
         claimIds: new Set(claims.map((row) => String(row.id))) });
     }
 
-    // Persist generated sub-artifacts
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
     const subKeys = MOAT_CONTRACT.requiredKeys;

@@ -1,12 +1,8 @@
-/**
- * Forecast contracts (Component 10) for Research OS v3.
- */
-
 import { z } from "zod/v4";
 
 export const ForecastDriver = z.object({
   driver_key: z.string().min(1),
-  formula_decomposition: z.string().optional(), // if undefined, it violates CAGR rule if not decomposed
+  formula_decomposition: z.string().optional(),
   historical_metric_key: z.string().min(1),
   historical_diagnosis_key: z.string().min(1),
   process_node_key: z.string().min(1),
@@ -25,7 +21,6 @@ export type DriverTree = z.infer<typeof DriverTree>;
 
 export const NumericAssumption=z.object({driver_key:z.string().min(1),fiscal_year:z.number().int(),value:z.number(),unit:z.string().min(1),rationale:z.string().min(1),source_ids:z.array(z.string())});
 
-/** One forecast year's drivers as decimals. Code builds the statements from them; overrides replace the history ratios. */
 export const YearlyDriver = z.object({
   fiscal_year: z.number().int(),
   revenue_growth: z.number().gt(-1),
@@ -34,7 +29,6 @@ export const YearlyDriver = z.object({
   da_to_revenue: z.number().min(0).nullable().optional(),
   tax_rate: z.number().min(0).lt(1).nullable().optional(),
   nwc_to_revenue_change: z.number().nullable().optional(),
-  /** Per-segment operating income in currency millions, summing to consolidated; used for the loss-segment cross-check. */
   segment_operating_income: z.array(z.object({ segment: z.string().min(1), operating_income: z.number() })).nullable().optional(),
 });
 
@@ -54,9 +48,9 @@ export const OperatingScenarioEntry = z.object({
   working_capital: z.string().min(1),
   balance_sheet: z.string().min(1),
   resulting_financial_statements_json: z.record(z.string(), z.unknown()),
-  maintenance_spend: z.number().optional(), // For coherence checks
-  revenue_cagr: z.number().optional(), // For blanket % check
-  operating_margin: z.number().optional(), // For blanket % check
+  maintenance_spend: z.number().optional(),
+  revenue_cagr: z.number().optional(),
+  operating_margin: z.number().optional(),
 });
 export type OperatingScenarioEntry = z.infer<typeof OperatingScenarioEntry>;
 
@@ -71,7 +65,6 @@ export type OperatingScenarioSet = z.infer<typeof OperatingScenarioSet>;
 
 export const SegmentForecast = z.object({
   segment_name: z.string().min(1),
-  // null when the sources do not disclose segment revenue; never a placeholder 0.
   forecast_revenue: z.number().nullable(),
   forecast_operating_income: z.number(),
 });

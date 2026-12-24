@@ -1,29 +1,15 @@
 "use client";
-/**
- * The sliding selector for pill bars (main nav, Segmented, financials toggles). One white pill sits under the selected
- * item and glides to a new one when the selection changes; a faint ghost pill follows the pointer across the other
- * items; pressing and dragging moves the pill with the pointer and releasing selects the item under it (the iOS
- * segmented-control feel). The bar keeps its own markup and semantics: items stay real buttons or links, and a drag
- * ends in an ordinary `click()` on the chosen item, so keyboard use and aria state are unchanged.
- *
- * Usage: pass the hook's callback ref to the bar (it marks the bar `data-slide`) and render `<SlideLayers />` as its first child. Styles live in
- * src/app/globals.css under "Sliding selector"; without JS the bar's own selected style shows instead.
- */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const ACTIVE = ':is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-selected="true"])';
 const DRAG_THRESHOLD_PX = 4;
-/** How long a clicked item holds the pill while the selection catches up (a route change for nav links). */
 const PENDING_MS = 1500;
 
 type Options = {
-  /** Selector for the bar's items, matched against its direct children. Default: buttons and links. */
   item?: string;
-  /** Allow touch drags. Off for bars that scroll sideways on phones (the main nav), so a swipe still scrolls. */
   dragTouch?: boolean;
 };
 
-/** Returns a callback ref for the bar; the bar can mount later (the nav is absent on /login) and still be wired. */
 export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :is(button, a)", dragTouch = true }: Options = {}): (el: T | null) => void {
   const options = useRef({ item, dragTouch });
   useEffect(() => { options.current = { item, dragTouch }; });
@@ -45,7 +31,6 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     let pending: { el: HTMLElement; until: number } | null = null;
     let drag: { id: number; startX: number; moved: boolean; over: HTMLElement | null } | null = null;
 
-    /** Put the pill on the selected item (or the one just clicked, until the selection catches up). */
     const rest = () => {
       if (drag?.moved) return;
       const active = bar.querySelector<HTMLElement>(`${options.current.item}${ACTIVE}`);
@@ -57,7 +42,6 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
 
     bar.setAttribute("data-slide", "");
     rest();
-    // Turn transitions on only after the first placement, so the pill doesn't fly in from the left on load.
     const ready = requestAnimationFrame(() => flag("ready", true));
 
     const resize = new ResizeObserver(rest);
@@ -98,14 +82,12 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
       if (!drag.moved) {
         if (Math.abs(e.clientX - drag.startX) < DRAG_THRESHOLD_PX) return;
         drag.moved = true;
-        // Capture only once it is a drag: a capture changes the click target, which would swallow ordinary clicks.
         try { bar.setPointerCapture(e.pointerId); } catch { /* pointer gone */ }
         flag("drag", true);
         flag("hover", false);
       }
       const { best, list } = nearest(e.clientX);
       if (!best || !list.length) return;
-      // The pill's centre follows the pointer, sized like the item under it, kept inside the bar.
       const barLeft = bar.getBoundingClientRect().left - bar.scrollLeft;
       const first = list[0], last = list[list.length - 1];
       const w = best.offsetWidth;
@@ -117,7 +99,7 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
       if (!drag || e.pointerId !== drag.id) return;
       const { moved, over } = drag;
       endDrag();
-      if (!moved) return; // a plain click: the browser delivers it to the item as usual
+      if (!moved) return;
       if (over && !over.matches(ACTIVE)) over.click();
       else rest();
     };
@@ -126,7 +108,6 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     const onClick = (e: MouseEvent) => {
       const el = itemOf(e.target);
       if (!el || el.matches(ACTIVE)) return;
-      // Move now; links keep the pill here until the new route marks them current.
       pending = { el, until: Date.now() + PENDING_MS };
       flag("hover", false);
       set("pill", el.offsetLeft, el.offsetWidth);
@@ -161,7 +142,6 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
   return setBar;
 }
 
-/** The pill and the hover ghost. Render as the bar's first child; both are decorative. */
 export function SlideLayers() {
   return <>
     <span data-slide-ghost="" aria-hidden="true" />
@@ -169,7 +149,6 @@ export function SlideLayers() {
   </>;
 }
 
-/** A `role="group"` span with the sliding pill wired in, for bars that are plain markup (the financials toggles). */
 export function SlideGroup({ className, label, children }: { className?: string; label: string; children: ReactNode }) {
   const bar = useSlidingIndicator<HTMLSpanElement>();
   return <span ref={bar} className={className} role="group" aria-label={label}><SlideLayers />{children}</span>;

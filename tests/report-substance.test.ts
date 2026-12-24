@@ -39,8 +39,6 @@ test("display text that leaks pipeline terms is flagged; ordinary prose is not",
     "The implication uses internal pipeline terms (corpus).");
 });
 
-// pipeline-simplification: substance findings no longer trigger a repair. They join the passed review's findings and the
-// draft is kept (was: one repair with substance_check feedback, after which the review's findings were empty).
 test("substance findings join a passed review's findings and the draft is kept", async () => {
   const plan = { id: "moat", title: "Moat", purpose: "Explain", coverage: ["moat"], artifact_ids: [] };
   const feedbacks: Record<string, any>[][] = [];
@@ -60,7 +58,6 @@ test("substance findings join a passed review's findings and the draft is kept",
   assert.equal(result.review.findings[0].section_id, "moat");
 });
 
-// pipeline-simplification: a conditional pass with research gaps rewrites nothing (was: only the flagged section rewritten).
 test("a conditional pass with research gaps re-plans and rewrites nothing", async () => {
   const plans = [{ id: "moat", title: "Moat", purpose: "Explain", coverage: ["moat"], artifact_ids: [] },
     { id: "business", title: "Business", purpose: "Explain", coverage: ["business"], artifact_ids: [] }];

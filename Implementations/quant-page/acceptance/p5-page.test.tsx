@@ -1,4 +1,3 @@
-// P5: AC-10 the Quant page renders the rail and both tabs, with text alternatives and partial states. AC-11 links.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,7 +16,6 @@ test("AC-10: the rail shows price, both grades, PulseScore, trend, stage and the
   const s = await snapshotOf();
   const html = renderToStaticMarkup(<QuantView snapshot={s} tab="value" onTab={noop} />);
   assert.match(html, /Fixture Software/);
-  // One grade since the design pass: PQ Grade only, as the verdict header since quant-intl-watchlist-settings P2.
   assert.match(html, /PQ Grade/);
   assert.doesNotMatch(html, /PulseGrade/);
   assert.match(html, /PQ Grade<\/h2>/);

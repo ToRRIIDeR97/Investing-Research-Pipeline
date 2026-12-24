@@ -17,7 +17,6 @@ export async function GET(
       .where(eq(theses.research_run_id, runId))
       .orderBy(desc(theses.created_at));
 
-    // Fetch all drivers for these theses in one query
     const thesisIds = runTheses.map((t) => t.id);
     let allDrivers: typeof thesis_drivers.$inferSelect[] = [];
     if (thesisIds.length > 0) {
@@ -28,7 +27,6 @@ export async function GET(
         .orderBy(desc(thesis_drivers.created_at));
     }
 
-    // Group drivers by thesis_id
     const driversByThesis = new Map<string, typeof allDrivers>();
     for (const driver of allDrivers) {
       const list = driversByThesis.get(driver.thesis_id) ?? [];

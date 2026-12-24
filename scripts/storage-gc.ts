@@ -1,7 +1,3 @@
-// Storage cleanup. Dry run by default: prints what would be removed and the bytes reclaimed.
-//   npx tsx scripts/storage-gc.ts [--storage <dir>] [--min-age-hours 24] [--parse-texts] [--list] [--apply]
-// References are read from every database on DATABASE_URL's server that has a source_documents table, since
-// test and worktree databases share storage/ through symlinks. See docs/operations.md.
 import postgres from "postgres";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
@@ -35,7 +31,6 @@ async function databases(baseUrl: string): Promise<GcDatabase[]> {
     const url = new URL(baseUrl);
     url.pathname = `/${name}`;
     const sql = postgres(url.toString(), { max: 1, onnotice: () => {} });
-    // A database that cannot be read could hold references, so the run stops rather than guess.
     const [row] = await sql`SELECT to_regclass('public.source_documents') IS NOT NULL AS present`.catch(error => {
       throw new Error(`Cannot read database ${name} (${error.message}); its references are unknown, so nothing is planned.`);
     });

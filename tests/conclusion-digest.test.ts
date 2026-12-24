@@ -1,4 +1,3 @@
-// Conclusion sections read code-built chapter digests instead of full chapter text (RQ-MOD-8).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CONCLUSION_FIELD_BYTES, CONCLUSION_KEPT_FIELDS, DIGEST_LIMITS, chapterDigest, conclusionArtifactView, conclusionInputs, reportSectionCall } from "../src/lib/research/reporting/runtime";
@@ -106,7 +105,6 @@ test("body packets carry full artifacts, a compact outline and no digests; concl
   const common = { evidence_claims: [{ id: "ev-0" }, { id: "ev-1" }, { id: "ev-7" }], filing_passages: ["passage"] };
   const body = reportSectionCall(common, [big], outline.sections[1], outline, [], []);
   assert.equal(body.packet.artifacts[0], big);
-  // A body chapter reads its own plan as section_plan and every chapter's id, title, coverage and key figures.
   assert.deepEqual(body.packet.outline, { sections: [{ id: "summary", title: "summary", coverage: ["conclusion"], key_figures: ["FY2025 margin"] },
     { id: "valuation", title: "valuation", coverage: ["valuation", "forecasts", "downside"], key_figures: ["FY2025 margin"] }],
     coverage: [{ key: "conclusion", section_ids: ["summary"] }], questions: [] });

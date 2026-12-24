@@ -47,15 +47,12 @@ export const backtestExecutionHandler: StageHandler<Record<string, unknown>> = {
         `;
       }
     };
-    // The repository writes through the drizzle pool; the raw writes here stay on the raw pool.
     const repository = () => createArtifactRepository(pipelineDb());
     let execution: Awaited<ReturnType<typeof executeFrameworkBacktest>>;
     try {
       execution = await executeFrameworkBacktest(ctx, combinations, benchmarks);
     } catch (error) {
       if (!(error instanceof InsufficientBacktestHistory)) throw error;
-      // Too little aligned history is a data limit, not a failure: record the backtest as withheld
-      // and skip its review, so the run continues without timing evidence.
       const reason = `Backtest withheld: ${error.message}`;
       await sql.begin(async (tx) => {
         await clearEarlierAttempt(tx);
@@ -217,7 +214,6 @@ export const backtestExecutionHandler: StageHandler<Record<string, unknown>> = {
     };
   },
   async validate(ctx: ResearchRunContext, output?: Record<string, unknown>): Promise<ValidationResult> {
-    // A withheld backtest wrote its summary and skipped backtest_review; there are no runs to check.
     if (output?.withheld) return makeValidationResult([], [String(output.withheld)]);
     const sql = pipelineSql();
     const [counts] = await sql`

@@ -1,17 +1,3 @@
-/**
- * PragValue (Pragma's PulseValue™ v2), ported from `pragma-web/api/app/services/pulsevalue.py`.
- *
- * Input is Pragma's own data shape (yfinance-style `info` fields plus annual statements keyed by yfinance row
- * names, newest period first), so the port can be checked against the Python on identical inputs
- * (Implementations/quant-page/fixtures). Line-for-line where it matters for the numbers. Known differences:
- * - Industry revenue growth from S&P 500 peers is not fetched: like Pragma when that lookup fails, scenario exits
- *   use the stock's own historical multiples (min, mean, max).
- * - Engine B's "ramped" DCF branch is not ported. In Pragma it never runs: its guard compares the metric label to
- *   "EV/Revenue", which no metric has, and its call passes keyword arguments the function does not accept.
- * - The Credit Impact Scalar takes a credit z-score when one is supplied; without it the scalar is 1.0, as in
- *   Pragma when its indicator cache is empty.
- */
-
 export type Series = (number | null)[];
 export type Statement = { periods: string[]; rows: Record<string, Series> };
 export type PragmaData = {
@@ -20,13 +6,11 @@ export type PragmaData = {
   income_quarterly: Statement;
   balance: Statement;
   cashflow: Statement;
-  /** Daily closes, oldest first. */
   history: { day: string; close: number }[];
 };
 
 export type Engine = "A" | "B" | "B2" | "C" | "D" | "E" | "F" | "G";
 
-// ── Constants (pulsevalue.py) ────────────────────────────────────────────────
 export const EBIT_WEIGHTS = [0.35, 0.25, 0.2, 0.12, 0.08];
 export const DISCOUNT_RATE = 0.1;
 export const TERMINAL_GROWTH = 0.03;
@@ -96,7 +80,6 @@ export const DEVIATION_BAND_CUTOFFS: [string, number][] = [
   ["A+", -0.4], ["A", -0.25], ["A-", -0.15], ["B+", -0.08], ["B", -0.03], ["B-", 0.03], ["C+", 0.08], ["C", 0.15], ["C-", 0.25], ["D", 0.4],
 ];
 
-// ── Numeric helpers (numpy / pandas semantics) ───────────────────────────────
 export const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const stdSample = (xs: number[]) => {
@@ -109,11 +92,6 @@ const median = (xs: number[]) => {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 };
-/**
- * Python round(x, n): rounds the exact binary value, ties to even. For n > 0 the scaled product x·10ⁿ can land on .5
- * when the true value is just below it (2.675 is 2.67499999…), so digits come from the exact decimal expansion
- * (`toFixed(100)` is exact for doubles at these magnitudes) rather than from the product.
- */
 export function pyRound(x: number, n = 0): number {
   if (!Number.isFinite(x)) return x;
   if (n <= 0) {
@@ -129,19 +107,13 @@ export function pyRound(x: number, n = 0): number {
   const beyond = /[1-9]/.test(rest.slice(1));
   const last = Number((int + keep).slice(-1));
   const up = rest[0] > "5" || (rest[0] === "5" && (beyond || last % 2 === 1));
-  // Add one unit in the last kept place by decimal string arithmetic (no BigInt on the ES2017 target).
   const digits = (int + keep).split("").map(Number);
   if (up) { let i = digits.length - 1; while (i >= 0 && digits[i] === 9) digits[i--] = 0; if (i >= 0) digits[i]++; else digits.unshift(1); }
   const all = digits.join("");
   const v = Number(`${all.slice(0, all.length - n)}.${all.slice(all.length - n)}`);
-  return x < 0 ? -v : v; // Python keeps the sign: round(-0.001, 2) is -0.0
+  return x < 0 ? -v : v;
 }
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-/**
- * Python 3.12+ `sum()` of floats: Neumaier-compensated. Pragma's weighted sums use it, and a plain JS reduce can land
- * one ulp away (0.3 + 0.2 + 0.05 + 0.15 is 0.7 in Python, 0.7000000000000001 in JS), which flips a weighted median
- * sitting on the 0.5 boundary.
- */
 export function pySum(values: number[]): number {
   let sum = 0, c = 0;
   for (const x of values) {
@@ -152,12 +124,10 @@ export function pySum(values: number[]): number {
   return sum + c;
 }
 
-/** _safe_float: the first finite numeric info value among the keys. */
 export function safeFloat(info: PragmaData["info"], ...keys: string[]): number | null {
   for (const k of keys) {
     const v = info[k];
     if (v === null || v === undefined) continue;
-    // Python's float("") raises and Pragma skipped the key; JavaScript's Number("") is 0.
     if (typeof v === "string" && v.trim() === "") continue;
     const n = typeof v === "number" ? v : Number(v);
     if (Number.isFinite(n)) return n;
@@ -165,13 +135,11 @@ export function safeFloat(info: PragmaData["info"], ...keys: string[]): number |
   }
   return null;
 }
-/** `x or default` on a Python float: 0 and None both fall through. */
 const or = (v: number | null, d: number) => (v ? v : d);
 
 function hasRow(st: Statement, row: string) { return Object.prototype.hasOwnProperty.call(st.rows, row); }
 function isEmpty(st: Statement) { return !st.periods.length || !Object.keys(st.rows).length; }
 
-/** _extract_annual_series: [Y0, Y-1, ...] padded with null. */
 export function annualSeries(st: Statement, row: string, n = 5): Series {
   if (isEmpty(st) || !hasRow(st, row)) return Array(n).fill(null);
   const values = st.rows[row].slice(0, Math.min(n, st.periods.length)).map((v) => (isNum(v) ? v : null));
@@ -250,7 +218,6 @@ function metricDenominator(def: MetricDef, income: Statement, balance: Statement
   return null;
 }
 
-/** _compute_all_historical_multiples, plus the fiscal dates each multiple belongs to (for the band chart). */
 export function historicalMultiples(data: PragmaData): { values: Record<string, number[]>; dated: Record<string, { period: string; multiple: number }[]> } {
   const { history, income, balance, cashflow, info } = data;
   const values: Record<string, number[]> = {}, dated: Record<string, { period: string; multiple: number }[]> = {};
@@ -281,7 +248,6 @@ export function historicalMultiples(data: PragmaData): { values: Record<string, 
   return { values, dated };
 }
 
-/** _get_current_metric_values */
 export function currentMetricValues(data: PragmaData): Record<string, [number, boolean]> {
   const { income, balance, cashflow, info } = data;
   const out: Record<string, [number, boolean]> = {};
@@ -323,7 +289,6 @@ export function weightedEbit(series: Series): number {
 }
 export const rdCapRate = (industry: string, sector: string) => (industry in RD_CAP_RATES ? RD_CAP_RATES[industry] : RD_CAP_SECTOR_FALLBACK[sector] ?? 0);
 
-// ── Growth ──────────────────────────────────────────────────────────────────
 function deriveGrowthRates(base: number): [number, number, number] {
   return base >= 0 ? [base * 0.7, base, base * 1.3] : [base * 1.3, base, base * 0.7];
 }
@@ -440,7 +405,6 @@ export function projectWithReversion(base: number, growth: number, years: number
   return p;
 }
 
-// ── DCF ─────────────────────────────────────────────────────────────────────
 export type YearTarget = { year: number; bear_target: number; base_target: number; bull_target: number; bear_return: number; base_return: number; bull_return: number };
 export type DcfResult = {
   price_targets: YearTarget[];
@@ -454,12 +418,9 @@ export type DcfResult = {
   exit_multiple_bear: number; exit_multiple_base: number; exit_multiple_bull: number;
   dcf_base_cf_y0: number; dcf_base_cf_label: string;
   dcf_skipped: boolean; dcf_skip_reason: string;
-  /** Shares the per-share values divide by (not in Pragma's output; lets the page rerun the DCF at other growth rates). */
   dcf_shares?: number;
-  /** Unrounded growth and discount (growth_rate_* and discount_rate are rounded to 4 places), for an exact rerun. */
   dcf_growth_raw?: { bear: number; base: number; bull: number };
   dcf_discount_raw?: number;
-  /** Per metric, the inputs and values behind the weighted median (not in Pragma's output; used for the value build). */
   metrics: { label: string; weight: number; cf_y0: number; is_flow: boolean; net_debt: number; exits: [number, number, number]; iv: [number, number, number] }[];
 };
 type Scenario = [growth: number, exit: number];
@@ -529,7 +490,7 @@ export function computeDcf(engine: Engine, data: PragmaData, er: EngineResult, i
     const baseG = growth[1], bullG = growth[2];
     if (trend === "Decreasing") bearG -= marginStd;
     const companyRevCagr = isEmpty(data.income) ? null : cagrFromSeries(annualSeries(data.income, "Total Revenue", 4));
-    const industryRevGrowth: number | null = null; // peer universe not fetched (see module comment)
+    const industryRevGrowth: number | null = null;
     const hist = historicalMultiples(data).values;
     const current = currentMetricValues(data);
     const weights = er.metric_weights ?? {};

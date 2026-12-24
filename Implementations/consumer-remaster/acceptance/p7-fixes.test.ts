@@ -1,4 +1,3 @@
-// P7: AC-19 run choice, AC-20 watchlist/reject are decisions, AC-21 local times, AC-22 test assets, AC-23 operational screens.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +5,6 @@ import { read } from "./support";
 
 process.env.DATABASE_URL ??= "postgres://test@127.0.0.1:1/none";
 
-// SoFi as stored on 23 Nov 2026 (runs API shape).
 const SOFI = [
   { id: "c2200dca", created_at: "2026-09-23T08:34:00Z", status: "waiting_for_human", waiting_stage_key: "human_review", latest_decision: null },
   { id: "ce9f6573", created_at: "2026-09-24T09:37:00Z", status: "completed", waiting_stage_key: null, latest_decision: "approved_for_tracking" },

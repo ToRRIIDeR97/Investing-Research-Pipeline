@@ -23,11 +23,9 @@ type RecordValue=Record<string,any>;
 const clean=readerText;
 const date=(value:string|null)=>value?new Date(value).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Undated';
 const pad=(n:number)=>String(n).padStart(2,'0');
-// Paths shown elsewhere (Financials tab) or too granular for a chapter.
 const hiddenPaths=['observations','ttm_series','coverage.cells','coverage.gaps'];
 const nameKeys=['Scenario','Scenario name','Method','Claimed moat','Process node','Segment name','Segment','Risk name','Catalyst name','Name','Measure','Metric','Question','Event','Claim','Driver key','Driver','Indicator','Strategy name','Combination key','Year','Dataset','Title'];
 const isLong=(v:unknown)=>typeof v==='string'&&v.length>90||(!!v&&typeof v==='object');
-/** Display name for a record: "bear" in a Scenario field reads "Bear case"; a bare key such as "fcfe" reads "FCFE". */
 function recordName(row:RecordValue,index:number):{key?:string;name:string} {
   const key=nameKeys.find(k=>typeof row[k]==='string')??Object.keys(row).find(k=>typeof row[k]==='string'&&row[k].length<80);
   if(!key)return {name:`Entry ${index+1}`};
@@ -35,7 +33,6 @@ function recordName(row:RecordValue,index:number):{key?:string;name:string} {
   if(/^scenario/i.test(key)&&/^(bear|base|bull)$/i.test(raw))return {key,name:`${raw[0].toUpperCase()}${raw.slice(1).toLowerCase()} case`};
   return {key,name:/^[a-z0-9_]+$/.test(raw)?label(raw):raw};
 }
-/** The opening of a paragraph in bold: its first sentence when short, else its first clause ending at punctuation, else nothing. It never cuts mid-clause. */
 function leadIn(text:string,{max=110}:{max?:number;words?:boolean}={}):ReactNode {
   const sentence=text.match(/^(.{12,400}?[.!?])(\s+)([\s\S]*)$/);
   if(sentence&&sentence[1].length<=Math.max(max,60)+30)return <><strong className={styles.lead}>{sentence[1]}</strong>{sentence[2]}{sentence[3]}</>;
@@ -43,12 +40,10 @@ function leadIn(text:string,{max=110}:{max?:number;words?:boolean}={}):ReactNode
   if(clause)return <><strong className={styles.lead}>{clause[1]}</strong>{clause[2]}{clause[3]}</>;
   return text;
 }
-/** Decision thresholds inside a condition: figures with a unit set in semibold. */
 function Figures({text}:{text:string}):ReactNode {
   const parts=text.split(/([−-]?\$?\d[\d,]*(?:\.\d+)?\s?(?:%|bps|basis points|[MBK]\b|million|billion)|\$\d[\d,]*(?:\.\d+)?)/);
   return <>{parts.map((part,i)=>i%2?<strong key={i} className={styles.figure}>{part}</strong>:part)}</>;
 }
-/** A short readable string for a nested value inside a table cell. */
 function cellText(value:any):string {
   return compactNumber(tidyDecimals(rawCellText(value)));
 }
@@ -62,7 +57,6 @@ function Value({value,highlight=false}:{value:any;highlight?:boolean}):ReactNode
   if(Array.isArray(value)){
     if(!value.length)return <span className={styles.muted}>None recorded</span>;
     if(value.every(v=>v==null||typeof v!=='object'))return value.every(v=>String(v).length<=40)?<span>{value.map(String).join(' · ')}</span>:<ul className={styles.inlineList}>{value.map((v,i)=><li key={i}>{highlight?<Figures text={String(v)}/>:String(v)}</li>)}</ul>;
-    // A list of flat records (for example one row per forecast year) reads as a small table.
     const keys=[...new Set(value.flatMap(v=>v&&typeof v==='object'?Object.keys(v):[]))];
     if(keys.length<=6&&value.every(v=>v&&typeof v==='object'&&Object.values(v).every(x=>x==null||typeof x!=='object')))
       return <table className={styles.miniTable}><thead><tr>{keys.map(k=><th key={k}>{k}</th>)}</tr></thead><tbody>{value.map((v,i)=><tr key={i}>{keys.map(k=><td key={k}>{cellText(v[k])}</td>)}</tr>)}</tbody></table>;
@@ -76,7 +70,6 @@ const headerHelp:Record<string,string>={Stability:'0 to 1: how closely the histo
 function Table({columns,rows,title,numeric,prose=false}:{columns:string[];rows:ReactNode[][];title:string;numeric?:boolean[];prose?:boolean}) {
   return <div className={prose?`${styles.tableScroll} ${styles.proseTable}`:styles.tableScroll} role="region" tabIndex={0} aria-label={title}><table><caption className={styles.srOnly}>{title}</caption><thead><tr>{columns.map((c,i)=><th key={i} scope="col" className={numeric?.[i]?styles.num:undefined} title={headerHelp[c]}>{headerHelp[c]?<span className={styles.help}>{c}</span>:c}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=>j===0?<th scope="row" key={j}>{value}</th>:<td key={j} className={numeric?.[j]?styles.num:undefined}>{value}</td>)}</tr>)}</tbody></table></div>;
 }
-/** Many records: a table, 10 rows and 7 columns at first; the rest on request. Rows that carry a Unit show every number in it. */
 function RecordTable({rows:input,title,proper=[]}:{rows:RecordValue[];title:string;proper?:string[]}) {
   const [all,setAll]=useState(false); const [wide,setWide]=useState(false); const [query,setQuery]=useState('');
   const thin=(r:RecordValue)=>Object.values(r).some(v=>typeof v==='string'&&/^insufficient history$/i.test(v));
@@ -85,9 +78,7 @@ function RecordTable({rows:input,title,proper=[]}:{rows:RecordValue[];title:stri
   const unitKey=keys.find(k=>/^unit$/i.test(k));
   const first=nameKeys.find(k=>keys.includes(k))??keys[0];
   const ordered=[first,...keys.filter(k=>k!==first&&k!==unitKey)];
-  // Prose is decided per column: one column of sentences makes the whole table wrap, and body text is never cut.
   const median=(k:string)=>{const l=rows.map(r=>cellText(r[k]).length).sort((x,y)=>x-y);return l[Math.floor(l.length/2)]??0;};
-  // Judged on the columns on screen: a numeric table keeps its seven columns; one with sentences in view shows four and wraps.
   const prose=(wide?ordered:ordered.slice(0,7)).some(k=>k!==first&&median(k)>40);
   const columns=wide?ordered:ordered.slice(0,prose?4:7);
   const visible=rows.filter(r=>!query||JSON.stringify(r).toLowerCase().includes(query.toLowerCase()));
@@ -113,7 +104,6 @@ function RecordTable({rows:input,title,proper=[]}:{rows:RecordValue[];title:stri
     {unitKey&&shown.some(r=>columns.some(k=>/^\$0$|^0$/.test(cell(r,k))))&&<p className={styles.caption}>† A zero reading is recorded in the source data.</p>}
   </>;
 }
-/** Two to four records that share fields: a comparison grid, fields as rows and records as columns. */
 type LeadRow={label:string;values:string[]};
 function RecordMatrix({rows,title,lead=[]}:{rows:RecordValue[];title:string;lead?:LeadRow[]}) {
   const [all,setAll]=useState(false);
@@ -136,10 +126,8 @@ function RecordMatrix({rows,title,lead=[]}:{rows:RecordValue[];title:string;lead
   </>;
 }
 function ExhibitData({value,title,lead,proper}:{value:any;title:string;lead?:LeadRow[];proper?:string[]}) {
-  // A code-computed { columns, rows } table (report_facts cases, analytics series) reads as a table.
   const grid=columnTable(value);
   if(grid)return <RecordTable rows={grid} title={title} proper={proper}/>;
-  // An artifact root that only wraps one list (for example { bottlenecks: [...] }) shows that list.
   if(value&&typeof value==='object'&&!Array.isArray(value)){
     const fields=Object.entries(value).filter(([k])=>k!=='artifact_type');
     if(fields.length===1&&Array.isArray(fields[0][1]))return <ExhibitData value={fields[0][1]} title={title}/>;
@@ -170,13 +158,11 @@ function History({value,title}:{value:RecordValue[];title:string}) {
     <Table title={title} columns={['Measure',...periods]} numeric={[false,...periods.map(()=>true)]} rows={rows.map(r=>[<><strong>{r.name}</strong><small>{r.unit} · {r.basis}</small></>,...periods.map((_,i)=><span key={i} title={r.exact[start+i]}>{r.values[start+i]}</span>)])}/>
   </>;
 }
-/** Segment names as the run spells them, so labels like "Financial services revenue" keep the proper noun. */
 function properNames(document:ReportDocument):string[] {
   const names=new Set<string>();
   for(const a of document.artifacts){const segs=(a.content_json as RecordValue)?.segments;if(Array.isArray(segs))for(const s of segs){const n=s?.segment_name??s?.name;if(typeof n==='string'&&/[A-Z]/.test(n)&&n.length<40)names.add(n);}}
   return [...names];
 }
-/** Numbers first for bear/base/bull records: weight, value per share, return and value today, from the valuation summary. */
 function scenarioLead(value:unknown,document:ReportDocument):LeadRow[]|undefined {
   if(!Array.isArray(value)||value.length<2||value.length>4)return undefined;
   const types=value.map(v=>String(v?.scenario_type??v?.scenario??'').toLowerCase());
@@ -201,14 +187,12 @@ function Exhibit({table,document,id}:{table:ReportSection['tables'][number];docu
   if(['observations','ttm_series'].includes(table.path)&&Array.isArray(value)&&value.every(v=>v.metric_key)) content=<History value={value} title={title}/>;
   else if(table.path==='price_target_path'&&Array.isArray(value)){const path=pricePath(value);content=<><p className={styles.caption}>USD per share. Model scenarios, not reported results.</p><Table title={title} columns={path.columns} numeric={path.columns.map((_:string,i:number)=>i>0)} rows={path.rows}/></>;}
   else {
-    // Measures without a unit (for example trend diagnoses) take it from the historical record, so a row reads $1.2B, not 1,206.
     if(Array.isArray(value)&&value.some(v=>v?.metric_key&&v.unit==null)){
       const history=document.artifacts.find(a=>a.artifact_type==='historical_record')?.content_json as RecordValue|undefined;
       const unitOf=new Map<string,string>();
       for(const o of Array.isArray(history?.observations)?history.observations:[])if(o?.metric_key&&o.unit&&!unitOf.has(o.metric_key))unitOf.set(o.metric_key,o.unit);
       value=value.map(v=>v?.metric_key&&v.unit==null&&unitOf.has(v.metric_key)?{...v,unit:unitOf.get(v.metric_key)}:v);
     }
-    // Segment forecast: operating margin per segment and a total row.
     if(Array.isArray(value)&&value.length>1&&value.every(v=>v&&typeof v==='object')){
       const head=(value as RecordValue[])[0];const keys=Object.keys(head);const rev=keys.find(k=>/revenue/i.test(k)&&typeof head[k]==='number');const inc=keys.find(k=>/operating_income|operating income/i.test(k)&&typeof head[k]==='number');const name=keys.find(k=>/segment/i.test(k));
       if(rev&&inc&&name&&(value as RecordValue[]).every(v=>typeof v[rev]==='number'&&typeof v[inc]==='number')){
@@ -225,12 +209,6 @@ function Exhibit({table,document,id}:{table:ReportSection['tables'][number];docu
   }
   return <section id={id} className={styles.tile} data-tile data-exhibit><header className={styles.tileHead}><h3 data-tile-title>{title}</h3></header><div className={styles.tileBody}>{content}</div></section>;
 }
-/**
- * The report's answer on every chapter: stance, price, value today and the three scenarios. "Value" is value per
- * share today from report_facts (the figure the asset header shows); terminal-year prices are labelled as targets.
- * Runs without report_facts keep the terminal targets, labelled with their year. It reads the report's own artifact
- * copies, so a valuation stored after the report never mixes into it.
- */
 function Verdict({document,artifacts}:{document:ReportDocument;artifacts:Record<string,any>[]}) {
   const s=useMemo(()=>valuationSummary(artifacts,{conclusionStatus:document.conclusion_status}),[artifacts,document.conclusion_status]);
   const today=useMemo(()=>assetSnapshot(artifacts),[artifacts]);
@@ -280,7 +258,6 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
   const sections=useMemo(()=>readerSections(document.sections),[document]);
   const [active,setActive]=useState(sections[0]?.id??'');
   const [query,setQuery]=useState(''); const [source,setSource]=useState<string|null>(null); const [qFilter,setQFilter]=useState<string|null>(null); const [place,setPlace]=useState('chapter-takeaway');
-  // Which part of the chapter is under the header, for the rail's in-chapter marker.
   useEffect(()=>{const ids=['chapter-takeaway','chapter-lead','chapter-analysis','chapter-exhibits'];const on=()=>{let current=ids[0];for(const id of ids){const el=window.document.getElementById(id);if(el&&el.getBoundingClientRect().top<140)current=id;}setPlace(current);};on();window.addEventListener('scroll',on,{passive:true});return()=>window.removeEventListener('scroll',on);},[active]);
   const dialog=useRef<HTMLDialogElement>(null); const heading=useRef<HTMLHeadingElement>(null); const root=useRef<HTMLElement>(null);
   useEffect(()=>{
@@ -289,7 +266,6 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
   },[document,sections]);
   const section=sections.find(s=>s.id===active); const index=sections.findIndex(s=>s.id===active);
   const visuals=useMemo(()=>sectionVisuals(document,active),[document,active]);
-  // Reports of this standard store exhibit keys on each section; code builds the exhibits from stored artifacts.
   const codeBuilt=hasCodeExhibits(document.standard_version);
   const built=useMemo(()=>codeBuilt?chapterExhibits(document,active):[],[codeBuilt,document,active]);
   const evidence=document.evidence.find(e=>e.id===source);
@@ -300,12 +276,10 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
   const status=document.conclusion_status==='withheld'?{label:'Conclusion withheld',tone:'pending'}:document.conclusion_status==='qualified'?{label:'Qualified research',tone:'pending'}:{label:'Ready for review',tone:'completed'};
   if(!sections.length)return <p role="status">No report chapters are available yet.</p>;
 
-  // Earlier standards keep the model's table requests and the view's own Exhibit heuristics.
   const exhibits=section&&!codeBuilt?section.tables.filter(t=>!hiddenPaths.includes(t.path)&&!(section.coverage.includes('valuation')&&t.path==='method_schedules')):[];
   const exhibitTitles=codeBuilt?built.map(e=>e.title):exhibits.map(t=>exhibitTitle(t));
   const cited=section?new Set(section.paragraphs.flatMap(p=>p.evidence_ids)).size:0;
   const titleText=section?railName(section):active==='sources'?'Sources':'Research questions';
-  // The subtitle carries what the short name leaves out: the title minus its own short prefix.
   const rest=section?clean(section.title).replace(new RegExp(`^${titleText.replace(/[.*+?^${}()|[\]\\…]/g,'\\$&')}[\\s:,—–-]*`,'i'),''):'';
   const afterColon=section&&clean(section.title).includes(': ')?clean(section.title).slice(clean(section.title).indexOf(': ')+2):'';
   const subtitleText=afterColon||(section&&rest&&rest!==clean(section.title)?rest:section&&clean(section.title)!==titleText?clean(section.title):'');

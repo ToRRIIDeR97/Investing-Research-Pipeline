@@ -1,4 +1,3 @@
-// A specialist call reads only its dependency types and skips the input hash it discards (audit M8).
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -42,8 +41,6 @@ test("loadReportInputs filters by type and skips the fingerprint and evidence on
   }
 });
 
-// GAP-3-2: a NULL published_at failed `published_at <= cutoff`, so undated documents (industry reports, peer PDFs)
-// never reached a packet. Only a point-in-time run, where an undated page may postdate the cutoff, still drops them.
 test("loadReportInputs keeps evidence from undated documents except in point-in-time runs", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
   const run = await createRun(sql);

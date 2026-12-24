@@ -1,20 +1,3 @@
-/**
- * Financial metric catalogue for the Financials Metrics view and the chart panel.
- *
- * Every value is computed from saved observations (filed statements, the historical record,
- * `market_price_history` and `employees` headcount rows). Inputs are looked up by metric key;
- * a missing or ambiguous input leaves the metric unavailable and names that input. Nothing is
- * estimated, and a missing value is never treated as zero.
- *
- * Conventions:
- * - Margins, SBC ratios, payout ratios and per-share values use flows of the same period.
- * - Returns use trailing-12-month numerators over the average of the period-end balance and the
- *   balance a year earlier. Annual views use the fiscal year and the prior year end.
- * - Price-based metrics use the period-end market cap from `market_price_history` and trailing
- *   12-month flows. A price that was not cross-checked is flagged `unverified`.
- * - When a quarterly flow is missing but the fiscal-year total and the other three quarters are
- *   saved, the quarter is derived as the annual total minus those quarters and flagged.
- */
 type Row = Record<string, any>;
 
 export type Frequency = 'quarterly' | 'annual';
@@ -29,13 +12,10 @@ export type InputValue = {
   unit: Unit;
   currency: string | null;
   value: number | null;
-  /** Why the value is unavailable, naming the missing input. */
   missing: string | null;
   rows: Row[];
   notes: string[];
-  /** A quarter derived as the fiscal-year total minus the other three quarters was used. */
   derivedQuarter: boolean;
-  /** A period-end price that was not cross-checked was used. */
   unverified: boolean;
 };
 
@@ -45,7 +25,6 @@ export type MetricDef = {
   group: string;
   kind: MetricKind;
   digits?: number;
-  /** Higher is better (colours the year-over-year change); undefined means neutral. */
   up?: boolean;
   formula: string;
   note?: string;
@@ -53,7 +32,6 @@ export type MetricDef = {
   employees?: boolean;
   inputs: (book: MetricBook, p: PeriodRef) => InputValue[];
   compute: (values: number[]) => number;
-  /** Index of the input that must be positive for the ratio to mean anything. */
   denominator?: number;
 };
 
@@ -74,8 +52,6 @@ export type MetricResult = {
   unverified: boolean;
 };
 
-// ---------------------------------------------------------------- periods
-
 export const periodKey = (p: PeriodRef) => (p.quarter ? `${p.year}-Q${p.quarter}` : String(p.year));
 export function parsePeriod(key: string): PeriodRef {
   const [year, quarter] = key.split('-Q');
@@ -87,12 +63,9 @@ export function shiftPeriod(p: PeriodRef, steps: number): PeriodRef {
   const index = p.year * 4 + (p.quarter - 1) + steps;
   return { year: Math.floor(index / 4), quarter: (index % 4) + 1 };
 }
-/** Steps back to the same period a year earlier. */
 export const yearLag = (frequency: Frequency) => (frequency === 'quarterly' ? 4 : 1);
 
 const samePeriod = (r: Row, p: PeriodRef) => r.fiscal_year === p.year && (p.quarter ? r.fiscal_quarter === p.quarter : true);
-
-// ---------------------------------------------------------------- base inputs
 
 type BaseDef = { label: string; unit: Unit; kind: InputKind; aliases: string[] };
 export const BASE_INPUTS: Record<string, BaseDef> = {
@@ -115,7 +88,6 @@ export const BASE_INPUTS: Record<string, BaseDef> = {
   research_development: { label: 'Research and development', unit: 'currency', kind: 'flow', aliases: ['us_gaap_ResearchAndDevelopmentExpense', 'research_and_development'] },
   finance_lease_principal: { label: 'Finance lease principal payments', unit: 'currency', kind: 'flow', aliases: ['us_gaap_FinanceLeasePrincipalPayments'] },
   receivables: { label: 'Accounts receivable', unit: 'currency', kind: 'stock', aliases: ['us_gaap_AccountsReceivableNetCurrent', 'accounts_receivable'] },
-  // Trade payables and total accounts payable are separate inputs: issuers switch between the two concepts.
   trade_payables: { label: 'Accounts payable (trade)', unit: 'currency', kind: 'stock', aliases: ['us_gaap_AccountsPayableTradeCurrent'] },
   accounts_payable: { label: 'Accounts payable (total)', unit: 'currency', kind: 'stock', aliases: ['us_gaap_AccountsPayableCurrent', 'accounts_payable'] },
   inventory: { label: 'Inventory', unit: 'currency', kind: 'stock', aliases: ['us_gaap_InventoryNet', 'inventory'] },
@@ -140,7 +112,6 @@ function unitMatches(r: Row, unit: Unit) {
 const empty = (label: string, basis: string, unit: Unit, missing: string): InputValue =>
   ({ label, basis, unit, currency: null, value: null, missing, rows: [], notes: [], derivedQuarter: false, unverified: false });
 
-/** Lookup of saved inputs for one frequency. Values are cached per input and period. */
 export class MetricBook {
   readonly frequency: Frequency;
   private readonly rows: Row[];
@@ -156,7 +127,6 @@ export class MetricBook {
     return this.frequency === 'quarterly' ? 'Quarter' : 'Fiscal year';
   }
 
-  /** One saved value for an input, or null with the reason. Statement rows win over other rows. */
   private reported(def: BaseDef, p: PeriodRef, periodicity: Frequency): { row: Row | null; reason: string | null } {
     for (const alias of def.aliases) {
       const candidates = this.rows.filter((r) => r.metric_key === alias && r.periodicity === periodicity && samePeriod(r, p) && unitMatches(r, def.unit));
@@ -182,7 +152,6 @@ export class MetricBook {
       return make(found.row, found.row.value_numeric, [found.row], notes, false);
     }
     if (found.reason) return empty(def.label, basis, def.unit, found.reason);
-    // A missing quarterly flow can be recovered from the fiscal-year total and the other quarters.
     if (def.kind === 'flow' && p.quarter) {
       const annual = this.reported(def, { year: p.year, quarter: null }, 'annual').row;
       const others = [1, 2, 3, 4].filter((q) => q !== p.quarter).map((q) => this.reported(def, { year: p.year, quarter: q }, 'quarterly').row);
@@ -195,7 +164,6 @@ export class MetricBook {
     return empty(def.label, basis, def.unit, `${what} is not captured`);
   }
 
-  /** Value of a base or composite input for one period (quarter, fiscal year or period end). */
   get(name: string, p: PeriodRef): InputValue {
     const key = `${name}|${periodKey(p)}`;
     const hit = this.cache.get(key);
@@ -205,7 +173,6 @@ export class MetricBook {
     return value;
   }
 
-  /** Trailing 12 months: the sum of four consecutive quarters, or the fiscal year itself. */
   ttm(name: string, p: PeriodRef): InputValue {
     const at = this.get(name, p);
     if (this.frequency === 'annual') return { ...at, basis: 'Fiscal year' };
@@ -213,14 +180,12 @@ export class MetricBook {
     return { ...combine(at.label, at.unit, quarters, (v) => v.reduce((a, b) => a + b, 0)), basis: 'Trailing 12 months' };
   }
 
-  /** Average of the period-end balance and the balance a year earlier. */
   average(name: string, p: PeriodRef): InputValue {
     const now = this.get(name, p), before = this.get(name, shiftPeriod(p, -yearLag(this.frequency)));
     return { ...combine(now.label, now.unit, [now, before], ([a, b]) => (a + b) / 2), basis: this.frequency === 'quarterly' ? 'Average of this quarter end and a year earlier' : 'Average of this and the prior fiscal year end' };
   }
 }
 
-/** Combine inputs; the first missing input names why the result is unavailable. */
 function combine(label: string, unit: Unit, parts: InputValue[], fn: (values: number[]) => number): InputValue {
   const currencies = new Set(parts.filter((p) => p.unit === 'currency' && p.currency).map((p) => p.currency));
   const merged = {
@@ -263,8 +228,6 @@ const COMPOSITES: Record<string, (book: MetricBook, p: PeriodRef) => InputValue>
   invested_capital: (b, p) => combine('Invested capital', 'currency', ['equity', 'long_term_debt', 'cash', 'marketable_securities'].map((n) => b.get(n, p)), ([e, d, c, s]) => e + d - c - s),
   enterprise_value: (b, p) => combine('Enterprise value', 'currency', ['market_cap', 'long_term_debt', 'cash', 'marketable_securities'].map((n) => b.get(n, p)), ([m, d, c, s]) => m + d - c - s),
 };
-
-// ---------------------------------------------------------------- catalogue
 
 const div = ([a, b]: number[]) => a / b;
 const q = (name: string) => (b: MetricBook, p: PeriodRef) => b.get(name, p);
@@ -332,7 +295,6 @@ export const METRICS: MetricDef[] = [
   { key: 'debt_to_ebitda', name: 'Debt to EBITDA', group: 'Leverage', kind: 'x', digits: 2, up: false, formula: 'Long-term debt ÷ EBITDA (trailing 12 months)', note: 'Long-term debt only; lease liabilities are excluded.', inputs: ins(q('long_term_debt'), t('ebitda')), compute: div, denominator: 1 },
 ];
 
-/** Rows derived inside the income statement table (not part of the 39-metric catalogue). */
 export const STATEMENT_DERIVED: MetricDef[] = [
   { key: 'gross_profit', name: 'Gross profit', group: 'Statement', kind: 'money', formula: 'Revenue − cost of revenue', inputs: ins(q('gross_profit')), compute: ([g]) => g },
 ];
@@ -361,7 +323,6 @@ export function evaluateMetric(book: MetricBook, def: MetricDef, p: PeriodRef): 
   };
 }
 
-/** Sorted fiscal periods with saved observations for a frequency. */
 export function observedPeriods(observations: Row[], frequency: Frequency): PeriodRef[] {
   const keys = new Set<string>();
   for (const r of observations) {
@@ -372,13 +333,10 @@ export function observedPeriods(observations: Row[], frequency: Frequency): Peri
   return [...keys].sort().map(parsePeriod);
 }
 
-/** Every metric evaluated for each period. */
 export function metricCatalogue(observations: Row[], frequency: Frequency, periods: PeriodRef[], defs: MetricDef[] = METRICS) {
   const book = new MetricBook(observations, frequency);
   return defs.map((def) => ({ def, results: periods.map((p) => evaluateMetric(book, def, p)) }));
 }
-
-// ---------------------------------------------------------------- formatting
 
 function currencyPrefix(currency: string | null) { return !currency || currency === 'USD' ? '$' : `${currency} `; }
 export function formatMoney(v: number, currency: string | null = 'USD') {
@@ -407,7 +365,6 @@ export function formatInput(input: InputValue): string {
   return formatMoney(input.value, input.currency);
 }
 
-/** Change against the same period a year earlier: points for percentages, % otherwise. */
 export function yearOverYear(now: number | null, before: number | null, kind: MetricKind): { text: string; diff: number } | null {
   if (now === null || before === null) return null;
   if (kind === 'pct') { const diff = (now - before) * 100; return { diff, text: `${diff >= 0 ? '↑ +' : '↓ −'}${Math.abs(diff).toFixed(1)} pts` }; }

@@ -1,4 +1,3 @@
-// The Quant finder's directory search and snapshot summaries (src/lib/quant/directory.ts). No network, no database.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { finderSnapshot, parseSecDirectory, resetSecDirectoryCache, searchDirectory, secDirectory } from "../src/lib/quant/directory";

@@ -1,4 +1,3 @@
-/* Shared styles for the page-redesign mockups. Tokens copied from src/app/globals.css (slate and navy). */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 :root{--page:#F5F6F8;--tile:#FFFFFF;--soft:#F1F3F6;--hover:#F7F8FA;--line:#E2E5EA;--line-soft:#EEF0F3;--line-strong:#D1D5DB;--ink:#111827;--ink-2:#4B5563;--ink-3:#6B7280;--ink-4:#9CA3AF;--navy:#1E3A5F;--navy-soft:#EDF0F4;--navy-2:#B9C7D9;--navy-3:#6B8CB5;--positive:#166534;--positive-bg:#E6F4EA;--positive-line:#B7DFC3;--critical:#B42318;--critical-bg:#FDECEC;--critical-line:#F3C1BC;--caution:#7A5300;--caution-bg:#FFF4D6;--caution-line:#F0D9A0}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -80,26 +79,21 @@ svg text{font-family:Inter,system-ui,sans-serif}
 .who .status{display:inline-flex;width:auto}
 table.t .link,table.t td:first-child strong{white-space:nowrap}
 
-/* Shared banner: one per page at most, one primary action. */
 .banner{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 18px;border-radius:14px;border:1px solid var(--line);background:var(--tile);margin-bottom:16px;border-left-width:4px}
 .banner.caution{border-color:var(--caution-line);border-left-color:var(--caution);background:var(--caution-bg)}
 .banner.danger{border-color:var(--critical-line);border-left-color:var(--critical);background:var(--critical-bg)}
 .banner.info{border-color:var(--navy-2);border-left-color:var(--navy);background:var(--navy-soft)}
 .banner strong{display:block;font-size:15px;color:var(--ink)}.banner p{color:var(--ink-2);margin-top:2px;max-width:92ch;line-height:1.55}
 .banner .acts{display:flex;gap:8px;flex-shrink:0;align-items:center}
-/* Row actions: text links, one style everywhere. */
 .rowact{color:var(--navy);font-weight:600;white-space:nowrap}
 .rowact:after{content:' →'}
-/* Value scale: full / compact. Price label sits above the line, aligned so it never meets the bull label. */
 .scale-cap{margin-top:6px;font-size:13px;color:var(--ink-2);line-height:1.5}
 .foot{font-size:12.5px;color:var(--ink-3);line-height:1.5;margin-top:8px}
 .foot b{color:var(--ink-2);font-weight:600}
-/* Folds: whole row is the target. */
 .foldrow{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 18px;border-top:1px solid var(--line-soft);cursor:pointer}
 .foldrow > span:first-child{font-weight:600;color:var(--ink)}
 .foldrow > span:first-child:before{content:'▸';color:var(--ink-4);margin-right:10px}
 .foldrow.open > span:first-child:before{content:'▾'}
-/* Plain progress strip (not clickable). */
 .stepper{display:flex;gap:22px;margin:0 0 16px;padding:0;flex-wrap:wrap;font-size:13px;color:var(--ink-3);font-weight:500}
 .stepper li{display:flex;align-items:center;gap:8px}
 .stepper b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line-strong);font-size:11.5px;color:var(--ink-3)}
@@ -109,7 +103,6 @@ table.t .link,table.t td:first-child strong{white-space:nowrap}
 .dialog strong{display:block;font-size:15px;margin-bottom:6px}.dialog p{color:var(--ink-2);line-height:1.55;margin-bottom:8px}
 .dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .flag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);background:var(--navy-soft);border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:1px}
-/* Responsive */
 @media (max-width:1000px){
   .nav{padding:0 20px;gap:16px}.nav .search{display:none}
   .grid{grid-template-columns:minmax(0,1fr)}
@@ -143,7 +136,6 @@ table.t .link,table.t td:first-child strong{white-space:nowrap}
 .popover{position:relative}
 .popover:before{content:'';position:absolute;top:-7px;right:96px;width:12px;height:12px;background:var(--tile);border-left:1px solid var(--line-strong);border-top:1px solid var(--line-strong);transform:rotate(45deg)}
 
-/* Phone: compact text scale replaces the drawn scale; headers and folds wrap cleanly. */
 .scale-text{display:none;font-size:13px;color:var(--ink-2);line-height:1.6}
 .scale-text b{color:var(--ink);font-weight:650}
 @media (max-width:640px){
@@ -177,7 +169,6 @@ table.t td:last-child{white-space:nowrap}
   .demo-open{display:none!important}
   .hide-phone{display:none!important}
 }
-/* Interaction states */
 .btn:hover{background:var(--hover)}.primary:hover{background:#172E4B}
 .focus{outline:2px solid var(--navy);outline-offset:2px}
 .err{margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--critical-line);border-left:4px solid var(--critical);color:var(--ink);font-size:13px;line-height:1.5}

@@ -1,14 +1,3 @@
-/**
- * Paid smoke test for model tiering and effort (a few cents). Sends one tiny structured-output call per tier
- * (cheap, mid, premium) through anthropic-direct on claude-haiku-5-5, so all three effort levels are exercised on the
- * cheapest model, and prints for each: the model, output_config.effort and thinking that went on the wire, whether
- * the answer parsed, tokens, latency and cost. It also checks that no budget_tokens is sent.
- *
- * Usage (needs RUN_PROVIDER_SMOKE=1 and an Anthropic key in .env.local or the environment):
- *   RUN_PROVIDER_SMOKE=1 RESEARCH_MODEL_PROVIDER=anthropic-direct RESEARCH_MODEL_BASE_URL=https://api.anthropic.com/v1 \
- *     RESEARCH_MODEL_ALLOWED_HOSTS=api.anthropic.com npx tsx scripts/effort-smoke.ts
- * Optional: SMOKE_MODEL=claude-sonnet-5-5 (or claude-opus-5-5) to check another model.
- */
 import { existsSync, readFileSync } from "node:fs";
 import { runResearchAgent } from "../src/lib/agent-harness/runner";
 import type { AgentOutputFormat } from "../src/lib/agent-harness/types";
@@ -23,7 +12,6 @@ if (process.env.RESEARCH_MODEL_PROVIDER !== "anthropic-direct") throw new Error(
 const model = process.env.SMOKE_MODEL || "claude-haiku-5-5";
 for (const tier of ["PREMIUM", "MID", "CHEAP"]) process.env[`RESEARCH_${tier}_MODEL`] = model;
 
-// Captures the wire body's effort fields only; prompts and credentials are never printed.
 const sent: Record<string, unknown>[] = [];
 const original = globalThis.fetch;
 globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {

@@ -6,18 +6,15 @@ import { readStoredFile } from "@/lib/storage/stored-file";
 
 const STORAGE_ROOT = join(process.cwd(), "storage", "sources");
 
-/** The largest upload accepted, checked before the request body is read (#24). */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 const STORED_EXTENSIONS = new Set(["pdf", "html", "htm", "txt", "md", "csv", "xlsx", "docx", "json"]);
 
-/** The extension a stored upload gets: the client's, lowercased, if allowlisted; otherwise "bin" (#20). */
 export function storedExtension(fileName: string): string {
   const ext = fileName.includes(".") ? fileName.split(".").pop()!.toLowerCase() : "";
   return STORED_EXTENSIONS.has(ext) ? ext : "bin";
 }
 
-/** A source URL field must be an absolute http(s) URL without credentials (#20). */
 export function isSourceUrl(value: string): boolean {
   try {
     const url = new URL(value);
@@ -27,17 +24,10 @@ export function isSourceUrl(value: string): boolean {
   }
 }
 
-/**
- * Compute SHA-256 content hash of a buffer.
- */
 export function computeHash(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-/**
- * Store a raw source file and create a source_documents record.
- * Deduplicates by content hash.
- */
 export async function ingestSourceFile(params: {
   fileName: string;
   buffer: Buffer;
@@ -56,7 +46,6 @@ export async function ingestSourceFile(params: {
   const hash = computeHash(params.buffer);
   const storagePath = `storage/sources/${hash}.${storedExtension(params.fileName)}`;
 
-  // Check for existing document with same hash
   const existing = await sql`
     SELECT id FROM source_documents WHERE file_hash = ${hash} LIMIT 1
   `;
@@ -75,11 +64,9 @@ export async function ingestSourceFile(params: {
     return { sourceDocumentId: existing[0].id, isNew: false };
   }
 
-  // Write file to storage
   await mkdir(STORAGE_ROOT, { recursive: true });
   await writeFile(join(process.cwd(), storagePath), params.buffer);
 
-  // Create database record
   const result = await sql`
     INSERT INTO source_documents (
       asset_id, research_run_id, source_type, title, publisher,
@@ -114,9 +101,6 @@ export async function ingestSourceFile(params: {
   return { sourceDocumentId: result[0].id, isNew: true };
 }
 
-/**
- * Get a source document by ID.
- */
 export async function getSourceDocument(id: string) {
   const sql = pipelineSql();
   const rows = await sql`
@@ -125,9 +109,6 @@ export async function getSourceDocument(id: string) {
   return rows[0] || null;
 }
 
-/**
- * Read the raw file content for a source document.
- */
 export async function readSourceFile(storagePath: string): Promise<Buffer> {
   return readStoredFile(join(process.cwd(), storagePath));
 }

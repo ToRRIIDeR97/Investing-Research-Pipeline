@@ -118,7 +118,6 @@ const KNOWN_REVIEW_STATUSES = new Set([
   "approved_for_position",
 ]);
 
-/** Runs on `client` when given (the API routes pass theirs), otherwise on the pipeline's shared pool. */
 export async function evaluateResearchQuality(
   runId: string,
   client?: ReturnType<typeof postgres>
@@ -126,10 +125,6 @@ export async function evaluateResearchQuality(
   return evaluateLoadedResearchQuality(await loadRunQualityData(client ?? pipelineSql(), runId));
 }
 
-/**
- * Coverage key for anchor gaps caused by a deliberately withheld valuation. The valuation stage
- * accepts it (the run continues to synthesis, review and export); completion still fails on it.
- */
 export const VALUATION_WITHHELD_KEY = "valuation_withheld";
 
 export function valuationWithheld(artifacts: Row[] = []): string | null {
@@ -312,7 +307,6 @@ export function evaluateLoadedResearchQuality(data: RunQualityData): ResearchQua
     (item) => item.requiredForCompletion && ["high", "critical"].includes(item.severity)
   );
   const hasFailures = errors.length > 0 || blockingMissingCoverage.length > 0;
-  // The AI review's verdict is advisory: reported in missingCoverage and warnings, it doesn't make the run needs_more_work.
   const status: ResearchQualityGateResult["status"] = hasFailures || missingCoverage.some((item) => !isAdvisoryReviewItem(item))
     ? "needs_more_work"
     : "pass";
@@ -369,8 +363,6 @@ export async function loadRunQualityData(
     artifactHeads,
   ] = await Promise.all([
     sql`SELECT * FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`,
-    // Never input_json (the stored packets). v3 gates read only the latest completed AI review task;
-    // earlier pipelines also match analysis modules against task outputs.
     Number(run.pipeline_version || 1) >= 3
       ? sql`SELECT id, task_key, task_type, status, output_json, created_at FROM research_tasks
           WHERE research_run_id = ${runId} AND task_type = 'ai_review' AND status = 'completed'
@@ -412,8 +404,6 @@ export async function loadRunQualityData(
         AND ec.review_status != 'rejected'
         AND el.id IS NULL
     `,
-    // Bodies run to megabytes per run and the run page polls these gates. Only the valuation set's body is always
-    // read (for a withheld valuation); the rest are loaded below only when module coverage has to search them.
     sql`SELECT artifact_type, status,
         CASE WHEN artifact_type = 'valuation_scenario_set' THEN content_json END AS content_json
       FROM research_artifacts
@@ -569,7 +559,6 @@ function analysisOutputs(data: Pick<RunQualityData, "run" | "artifacts" | "tasks
     .filter((task) => task.status === "completed");
 }
 
-/** Modules that no output name, evidence claim or metric covers. Only these need output bodies. */
 function modulesUncoveredByName(
   data: Pick<RunQualityData, "evidence" | "metrics">,
   modules: unknown[],
@@ -603,8 +592,6 @@ function addAnalysisCoverage(
 
   const outputs = analysisOutputs(data);
 
-  // Task and artifact names, evidence and metrics are checked first. Output bodies are then serialised one at a
-  // time, and only while a module is still uncovered, so a run's artifacts are never held as one string.
   let uncovered = modulesUncoveredByName(data, modules, outputs);
   for (const task of outputs) {
     if (!uncovered.length) break;
@@ -692,7 +679,6 @@ function addValuationCoverage(
   }
 }
 
-/** AI review verdicts that used to fail the review stage and completion; they are now warnings. */
 const ADVISORY_FAILING_VERDICTS = ["needs_more_work", "fail", "failed"];
 const isAdvisoryReviewItem = (item: MissingCoverageItem) => item.key === "ai_review_outcome" && !item.requiredForCompletion;
 
@@ -740,8 +726,6 @@ function addAiReviewCoverage(
     warnings.push("AI review outcome is conditional_pass.");
   }
 
-  // The verdict is advisory: the run goes on to human_review with it and the review's findings, and the reviewer decides.
-  // Blocking findings still hold the position decision back at the review route.
   if (ADVISORY_FAILING_VERDICTS.includes(passFail)) {
     const description = `AI review outcome is ${passFail}.`;
     warnings.push(description);
@@ -809,7 +793,6 @@ function actionReadinessFor(
   const reviewTask = data.tasks.find((task) => task.task_type === "ai_review" && task.status === "completed");
   const reviewOutput = normalizeReviewOutput(reviewTask?.output_json);
   const reviewVerdict = String(reviewOutput.pass_fail || reviewOutput.passFail || reviewOutput.status || reviewOutput.review_verdict || "").toLowerCase();
-  // An advisory failing verdict (pipeline-simplification) no longer stops the run, so it caps readiness like conditional_pass.
   if (["conditional_pass", ...ADVISORY_FAILING_VERDICTS].includes(reviewVerdict) && baseReadiness === "investment_ready") return "review_ready";
 
   const metadata = typeof data.run.metadata_json === "string"
@@ -877,11 +860,6 @@ function normalizeSeverity(value: unknown): MissingCoverageItem["severity"] {
   return "medium";
 }
 
-/**
- * Convenience wrapper for evaluateLoadedResearchQuality that accepts a
- * partial data shape and fills sensible defaults for missing fields.
- * Used by test harnesses that pre-load only the data they need.
- */
 export function evaluateQualityGates(data: Partial<RunQualityData> & Record<string, unknown>): ResearchQualityGateResult {
   return evaluateLoadedResearchQuality({
     run: (data.run ?? {}) as Row,

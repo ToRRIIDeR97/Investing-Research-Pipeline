@@ -1,13 +1,9 @@
-/* Pragma Research page system ("consumer remaster"): a 1360px page of white 24px cards with a soft shadow on the cream
-   page, a 12-column grid, Plus Jakarta Sans headings, Inter text, navy as the only accent, colour only on status dots.
-   Tile heads are short sentence-case headings; no uppercase eyebrows. */
 .page { max-width: 1360px; margin: 0 auto; padding: 24px 24px 40px; }
 .withBack { padding-top: 14px; }
 .narrow { max-width: 880px; }
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-bottom: 6px; color: var(--ink-2); font-size: 13px; }
 .back:hover { color: var(--ink); }
 
-/* Page title row: title, quiet subtitle, actions on the right. */
 .heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 16px; }
 .heading h1 { font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--ink); }
 .titleGroup { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
@@ -17,7 +13,6 @@
 .lead { font-size: 15px; line-height: 1.65; color: var(--ink); }
 .eyebrow { font-size: 13px; font-weight: 600; color: var(--ink-3); }
 
-/* Grid and tiles */
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .grid + .grid, .grid + .section, .section + .grid { margin-top: 16px; }
 .s3 { grid-column: span 3; } .s4 { grid-column: span 4; } .s5 { grid-column: span 5; } .s6 { grid-column: span 6; }
@@ -44,7 +39,6 @@ details.section + details.section { margin-top: 8px; }
 .stat { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 4px; }
 .stat strong { font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
 
-/* Rows: one line per item inside a tile. */
 .list { border-top: 0; }
 .row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 14px; border-top: 1px solid var(--line-soft); text-align: left; color: var(--ink); }
 .tileHead + .row, .sectionHead + .row, .list > .row:first-child { border-top: 0; }
@@ -54,7 +48,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .rowTitle { font-size: 13px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
 .rowMeta { margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 
-/* Links and buttons */
 .textLink { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; font-weight: 600; color: var(--navy); }
 .textLink:hover { color: var(--ink); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line-soft); }
@@ -63,7 +56,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .primary:hover:not(:disabled) { background: var(--navy-hover); }
 .secondary { background: var(--tile); border: 1px solid var(--line-strong); color: var(--ink); }
 .secondary:hover:not(:disabled) { background: var(--hover); }
-/* Motion: primary lifts on hover; both press in. Timing and spring come from globals.css. */
 @media (prefers-reduced-motion: no-preference) {
   .primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-navy-lift); }
   .secondary:hover:not(:disabled) { border-color: var(--ink-4); }
@@ -71,7 +63,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
   .textLink:active { transform: scale(.98); }
 }
 
-/* Search, filters, forms */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 .search { position: relative; display: flex; align-items: center; flex: 1 1 240px; max-width: 360px; color: var(--ink-3); }
 .search svg { position: absolute; left: 9px; pointer-events: none; }
@@ -88,7 +79,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5; }
 .check input { margin-top: 3px; }
 
-/* Key-value lists */
 .metadata { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 24px; }
 .metadata > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
 .metadata dt { color: var(--ink-2); font-size: 13px; }
@@ -97,7 +87,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .kv dt { color: var(--ink-2); }
 .kv dd { text-align: right; font-weight: 500; overflow-wrap: anywhere; }
 
-/* Status: a small tinted chip. Colour is used only to signal state. */
 .status { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--soft); font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .status::before { content: ''; width: 6px; height: 6px; background: var(--ink-4); border-radius: 50%; flex-shrink: 0; }
 .status[data-status="waiting_for_human"], .status[data-status="running"], .status[data-status="needs_more_work"], .status[data-status="queued"], .status[data-status="pending"], .status[data-status="caution"], .status[data-status="warn"] { background: var(--caution-bg); color: var(--caution-ink); }
@@ -114,7 +103,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 12px 18px; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 .chart { height: 260px; min-width: 0; padding: 12px 14px; }
 
-/* Tables */
 .table { overflow-x: auto; }
 .table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .table :is(th, td) { padding: 9px 12px; text-align: left; border-top: 1px solid var(--line-soft); vertical-align: top; }
@@ -136,7 +124,6 @@ a.row:hover, button.row:hover { background: var(--hover); }
   .formGrid, .metadata { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Folded extras inside a tile (depth ratings, notes, warnings). */
 .fold { border-top: 1px solid var(--line-soft); }
 .fold > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 14px; cursor: pointer; font-size: 13px; font-weight: 500; }
 .fold > summary::-webkit-details-marker { display: none; }

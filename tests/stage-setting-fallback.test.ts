@@ -1,5 +1,3 @@
-// report_draft was split out of ai_reviewer (architecture-9 P4): its RESEARCH_STAGE_* settings fall back to the
-// reviewer's, each setting on its own; no other stage falls back. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveTaskEffort, resolveTaskModel, taskSettingVariables } from "../src/lib/agent-harness/registry";

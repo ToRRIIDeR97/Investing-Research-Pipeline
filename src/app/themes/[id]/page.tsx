@@ -14,7 +14,6 @@ const pct = (n: number | null | undefined, digits = 0) => n === null || n === un
 const num = (n: number | null | undefined, digits = 1) => n === null || n === undefined ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: digits });
 const millions = (n: number | null | undefined) => n === null || n === undefined ? "—" : `${(n / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })}M`;
 
-/** One theme: run it, then read the framing, candidates with source agreement, exclusions, scorecard, shortlist and ownership options. */
 export default function ThemePage() {
   const id = String(useParams().id);
   const [theme, setTheme] = useState<Theme | null>(null);

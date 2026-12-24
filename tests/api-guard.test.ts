@@ -43,7 +43,6 @@ test("the proxy covers dotted page paths and skips only Next's assets and static
 
 test("state-changing API calls must come from the app's own origin (S1, #8)", () => {
   const host = "localhost:3000";
-  // The UI's own calls: run creation, plan approval, chat, uploads, and polling the worker health.
   for (const path of ["/api/research-runs/1/run-system-pipeline", "/api/research-runs/1/approve-plan", "/api/research-runs/1/chat",
     "/api/research-runs/1/sources/ingest", "/api/assets"]) {
     assert.ok(passes(proxy(request(path, "POST", { host, origin: "http://localhost:3000", "sec-fetch-site": "same-origin" }))), path);
@@ -53,7 +52,6 @@ test("state-changing API calls must come from the app's own origin (S1, #8)", ()
   assert.ok(passes(proxy(request("/api/research-workers/health", "GET", { host, "sec-fetch-site": "cross-site" }))));
   assert.ok(passes(proxy(request("/api/saved-charts/1", "PATCH", { host, "sec-fetch-site": "none" }))));
 
-  // A no-cors text/plain POST or a form post from another site, and curl without the header.
   for (const headers of <Record<string, string>[]>[
     { origin: "https://evil.example", "sec-fetch-site": "cross-site", "content-type": "text/plain" },
     { origin: "http://localhost:3001", "sec-fetch-site": "same-site" },
@@ -76,18 +74,14 @@ test("API writes declaring a body over 1 MB are refused before any handler reads
   }
   assert.ok(passes(proxy(request("/api/research-runs/1/chat", "POST", headers(MAX_API_BODY_BYTES)))));
   assert.ok(passes(proxy(request("/api/research-runs/1/sources/ingest", "POST", headers(20 * 1024 * 1024)))));
-  // A chunked body has no length to check, so it is refused; an upload keeps its own rules.
   const chunked = { host: "localhost:3000", "sec-fetch-site": "same-origin", "transfer-encoding": "chunked" };
   assert.equal(proxy(request("/api/assets", "POST", chunked)).status, 411);
   assert.ok(passes(proxy(request("/api/research-runs/1/sources/ingest", "POST", chunked))));
   assert.ok(passes(proxy(request("/api/research-runs/1/cancel", "POST", { host: "localhost:3000", "sec-fetch-site": "same-origin" }))), "a write with no body passes");
-  // A page path or a GET is never refused by length.
   assert.ok(passes(proxy(request("/api/assets", "GET", headers(big)))));
 });
 
 test("chat accepts the app's own origin when it is served from 127.0.0.1 (#8)", async () => {
-  // npm run dev now prints http://127.0.0.1:3000, and NextURL rewrites loopback hosts to localhost,
-  // so the chat route's own Origin check, which compared with nextUrl.origin, refused the UI.
   const { POST } = await import("../src/app/api/research-runs/[id]/chat/route");
   const runId = crypto.randomUUID();
   const params = { params: Promise.resolve({ id: runId }) };
@@ -102,7 +96,6 @@ test("chat accepts the app's own origin when it is served from 127.0.0.1 (#8)", 
   delete process.env.RUN_PAID_RESEARCH;
   delete process.env.RESEARCH_MODEL_PROVIDER;
   try {
-    // With no provider enabled the route answers 503 before it touches the database.
     assert.equal((await POST(chat, params)).status, 503);
   } finally {
     for (const [key, value] of Object.entries(saved)) {
@@ -124,7 +117,6 @@ test("cancel accepts the app's own origin at 127.0.0.1 and refuses another (#123
 
 test("jsonbText binds JSON as a parameter and drops NUL from strings, not escaped text (#128)", async () => {
   const { jsonbText } = await import("../src/db/pipeline-sql");
-  // b holds the six characters \u0000 (kept as text); c holds a real NUL (dropped).
   assert.equal(jsonbText({ a: "it's", b: "x\\u0000y", c: "n\u0000ul" }), JSON.stringify({ a: "it's", b: "x\\u0000y", c: "nul" }));
   assert.equal(jsonbText(undefined), "null");
 });
@@ -170,20 +162,16 @@ test("with RESEARCH_OS_API_TOKEN the API needs the bearer token or the session c
     assert.equal(proxy(request("/api/assets", "GET", { host, cookie: "research_os_session=wrong" })).status, 401);
     assert.ok(passes(proxy(request("/api/assets", "GET", { host, authorization: `Bearer ${TOKEN}` }))));
     assert.ok(passes(proxy(request("/api/assets", "GET", { host, cookie: `research_os_session=${TOKEN}` }))));
-    // The token doesn't replace the same-origin check on writes.
     assert.equal(proxy(request("/api/research-runs/1/approve-plan", "POST", { host, authorization: `Bearer ${TOKEN}` })).status, 403);
     assert.ok(passes(proxy(request("/api/research-runs/1/approve-plan", "POST", { host, authorization: `Bearer ${TOKEN}`, "sec-fetch-site": "same-origin" }))));
-    // Signing in needs no token, but still refuses foreign hosts and cross-site posts.
     assert.ok(passes(proxy(request("/api/session", "POST", { host, "sec-fetch-site": "same-origin" }))));
     assert.equal(proxy(request("/api/session", "POST", { host, origin: "https://evil.example", "sec-fetch-site": "cross-site" })).status, 403);
     assert.equal(proxy(request("/api/session", "POST", { host: "evil.example", "sec-fetch-site": "same-origin" })).status, 403);
-    // Pages without the cookie render /login at the requested address (no redirect to another host).
     const page = proxy(request("/review?run=1", "GET", { host }));
     assert.equal(page.headers.get("location"), null);
     const rewrite = new URL(page.headers.get("x-middleware-rewrite")!);
     assert.equal(rewrite.pathname, "/login");
     assert.equal(rewrite.searchParams.get("next"), "/review?run=1");
-    // A dotted page path gets the token check too; a client-side navigation's _rsc key isn't kept.
     const dotted = new URL(proxy(request("/assets/BRK.B?_rsc=abc", "GET", { host })).headers.get("x-middleware-rewrite")!);
     assert.equal(dotted.pathname, "/login");
     assert.equal(dotted.searchParams.get("next"), "/assets/BRK.B");
@@ -197,7 +185,6 @@ test("after sign-in the login page returns only to a same-origin path (#8)", () 
   for (const path of ["//evil.com", "https://evil.com", "/\\evil.com", "/\\/evil.com", "\\evil.com", "evil.com", "/\tevil", "", null]) {
     assert.equal(safeNextPath(path), null, String(path));
   }
-  // The proxy's encoded rewrite, and the decoded form Next's client-side redirect delivers.
   assert.equal(loginReturnPath("?next=%2Freview%3Frun%3D1%26tab%3Da"), "/review?run=1&tab=a");
   assert.equal(loginReturnPath("?next=/review?run=1&tab=a&_rsc"), "/review?run=1&tab=a");
   assert.equal(loginReturnPath("?next=/assets/BRK.B&_rsc"), "/assets/BRK.B");
@@ -236,12 +223,10 @@ test("repeated wrong tokens lock sign-in with a growing delay, and the right one
     for (let i = 0; i < 5; i++) assert.equal((await signIn("wrong")).status, 401, `free attempt ${i + 1}`);
     assert.equal(signInRetryAfterMs(), 0);
     assert.equal((await signIn("wrong")).status, 401);
-    // Locked now: even the right token is refused without being compared.
     const locked = await signIn(TOKEN);
     assert.equal(locked.status, 429);
     assert.equal(locked.headers.get("retry-after"), "1");
     assert.equal(locked.headers.get("set-cookie"), null);
-    // The delay doubles with each further failure and is capped at 15 minutes.
     const now = Date.now();
     recordSignIn(false, now);
     assert.equal(signInRetryAfterMs(now), 2000);
@@ -255,7 +240,6 @@ test("repeated wrong tokens lock sign-in with a growing delay, and the right one
 
 test("the session cookie is Secure behind a TLS proxy only for a configured host (#8)", async () => {
   const { POST } = await import("../src/app/api/session/route");
-  // `next start` builds nextUrl from X-Forwarded-Proto, so a loopback request with it arrives as https.
   const signIn = (host: string, proto: string) => POST(new NextRequest(`${proto}://${host}/api/session`, {
     method: "POST", body: JSON.stringify({ token: TOKEN }),
     headers: { "content-type": "application/json", host, "x-forwarded-proto": proto },

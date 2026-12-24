@@ -1,9 +1,3 @@
-/**
- * End-demand backdrop by home country (RQ-SRC-9, RQ-BIZ-8): a few keyless public series, FRED for the US and the
- * World Bank for other countries (plus the CNY rate for China), reduced to latest value, year-on-year change and a
- * five-year history. Forecasts check growth against it instead of assuming a demand boom. Values are untrusted
- * text: only dated numeric rows on or before the cutoff are read.
- */
 import { fetchCapped } from "@/lib/net";
 
 const AGENT = "ResearchOS/0.1 research-pipeline@example.com";
@@ -28,7 +22,6 @@ const COUNTRIES: Record<string, string> = {
   "netherlands": "NL", "italy": "IT", "united kingdom": "GB", "uk": "GB", "germany": "DE", "france": "FR", "japan": "JP",
   "india": "IN", "canada": "CA", "cayman islands": "KY", "ireland": "IE", "switzerland": "CH", "taiwan": "TW", "south korea": "KR",
 };
-/** ISO alpha-2 from the stored home_country, which mixes codes and names ("US", "United States", "Uruguay"). */
 export function normalizeCountry(value: string | null | undefined): string | null {
   const key = String(value ?? "").trim().toLowerCase();
   if (!key) return null;
@@ -44,13 +37,11 @@ export function demandSeriesFor(country: string | null): DemandSeries[] {
 }
 
 type Point = { date: string; value: number };
-/** FRED graph CSV: "observation_date,ID" then dated rows; "." marks a holiday. */
 export function parseFredCsv(csv: string, cutoff: string): Point[] {
   return csv.split(/\r?\n/).slice(1).map((line) => line.split(","))
     .filter(([date, value]) => /^\d{4}-\d{2}-\d{2}$/.test(date || "") && date <= cutoff && value && value !== "." && Number.isFinite(Number(value)))
     .map(([date, value]) => ({ date, value: Number(value) }));
 }
-/** World Bank v2 JSON: [meta, [{date: "2024", value}]], newest first. */
 export function parseWorldBank(json: unknown, cutoff: string): Point[] {
   const rows = Array.isArray(json) && Array.isArray(json[1]) ? json[1] as { date?: unknown; value?: unknown }[] : [];
   return rows.filter((r) => /^\d{4}$/.test(String(r.date)) && typeof r.value === "number" && Number.isFinite(r.value) && `${r.date}-12-31` <= cutoff)
@@ -58,7 +49,6 @@ export function parseWorldBank(json: unknown, cutoff: string): Point[] {
 }
 
 const round = (v: number | null) => v === null || !Number.isFinite(v) ? null : Number(v.toFixed(4));
-/** Latest value, change against the same date a year earlier (level series) and annual points for five years. */
 export function summarizeSeries(series: DemandSeries, points: Point[]) {
   if (!points.length) return null;
   const latest = points.at(-1)!;

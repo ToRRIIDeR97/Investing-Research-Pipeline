@@ -1,4 +1,3 @@
-// Test support: CSS modules resolve to their class names, and helpers to walk the UI tree.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -11,5 +10,4 @@ function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => { const p = join(dir, name); return statSync(p).isDirectory() ? files(p) : [p]; });
 }
 export const rel = (p: string) => relative(root, p).split("\\").join("/");
-/** Every CSS, TS and TSX file under src/app and src/components, repository-relative. */
 export const uiFiles = () => [...files(join(root, "src/app")), ...files(join(root, "src/components"))].filter((p) => /\.(css|tsx?)$/.test(p)).map(rel);

@@ -1,17 +1,3 @@
-/**
- * Bank valuation (pure): excess return on tangible equity, also called residual income. A deposit-funded bank's
- * growth is funded by deposits; what shareholders fund is the capital that growth ties up. So value is today's tangible
- * common equity plus the present value of the returns above the cost of equity that equity earns:
- *
- *   value = B0 + sum PV(NI_t - r x B_t-1) + PV(B_T x (ROTE - r) / (r - g))
- *
- * Tangible equity B_t follows a regulatory capital constraint: it is the capital the risk-weighted assets need at the
- * target CET1 ratio, B_t = B0 x (target_t / current CET1 ratio) x RWA_t / RWA_0. Net income above that is distributable;
- * a shortfall is capital the bank must raise, which an issue at intrinsic value leaves the value per share unchanged.
- * The model proposes the cost of equity, the RWA growth and target CET1 path, and the terminal ROTE and growth; code
- * computes everything else. Amounts are currency millions, shares millions, rates decimals.
- */
-
 import { z } from "zod/v4";
 import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
@@ -26,21 +12,15 @@ const r2 = (value: Num) => (finite(value) ? Number(value.toFixed(2)) : null);
 const r1 = (value: number) => Number(value.toFixed(1));
 const DAY = 86_400_000;
 
-/** Deposits at or above this share of total assets mark a deposit-funded bank in the filings. */
 export const DEPOSIT_FUNDED_SHARE = 0.3;
-/** The lowest target CET1 ratio accepted: the 4.5% minimum plus the 2.5% capital conservation buffer. */
 export const MIN_TARGET_CET1 = 0.07;
-
-// ---------------------------------------------------------------- inputs from the filings
 
 export type BankCapitalBase = {
   book_date: string;
   stockholders_equity: number; goodwill: number; intangibles: number; preferred_equity: number;
-  /** Stockholders' equity less goodwill, other intangibles and preferred equity, in millions. */
   tangible_equity: number;
   deposits: Num; total_assets: Num; deposit_share_of_assets: Num;
   cet1_ratio: Num; cet1_ratio_source: string | null;
-  /** Net income of the first forecast year already in the opening book (reported to the book date), in millions. */
   first_year_reported_net_income: Num; first_year_reported_through: string | null;
   notes: string[];
 };
@@ -48,19 +28,12 @@ export type BankCapitalBase = {
 const facts = (companyFacts: unknown, concept: string, unit: string) =>
   ((companyFacts as any)?.facts?.["us-gaap"]?.[concept]?.units?.[unit] ?? []) as { start?: string; end?: string; val?: number; form?: string; filed?: string }[];
 
-/**
- * The bank inputs the filings give: tangible common equity at the latest equity date (goodwill, other intangibles and
- * preferred equity subtracted; a concept the company has never tagged counts as zero, with a note), deposits and total
- * assets, a tagged holding-company CET1 ratio, and the net income of the first forecast year to the book date (the
- * year-to-date fact from the latest 10-Q). Null without stockholders' equity.
- */
 export function bankCapitalBase(input: { companyFacts: unknown; currency: string; cutoff: Date; firstForecastYearStart: string }): BankCapitalBase | null {
   const { companyFacts, currency, cutoff } = input;
   const instant = (concept: string, unit = currency) => latestSecInstantFact(companyFacts, "us-gaap", concept, unit, cutoff);
   const equity = instant("StockholdersEquity");
   if (!equity) return null;
   const notes: string[] = [];
-  // Each deduction is the latest value on or before the equity date; a concept never tagged is zero.
   const deduction = (concepts: string[], label: string) => {
     for (const concept of concepts) {
       const rows = facts(companyFacts, concept, currency).filter((row) => !row.start && row.end && row.end <= equity.end && finite(row.val));
@@ -75,7 +48,6 @@ export function bankCapitalBase(input: { companyFacts: unknown; currency: string
   const deposits = instant("Deposits"), assets = instant("Assets");
   const ratioFact = ["CommonEquityTierOneCapitalToRiskWeightedAssets", "CommonEquityTierOneCapitalRatio"]
     .map((concept) => instant(concept, "pure")).find(Boolean) ?? null;
-  // The year-to-date net income in the opening book: the fact from the first forecast year's start to the book date.
   const ytd = input.firstForecastYearStart <= equity.end
     ? facts(companyFacts, "NetIncomeLoss", currency).filter((row) => row.start === input.firstForecastYearStart && row.end === equity.end
       && finite(row.val) && (row.filed ?? "9999") <= cutoff.toISOString().slice(0, 10))
@@ -95,12 +67,9 @@ export function bankCapitalBase(input: { companyFacts: unknown; currency: string
   };
 }
 
-/** A deposit-funded bank: the bank archetype, or deposits at least 30% of total assets in the filings. */
 export function isDepositFundedBank(archetypeKeys: string[], base: Pick<BankCapitalBase, "deposit_share_of_assets"> | null) {
   return archetypeKeys.includes("bank") || (base?.deposit_share_of_assets ?? 0) >= DEPOSIT_FUNDED_SHARE;
 }
-
-// ---------------------------------------------------------------- assumptions
 
 export type BankCapitalYear = { fiscal_year: number; rwa_growth: number; target_cet1_ratio: number | null };
 export type BankScenarioAssumptions = {
@@ -118,17 +87,12 @@ const RWA_GROWTH_KEY = /^(risk_weighted_assets?|rwa)_growth$/i;
 const LOAN_GROWTH_KEY = /loan.*growth|growth.*loan/i;
 export const CET1_KEY = /cet1|common_equity_tier_?1/i;
 
-/** A scenario's per-year numeric assumption whose key matches, as a decimal. */
 function yearly(scenario: ScenarioInput | undefined, key: RegExp, year: number, accept: (v: number) => boolean) {
   const found = (scenario?.numeric_assumptions ?? []).find((a) => typeof a.driver_key === "string" && key.test(a.driver_key)
     && Number(a.fiscal_year) === year && finite(Number(a.value)) && accept(Number(a.value)));
   return found ? { value: Number(found.value), key: String(found.driver_key) } : null;
 }
 
-/**
- * The current CET1 ratio: a ratio metric with the same key the scenarios' target uses (same entity, same basis), else
- * the ratio tagged in the filings, else any accepted CET1-ratio metric; percentages are read as decimals.
- */
 export function currentCet1Ratio(input: { base: BankCapitalBase | null; metrics: { metric_key: string; value_numeric: unknown; period_end?: unknown }[]; targetKeys: string[] }) {
   const ratios = input.metrics.flatMap((row) => {
     const raw = Number(row.value_numeric);
@@ -143,12 +107,6 @@ export function currentCet1Ratio(input: { base: BankCapitalBase | null; metrics:
   return { ratio: null, source: "No CET1 ratio in the filings or accepted metrics: tangible equity holds its current ratio to risk-weighted assets." };
 }
 
-/**
- * Code-prepared assumptions. Cost of equity: the CAPM rate (else risk-free + 5pt, else 10%). RWA growth: a scenario's
- * RWA-growth assumption, else its loan growth, else its revenue growth (all stated). Target CET1: the scenario's CET1
- * assumption for the year, else the current ratio (hold). Terminal growth: 2.5% capped at the risk-free rate. Terminal
- * ROTE: halfway from the final explicit ROTE to the cost of equity (half the excess return persists), within g+1pt-35%.
- */
 export function defaultBankAssumptions(input: {
   scenarios: ScenarioInput[]; statements: Record<Scenario, StatementYear[]>; base: BankCapitalBase;
   current: { ratio: number | null; source: string }; capm: Num; riskFree: Num; valuationDate: string; fiscalYearEnd: string; shares: number;
@@ -180,18 +138,11 @@ export function defaultBankAssumptions(input: {
   return { assumptions: { current_cet1_ratio: input.current.ratio, current_cet1_ratio_source: input.current.source, scenarios }, basis: [...basis] };
 }
 
-// ---------------------------------------------------------------- the build
-
 export type BankYear = NonNullable<ValuationMethodInput["years"][number]["equity_build"]> & { fiscal_year: number; excess_return: number };
 
 const fiscalYearEndDate = (year: number, monthDay: string) => `${year}-${/^\d{2}-\d{2}$/.test(monthDay) ? monthDay : "12-31"}`;
 const yearsBetween = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / (365 * DAY);
 
-/**
- * The capital roll-forward and excess returns for one scenario. The first year counts only its part after the book date:
- * net income less what was reported to then (pro rata when not reported) and the equity charge for that fraction; RWA
- * grows by the same fraction of the year's growth.
- */
 export function bankYears(input: {
   statements: StatementYear[]; scenario: Pick<BankScenarioAssumptions, "cost_of_equity" | "capital_path">; current: number | null;
   base: BankCapitalBase; valuationDate: string; fiscalYearEnd: string;
@@ -222,7 +173,6 @@ export function bankYears(input: {
 
 export type BankScheduleCommon = { base: BankCapitalBase; current: number | null; shares: number; currency: string; valuationDate: string; fiscalYearEnd: string; sourceNotes: string[] };
 
-/** The residual_income schedule for one scenario: excess returns, the opening tangible equity as bridge, and the excess-return terminal. */
 export function bankSchedule(statements: StatementYear[], scenario: BankScenarioAssumptions, common: BankScheduleCommon): ValuationMethodInput {
   const years = bankYears({ statements, scenario, current: common.current, base: common.base, valuationDate: common.valuationDate, fiscalYearEnd: common.fiscalYearEnd });
   const firstEnd = fiscalYearEndDate(statements[0].fiscal_year, common.fiscalYearEnd);
@@ -237,8 +187,6 @@ export function bankSchedule(statements: StatementYear[], scenario: BankScenario
     years: years.map((year) => {
       const { fiscal_year, excess_return, ...equity_build } = year;
       return { fiscal_year, cash_flow: round(excess_return),
-        // starting_profit is the full year's net income; other_adjustments removes the equity charge and, in the first
-        // year, the income already in the opening book, so the build reconciles to the excess return.
         build: { starting_profit: round(year.net_income), depreciation_amortization: 0, capital_expenditures: 0, change_in_net_working_capital: 0,
           other_adjustments: round(excess_return - year.net_income) },
         equity_build: Object.fromEntries(Object.entries(equity_build).map(([key, value]) => [key, typeof value === "number" ? Number(value.toFixed(6)) : value])) as BankYear };
@@ -253,8 +201,6 @@ export function bankSchedule(statements: StatementYear[], scenario: BankScenario
     source_notes: common.sourceNotes.length ? common.sourceNotes : ["Built by code from the operating scenarios and the bank capital base."],
   };
 }
-
-// ---------------------------------------------------------------- assembly and cross-checks
 
 export type BankLensValue = { lens: string; value_per_share: Num; value_to_price: Num; signal: string; cheapness_score: Num; basis: string; reason?: string };
 const lensSignal = (value: Num, price: number) => {
@@ -271,7 +217,6 @@ export type BankValuationInput = {
   price: number; netIncomeTtm: Num; fiscalYearEnd?: string; common: Omit<BankScheduleCommon, "current">;
 };
 
-/** The whole bank valuation: schedules, path and anchors, and the bank cross-checks, stress cases and reverse valuation. */
 export function buildBankValuation(input: BankValuationInput) {
   const current = input.assumptions.current_cet1_ratio;
   const common: BankScheduleCommon = { ...input.common, current };
@@ -295,7 +240,6 @@ export function buildBankValuation(input: BankValuationInput) {
   const raises = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, schedules[scenario].years
     .filter((year) => (year.equity_build?.distributable ?? 0) < -0.5).map((year) => ({ fiscal_year: year.fiscal_year, amount: r1(-year.equity_build!.distributable) }))]));
 
-  // No-rerating: today's price-to-tangible-book held on terminal-year tangible equity, plus the capital distributed to then.
   const no_rerating = Object.fromEntries(SCENARIOS.map((scenario) => {
     const years = schedules[scenario].years, last = years.at(-1)!;
     const distributed = years.reduce((sum, year) => sum + (year.equity_build?.distributable ?? 0), 0);
@@ -319,8 +263,6 @@ export function buildBankValuation(input: BankValuationInput) {
   if (ratio !== null && (ratio < 0.6 || ratio > 1.6)) sanity.push({ flag: "value_to_price", value: r4(ratio), threshold: "outside 0.6-1.6",
     message: `Value today is ${ratio.toFixed(2)}x the market price; the reverse valuation shows the sustained ROTE the price implies.` });
 
-  // Mechanical stress below bear: impairment (cost of equity +1pt, and no excess return after the forecast unless bear
-  // already assumes a loss of value there); tail (also every year's net income cut 30%, a credit cycle, and zero growth).
   const bear = by("bear");
   const stressedCoe = Number((bear.cost_of_equity + 0.01).toFixed(4));
   const impairment: BankScenarioAssumptions = { ...bear, cost_of_equity: stressedCoe, terminal_rote: Math.min(bear.terminal_rote, stressedCoe) };
@@ -339,7 +281,6 @@ export function buildBankValuation(input: BankValuationInput) {
     return [s.cost_of_equity, s.terminal_rote, r2(value)];
   }));
 
-  // Reverse: the ROTE the price implies, sustained on today's tangible book, P/TBV = (ROTE - g) / (r - g).
   const impliedRote = ptbv !== null ? base.terminal_growth + ptbv * (base.cost_of_equity - base.terminal_growth) : null;
   const reverse = {
     artifact_type: "reverse_valuation" as const, implied_growth: null, implied_margin: null,
@@ -361,7 +302,6 @@ export function buildBankValuation(input: BankValuationInput) {
       bank_assumptions: input.assumptions,
       capital_schedule: capital,
       capital_raises: raises,
-      // The terminal excess return over the whole equity value (book included); with no fade years both shares agree.
       terminal_value_share: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, share(scenario)])),
       value_beyond_explicit_share: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, share(scenario)])),
       cross_checks: {
@@ -379,8 +319,6 @@ export function buildBankValuation(input: BankValuationInput) {
   };
 }
 
-// ---------------------------------------------------------------- model contract
-
 const BankAssumptionsOutput = z.object({ bank_valuation_assumptions: z.object({
   artifact_type: z.literal("bank_valuation_assumptions"),
   current_cet1_ratio: z.number().gt(0).lt(1).nullable(),
@@ -396,7 +334,6 @@ const BankAssumptionsOutput = z.object({ bank_valuation_assumptions: z.object({
 }) });
 export type BankAssumptionsOutput = z.infer<typeof BankAssumptionsOutput>["bank_valuation_assumptions"];
 
-/** Problems with model-adjusted bank assumptions, one per message. */
 export function validateBankAssumptions(value: BankAssumptions, input: { riskFree: Num; horizon: number[] }): { path: string; message: string }[] {
   const errors: { path: string; message: string }[] = [];
   const types = value.scenarios.map((s) => s.scenario_type);
@@ -424,7 +361,6 @@ export function validateBankAssumptions(value: BankAssumptions, input: { riskFre
   return errors;
 }
 
-/** The model-facing format: the three bank scenarios' cost of equity, capital path and terminal, checked in code. */
 export function bankAssumptionsFormat(input: { riskFree: Num; horizon: number[] }): AgentOutputFormat {
   return {
     requiredKeys: ["bank_valuation_assumptions"],

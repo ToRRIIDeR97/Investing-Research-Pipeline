@@ -1,11 +1,3 @@
-/**
- * runThemeResearch: the theme research pipeline. Model calls propose (a framing, two candidate lists from different
- * prompts, SIC codes); code decides everything else: SEC's company list per SIC as a third source and the operator's
- * tickers as a fourth, agreement counts, validation against SEC's ticker list, exclusions, a scorecard from SEC
- * companyfacts, the ranking, a shortlist of four and ownership options. Model output is validated by contracts (bad
- * output goes through the runner's repair); model calls have no tools and run against a per-theme budget. Fetches go to
- * SEC hosts over HTTPS only (edgarFetch). The caller checks the paid gate.
- */
 import { z as v4 } from "zod/v4";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { runResearchAgent } from "@/lib/agent-harness/runner";
@@ -23,10 +15,8 @@ export const MAX_SCORED = 12;
 export const SHORTLIST = 4;
 const DAY_MS = 86_400_000;
 const MAX_SIC_TICKERS = 150;
-/** The cumulative cap on one theme's model spend across all its runs (USD), from THEME_RESEARCH_BUDGET_USD; default 2. */
 export const themeBudgetUsd = () => { const n = Number(process.env.THEME_RESEARCH_BUDGET_USD); return Number.isFinite(n) && n > 0 ? n : 2; };
 
-// ---- model contracts --------------------------------------------------------------------------------------------
 const text = (max: number) => v4.string().trim().min(1).max(max);
 export const FRAMING_CONTRACT = outputContract({ framing: v4.object({
   demand_driver: text(600), components: v4.array(v4.object({ name: text(120), why: text(400) })).min(1).max(8),
@@ -68,25 +58,16 @@ export type ThemeResult = {
 };
 
 export type ThemeDeps = {
-  /** Fetch for SEC URLs (tests pass a stub); wrapped by edgarFetch, which allows only SEC hosts over HTTPS. */
   fetch?: typeof fetch;
-  /** A recent USD price for a ticker, or null; by default the latest stored close in market_price_bars (no network). */
   price?: (ticker: string) => Promise<number | null>;
   now?: () => number;
-  /**
-   * The run's model budget, which the caller reads afterwards, also when the run throws: `limit` is what this run may
-   * spend (the theme's cap minus its stored spend) and `spent` grows with each attempt. Default: the whole cap.
-   */
   budget?: ThemeBudget;
-  /** The model provider (tests pass one that reports a cost); default the configured provider. */
   provider?: ModelProvider;
 };
 
-// ---- caches (as for peer benchmarks): the ticker map for a day, compact scorecard rows per CIK for a day ----------
 let tickerCache: { at: number; map: Record<string, SecTicker> } | null = null;
 const factsCache = new Map<string, { at: number; row: ScorecardRow; price: number | null }>();
 const MAX_CACHED = 200;
-/** Clears the SEC caches (tests). */
 export function resetThemeCaches() { tickerCache = null; factsCache.clear(); }
 
 async function storedPrice(ticker: string): Promise<number | null> {
@@ -118,7 +99,6 @@ async function modelCall<T>(input: { title: string; contract: ReturnType<typeof 
   return result.structured;
 }
 
-/** Runs the pipeline for a validated request. Returns the result and the model cost; throws with a reader-facing message on failure. */
 export async function runThemeResearch(themeId: string, request: ThemeRequest, deps: ThemeDeps = {}): Promise<{ result: ThemeResult; cost_usd: number }> {
   const fetchSec = edgarFetch(deps.fetch);
   const price = deps.price ?? storedPrice;
@@ -128,12 +108,10 @@ export async function runThemeResearch(themeId: string, request: ThemeRequest, d
   const notes: string[] = [];
   const base = { theme: request.theme, horizon_years: request.horizon_years, roles: request.roles, min_exposure: request.min_exposure, us_only: request.us_only };
 
-  // 1. Framing: the demand driver, its components over the horizon and the exposure wanted.
   const { framing } = await modelCall<{ framing: Framing }>({ title: `Theme framing: ${request.theme}`, contract: FRAMING_CONTRACT, tier: "mid", budget, scope, provider: deps.provider,
     packet: { output_contract: "theme_framing", request: base },
     rules: ["Frame the theme: the durable demand driver, its components over the horizon, the exposure an investor should want, the sources an analyst would read (names only) and up to five US-listed ETFs that track the theme."] });
 
-  // 2. Two candidate lists from different prompts.
   const lists: { source: string; label: string; candidates: Candidate[] }[] = [];
   for (const [angle, instruction] of Object.entries(CANDIDATE_ANGLES)) {
     const { candidates } = await modelCall<{ candidates: Candidate[] }>({ title: `Theme candidates (${angle}): ${request.theme}`, contract: CANDIDATES_CONTRACT, tier: "mid", budget, scope, provider: deps.provider,
@@ -143,7 +121,6 @@ export async function runThemeResearch(themeId: string, request: ThemeRequest, d
       candidates: candidates.map((c) => ({ ...c, ticker: c.ticker.toUpperCase() })) });
   }
 
-  // 3. SEC's company list for 1-3 SIC codes the model names, mapped to tickers through company_tickers.json.
   const { sic_codes } = await modelCall<{ sic_codes: { code: string; label: string }[] }>({ title: `Theme SIC codes: ${request.theme}`, contract: SIC_CONTRACT, tier: "cheap", budget, scope, provider: deps.provider,
     packet: { output_contract: "theme_sic", request: base, components: framing.components.map((c) => c.name) },
     rules: ["Name one to three four-digit SEC Standard Industrial Classification (SIC) codes whose companies most often supply this theme."] });
@@ -172,7 +149,6 @@ export async function runThemeResearch(themeId: string, request: ThemeRequest, d
     }
   }
 
-  // 4. Agreement across the sources, the operator's tickers being the fourth.
   const operator = [...new Set(request.tickers ?? [])];
   const sources: ThemeResult["sources"] = [
     ...lists.map((l) => ({ source: l.source, label: l.label, tickers: l.candidates.map((c) => c.ticker), note: "Model estimates" })),
@@ -180,7 +156,6 @@ export async function runThemeResearch(themeId: string, request: ThemeRequest, d
     ...(operator.length ? [{ source: "operator", label: "Your tickers", tickers: operator }] : []),
   ];
   const agreement = countAgreement(sources);
-  // The pool is what a model list or the operator named; SEC's industry lists corroborate (they count toward agreement).
   const named = new Set([...lists.flatMap((l) => l.candidates.map((c) => c.ticker)), ...operator]);
   const pool = agreement.filter((a) => named.has(a.ticker));
   const { valid, unknown } = validateTickers(pool.map((a) => a.ticker), tickerMap);
@@ -196,13 +171,11 @@ export async function runThemeResearch(themeId: string, request: ThemeRequest, d
   };
   const toExclude = pool.filter((a) => validBy.has(a.ticker)).map((a) => {
     const d = describe(a.ticker);
-    // An operator ticker no model list classified takes the first role asked for, flagged, with unknown exposure.
     return { ticker: a.ticker, role: d.role ?? request.roles[0], exposure: d.exposure, us_listed: d.us_listed ?? true, classified: d.role !== null };
   });
   const { kept, excluded } = excludeCandidates(toExclude, request);
   for (const k of kept) if (!k.classified) k.flags.push("role not classified (your ticker)");
 
-  // 5. Scorecard from companyfacts for the most agreed kept candidates, then ranking and the shortlist.
   const countOf = new Map(agreement.map((a) => [a.ticker, a.count]));
   const scored = [...kept].sort((a, b) => (countOf.get(b.ticker)! - countOf.get(a.ticker)!) || a.ticker.localeCompare(b.ticker)).slice(0, MAX_SCORED);
   if (kept.length > MAX_SCORED) notes.push(`${kept.length - MAX_SCORED} kept candidates with less agreement were not scored (at most ${MAX_SCORED}).`);

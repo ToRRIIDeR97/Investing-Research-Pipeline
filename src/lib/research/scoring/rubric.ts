@@ -1,8 +1,3 @@
-/**
- * The research-depth rubric shared by the human review form, the opt-in LLM judge and eval:score. Each dimension
- * is scored 0-4. Level 3 is the JD example ("preliminary but complete" in the user's words); level 4 is reserved
- * for depth beyond it, so the scale does not stop at JD.
- */
 export const RUBRIC_LEVELS = [
   "0: absent",
   "1: mentioned without analysis",
@@ -37,7 +32,6 @@ export const RUBRIC_DIMENSIONS: RubricDimension[] = [
 ];
 const IDS = new Set(RUBRIC_DIMENSIONS.map((d) => d.id));
 
-/** Human ratings as stored: integers 0-4 for known dimensions only. Throws on anything else. */
 export function parseRubricRatings(value: unknown): Record<string, number> | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object" || Array.isArray(value)) throw new Error("Rubric ratings must be an object of dimension to 0-4 score");
@@ -52,7 +46,6 @@ export function parseRubricRatings(value: unknown): Record<string, number> | nul
   return Object.keys(ratings).length ? ratings : null;
 }
 
-/** Share of dimensions rated by both where the scores are within one point; null when none overlap. */
 export function ratingAgreement(a: Record<string, number>, b: Record<string, number>) {
   const shared = Object.keys(a).filter((key) => key in b);
   return shared.length ? shared.filter((key) => Math.abs(a[key] - b[key]) <= 1).length / shared.length : null;

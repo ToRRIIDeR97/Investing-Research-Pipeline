@@ -2,10 +2,6 @@ import { NextRequest } from "next/server";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 import { enqueueResearchRun } from "@/lib/research/run-queue";
 
-/**
- * POST /api/research-runs/:id/run-system-pipeline
- * Execute the Research OS system-owned agent pipeline for a run.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

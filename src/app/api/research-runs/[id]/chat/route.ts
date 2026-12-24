@@ -12,10 +12,8 @@ const responseContract=outputContract({answer:v4.string().min(1),evidence_ids:v4
 type ChatOutput={answer:string;evidence_ids:string[];proposals:{title:string;rationale:string;research_question:string}[];scenario_proposals:z.infer<typeof ScenarioProposal>[]};
 const enabled=()=>process.env.RUN_PAID_RESEARCH==='1'||process.env.RESEARCH_MODEL_PROVIDER==='mock';
 const clean=(s:string)=>s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').replace(/\s+/g,' ').trim();
-/** A report passage the reader selected and asked about ("Ask about this" in the notebook panel). */
 const Passage=z.object({quote:z.string().transform(clean).pipe(z.string().min(1).max(300)),section_id:z.string().trim().min(1).max(200)}).strict();
 const ChatRequest=z.object({message:z.string().trim().min(1).max(4000),passage:Passage.optional()});
-/** What the chat sees of the workbench: whether it can recompute, the editable inputs and the stored values. */
 function workbenchPacket(data:WhatIfData){
  const availability=whatIfAvailability(data);if(!availability.available)return {available:false,reason:availability.reason};
  try{const baseline=computeWhatIf(data);return {available:true,inputs:workbenchInputs(data),baseline:{currency:baseline.currency,price:baseline.price,...scenarioSummary(baseline)}};}
@@ -38,7 +36,6 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
    const packet={output_contract:'research_chat',question:message,...(passage?{passage:{quote:passage.quote,section_id:section!.id,section_title:section!.title}}:{}),conversation:messages.slice(-12),report:{asset:document.asset_name,cutoff:document.cutoff,sections:document.sections,questions:document.questions},evidence:document.evidence,artifacts:document.artifacts.filter(a=>['operating_scenario_set','annual_price_target_path','valuation_scenario_set','monitoring_dashboard','decision_record'].includes(a.artifact_type)),workbench,output_schema:responseContract.schema};
    const output=await callResearchAgent<ChatOutput>({sql,ctx,stageKey:'ai_reviewer',taskKey:'research-chat',taskType:'research_chat',agentName:'asset-analyst',modelTier:'mid',packet,outputFormat:{...responseContract,validate(value){
      const v=value as any;
-     // Proposal problems are reported by scenarioProposalErrors, which names each proposal; the rest by the contract.
      const errors=(responseContract.validate?.(value)??[]).filter(e=>!String(e.path).startsWith('scenario_proposals'));
      if(v&&typeof v==='object'&&'scenario_proposals' in v){
        const proposalErrors=workbench.available?scenarioProposalErrors(v.scenario_proposals,whatIf):Array.isArray(v.scenario_proposals)&&v.scenario_proposals.length?[`The workbench cannot recompute this run (${workbench.reason}); return no scenario_proposals.`]:Array.isArray(v.scenario_proposals)?[]:['scenario_proposals must be an array.'];

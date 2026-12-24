@@ -1,7 +1,6 @@
 import type { ReportArtifact } from '@/lib/research/reporting/report';
 import { changeText, changeValue, type VersionChangeLog } from '@/lib/research/lineage/change-log';
 
-/** "Changes since the prior run", from the code-computed version_change_log artifact. Renders nothing without a prior run. */
 export function ChangeLogTable({ artifacts }: { artifacts: ReportArtifact[] }) {
   const log = artifacts.find(a => a.artifact_type === 'version_change_log')?.content_json as VersionChangeLog | undefined;
   if (!log) return null;

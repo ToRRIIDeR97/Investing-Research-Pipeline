@@ -1,4 +1,3 @@
-/* Home (consumer remaster): greeting, the newest valuation as a featured card, then your research and what waits on you. */
 .header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
 .date { font-size: 13px; color: var(--ink-2); }
 .header h1 { margin-top: 4px; font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--ink); max-width: 860px; }

@@ -4,7 +4,6 @@ import { filingOutline, filingSection, requireFilingsAsset } from "@/lib/api/fil
 
 type Params = { params: Promise<{ id: string; docId: string }> };
 
-/** A filing's compressed outline, or with `?section=<n>` that section's full text. */
 export async function GET(request: NextRequest, { params }: Params) {
   try {
     const { id, docId } = await params;

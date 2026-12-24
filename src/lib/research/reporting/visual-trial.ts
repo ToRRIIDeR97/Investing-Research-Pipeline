@@ -1,7 +1,6 @@
 import type { ReportDocument } from './report';
 import { ReportVisual, validateVisual, type VisualSpec } from './visuals';
 
-// A reviewed presentation supplement for this exact legacy report, not a company-name heuristic.
 export const TRIAL_REPORT_HASH = '61ac57651a58c24ba3214a5d4f2a87e0d56444350899a1893ce5885869d71b3e';
 export const SOFI_VISUAL_TRIAL: Record<string, VisualSpec[]> = {
   business_processes_customer_decisions: [{kind:'process',title:'How cash moves through the business',caption:'Simplified business model. Deposits support lending; loan sales and technology services create other routes to cash and revenue.',lanes:[
@@ -17,6 +16,6 @@ export function sectionVisuals(document: ReportDocument, sectionId: string): Vis
   const candidate = supplied ?? (document.content_hash === TRIAL_REPORT_HASH ? SOFI_VISUAL_TRIAL[sectionId] : []) ?? [];
   return candidate.flatMap(value => {
     try { const visual=ReportVisual.parse(value); validateVisual(visual,document); return [visual]; }
-    catch { return []; } // A malformed optional figure must not hide the underlying report.
+    catch { return []; }
   });
 }

@@ -43,7 +43,6 @@ test("discovery refuses IPv6 loopback, IPv4-mapped, CGNAT, ULA, link-local, NAT6
   assert.equal(isSafePublicUrl("https://100.128.0.1/"), true);
 });
 
-// fetch reports a refused connection as "fetch failed" with the guard's error as the cause.
 const refused = (error: Error & { cause?: Error }) => /non-public/.test(String(error.cause?.message));
 const lookupWith =(resolve: HostLookup, hostname: string, options: { all?: boolean; family?: number } = {}) =>
   new Promise<unknown>((done, fail) => guardedLookup(resolve)(hostname, options, (error, address, family) =>
@@ -64,7 +63,6 @@ test("the socket lookup passes on an answer only when every address is public (#
   assert.deepEqual(await lookupWith(resolve, "public.example", { family: 6 }), { address: "2606:4700::1111", family: 6 });
   assert.deepEqual(await lookupWith(resolve, "public.example", { all: true }),
     [{ address: "93.184.216.34", family: 4 }, { address: "2606:4700::1111", family: 6 }]);
-  // The default discovery fetch refuses literals before any connection is attempted.
   await assert.rejects(publicFetch("http://[::1]/"), refused);
   await assert.rejects(publicFetch("http://localhost/"), refused);
 });
@@ -80,7 +78,6 @@ test("public fetch connects to the address it validated, once per connection and
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as { port: number };
-  // 127.0.0.1 stands in for a public address; every other address is treated as private.
   const allowed = (address: string) => address === "127.0.0.1";
   const answers: Record<string, string[][]> = {
     "rebind.test": [["127.0.0.1"], ["10.0.0.1"]], "start.test": [["127.0.0.1"]], "private.test": [["10.0.0.1"]], "mixed.test": [["127.0.0.1", "10.0.0.1"]],
@@ -96,12 +93,10 @@ test("public fetch connects to the address it validated, once per connection and
     const first = await guarded(`http://rebind.test:${port}/`);
     assert.equal(await first.text(), "ok");
     assert.deepEqual(lookups, ["rebind.test"]);
-    assert.equal(hosts[0], `rebind.test:${port}`); // the Host header keeps the name, not the IP
-    // A fresh connection resolves again and refuses the rebound answer instead of connecting to it.
+    assert.equal(hosts[0], `rebind.test:${port}`);
     await assert.rejects(createPublicFetch({ resolve, allowed })(`http://rebind.test:${port}/`), refused);
     await assert.rejects(guarded(`http://mixed.test:${port}/`), refused);
     assert.equal(hosts.length, 1);
-    // Followed redirects connect through the same guard, to a name or to an IP literal.
     for (const path of ["/to-name", "/to-literal"]) {
       await assert.rejects(guarded(`http://start.test:${port}${path}`), refused, path);
     }
@@ -129,7 +124,6 @@ test("a redirect to a private address is not followed (#9)", async () => {
 });
 
 test("response bodies are capped after decoding, not by Content-Length (S3)", async () => {
-  // 50 MB of zeros gzips to about 50 KB; Content-Length reports the compressed size.
   const bomb = gzipSync(Buffer.alloc(50_000_000));
   const server = createServer((_, response) => {
     response.writeHead(200, { "content-type": "text/html", "content-encoding": "gzip", "content-length": bomb.length });
@@ -148,7 +142,6 @@ test("response bodies are capped after decoding, not by Content-Length (S3)", as
     server.close();
   }
 
-  // An endless page or PDF ends discovery of that candidate instead of exhausting memory.
   for (const type of ["text/html", "application/pdf"]) {
     const fetchMock = (async (input: string | URL | Request) => String(input).startsWith("https://search.example/api")
       ? Response.json({ results: [{ url: "https://acme.example/history", title: "Acme history" }] })
@@ -187,9 +180,9 @@ test("the web-search key goes to the configured HTTPS endpoint only, and its JSO
 
 test("structured-data fetches time out and cap their bodies (#23)", async () => {
   const server = createServer((request, response) => {
-    if (request.url === "/silent") return; // never answers
+    if (request.url === "/silent") return;
     response.writeHead(200, { "content-type": "application/json" });
-    if (request.url === "/stalled") response.write("{"); // headers, then a body that never ends
+    if (request.url === "/stalled") response.write("{");
     else response.end("x".repeat(2_000_000));
   });
   server.listen(0, "127.0.0.1");

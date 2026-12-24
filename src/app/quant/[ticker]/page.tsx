@@ -11,7 +11,6 @@ import styles from "@/components/quant/quant.module.css";
 import type { QuantSnapshot } from "@/lib/api/quant";
 import type { FinderResult } from "@/lib/quant/directory";
 
-/** A first look-up's typical stages (seconds); one request does them all, so the card follows these timings. */
 const FIRST_LOOKUP: LoadingStep[] = [
   { label: "Finding the company", seconds: 3 },
   { label: "Reading its annual statements", seconds: 7 },
@@ -19,19 +18,15 @@ const FIRST_LOOKUP: LoadingStep[] = [
   { label: "Computing PragValue and PragTrend", seconds: 10 },
 ];
 
-/** /quant/:ticker — PragValue and PragTrend for one ticker (Implementations/quant-page). */
 export default function QuantTickerPage() {
   const { ticker } = useParams<{ ticker: string }>();
   let key = ticker;
   try { key = decodeURIComponent(ticker).trim().toUpperCase(); } catch { /* malformed: keyed as typed */ }
-  // useSearchParams needs a Suspense boundary so the route can prerender its shell. Keyed by ticker, so moving to
-  // another ticker starts from the loading state instead of showing the previous company's snapshot.
   return <Suspense fallback={<div className={ui.page}><PageLoading shape="quant" label="Loading" /></div>}>
     <QuantTicker key={key} ticker={ticker} />
   </Suspense>;
 }
 
-/** Other listings for a ticker that didn't resolve (BBCA is a US ETF; BBCA.JK the bank). */
 function Suggestions({ query, exclude }: { query: string; exclude: string }) {
   const [results, setResults] = useState<FinderResult[] | null>(null);
   useEffect(() => {
@@ -74,7 +69,6 @@ function QuantTicker({ ticker }: { ticker: string }) {
     return () => { alive = false; };
   }, [fetchSnapshot]);
 
-  // A failed refresh keeps the snapshot on screen and reports the failure beside it.
   const refresh = async () => {
     setRefreshing(true);
     try { setSnapshot(await fetchSnapshot(true)); setRefreshError(""); }
@@ -90,7 +84,6 @@ function QuantTicker({ ticker }: { ticker: string }) {
     {snapshot ? <QuantView snapshot={snapshot} tab={tab} onTab={setTab} onRefresh={() => void refresh()} refreshing={refreshing} refreshError={refreshError} onDismissError={() => setRefreshError("")}
       search={<QuantSearch compact placeholder="Search another stock" id="quant-page-search" />} />
       : error ? <div className={styles.state}><p role="alert">{error}</p><Suggestions query={label} exclude={label} /><Link href="/quant">Look up another ticker</Link></div>
-      // A cached ticker answers in well under the skeleton's 300 ms delay, so the steps only show for a real first look-up.
       : <PageLoading shape="quant" label={`Computing PragValue and PragTrend for ${label}`}>
         <StepProgress title={label} subtitle="First look-up today · usually 20–40 s" steps={FIRST_LOOKUP}
           badge={<CompanyLogo subject={null} name={label} ticker={label} size={40} />} />

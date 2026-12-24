@@ -7,7 +7,6 @@ import styles from "./interactive.module.css";
 
 const CASES: CaseKey[] = ["bear", "base", "bull"];
 
-/** Bear, base and bull as three toggle cards: value and its gap to the price. A missing value shows "—". */
 export function ScenarioPicker({ values, price, selected, onSelect, currency = "USD" }: {
   values: CaseValues; price: number | null | undefined; selected: CaseKey; onSelect: (key: CaseKey) => void; currency?: string;
 }) {

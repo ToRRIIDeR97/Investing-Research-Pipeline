@@ -1,4 +1,3 @@
-// P2: AC-9 the interactive kit renders on the server, with text equivalents and honest empty states.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

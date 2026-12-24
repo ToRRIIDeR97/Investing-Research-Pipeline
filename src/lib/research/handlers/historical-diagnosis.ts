@@ -37,7 +37,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
           AND (mo.period_start IS NULL OR mo.period_end - mo.period_start BETWEEN 80 AND 100)
         ORDER BY md.metric_key, COALESCE(mo.period_end, mo.as_of_date)
       `;
-      // Label quarters on the filings' fiscal calendar (financial_statement_set), as historical_record does.
       const [statementSet] = await sql`
         SELECT content_json->'observations' AS observations FROM research_artifacts
         WHERE research_run_id = ${ctx.runId} AND artifact_type = 'financial_statement_set' AND status IN ('validated', 'accepted')
@@ -46,7 +45,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
       const fiscalPeriods = fiscalPeriodsFromObservations(Array.isArray(statementSet?.observations) ? statementSet.observations : []);
       const place = fiscalCalendar(fiscalPeriods);
       const labelledRows = observationRows.flatMap((row) => {
-        // Every row here is a quarter or a balance, so its end alone places it.
         const label = fiscalLabel(null, new Date(row.period_end || row.as_of_date).toISOString().slice(0, 10), fiscalPeriods, place);
         return label ? [{ row, label }] : [];
       });
@@ -89,7 +87,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
         }),
       };
 
-      // Persist generated sub-artifacts
       const db = pipelineDb();
       const repo = createArtifactRepository(db);
       const subKeys = HISTORICAL_DIAGNOSIS_CONTRACT.requiredKeys;

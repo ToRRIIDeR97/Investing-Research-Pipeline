@@ -1,13 +1,8 @@
-// Network guards shared by web discovery, the structured-data fetchers and the model endpoints:
-// which hosts may be reached, how endpoint URLs are validated, and how much of a body is read.
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 import { Agent, buildConnector, fetch as undiciFetch } from "undici";
 
-// Loopback, private, link-local, CGNAT, documentation, benchmarking, multicast and reserved ranges.
-// BlockList also matches IPv4-mapped IPv6 (::ffff:127.0.0.1) against the IPv4 rules. Prefixes that
-// embed an IPv4 address (SIIT, NAT64, Teredo, 6to4) are blocked whole: they can reach private IPv4.
 const nonPublic = new BlockList();
 for (const [network, prefix] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16],
@@ -21,14 +16,12 @@ for (const [network, prefix] of [
 
 const unbracket = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
 
-/** True only for an IP address on the public internet. Accepts bracketed IPv6. */
 export function isPublicAddress(address: string): boolean {
   const ip = unbracket(address);
   const family = isIP(ip);
   return family !== 0 && !nonPublic.check(ip, family === 6 ? "ipv6" : "ipv4");
 }
 
-/** A localhost name or a non-public IP literal. Decides without DNS. */
 export function isPrivateHostname(hostname: string): boolean {
   const host = unbracket(hostname.toLowerCase().replace(/\.$/, ""));
   if (host === "localhost" || host.endsWith(".localhost")) return true;
@@ -40,10 +33,6 @@ export type HostLookup = (hostname: string) => Promise<string[]>;
 const systemLookup: HostLookup = async (hostname) =>
   (await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address);
 
-/**
- * A socket lookup that resolves once and hands the socket only addresses that pass `allowed`. Any
- * non-public answer fails the whole lookup, so the address checked is the address connected to.
- */
 export function guardedLookup(resolve: HostLookup = systemLookup, allowed = isPublicAddress): LookupFunction {
   return (hostname, options, callback) => {
     resolve(hostname).then((addresses) => {
@@ -59,12 +48,6 @@ export function guardedLookup(resolve: HostLookup = systemLookup, allowed = isPu
   };
 }
 
-/**
- * Builds a fetch whose sockets connect only to public addresses. The connector refuses non-public
- * IP literals (which skip DNS) and resolves names through guardedLookup, so the check and the
- * connection use the same answer. TLS SNI and the Host header still carry the URL's hostname.
- * Every hop, followed redirects included, connects through the same connector.
- */
 export function createPublicFetch(
   options: { resolve?: HostLookup; allowed?: (address: string) => boolean } = {}
 ): typeof fetch {
@@ -80,7 +63,6 @@ export function createPublicFetch(
   });
   return async (input: string | URL | Request, init?: RequestInit) => {
     if (input instanceof Request) throw new Error("publicFetch takes a URL, not a Request");
-    // undici's Response implements the same Fetch API as Node's global one; only the typings differ.
     const response = await undiciFetch(String(input), { ...init, dispatcher } as Parameters<typeof undiciFetch>[1]);
     return response as unknown as Response;
   };
@@ -89,22 +71,12 @@ export function createPublicFetch(
 const guardedFetch = createPublicFetch();
 let testFetch: typeof fetch | undefined;
 
-/** The default fetch for untrusted URLs (web discovery). See createPublicFetch. */
 export const publicFetch: typeof fetch = (input, init) => (testFetch ?? guardedFetch)(input, init);
 
-/**
- * Test seam: publicFetch ignores a replaced globalThis.fetch (it has its own dispatcher), so web
- * fixtures route it here instead. Pass undefined to restore the guarded fetch.
- */
 export function setPublicFetchForTests(fetchImpl: typeof fetch | undefined) {
   testFetch = fetchImpl;
 }
 
-/**
- * Reads a body up to maxBytes after content decoding, then cancels the stream. Content-Length is
- * only checked as a fast path: a compressed or chunked body can be far larger than it says.
- * Throws on overflow, or returns the first maxBytes when truncate is set (also when Content-Length is larger, #126).
- */
 export async function readCapped(response: Response, maxBytes: number, truncate = false): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () => new Error(`Response exceeds ${maxBytes} bytes`);
   if (!truncate && Number(response.headers.get("content-length") || 0) > maxBytes) {
@@ -131,10 +103,6 @@ export async function readCapped(response: Response, maxBytes: number, truncate 
   return Buffer.concat(chunks, total);
 }
 
-/**
- * fetch with a timeout that also covers reading the body, and a capped body. The returned
- * Response is fully buffered, so callers keep using ok, status, text() and json().
- */
 export async function fetchCapped(
   url: string,
   init: RequestInit = {},
@@ -147,11 +115,6 @@ export async function fetchCapped(
   });
 }
 
-/**
- * Validates a model or embedding endpoint base URL. Remote endpoints need HTTPS and an
- * allowlisted public host; local endpoints (local: true) must be loopback or private.
- * Neither may carry credentials, a query or a fragment.
- */
 export function validateEndpointUrl(
   raw: string,
   label: string,

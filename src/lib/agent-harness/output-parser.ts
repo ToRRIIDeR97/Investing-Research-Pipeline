@@ -68,7 +68,6 @@ export function parseStructuredOutput(text: string, requiredKeys: string[] = [])
   if (parsedObjects.length === 1 && requiredKeys.length === 0) {
     return parsedObjects[0];
   }
-  // A single-artifact answer returned without its wrapper key is that artifact; wrap it instead of repairing.
   const unwrapped = parsedObjects.length === 1 ? parsedObjects[0] as Record<string, unknown> : null;
   if (requiredKeys.length === 1 && unwrapped && typeof unwrapped === "object" && !Array.isArray(unwrapped)
     && unwrapped.artifact_type === requiredKeys[0]) {
@@ -87,7 +86,6 @@ export function parseStructuredOutput(text: string, requiredKeys: string[] = [])
   throw new Error("No valid JSON object found in response");
 }
 
-// PostgreSQL jsonb rejects U+0000, so a \u0000 escape in model output would fail persistence.
 function stripNul(_key: string, value: unknown): unknown {
   return typeof value === "string" ? value.replace(/\u0000/g, "") : value;
 }

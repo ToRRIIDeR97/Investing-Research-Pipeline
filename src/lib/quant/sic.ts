@@ -1,16 +1,8 @@
-/**
- * SEC SIC code → the Yahoo-style sector and industry names PragValue's engine router and fair-multiple tables are
- * keyed by, plus the SPDR sector ETF used as the trend benchmark. The narrowest range containing the code wins, so a
- * specific entry (2080–2086 beverages) always beats the broad one around it (2000–2099 packaged foods).
- * An unmapped code is "Unknown", which PragValue routes like Pragma did for an unknown sector (engine A, or B when
- * loss-making) with the default multiples.
- */
 export type SectorInfo = { sector: string; industry: string; etf: string | null };
 
 type Range = [from: number, to: number, sector: string, industry: string, etf: string];
 
 const RANGES: Range[] = [
-  // Financials
   [6020, 6029, "Financial Services", "Banks—Regional", "XLF"],
   [6021, 6021, "Financial Services", "Banks—Diversified", "XLF"],
   [6035, 6036, "Financial Services", "Banks—Regional", "XLF"],
@@ -24,11 +16,8 @@ const RANGES: Range[] = [
   [6411, 6411, "Financial Services", "Insurance Brokers", "XLF"],
   [6719, 6719, "Financial Services", "Financial Conglomerates", "XLF"],
   [6726, 6726, "Financial Services", "Asset Management", "XLF"],
-  // Real estate
   [6798, 6798, "Real Estate", "REIT—Diversified", "XLRE"],
   [6500, 6553, "Real Estate", "Real Estate Services", "XLRE"],
-  // Utilities
-  // Gas transmission (4922–4923) is midstream energy and must precede the gas-utility range that contains it.
   [4922, 4923, "Energy", "Oil & Gas Midstream", "XLE"],
   [4911, 4911, "Utilities", "Utilities—Regulated Electric", "XLU"],
   [4924, 4932, "Utilities", "Utilities—Regulated Gas", "XLU"],
@@ -37,7 +26,6 @@ const RANGES: Range[] = [
   [4950, 4959, "Industrials", "Waste Management", "XLI"],
   [4991, 4991, "Utilities", "Utilities—Independent Power Producers", "XLU"],
   [4900, 4999, "Utilities", "Utilities—Diversified", "XLU"],
-  // Energy and mining (1000–1499 in full)
   [1311, 1311, "Energy", "Oil & Gas E&P", "XLE"],
   [1381, 1389, "Energy", "Oil & Gas Equipment & Services", "XLE"],
   [1300, 1399, "Energy", "Oil & Gas E&P", "XLE"],
@@ -51,7 +39,6 @@ const RANGES: Range[] = [
   [3330, 3399, "Basic Materials", "Other Industrial Metals & Mining", "XLB"],
   [2800, 2829, "Basic Materials", "Specialty Chemicals", "XLB"],
   [2845, 2899, "Basic Materials", "Specialty Chemicals", "XLB"],
-  // Healthcare
   [2834, 2834, "Healthcare", "Drug Manufacturers—Specialty & Generic", "XLV"],
   [2833, 2833, "Healthcare", "Drug Manufacturers—General", "XLV"],
   [2835, 2836, "Healthcare", "Biotechnology", "XLV"],
@@ -61,7 +48,6 @@ const RANGES: Range[] = [
   [8731, 8731, "Healthcare", "Diagnostics & Research", "XLV"],
   [5122, 5122, "Healthcare", "Medical Distribution", "XLV"],
   [6324, 6324, "Healthcare", "Healthcare Plans", "XLV"],
-  // Technology
   [7370, 7379, "Technology", "Software—Application", "XLK"],
   [7372, 7372, "Technology", "Software—Application", "XLK"],
   [7373, 7373, "Technology", "Software—Infrastructure", "XLK"],
@@ -72,11 +58,9 @@ const RANGES: Range[] = [
   [3670, 3679, "Technology", "Electronic Components", "XLK"],
   [3600, 3699, "Technology", "Electronic Components", "XLK"],
   [3820, 3829, "Technology", "Scientific & Technical Instruments", "XLK"],
-  // Communication services
   [4800, 4899, "Communication Services", "Telecom Services", "XLC"],
   [2711, 2741, "Communication Services", "Publishing", "XLC"],
   [7812, 7841, "Communication Services", "Entertainment", "XLC"],
-  // Consumer
   [5961, 5961, "Consumer Cyclical", "Internet Retail", "XLY"],
   [5900, 5999, "Consumer Cyclical", "Specialty Retail", "XLY"],
   [5300, 5399, "Consumer Defensive", "Discount Stores", "XLP"],
@@ -95,7 +79,6 @@ const RANGES: Range[] = [
   [2080, 2086, "Consumer Defensive", "Beverages—Non-Alcoholic", "XLP"],
   [2100, 2199, "Consumer Defensive", "Tobacco", "XLP"],
   [2840, 2844, "Consumer Defensive", "Household & Personal Products", "XLP"],
-  // Industrials
   [3720, 3728, "Industrials", "Aerospace & Defense", "XLI"],
   [3760, 3769, "Industrials", "Aerospace & Defense", "XLI"],
   [3812, 3812, "Industrials", "Aerospace & Defense", "XLI"],
@@ -109,7 +92,6 @@ const RANGES: Range[] = [
   [7380, 7389, "Industrials", "Specialty Business Services", "XLI"],
 ];
 
-/** Pairs of overlapping ranges with the same width (should be none). */
 export function overlappingEqualRanges(): string[] {
   const out: string[] = [];
   RANGES.forEach((a, i) => RANGES.slice(i + 1).forEach((b) => {
@@ -121,29 +103,17 @@ export function overlappingEqualRanges(): string[] {
 export function sectorFromSic(sic: string | number | null | undefined): SectorInfo {
   const code = Number(sic);
   if (!Number.isInteger(code) || code <= 0) return { sector: "Unknown", industry: "Unknown", etf: null };
-  // Narrowest containing range. Two overlapping ranges of equal width would make this order-dependent; the
-  // acceptance tests assert the table has none (`overlappingEqualRanges`).
   let hit: Range | undefined;
   for (const r of RANGES) if (code >= r[0] && code <= r[1] && (!hit || r[1] - r[0] < hit[1] - hit[0])) hit = r;
   return hit ? { sector: hit[2], industry: hit[3], etf: hit[4] } : { sector: "Unknown", industry: "Unknown", etf: null };
 }
 
-/**
- * The plan routes SIC 2834–2836 (pharma and biotech) to engine B2 when pre-revenue (< $50M) or loss-making. SEC files
- * most clinical-stage biotechs under 2834, which maps to a drug-manufacturer industry, so those are relabelled
- * Biotechnology before PragValue's router runs; profitable pharma keeps its own industry and multiples.
- */
 export function valuationIndustry(sic: string | number | null | undefined, industry: string, revenue: number | null, ebit: number | null): string {
   const code = Number(sic);
   if (!(code >= 2834 && code <= 2836)) return industry;
   return (revenue ?? 0) < 50_000_000 || (ebit ?? 0) < 0 ? "Biotechnology" : industry;
 }
 
-/**
- * AC-3 sends mining (SIC 1000–1499) to engine F. Pragma's router only does that for industries naming "mining" or
- * "metal", which misses "Gold" (the name its own F multiple table uses) and non-metallic minerals, so the page
- * forces F for the range and keeps the industry for the multiple lookup. Other codes use Pragma's router.
- */
 export function valuationEngine(sic: string | number | null | undefined): "F" | null {
   const code = Number(sic);
   return code >= 1000 && code <= 1499 ? "F" : null;

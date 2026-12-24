@@ -1,4 +1,3 @@
-// Independent checks of anthropicWireSchema (AC-1, AC-2) on real contracts and boundary schemas.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod/v4";

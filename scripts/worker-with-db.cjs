@@ -1,6 +1,3 @@
-// Starts the research worker with DATABASE_URL derived from WINDOWS_DATABASE_ADMIN_URL in .env (research_os database),
-// as scripts/dev-with-db.cjs does for the dev server. An existing DATABASE_URL wins. Extra arguments (e.g. --once) pass
-// through. The password stays out of the command line.
 const { existsSync, readFileSync } = require('fs');
 const { spawn } = require('child_process');
 

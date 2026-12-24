@@ -21,17 +21,10 @@ type ShowAs = 'separate' | 'stacked' | 'total';
 export const rangeFor = (count: number): ChartRange => (count <= 4 ? 'last_4' : count <= 8 ? 'last_8' : count <= 12 ? 'last_12' : 'all');
 const summable = (s: ResolvedSeries) => !s.reason && s.kind !== 'pct' && s.kind !== 'x';
 
-/**
- * The chart over a statement or the metrics: a command bar to add line items and saved bundles,
- * series chips, and "show as" separate, stacked or one total. A bundle is a saved chart: its line
- * items, not this company's numbers, so it refills for any company.
- */
 export function ChartPanel({ observations, frequency, book, periods, selection, onSelection, presets, options = [], lines = false, saved, boardHref, label, empty }: {
   observations: Row[]; frequency: Frequency; book: MetricBook; periods: PeriodRef[];
   selection: SeriesSpec[]; onSelection: (next: SeriesSpec[]) => void; presets: Preset[];
-  /** Everything the command bar can add. */
   options?: SeriesOptionGroup[];
-  /** Metrics chart every series as a line; statements let each series be a bar or a line. */
   lines?: boolean; saved: SavedChartsApi; boardHref: string; label: string; empty: string;
 }) {
   const [title, setTitle] = useState<string | null>(null);
@@ -51,7 +44,6 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
   const name = title ?? defaultChartName(chart.series.map((s) => s.label));
   const hasSum = selection.some((s) => s.key.startsWith(SUM_PREFIX));
   const showAs: ShowAs = hasSum ? 'total' : stacked ? 'stacked' : 'separate';
-  // Money series of one unit that can be added together, in chart order.
   const addable = selection.filter((s, i) => !s.key.startsWith(SUM_PREFIX) && summable(resolved[i]));
   const sameUnit = addable.length >= 2 && new Set(addable.map((s) => unitFamily(resolved[selection.indexOf(s)]))).size === 1;
 
@@ -90,7 +82,6 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
     series: chart.series.map((s) => { const spec = selection.find((x) => x.key === s.key); return { key: s.key, as: spec?.as ?? s.as, axis: s.axis, ...(spec?.label ? { label: spec.label } : {}) }; }),
     chart_type: chartType, frequency, range: rangeFor(periods.length), mode,
   };
-  // The same name and definition are saved once; any change allows another save.
   const signature = JSON.stringify([name.trim(), definition]);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   const isSaved = lastSaved === signature;
@@ -199,7 +190,6 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
   </section>;
 }
 
-/** A small trend line for a legend row; gaps stay gaps. */
 function Sparkline({ values, color }: { values: (number | null)[]; color: string }) {
   const pts = values.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] !== null);
   if (pts.length < 2) return <span aria-hidden="true">—</span>;

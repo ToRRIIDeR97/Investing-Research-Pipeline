@@ -2,16 +2,6 @@ import type { Sql, ResearchRunContext } from "../run-context";
 import { linkArtifactCitations } from "../memory/graph";
 import { createReport, storedFingerprint, inputFingerprint, type ReportArtifact, type ReportEvidence, type ReportDocument } from "./report";
 
-// Review/export products cannot become their own upstream inputs.
-// Full filing tables live in Financials; duplicating every filing's display cells in the writing packet exhausts
-// its context. Report packets read financial_analytics and financial_statement_summary instead, and see
-// historical_record only as the request view in packet.ts.
-// Period-end prices and market caps (market_price_history) are likewise read in Financials.
-/**
- * A point-in-time run studies the asset as of a past date, so a document without a publication date may postdate
- * the cutoff and is excluded. That is a backtest_only run, or a source cutoff set more than a day before the run was
- * created. Every other run keeps undated documents (filings fetched without a date, industry reports, peer PDFs).
- */
 export function isPointInTimeRun(run: { run_type?: string | null; source_cutoff_at?: string | Date | null; created_at?: string | Date | null } | undefined) {
   if (!run) return false;
   if (run.run_type === "backtest_only") return true;
@@ -19,18 +9,11 @@ export function isPointInTimeRun(run: { run_type?: string | null; source_cutoff_
   return new Date(run.created_at).getTime() - new Date(run.source_cutoff_at).getTime() > 24 * 60 * 60 * 1000;
 }
 
-/** Report inputs that the document embeds and hashes but no model packet carries: code-built displays such as the stock rating. */
 export const MODEL_HIDDEN_REPORT_TYPES = ["stock_rating"];
-/** The artifacts a model packet may carry. */
 export const modelVisibleArtifacts = <T extends { artifact_type: string }>(artifacts: T[]) =>
   artifacts.filter((a) => !MODEL_HIDDEN_REPORT_TYPES.includes(a.artifact_type));
 
 const products = ["agent_brief", "team_requests", "source_requests", "source_review", "research_chat", "financial_statement_set", "market_price_history", "report_outline", "report_section", "report_document", "report_review", "question_register", "synthetic_report", "refresh_schedule", "prior_research", "review_summary", "findings", "quality_score", "recommendations", "review_verdict", "depth_checks"];
-/**
- * The report's upstream artifacts and accepted evidence. Gates that compare input_hash use the defaults; a
- * specialist call that needs only some artifact types passes `types`, and `fingerprint: false` / `evidence: false`
- * skip the hash (a canonical copy of every artifact) and the evidence query when it does not use them.
- */
 export async function loadReportInputs(sql: Sql, runId: string, cutoff: string,
   options: { types?: string[]; fingerprint?: boolean; evidence?: boolean } = {}) {
   const rows = options.types && !options.types.length ? [] : await sql`
@@ -84,10 +67,6 @@ export async function saveReportArtifact(sql: Sql, ctx: Pick<ResearchRunContext,
   });
 }
 
-/**
- * A human gate accepts what it approved: the latest version of each (type, scope) moves from validated to accepted.
- * `types` limits it to those artifact types (the research-plan gate accepts only the plan).
- */
 export async function acceptCurrentArtifacts(sql: Sql, runId: string, types: string[] | null = null) {
   return sql`
     UPDATE research_artifacts SET status = 'accepted', accepted_at = NOW(), updated_at = NOW()

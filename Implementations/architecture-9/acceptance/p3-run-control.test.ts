@@ -34,7 +34,6 @@ describe("typed run-control state", { skip: !DB }, () => {
   after(async () => {
     STAGE_HANDLERS.intake = intake;
     await fx.teardown();
-    // The run route uses the app's long-lived pools, which have no idle timeout; close them so the process exits.
     await sqlClient.end({ timeout: 5 });
     await (db as unknown as { $client: { end: (o: { timeout: number }) => Promise<void> } }).$client.end({ timeout: 5 });
   });
@@ -92,7 +91,6 @@ describe("typed run-control state", { skip: !DB }, () => {
     await createStagesForRun(typed);
     await sql`INSERT INTO research_run_resets (research_run_id, kind, status, stages, request_ids, estimated_cost_usd)
       VALUES (${typed}, 'approval', 'pending', ${["asset_valuation", "decision_synthesis"]}, ${["r1"]}, 1.25)`;
-    // The pending row gets past the "not paused" check; with no team requests the decision stops at the next one.
     await assert.rejects(approveRequestReset(typed, { decision: "skip", actor: "tester" }), (error: unknown) =>
       error instanceof RequestResetError && /no team requests/.test(error.message));
     const [row] = await sql`SELECT status FROM research_run_resets WHERE research_run_id = ${typed}`;

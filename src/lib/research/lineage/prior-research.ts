@@ -1,18 +1,11 @@
-/**
- * prior_research: a compact, code-built summary of the asset's previous run, carried into the next run's
- * analysis and report packets so the research builds on what was already found instead of starting over.
- * Pure: the database reads live in ./runs.ts.
- */
 import { valuationSnapshot, type ValuationSnapshot } from "./change-log";
 
 type Row = Record<string, any>;
 
-/** Upper bound on the serialized block, so it never crowds the cached packet prefix. */
 export const PRIOR_RESEARCH_MAX_BYTES = 10 * 1024;
 const TEXT_LIMIT = 400;
 const TITLE_LIMIT = 140;
 
-/** Analysis stages and the report stages whose model calls carry prior_research in their shared packet prefix. */
 export const PRIOR_RESEARCH_STAGES = new Set(["historical_diagnosis", "company_genesis", "business_process_analysis", "moat_analysis",
   "operating_model", "operating_scenarios", "asset_valuation", "decision_synthesis", "report_draft", "ai_reviewer"]);
 
@@ -20,10 +13,8 @@ export const PRIOR_RESEARCH_RULE = "prior_research is a code-built summary of th
 
 export interface PriorResearchInputs {
   run: { id: string; run_type: string; status: string; source_cutoff_at: string | Date | null; completed_at: string | Date | null };
-  /** Latest artifacts of the prior run (validated or accepted), as { artifact_type, status, content_json }. */
   artifacts: Row[];
   documents: { id: string; title: string | null; url?: string | null; published_at?: string | Date | null }[];
-  /** The prior run's approving human review, if any. */
   review: { status: string; open_questions: string | null; what_would_change_mind: string | null } | null;
 }
 
@@ -57,7 +48,6 @@ const latest = (artifacts: Row[], type: string): Row | null => {
 };
 export const priorResearchBytes = (block: PriorResearch) => Buffer.byteLength(JSON.stringify(block), "utf8");
 
-/** Build the block deterministically and trim it to PRIOR_RESEARCH_MAX_BYTES (documents first, then requests, then questions). */
 export function buildPriorResearch(input: PriorResearchInputs, maxBytes = PRIOR_RESEARCH_MAX_BYTES): PriorResearch {
   const { artifacts } = input;
   const decision = latest(artifacts, "decision_record");
@@ -98,7 +88,6 @@ export function buildPriorResearch(input: PriorResearchInputs, maxBytes = PRIOR_
       block.omitted[list]++;
     }
   }
-  // Still too large only with a pathological valuation; keep the identity and the decision.
   if (priorResearchBytes(block) > maxBytes) block.valuation_summary = null;
   if (priorResearchBytes(block) > maxBytes) block.decision = { decision: block.decision.decision, rationale: null, thesis: null };
   return block;

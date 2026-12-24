@@ -14,9 +14,6 @@ import { relations } from "drizzle-orm";
 import { assets } from "./core";
 import { research_runs } from "./workflow";
 
-// ============================================================
-// theses — §27.11
-// ============================================================
 export const theses = pgTable("theses", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -35,9 +32,6 @@ export const theses = pgTable("theses", {
   index("theses_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// thesis_drivers — §27.11
-// ============================================================
 export const thesis_drivers = pgTable("thesis_drivers", {
   id: uuid("id").primaryKey().defaultRandom(),
   thesis_id: uuid("thesis_id").notNull().references(() => theses.id),
@@ -52,9 +46,6 @@ export const thesis_drivers = pgTable("thesis_drivers", {
   index("thesis_drivers_thesis_id_idx").on(table.thesis_id),
 ]);
 
-// ============================================================
-// risks — §27.11
-// ============================================================
 export const risks = pgTable("risks", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -75,9 +66,6 @@ export const risks = pgTable("risks", {
   index("risks_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// catalysts — §27.11
-// ============================================================
 export const catalysts = pgTable("catalysts", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -97,10 +85,6 @@ export const catalysts = pgTable("catalysts", {
   index("catalysts_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// review_decisions — §27.11
-// Human review is the acceptance gate.
-// ============================================================
 export const review_decisions = pgTable("review_decisions", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -121,9 +105,6 @@ export const review_decisions = pgTable("review_decisions", {
   index("review_decisions_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// notebooks — §27.11
-// ============================================================
 export const notebooks = pgTable("notebooks", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").references(() => assets.id),
@@ -138,12 +119,6 @@ export const notebooks = pgTable("notebooks", {
   index("notebooks_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// note_blocks — §27.11
-// Block types: paragraph, heading, table, chart, checklist,
-// source_quote, metric_embed, valuation_embed, backtest_embed,
-// memo_section
-// ============================================================
 export const note_blocks = pgTable(
   "note_blocks",
   {
@@ -168,9 +143,6 @@ export const note_blocks = pgTable(
   ]
 );
 
-// ============================================================
-// note_links — §27.11
-// ============================================================
 export const note_links = pgTable("note_links", {
   id: uuid("id").primaryKey().defaultRandom(),
   note_block_id: uuid("note_block_id").notNull().references(() => note_blocks.id),
@@ -182,10 +154,6 @@ export const note_links = pgTable("note_links", {
   index("note_links_note_block_id_idx").on(table.note_block_id),
 ]);
 
-// ============================================================
-// exports — §27.11
-// Generated artifacts: markdown, pdf, csv, etc.
-// ============================================================
 export const exports = pgTable("exports", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").references(() => assets.id),
@@ -202,9 +170,6 @@ export const exports = pgTable("exports", {
   index("exports_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const thesesRelations = relations(theses, ({ many }) => ({
   drivers: many(thesis_drivers),
 }));

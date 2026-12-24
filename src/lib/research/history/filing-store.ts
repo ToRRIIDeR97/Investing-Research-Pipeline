@@ -8,12 +8,7 @@ import {extractHeadcount,filingPlainText,headcountObservations,type FiscalPeriod
 import {extractReleaseStatements,depositaryRatioFromText} from './press-release';
 import { readStoredText } from "@/lib/storage/stored-file";
 
-/**
- * Capture primary statements from the run's stored filings. With a module writer, filings the
- * deterministic parser cannot complete go to the repair specialist; its attempts are saved.
- */
 export async function captureFilingStatements(sql:Sql,ctx:Pick<ResearchRunContext,'runId'|'assetId'|'assetSlug'|'cutoffAt'>,options:{writeModule?:ModuleWriter}={}) {
-  // Annual reports of foreign issuers (20-F, 40-F) carry inline XBRL like 10-Ks; their quarters come from 6-K releases below.
   const rows=await sql`SELECT d.id,d.url,d.published_at,d.period_end::text AS period_end,d.storage_path,d.metadata_json FROM source_documents d JOIN research_run_sources r ON r.source_document_id=d.id WHERE r.research_run_id=${ctx.runId} AND d.metadata_json->>'form' IN ('10-Q','10-K','10-Q/A','10-K/A','20-F','20-F/A','40-F','40-F/A') AND d.published_at<=${ctx.cutoffAt.toISOString()} ORDER BY d.published_at DESC`;
   const sources=rows.map(r=>({...r,published_at:new Date(r.published_at).toISOString(),period_end:String(r.period_end??'')})) as unknown as (FilingSource&{storage_path:string})[];
   const filings:RepairFiling[]=[];const failures:string[]=[];
@@ -32,11 +27,8 @@ export async function captureFilingStatements(sql:Sql,ctx:Pick<ResearchRunContex
   const headcount=await captureHeadcount(sql,ctx,filings,tables);
   const allTables=[...tables,...releases.tables];
   const observations=[...statementObservations(allTables),...headcount.observations].map(o=>HistoricalObservation.parse(o));
-  // A release can omit a line the filed balance sheet has (a small mezzanine balance), so its balance checks are
-  // reported as unconfirmed, never as a filed-statement mismatch.
   const reconciliation=[...reconcileFiledBalances(tables),...reconcileFiledBalances(releases.tables).map(r=>r.status==='mismatch'?{...r,status:'unconfirmed' as const,note:'Earnings release table, not a filed statement'}:r)];
   const foreign=sources.some(s=>/^(20|40)-F/.test(String(s.metadata_json.form)))||releases.documents.length>0;
-  // Ordinary shares per ADS: the newest release that states it, else the annual report's cover.
   const annualFiling=filings.find(f=>/^(20|40)-F/.test(String(f.source.metadata_json.form)));
   const annualRatio=!releases.depositary&&annualFiling?depositaryRatioFromText(annualFiling.html):null;
   const depositary=releases.depositary??(annualRatio&&annualFiling?{value:annualRatio,source_document_id:annualFiling.source.id,source_url:annualFiling.source.url}:null);
@@ -48,7 +40,6 @@ export async function captureFilingStatements(sql:Sql,ctx:Pick<ResearchRunContex
   return content;
 }
 
-/** Standalone quarters with consolidated revenue: the count foreign-issuer completeness is judged on. */
 export function quarterCoverage(observations:Record<string,any>[]) {
   const quarters=[...new Set(observations.filter(o=>o.periodicity==='quarterly'&&!o.segment&&o.metadata_json?.metric_category==='income_statement'
     &&['revenue','net_revenue','contract_revenue'].includes(o.metric_key)).map(o=>String(o.period_end)))].sort();
@@ -56,10 +47,6 @@ export function quarterCoverage(observations:Record<string,any>[]) {
 }
 export const MIN_FOREIGN_QUARTERS=12;
 
-/**
- * Statement tables from the run's stored 6-K results releases (Ex-99.1), read with the bounded release parser. The
- * fiscal year end comes from the issuer's annual report period; the reporting currency from each table's first column.
- */
 async function captureReleaseStatements(sql:Sql,ctx:Pick<ResearchRunContext,'runId'|'cutoffAt'>,annual:FilingSource[]) {
   const rows=await sql`SELECT d.id,d.url,d.published_at,d.period_end::text AS period_end,d.storage_path,d.metadata_json FROM source_documents d JOIN research_run_sources r ON r.source_document_id=d.id WHERE r.research_run_id=${ctx.runId} AND d.metadata_json->>'form'='6-K' AND d.metadata_json->>'semanticRole'='earnings_release' AND d.metadata_json->>'attachmentType'='earnings_exhibit' AND d.published_at<=${ctx.cutoffAt.toISOString()} ORDER BY d.published_at DESC`;
   const annualEnd=annual.find(s=>/^(20|40)-F/.test(String(s.metadata_json.form))&&s.period_end)?.period_end;
@@ -75,18 +62,12 @@ async function captureReleaseStatements(sql:Sql,ctx:Pick<ResearchRunContext,'run
       tables.push(...found);documents.push(source.id);
       if(!depositary){const ratio=depositaryRatioFromText(html);if(ratio)depositary={value:ratio,source_document_id:source.id,source_url:source.url};}
       const missing=['income','balance','cashflow'].filter(s=>!found.some(t=>t.statement===s));
-      // A release need not carry every statement; it counts toward quarter coverage, not statement completeness.
       coverage.push({source_document_id:source.id,form:'6-K',period_end:found[0]?.period_end??null,missing,table_count:found.length,unresolved_facts:0,status:'release'});
     }catch{/* an unreadable release is skipped; quarter coverage shows the gap */}
   }
   return {tables,coverage,documents,depositary};
 }
 
-/**
- * Total headcount from the run's periodic filings and 8-Ks (earnings releases), placed on the
- * fiscal calendar of the captured statements. Unreadable 8-Ks are skipped: headcount is optional.
- * No model fallback yet; see the TODO in ./headcount.
- */
 async function captureHeadcount(sql:Sql,ctx:Pick<ResearchRunContext,'runId'|'cutoffAt'>,periodic:RepairFiling[],tables:FilingTable[]) {
   const rows=await sql`SELECT d.id,d.url,d.published_at,d.storage_path,d.metadata_json->>'form' AS form FROM source_documents d JOIN research_run_sources r ON r.source_document_id=d.id WHERE r.research_run_id=${ctx.runId} AND d.metadata_json->>'form' IN ('8-K','8-K/A') AND d.published_at<=${ctx.cutoffAt.toISOString()} ORDER BY d.published_at DESC`;
   const root=resolve(process.cwd(),'storage','sources');

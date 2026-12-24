@@ -22,11 +22,6 @@ const money = (value: number, currency: string | null) => {
   catch { return value.toFixed(2); }
 };
 
-/**
- * Start research, step 1 of the guided flow: one search bar over your companies and Yahoo Finance.
- * Picking a Yahoo result adds the company (name and symbol from Yahoo), then the run page asks the question.
- * `?ticker=&name=` (from a theme's shortlist) prefills the search and marks the matching result.
- */
 function NewResearch() {
   const params = useSearchParams();
   const router = useRouter();
@@ -46,7 +41,6 @@ function NewResearch() {
   useEffect(() => { fetch("/api/assets").then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then(setAssets).catch(() => setError("Unable to load your companies. Reload to try again.")); }, []);
 
   const q = query.trim();
-  // Yahoo is asked once typing pauses; an older answer never replaces a newer query's.
   useEffect(() => {
     if (!q) return;
     const controller = new AbortController();
@@ -62,10 +56,7 @@ function NewResearch() {
   const hits = useMemo<{ mine: Asset[]; yahoo: Listed[] }>(() => {
     if (!q) return { mine: [], yahoo: [] };
     const lower = q.toLowerCase();
-    // A Yahoo result is yours when its symbol is one of your companies' slugs or listing symbols (seeded Apple is
-    // slug "apple", listing AAPL).
     const bySymbol = new Map<string, Asset>();
-    // Listing symbols win over slugs, so a ticker maps to the company that actually lists it.
     for (const a of assets) bySymbol.set(a.slug.toUpperCase(), a);
     for (const a of assets) for (const s of a.symbols ?? []) bySymbol.set(s.toUpperCase(), a);
     const mine = assets.filter((a) => a.canonical_name.toLowerCase().includes(lower) || a.slug.includes(lower) || (a.symbols ?? []).some((s) => s.toLowerCase().includes(lower)));
@@ -78,7 +69,6 @@ function NewResearch() {
   }, [assets, q, remote]);
   const flat: Hit[] = [...hits.mine.map((asset) => ({ kind: "mine" as const, asset })), ...hits.yahoo.map((listed) => ({ kind: "yahoo" as const, listed }))];
   const active = Math.min(sel, Math.max(flat.length - 1, 0));
-  // Arrow keys can move past the visible part of the results list; keep the active option on screen.
   useEffect(() => { document.getElementById(`company-option-${active}`)?.scrollIntoView({ block: "nearest" }); }, [active]);
 
   async function addCompany(body: { canonical_name: string; slug: string; sector?: string | null; industry?: string | null }) {
@@ -87,7 +77,6 @@ function NewResearch() {
       const response = await fetch("/api/assets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, asset_kind: "equity", sector: body.sector ?? undefined, industry: body.industry ?? undefined }) });
       const data = await response.json();
       if (response.status === 409) {
-        // Already added (another tab, or the same ticker under another slug): open that company.
         if (typeof data.existing_id === "string") { router.push(`/assets/${data.existing_id}/run?new=1`); return; }
         const all: Asset[] = await fetch("/api/assets").then((r) => r.json());
         const existing = all.find((a) => a.slug === body.slug);

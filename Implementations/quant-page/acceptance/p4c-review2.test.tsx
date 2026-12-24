@@ -1,5 +1,3 @@
-// Review round 2 (AC-3, AC-4, AC-5, AC-9, AC-10): price-sync and submissions failures, mining routing, the narrowest
-// SIC range, Python-exact rounding, ordinals, money formatting and the ticker page's stale and refresh-error states.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +10,6 @@ test("AC-9: a failed price sync is 503 with no stored bars, transient over store
   assert.throws(() => priceSyncOutcome("AAPL", true, 0), (e: any) => e instanceof QuantInputError && e.code === "no_prices");
   assert.deepEqual(priceSyncOutcome("AAPL", false, 500).transient, ["prices"]);
   assert.deepEqual(priceSyncOutcome("AAPL", true, 500), { notes: [], transient: [] });
-  // And the snapshot built from transient prices is served but not stored.
   const { getQuantSnapshot } = await import("../../../src/lib/api/quant");
   const rows = new Map<string, unknown>();
   const store = { get: async (t: string, d: string) => (rows.get(`${t}|${d}`) as any) ?? null, put: async (s: any, d: string) => { rows.set(`${s.ticker}|${d}`, s); } };
@@ -57,7 +54,6 @@ test("AC-5: the narrowest SIC range wins over the broad range around it", async 
 
 test("AC-4: pyRound matches Python's round on exact decimal ties", async () => {
   const { pyRound } = await import("../../../src/lib/quant/value/model");
-  // Values from CPython 3.12: round(x, n).
   const cases: [number, number, number][] = [[2.675, 2, 2.67], [1.115, 2, 1.11], [0.125, 2, 0.12], [0.375, 2, 0.38], [-2.675, 2, -2.67],
     [1234.5678, 3, 1234.568], [9.995, 2, 9.99], [2.5, 0, 2], [3.5, 0, 4], [-0.5, 0, -0], [1.5e-7, 7, 1e-7], [0.285, 2, 0.28], [1.005, 2, 1]];
   for (const [x, n, want] of cases) assert.equal(pyRound(x, n), want, `round(${x}, ${n})`);
@@ -85,16 +81,12 @@ test("AC-10: a failed refresh keeps the snapshot and reports it; the ticker page
   const { QuantView } = await import("../../../src/components/quant/quant-view");
   const s = buildQuantSnapshot(fixtureInputs(), null, new Date("2025-11-21T15:00:00Z"));
   const html = renderToStaticMarkup(<QuantView snapshot={s} tab="value" onTab={() => {}} onRefresh={() => {}} refreshError="SEC filings could not be fetched." />);
-  // Wording updated in round 3 ("Refresh failed (reason).").
   assert.match(html, /role="alert"><p[^>]*>Refresh failed \(SEC filings could not be fetched\)\. The figures below/);
   assert.match(html, /PQ Grade/, "the snapshot is still shown");
   const page = read("src/app/quant/[ticker]/page.tsx");
-  // Keyed by the decoded, upper-cased ticker since round 3.
   assert.match(page, /<QuantTicker key=\{key\}/, "a new ticker remounts the view, clearing the old snapshot");
   assert.match(page, /key = decodeURIComponent\(ticker\)\.trim\(\)\.toUpperCase\(\)/);
   assert.match(page, /setRefreshError/);
   assert.match(page, /href="\/quant"/, "the error state links back to the search");
-  // The finder moved into a component in the design-system change, and its search into quant-search.tsx
-  // (quant-intl-watchlist-settings P9); it still validates typed tickers.
   assert.match(read("src/components/quant/quant-search.tsx"), /TICKER_PATTERN\.test/);
 });

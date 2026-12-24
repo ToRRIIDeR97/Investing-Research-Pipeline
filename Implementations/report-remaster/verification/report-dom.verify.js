@@ -1,7 +1,3 @@
-// Verification DOM checks, run as separate page sequences (same author; not independent).
-// Each block is pasted on the page named in its comment, at 1440x900 unless stated.
-
-// V1 (AC-1, AC-3, AC-10): /assets/<SoFi id>/view?view=report#report-unresolved-next-evidence (deep link to the last chapter, fresh load)
 (async () => {
   const report = document.querySelector('article[data-report]');
   const rail = [...report.querySelectorAll('nav[aria-label="Report chapters"] a')];
@@ -19,7 +15,6 @@
   };
 })()
 
-// V2 (AC-10, AC-11): /assets/<SoFi id>/view?view=report&layout=analysis#report-valuation (old link with layout param)
 (async () => {
   const report = document.querySelector('article[data-report]');
   const hero = report.querySelector('[class*="heroValue"]');
@@ -36,7 +31,6 @@
   };
 })()
 
-// V3 (AC-8): /review?run=<SoFi run awaiting review> at 1024x768 (report in the narrow review column)
 (async () => {
   const report = document.querySelector('article[data-report]');
   const rail = report.querySelector('[data-rail]');
@@ -46,7 +40,6 @@
   return { 'AC-8': { pass: railAbove && overflow === 0 && document.documentElement.scrollWidth <= innerWidth, railAbove, overflow } };
 })()
 
-// V4 (AC-5, AC-6): /assets/<SoFi id>/view?view=report#report-founding-and-ownership (a chapter with no exhibits)
 (async () => {
   const report = document.querySelector('article[data-report]');
   return {

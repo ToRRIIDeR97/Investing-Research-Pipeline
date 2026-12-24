@@ -44,7 +44,6 @@ const pollIntervalMs = Number(
 const workerId = process.argv.find((arg) => arg.startsWith("--worker-id="))?.split("=")[1]
   || `${hostname()}:${process.pid}`;
 
-// Frequent renewal also lets a cancelled run, whose job loses its lease, stop within seconds.
 const LEASE_RENEW_INTERVAL_MS = Math.max(1000, Math.min(10_000, Math.floor(DEFAULT_RESEARCH_RUN_LEASE_MS / 3)));
 
 async function claimNextBacktestTask(): Promise<ResearchTask | null> {
@@ -67,21 +66,15 @@ async function claimNextBacktestTask(): Promise<ResearchTask | null> {
   return (rows[0] as unknown as ResearchTask) || null;
 }
 
-/**
- * Claim and run one job. `runId` restricts the claim (tests). `signal` is the worker's shutdown signal: it aborts
- * the in-flight model call and puts the job back in the queue without using an attempt.
- */
 export async function processNextResearchRunJob(options: { runId?: string; signal?: AbortSignal } = {}): Promise<boolean> {
   await requeueExpiredResearchRunJobs();
   await reconcileOrphanedResearchRuns({ runId: options.runId });
   const job = await claimNextResearchRun(workerId, undefined, { runId: options.runId });
   if (!job) return false;
-  // Provider and model choices from the Settings page (.env.settings.local) apply from the next job on.
   const settings = await refreshProcessSettings();
   if (settings.error) console.warn(`model settings not applied: ${settings.error}`);
 
   console.log(`claimed research run job ${job.id} for run ${job.research_run_id}`);
-  // Aborts on shutdown, or once the lease is gone: taken over after expiry, or closed by a cancellation.
   const controller = new AbortController();
   const onShutdown = () => controller.abort();
   if (options.signal?.aborted) controller.abort();
@@ -109,11 +102,9 @@ export async function processNextResearchRunJob(options: { runId?: string; signa
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof ResearchRunLocked) {
-      // The run is still live in another worker: wait one lease instead of failing the job and using an attempt.
       record = () => releaseResearchRunJob(job.id, workerId, message, DEFAULT_RESEARCH_RUN_LEASE_MS);
       outcome = `deferred research run job ${job.id}: ${message}`;
     } else if (error instanceof ResearchRunInterrupted) {
-      // A job this worker no longer owns (lost lease, cancelled run) is left as it is.
       record = () => releaseResearchRunJob(job.id, workerId, "Worker stopped during the run; job requeued");
       outcome = `stopped research run job ${job.id}`;
     } else {

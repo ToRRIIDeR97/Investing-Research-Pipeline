@@ -29,7 +29,6 @@ const summaries = {
   cashflow:['operating_cash_flow','investing_cash_flow','financing_cash_flow'],
 };
 const chartMetric = {income:'net_revenue', balance:'total_assets', cashflow:'operating_cash_flow'};
-/** The chart a statement opens with: the first few of these the company reports with values. */
 const defaultSeries: Record<Group, SeriesSpec[]> = {
   income: [{key:'revenue',as:'bar'},{key:'net_revenue',as:'bar'},{key:'contract_revenue',as:'bar'},{key:'us_gaap_OperatingIncomeLoss',as:'bar'},{key:'net_income',as:'bar'},{key:'metric:operating_margin',as:'line'},{key:'metric:net_margin',as:'line'}],
   balance: [{key:'total_assets',as:'bar'},{key:'total_liabilities',as:'bar'},{key:'stockholders_equity',as:'bar'}],
@@ -179,16 +178,13 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
 
 const financialPeriodKey = (p:PeriodRef) => p.quarter ? `${p.year}-Q${p.quarter}` : String(p.year);
 
-/** One statement: the sticky chart panel above the compare-periods table. */
 function StatementWorkspace({group, rows, periods, chartPeriods, frequency, observations, book, saved, boardHref, onSources, missing, undated, undatedTable, original, options}:{
   options:SeriesOptionGroup[]; group:Group; rows:Row[]; periods:string[]; chartPeriods:PeriodRef[]; frequency:Frequency; observations:Row[]; book:MetricBook; saved:SavedChartsApi; boardHref:string;
   onSources:(rows:Row[],button:HTMLButtonElement)=>void; missing:string[]; undated:Row[]; undatedTable:(rows:Row[])=>React.ReactNode; original:React.ReactNode;
 }) {
-  // Usable means captured with at least one value in the window, so the chart never opens empty.
   const usable = (spec:SeriesSpec) => { const s = resolveSeries(observations, frequency, spec.key, chartPeriods, book); return !s.reason && s.values.some(v=>v!==null); };
   const [selection, setSelection] = useState<SeriesSpec[]>(() => {
     const picks = defaultSeries[group].filter(usable);
-    // One revenue line is enough; keep at most one ratio line.
     const revenue = picks.find(p=>/revenue/.test(p.key));
     return [...(revenue?[revenue]:[]), ...picks.filter(p=>!/revenue/.test(p.key)&&p.as==='bar'), ...picks.filter(p=>p.as==='line').slice(0,1)].slice(0,3);
   });

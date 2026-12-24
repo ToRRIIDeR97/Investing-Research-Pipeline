@@ -1,7 +1,3 @@
-/**
- * Historical diagnostics: TTM series, statistics and inflections.
- */
-
 import type { HistoricalObservation } from "./contracts";
 import { enumerateQuarters, findObservation } from "./normalizer";
 
@@ -23,8 +19,6 @@ export function buildTTMSeries(
   const quarters = enumerateQuarters(startFiscalYear, startFiscalQuarter, endFiscalYear, endFiscalQuarter);
 
   for (const metricKey of metricKeys) {
-    // Balance-sheet amounts are point-in-time stocks; summing four snapshots
-    // would inflate deposits, loans, assets, liabilities, and reserves.
     if (STOCK_METRICS.has(metricKey) || quarterly.some((observation) =>
       observation.metric_key === metricKey && observation.metadata_json?.metric_category === "balance_sheet"
     )) continue;

@@ -38,7 +38,6 @@ test("report_facts re-rates equity-method cases on P/E when there is no NOPAT, a
       terminal_anchor_bear: 50, terminal_anchor_base: 60, terminal_anchor_bull: 70, probability_bear: 0.25, probability_base: 0.5, probability_bull: 0.25,
       method_inputs: (["bear", "base", "bull"] as const).map((t) => fcfe(t, builds)) } },
   ])!;
-  // Market cap 100 × 10 = 1,000; P/E 1,000 ÷ 200 = 5; (5 × 110 + 0 + 80 + 90) ÷ 10 ÷ 100 − 1 = −0.28.
   assert.equal(facts.market.pe_ttm, 5);
   assert.equal(facts.market.earnings_yield, 0.2);
   assert.equal(facts.market.pe_next, 10);

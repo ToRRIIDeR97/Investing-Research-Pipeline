@@ -3,7 +3,6 @@ export interface SchemaValidationError {
   message: string;
 }
 
-/** Conservative schema-directed coercions for common model JSON shape mistakes. */
 export function coerceStructuredOutput(value: unknown, schemaFormat: any): { value: unknown; changed: boolean } {
   const schema = schemaFormat?.schema || schemaFormat;
   if (!schema) return { value, changed: false };
@@ -39,9 +38,6 @@ export function coerceStructuredOutput(value: unknown, schemaFormat: any): { val
     if (!properties || typeof properties !== "object") return { value, changed: false };
     const output = { ...(value as Record<string, unknown>) };
     let changed = false;
-    // Valuation models commonly label the protocol's formula graph as
-    // `ordered_formulas`. It is structurally identical to `formulas`; accept
-    // the alias locally while continuing to reject free-form expressions.
     if (!("formulas" in output) && Array.isArray(output.ordered_formulas) && "formulas" in properties) {
       output.formulas = output.ordered_formulas;
       changed = true;
@@ -82,7 +78,6 @@ export function validateSchema(
   if (typeof schemaFormat?.validate === "function") return schemaFormat.validate(value);
   const errors: SchemaValidationError[] = [];
 
-  // Re-unwrap schema format if nested like `{ type: "json_schema", schema: { ... } }`
   const schema = schemaFormat?.schema || schemaFormat;
   if (!schema) return errors;
 
@@ -94,7 +89,6 @@ export function validateSchema(
 
     const typedValue = value as Record<string, unknown>;
 
-    // Check required properties
     if (Array.isArray(schema.required)) {
       for (const requiredKey of schema.required) {
         if (!(requiredKey in typedValue) || typedValue[requiredKey] === undefined) {
@@ -106,7 +100,6 @@ export function validateSchema(
       }
     }
 
-    // Check property schemas
     if (schema.properties && typeof schema.properties === "object") {
       for (const [key, propSchema] of Object.entries(schema.properties)) {
         if (key in typedValue && typedValue[key] !== undefined) {
@@ -139,7 +132,6 @@ export function validateSchema(
       }
     }
   } else {
-    // Validate primitive types
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
     let matched = false;
 

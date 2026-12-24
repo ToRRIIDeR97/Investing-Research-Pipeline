@@ -16,10 +16,6 @@ import { metric_definitions } from "./metrics";
 import { source_documents } from "./corpus";
 import { evidence_claims } from "./evidence";
 
-// ============================================================
-// valuation_methods — §27.10
-// Canonical registry of valuation methods.
-// ============================================================
 export const valuation_methods = pgTable("valuation_methods", {
   id: uuid("id").primaryKey().defaultRandom(),
   method_key: text("method_key").unique().notNull(),
@@ -35,12 +31,6 @@ export const valuation_methods = pgTable("valuation_methods", {
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// ============================================================
-// valuation_signals — §27.10
-// Asset-profile-appropriate valuation signals.
-// signal: very_cheap, cheap, neutral, expensive, very_expensive,
-//         inconclusive, not_applicable
-// ============================================================
 export const valuation_signals = pgTable("valuation_signals", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -57,7 +47,7 @@ export const valuation_signals = pgTable("valuation_signals", {
   percentile: numeric("percentile"),
   z_score: numeric("z_score"),
   cheaper_when: text("cheaper_when"),
-  signal: text("signal").notNull(), // very_cheap..not_applicable
+  signal: text("signal").notNull(),
   cheapness_score: numeric("cheapness_score"),
   confidence: numeric("confidence"),
   source_document_id: uuid("source_document_id").references(() => source_documents.id),
@@ -72,9 +62,6 @@ export const valuation_signals = pgTable("valuation_signals", {
   index("valuation_signals_source_document_id_idx").on(table.source_document_id),
 ]);
 
-// ============================================================
-// scenarios — §27.10
-// ============================================================
 export const scenarios = pgTable("scenarios", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -88,8 +75,6 @@ export const scenarios = pgTable("scenarios", {
   assumptions_json: jsonb("assumptions_json").notNull().default({}),
   supporting_claim_ids: uuid("supporting_claim_ids").array().notNull().default([]),
   confidence: numeric("confidence"),
-  // Kept as an ID rather than an ORM relation to avoid a circular schema import;
-  // the v2 migration enforces the foreign key to valuation_model_runs.
   valuation_model_run_id: uuid("valuation_model_run_id"),
   review_status: text("review_status").notNull().default("pending"),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -99,9 +84,6 @@ export const scenarios = pgTable("scenarios", {
   index("scenarios_valuation_model_run_id_idx").on(table.valuation_model_run_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const valuationMethodsRelations = relations(valuation_methods, ({ many }) => ({
   signals: many(valuation_signals),
 }));

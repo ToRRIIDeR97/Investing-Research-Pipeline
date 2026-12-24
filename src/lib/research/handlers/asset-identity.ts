@@ -13,8 +13,6 @@ export const assetIdentityHandler: StageHandler<Record<string, unknown>> = {
     if (assetRows.length === 0) {
       throw new Error(`Asset not found: ${ctx.assetId}`);
     }
-    // An asset added before profiles were assigned on creation has none: use the run's profile, else the default
-    // for its kind, and keep it on the asset so later runs start from it.
     let profileId = assetRows[0].primary_profile_id as string | null;
     if (!profileId) {
       const a = assetRows[0];
@@ -24,7 +22,6 @@ export const assetIdentityHandler: StageHandler<Record<string, unknown>> = {
       }
       await sql`UPDATE assets SET primary_profile_id = ${profileId}, updated_at = NOW() WHERE id = ${ctx.assetId} AND primary_profile_id IS NULL`;
     }
-    // Later stages read the run's profile (indicator design needs one); each stage reloads the context from the row.
     if (!ctx.profileId) {
       await sql`
         UPDATE research_runs SET profile_id = ${profileId},
@@ -32,7 +29,6 @@ export const assetIdentityHandler: StageHandler<Record<string, unknown>> = {
         WHERE id = ${ctx.runId} AND profile_id IS NULL`;
     }
 
-    // Ensure run-scoped profile assignment exists
     const existing = await sql`
       SELECT id FROM asset_profile_assignments
       WHERE asset_id = ${ctx.assetId}

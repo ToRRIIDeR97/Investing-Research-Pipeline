@@ -1,5 +1,3 @@
-// Research-memory retrieval fixes from the 2026-10-11 audit: period hints and recency (RMEM1), the stored
-// search vector (RMEM2), the passage scope (RMEM4), text-table parsing (RMEM5) and per-run metadata (RMEM10).
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";

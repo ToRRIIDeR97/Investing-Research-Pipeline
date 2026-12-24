@@ -1,7 +1,3 @@
-/**
- * Historical diagnosis engine for Research OS v3.
- */
-
 import type { HistoricalObservation } from "@/lib/research/history/contracts";
 import { detectInflections } from "@/lib/research/history/diagnostics";
 import type { DiagnosisRecord, HistoricalDiagnosisArtifact } from "./contracts";

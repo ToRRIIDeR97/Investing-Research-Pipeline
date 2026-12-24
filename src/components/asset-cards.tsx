@@ -1,5 +1,4 @@
 "use client";
-// Asset cards and rows for the home feed, the Research list and the review queue: logo, name, stage, key numbers.
 import Link from "next/link";
 import type { AssetOverview } from "@/lib/research/asset-overview";
 import { CompanyLogo } from "@/components/company/company";
@@ -15,18 +14,12 @@ export type { AssetOverview };
 export const words = (value?: string | null) => value ? value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "";
 export const kindLabel = (kind: string) => kind.replace(/_asset/g, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** Where "Run research" goes for an asset: the new-research form, prefilled. */
 export function researchHrefFor(asset: Pick<AssetOverview, "canonical_name" | "ticker">) {
   const q = new URLSearchParams({ name: asset.canonical_name });
   if (asset.ticker) q.set("ticker", asset.ticker);
   return `/research/new?${q}`;
 }
 
-/**
- * An asset as a card. An asset lands here from a run, a search or a Quant look-up, so it may have no valuation yet:
- * then the card offers to open its page and, unless a run is already under way, to run research. The whole card is a
- * link (a stretched title link), with the buttons layered above it, since a link can't contain buttons.
- */
 export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewing?: ReadonlySet<string> }) {
   const stage = stageOf(asset, reviewing);
   const s = asset.snapshot;
@@ -56,7 +49,6 @@ export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewin
   </article>;
 }
 
-/** A one-line row: logo, name and ticker, stage, base value and gap. */
 export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; href?: string; reviewing?: ReadonlySet<string> }) {
   const stage = stageOf(asset, reviewing);
   const s = asset.snapshot;

@@ -1,4 +1,3 @@
-// AC-6, AC-7: the section writer returns prose only; createReport renders code-built exhibits; legacy reports keep their hash.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SECTION_CONTRACT, OUTLINE_CONTRACT, STANDARD_VERSION, storedSection } from "../../../src/lib/research/reporting/contracts";
@@ -34,14 +33,12 @@ test("AC-6: an answer that still carries tables, chart specs and a chart plan is
 
 test("AC-7: a new report renders its placed exhibits from stored data", () => {
   const doc = report([bodySection("business", ["business", "valuation"], ["quarterly_results", "valuation_matrix", "no_such_exhibit"])], ["business", "valuation"]);
-  // adaptive-4 (fixed chapters) keeps adaptive-3's code-built exhibits.
   assert.equal(STANDARD_VERSION, "asset-framework-2.1-adaptive-4");
   assert.equal(doc.standard_version, STANDARD_VERSION);
   assert.match(doc.markdown, /\| 2025Q2 \|/);
   assert.match(doc.markdown, /39\.0%/);
   assert.match(doc.markdown, /105\.20/);
   assert.doesNotMatch(doc.markdown, /no_such_exhibit/);
-  // plainMarkdown escapes underscores, so a leaked key would read operating\_margin.
   assert.doesNotMatch(doc.markdown, /[a-z]\\?_[a-z]/, "no snake_case reaches the rendered report");
 });
 

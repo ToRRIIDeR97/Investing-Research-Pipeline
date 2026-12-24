@@ -1,9 +1,7 @@
-// The database side of the profile cache, and asset ids turned into lookup subjects (name and primary ticker).
 import { sqlClient } from "@/db";
 import { getCompanyProfilesWithin, lookupThrottled, profilesEnabled, type CacheRow } from "./cache";
 import { profileKey, RateLimitedError, resolveCompanyProfile, wikimediaFetchJson, wikimediaIdentified, type CompanyProfile, type CompanySubject } from "./resolve";
 
-// One lookup per key at a time across requests, so a page asking again while a lookup runs joins it.
 const inflight = new Map<string, Promise<CompanyProfile | null>>();
 function resolveOnce(subject: CompanySubject) {
   const key = profileKey(subject);
@@ -14,7 +12,6 @@ function resolveOnce(subject: CompanySubject) {
   }
   return running;
 }
-/** How long a request waits for lookups before answering with what it has (the rest arrive on a later ask). */
 const ANSWER_WITHIN_MS = 2_500;
 
 export type LookupSubject = { asset_id: string } | CompanySubject;
@@ -34,7 +31,6 @@ async function writeRows(rows: CacheRow[]): Promise<void> {
   }
 }
 
-/** Name, kind and primary ticker per asset id; unknown ids are left out. */
 export async function assetSubjects(ids: string[]): Promise<Map<string, CompanySubject>> {
   if (!ids.length) return new Map();
   const rows = await sqlClient`
@@ -46,9 +42,6 @@ export async function assetSubjects(ids: string[]): Promise<Map<string, CompanyS
     ticker: row.asset_kind === "equity" && row.ticker ? String(row.ticker) : null }]));
 }
 
-/** Profiles for a batch of subjects; `keys[i]` names subject i (null for an unknown asset id); `pending` lists keys
- *  still being looked up, worth asking for again in a few seconds; `throttled` says those lookups run unidentified
- *  (no WIKIMEDIA_CONTACT), so each takes about 30 s. It is a flag only: the contact value never leaves the server. */
 export async function lookupCompanyProfiles(subjects: LookupSubject[]) {
   const assetIds = subjects.flatMap((s) => "asset_id" in s ? [s.asset_id] : []);
   const assets = await assetSubjects([...new Set(assetIds)]);

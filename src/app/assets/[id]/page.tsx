@@ -126,7 +126,6 @@ export default function AssetDetailPage() {
   const [error, setError] = useState("");
   const [monitor, setMonitor] = useState<MonitorCheck | null>(null);
 
-  // The stored monitor-check result; the check itself runs from npm run monitor:check, never from this page.
   useEffect(() => {
     fetch(`/api/assets/${assetId}/monitor`).then((res) => res.ok ? res.json() : null).then(setMonitor).catch(() => setMonitor(null));
   }, [assetId]);

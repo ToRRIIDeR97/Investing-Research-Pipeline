@@ -1,4 +1,3 @@
-// AC-3: code turns leaked identifiers into reader words before validation, so the substance check finds no field names or IDs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readerProse, cleanReaderFields } from "../../../src/lib/research/reporting/reader-prose";

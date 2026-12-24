@@ -1,13 +1,3 @@
-/**
- * Everything the Quant page computes from, for one ticker, without a research run (Implementations/quant-page P1).
- *
- * Issuer and SIC come from SEC submissions; annual fundamentals from companyfacts (the XBRL warehouse when it
- * covers the issuer, else SEC); daily bars with volume from the stored Yahoo history, synced first. Prices hang off
- * an asset row: a researched asset's when one lists the ticker, else a `quant-<ticker>` reference asset that stays
- * out of the Research list. Benchmarks are the S&P 500 and the issuer's SPDR sector ETF. A listing that doesn't file
- * with SEC (BBCA.JK) takes its name, sector and annual statements from Yahoo Finance and is benchmarked against its
- * exchange's main index (`benchmarks.ts`). No model calls.
- */
 import postgres from "postgres";
 import { fetchCapped } from "@/lib/net";
 import {
@@ -28,7 +18,6 @@ type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 const SEC_USER_AGENT = "ResearchOS/0.1 research-pipeline-test@example.com";
 
-/** A split-adjusted daily bar on the latest bar's split basis. */
 export type QuantBar = { day: string; close: number; volume: number | null };
 
 export class QuantInputError extends Error {
@@ -46,11 +35,8 @@ export type QuantInputs = {
   fundamentals: AnnualFundamentals | null;
   fundamentals_reason: string | null;
   company_facts_origin: CompanyFactsOrigin | null;
-  /** Where the annual statements came from. */
   fundamentals_origin: "sec_companyfacts" | "xbrl_warehouse" | "yahoo" | null;
-  /** The listing's price currency (Yahoo), e.g. USD, IDR. */
   currency: string;
-  /** The market index trend and RS are measured against. */
   benchmark_index: Benchmark;
   bars: QuantBar[];
   benchmark: { symbol: string; bars: QuantBar[] };
@@ -58,14 +44,12 @@ export type QuantInputs = {
   asset: { id: string; researched: boolean };
   as_of: string;
   notes: string[];
-  /** Upstream steps that failed this time (a snapshot built from them is not cached). */
   transient: string[];
 };
 
 import { TICKER_PATTERN } from "./ticker";
 export { TICKER_PATTERN };
 
-/** Daily bars restated on the latest bar's split basis, with volume rescaled the opposite way. */
 export function quantBars(bars: StoredBar[], splits: SplitEvent[]): QuantBar[] {
   const toDay = bars[bars.length - 1]?.day;
   if (!toDay) return [];
@@ -83,7 +67,6 @@ async function secJson(fetchImpl: FetchLike, url: string): Promise<any> {
   return response.json();
 }
 
-/** The asset whose prices the page reads: a researched asset listing the ticker, else a reference asset. */
 async function quantAsset(sql: Sql, ticker: string, name: string): Promise<{ id: string; name: string; researched: boolean }> {
   const [researched] = await sql`
     SELECT a.id, a.canonical_name FROM assets a
@@ -102,7 +85,6 @@ async function quantAsset(sql: Sql, ticker: string, name: string): Promise<{ id:
   return { id: String(row.id), name: String(row.canonical_name), researched: false };
 }
 
-/** A reference asset for a benchmark ETF or market index, created on first use (like the S&P 500 benchmark). */
 async function syncEtf(sql: Sql, symbol: string, fetchImpl: FetchLike | undefined, label = `${symbol} sector ETF`, kind: "fund" | "index" = "fund"): Promise<{ etf: { symbol: string; bars: QuantBar[] } | null; synced: boolean }> {
   const slug = `benchmark-${symbol.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`;
   await sql`
@@ -116,17 +98,11 @@ async function syncEtf(sql: Sql, symbol: string, fetchImpl: FetchLike | undefine
   return { etf: stored.bars.length ? { symbol, bars: quantBars(stored.bars, stored.splits) } : null, synced: sync.status === "synced" };
 }
 
-/** SEC submissions for a resolved CIK. The issuer is known to file, so any failure means SEC is unreachable (503). */
 export async function fetchSubmissions(cik: string, fetchImpl: FetchLike): Promise<any> {
   try { return await secJson(fetchImpl, `https://data.sec.gov/submissions/CIK${cik}.json`); }
   catch { throw new QuantInputError("upstream_unavailable", "SEC filings could not be fetched for this issuer. Try again shortly."); }
 }
 
-/**
- * What a price sync means for the snapshot. A failed sync with nothing stored is an upstream failure (503); a failed
- * sync over stored bars uses them but marks the snapshot transient, so a stale day isn't cached. A sync that worked
- * but stored nothing means the provider has no prices for the ticker (404).
- */
 export function priceSyncOutcome(ticker: string, synced: boolean, storedBars: number): { notes: string[]; transient: string[] } {
   if (!synced && !storedBars) throw new QuantInputError("upstream_unavailable", `Prices for ${ticker} could not be fetched. Try again shortly.`);
   if (!storedBars) throw new QuantInputError("no_prices", `No daily prices are stored for ${ticker}.`);
@@ -134,10 +110,6 @@ export function priceSyncOutcome(ticker: string, synced: boolean, storedBars: nu
   return { notes: [], transient: [] };
 }
 
-/**
- * What the benchmark syncs mean for the snapshot. A failed S&P 500 or sector-ETF sync uses what is stored (or drops
- * the ETF from RS when nothing is) and marks the snapshot transient, so it isn't cached.
- */
 export function benchmarkSyncOutcome(o: { spxSynced: boolean; etf: string | null; etfSynced: boolean; etfStored: boolean }): { notes: string[]; transient: string[] } {
   const notes: string[] = [], transient: string[] = [];
   if (!o.spxSynced) { notes.push("S&P 500 prices could not be refreshed; relative strength uses the stored series."); transient.push("benchmark"); }
@@ -148,7 +120,6 @@ export function benchmarkSyncOutcome(o: { spxSynced: boolean; etf: string | null
   return { notes, transient };
 }
 
-/** The loader's database and price-store calls. Production uses the real ones; tests pass fakes to check the wiring. */
 export type QuantIo = {
   asset: (ticker: string, name: string) => Promise<{ id: string; name: string; researched: boolean }>;
   syncPrices: (asset: { id: string; name: string }, ticker: string) => Promise<{ status: string }>;
@@ -156,7 +127,6 @@ export type QuantIo = {
   syncBenchmark: () => Promise<{ status: string }>;
   storedBenchmark: () => Promise<{ bars: StoredBar[]; splits: SplitEvent[] }>;
   sectorEtf: (symbol: string) => Promise<{ etf: { symbol: string; bars: QuantBar[] } | null; synced: boolean }>;
-  /** A non-US market index (^JKSE) as the benchmark. */
   marketIndex?: (index: Benchmark) => Promise<{ etf: { symbol: string; bars: QuantBar[] } | null; synced: boolean }>;
 };
 
@@ -191,7 +161,6 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   let yahooSector: SectorInfo | null = null;
   const yahooFetch = (options.fetchImpl ?? timedFetch) as typeof fetch;
   if (cik) {
-    // The CIK resolved, so this is a filer: a submissions failure means SEC is unreachable, not "no filer".
     const submissions = await fetchSubmissions(cik, fetchImpl);
     name = String(submissions.name || ticker);
     sic = submissions.sic ? String(submissions.sic) : null;
@@ -207,7 +176,6 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
       transient.push("companyfacts");
     }
   } else {
-    // Not an SEC filer (a non-US listing): name and sector from Yahoo's search, statements from its timeseries.
     const profile = await yahooProfile(ticker, yahooFetch).catch(() => { transient.push("profile"); return null; });
     if (profile) {
       name = profile.name;
@@ -231,7 +199,6 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   notes.push(...priced.notes);
   transient.push(...priced.transient);
 
-  // US listings: the S&P 500 and the SPDR sector ETF. Others: their exchange's main index, and no US sector fund.
   const index = cik ? US_BENCHMARK : benchmarkFor(ticker);
   let benchBars: QuantBar[] = [], benchSynced = false;
   if (index.symbol === US_BENCHMARK.symbol) {
@@ -249,8 +216,6 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   const benched = benchmarkSyncOutcome({ spxSynced: benchSynced, etf: sector.etf, etfSynced, etfStored: !!sectorEtf });
   notes.push(...benched.notes.map((n) => n.replace("S&P 500", index.name)));
   transient.push(...benched.transient);
-  // Per-share values need statements and prices in one currency (an ADR-style listing can differ).
-  // A minor-unit quote (London pence) is converted to the major unit, so prices and statements compare.
   const unit = await listingCurrency(ticker, yahooFetch).catch(() => null);
   const currency = unit?.currency ?? fundamentals?.currency ?? "USD";
   const priceFactor = unit?.factor ?? 1;
@@ -274,31 +239,22 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   };
 }
 
-/** Name, sector and industry for a Yahoo symbol, from its search entry with exactly that symbol (or null). */
 async function yahooProfile(ticker: string, fetchImpl: typeof fetch): Promise<{ name: string; sector: string | null; industry: string | null } | null> {
   const hits = await searchListedCompanies(ticker, fetchImpl, { international: true, withQuotes: false });
   const hit = hits.find((h) => h.symbol === ticker);
   return hit ? { name: hit.name, sector: hit.sector, industry: hit.industry } : null;
 }
 
-/** The listing's trading currency (major unit) and price factor from Yahoo's chart metadata, or null. */
 async function listingCurrency(ticker: string, fetchImpl: typeof fetch): Promise<{ currency: string; factor: number } | null> {
   const meta = await createYahooMarketDataProvider(fetchImpl).getInstrumentMetadata(ticker);
   return listingUnit(typeof meta.currency === "string" ? meta.currency : null);
 }
 
-/** Is this resolveSecCik error a definite "no such filer", as opposed to the ticker map being unreachable? */
 const isCikNotFound = (error: unknown) => error instanceof Error && /CIK not found/i.test(error.message);
 
-/**
- * Listing type (Yahoo) and SEC CIK for a ticker. A definite "not an SEC filer" is a partial result; an SEC ticker map
- * that cannot be fetched is `upstream_unavailable` (503, never cached). A Yahoo metadata failure is recorded in
- * `transient`, so the snapshot built from it is not cached either.
- */
 export async function resolveIssuer(ticker: string, deps: { fetchImpl: FetchLike; yahooFetch: FetchLike }):
   Promise<{ instrumentType: string | null; cik: string | null; notes: string[]; transient: string[] }> {
   const notes: string[] = [], transient: string[] = [];
-  // Listing type first: PragValue values individual equities only (Pragma rejected ETFs, indices and funds).
   let instrumentType: string | null = null;
   try {
     const meta = await createYahooMarketDataProvider(deps.yahooFetch as typeof fetch).getInstrumentMetadata(ticker);

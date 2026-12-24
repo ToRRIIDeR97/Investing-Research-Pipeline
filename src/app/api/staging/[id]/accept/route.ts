@@ -3,11 +3,6 @@ import { z } from "zod";
 import { acceptStagedOutput, rejectStagedOutput } from "@/lib/agents/staging";
 import { handleApiError, successResponse, ApiError } from "@/lib/api/errors";
 
-/**
- * POST /api/staging/:id/accept
- * Accept a staged agent output and promote it to the final table.
- * §29: acceptStagedOutput domain command.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

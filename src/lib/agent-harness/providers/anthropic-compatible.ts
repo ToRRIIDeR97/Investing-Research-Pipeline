@@ -12,16 +12,10 @@ export interface AnthropicProviderOptions {
   apiKey: string;
   allowedHosts: string[];
   headers?: Record<string, string>;
-  /** Constrain Claude output to the request's outputSchema with output_config. Only anthropic-direct sets it. */
   structuredOutput?: boolean;
-  /** Send the request's effort as output_config.effort with adaptive thinking. Only anthropic-direct sets it. */
   effort?: boolean;
 }
 
-/**
- * Claude models that take output_config.effort with adaptive thinking: Opus 4.6+, Sonnet 4.6+, Haiku 5+, Fable and
- * Mythos. Haiku 4.5 and older take a thinking budget instead and reject effort, so they get neither.
- */
 export function supportsAdaptiveEffort(model: string): boolean {
   return /^claude-(opus-(4-[6-9]|[5-9])|sonnet-(4-[6-9]|[5-9])|haiku-[5-9]|fable|mythos)/i.test(model);
 }
@@ -40,7 +34,6 @@ function safeBody(value: string) {
 
 const count = (value: unknown): number | undefined => typeof value === "number" ? value : undefined;
 
-/** Anthropic reports uncached, cache-read and cache-write prompt tokens separately; inputTokens is their sum. */
 function promptUsage(usage: Record<string, unknown>) {
   const input = count(usage.input_tokens);
   const cacheRead = count(usage.cache_read_input_tokens);
@@ -64,7 +57,6 @@ export class AnthropicCompatibleProvider implements ModelProvider {
 
   get endpoint() { return this.baseUrl; }
 
-  /** GET /models, one page of up to 1,000 (Anthropic lists 20 by default). */
   async listModels(): Promise<ListedModel[]> {
     return fetchModelList(`${this.baseUrl}/models?limit=1000`,
       { "x-api-key": this.options.apiKey, "anthropic-version": "2023-06-01", ...this.options.headers });
@@ -78,7 +70,6 @@ export class AnthropicCompatibleProvider implements ModelProvider {
     }
   }
 
-  /** output_config.format when the option is on, the model is Claude and the schema is expressible and not rejected. */
   private outputFormat(request: ModelRequest) {
     if (!this.options.structuredOutput || !isClaudeModel(request.model) || !request.outputSchema) return undefined;
     const wire = anthropicWireSchema(request.outputSchema);
@@ -108,17 +99,11 @@ export class AnthropicCompatibleProvider implements ModelProvider {
 
   async *stream(request: ModelRequest, signal: AbortSignal, options: { headers?: Record<string, string> } = {}): AsyncIterable<ModelEvent> {
     let format = this.outputFormat(request);
-    // Effort and adaptive thinking go only to Claude models that accept them, on anthropic-direct. A thinking
-    // budget (budget_tokens) is never sent: Claude 5.5 models reject it with a 400.
     const effort = this.options.effort && request.effort && supportsAdaptiveEffort(request.model) ? request.effort : undefined;
-    // Cache breakpoints are placed by anthropic-cache.ts.
     const serialize = () => JSON.stringify({
       model: request.model,
       ...anthropicPromptFields(request),
-      // Anthropic's messages protocol requires this field even when the
-      // shared harness intentionally leaves generation uncapped.
       max_tokens: request.maxTokens || Number(process.env.RESEARCH_ANTHROPIC_PROTOCOL_MAX_TOKENS || 65_536),
-      // Current Claude models reject non-default sampling values with a 400.
       ...(/^claude-/i.test(request.model) ? {} : { temperature: request.temperature ?? 0.2 }),
       ...(effort ? { thinking: { type: "adaptive" } } : {}),
       ...(format || effort ? { output_config: { ...(format ? { format } : {}), ...(effort ? { effort } : {}) } } : {}),
@@ -128,8 +113,6 @@ export class AnthropicCompatibleProvider implements ModelProvider {
     yield { type: "request.sent", body };
     let response = await this.post(body, signal, options.headers);
     let errorText: string | undefined;
-    // A rejected schema is resent once without output_config and not sent again. Checked before the
-    // status mapping, whose context-limit test would read a rejection that names maxLength as a context limit.
     if (format && response.status === 400) {
       errorText = await response.text().catch(() => "");
       if (/schema|output_config|too complex/i.test(errorText)) {
@@ -168,7 +151,6 @@ export class AnthropicCompatibleProvider implements ModelProvider {
     let buffer = "";
     let terminal = false;
     let finishReason: string | undefined;
-    // Usage from message_start; 1-hour cache writes need a cost above the default 5-minute write price.
     let startUsage: ModelUsage = {};
     let oneHourWrites = 0;
     const noteOneHour = (usage: any) => { oneHourWrites = count(usage?.cache_creation?.ephemeral_1h_input_tokens) ?? oneHourWrites; };
@@ -189,7 +171,6 @@ export class AnthropicCompatibleProvider implements ModelProvider {
       }
       if (payload.type === "error") {
         const type = String(payload.error?.type || "");
-        // Overloaded and api errors are transient; the rest keep their HTTP meaning.
         const category: HarnessErrorCategory = type === "rate_limit_error" ? "rate_limit"
           : type === "authentication_error" || type === "permission_error" ? "authentication"
           : type === "invalid_request_error" ? "invalid_request" : "server_error";
@@ -247,7 +228,6 @@ export class AnthropicCompatibleProvider implements ModelProvider {
         buffer = blocks.pop() || "";
         for (const block of blocks) {
           const events = parseBlock(block);
-          // Pings and hidden adaptive thinking carry no content but prove the stream is alive.
           if (!events.length && block.trim()) yield { type: "heartbeat" };
           for (const event of events) yield event;
         }

@@ -9,7 +9,6 @@ import { cleanup, corpusCtx, createRun, earningsText, loadEnv, payload, prospect
 loadEnv();
 process.env.RESEARCH_MODEL_PROVIDER = "mock";
 
-/** Counts source-reader calls in flight; each one waits briefly so overlapping calls are visible. */
 function trackSourceReader() {
   const original = MockProvider.prototype.stream;
   const state = { inFlight: 0, peak: 0, calls: 0 };

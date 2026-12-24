@@ -2,8 +2,6 @@ import { spawn } from "node:child_process";
 
 export type SandboxResult = { ok: true; output: unknown } | { ok: false; error: string };
 
-// Runs inside the child. The module gets a fresh V8 context with only language builtins;
-// its input and output cross the boundary as JSON strings, so no host object is reachable.
 const RUNNER = `
 const vm = require("node:vm");
 let raw = "";
@@ -28,17 +26,12 @@ process.stdin.on("end", () => {
   }
 });`;
 
-/**
- * Execute a generated module in a separate Node process: empty environment, permission model
- * (no file, child-process or worker access) and bounded time, memory and output.
- */
 export function runSandboxedModule(source: string, input: unknown,
   options: { timeoutMs?: number; maxOutputBytes?: number; maxMemoryMb?: number } = {}): Promise<SandboxResult> {
   const timeoutMs = options.timeoutMs ?? 5000;
   const maxOutputBytes = options.maxOutputBytes ?? 1024 * 1024;
   return new Promise(resolve => {
     const child = spawn(process.execPath, ["--permission", `--max-old-space-size=${options.maxMemoryMb ?? 96}`, "-e", RUNNER],
-      // Deliberately empty: no credentials, database URL or provider settings reach the module.
       { env: {} as NodeJS.ProcessEnv, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let stdout = "", stderr = "", settled = false;
     const finish = (result: SandboxResult) => {
@@ -48,7 +41,6 @@ export function runSandboxedModule(source: string, input: unknown,
       if (child.exitCode === null) child.kill("SIGKILL");
       resolve(result);
     };
-    // The vm timeout covers synchronous loops; this also covers startup and memory exhaustion.
     const timer = setTimeout(() => finish({ ok: false, error: `Module timed out after ${timeoutMs} ms` }), timeoutMs + 2000);
     child.stdout.setEncoding("utf8").on("data", chunk => {
       stdout += chunk;

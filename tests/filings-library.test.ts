@@ -1,5 +1,3 @@
-// The filings library's contracts beyond the acceptance set: a stated form is authoritative, and the window counts
-// fractional years.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { filingForm, recentFilings, yearsBefore } from "../src/lib/research/filings/library";
@@ -21,7 +19,6 @@ test("the window counts fractional years and keeps the two-year calendar boundar
   const at = (published_at: string) => doc(published_at, { title: "10-Q", published_at });
   const docs = [at("2024-11-22T00:00:00.000Z"), at("2024-11-20T00:00:00.000Z"), at("2026-11-01T00:00:00.000Z"), at("2026-09-01T00:00:00.000Z")];
   assert.deepEqual(recentFilings(docs, now).map((d) => d.published_at.slice(0, 10)), ["2026-11-01", "2026-09-01", "2024-11-22"]);
-  // 0.1 years is about 36.5 days: November's filing is in, September's is out (0.1 used to act as a whole year).
   assert.deepEqual(recentFilings(docs, now, 0.1).map((d) => d.published_at.slice(0, 10)), ["2026-11-01"]);
   assert.equal(yearsBefore(now, 2), Date.parse("2024-11-21T00:00:00Z"));
   assert.equal(yearsBefore(now, 1.5), Date.parse("2025-11-21T00:00:00Z") - 0.5 * 365.25 * 86_400_000);

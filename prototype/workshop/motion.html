@@ -6,14 +6,10 @@
 <title>Motion Variants</title>
 <link rel="stylesheet" href="base.css">
 <style>
-/* Motion playground. One mock of the app (sub-nav + 4 pages), six motion systems applied to it.
-   Every duration in JS and CSS is multiplied by --ts (the time-scale slider). html.rm = reduced
-   motion (starts from prefers-reduced-motion, can be toggled to preview the fallback). */
 :root { --ts: 1; --glide: 0ms; --glide-ease: cubic-bezier(.2,0,0,1); }
 [hidden] { display: none !important; }
 body { overflow-x: hidden; }
 
-/* ---------- workshop bar ---------- */
 .ws .row { padding-block: 10px 6px; }
 .ws .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 0 24px 8px; color: #c9cbd0; }
 .ws .ctl label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -32,7 +28,6 @@ body { overflow-x: hidden; }
 .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 16px; }
 @media (max-width: 720px) { .wrap { padding: 16px 16px 48px; } }
 
-/* ---------- spec card (workshop, not app) ---------- */
 .spec { padding: 16px 18px; }
 .spec-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 6px 24px; }
 .spec-h h3 { margin: 2px 0 0; }
@@ -46,7 +41,6 @@ body { overflow-x: hidden; }
 html.rm .spec .red { background: var(--amber-bg); color: var(--amber-ink); }
 .spec .try { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 
-/* ---------- mock app frame ---------- */
 .frame { border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: var(--page); }
 .app-top .bar .links { display: flex; gap: 20px; margin-left: auto; font-size: 13px; color: var(--secondary); }
 .app-top .sub { position: relative; }
@@ -66,14 +60,12 @@ html.rm .spec .red { background: var(--amber-bg); color: var(--amber-ink); }
 .stage > article { grid-area: 1 / 1; min-width: 0; }
 .stage > article.leaving { pointer-events: none; }
 
-/* Current app micro-interactions (globals.css), time-scaled. */
 .frame button, .frame summary { transition: background-color calc(140ms * var(--ts)) ease-out, color calc(140ms * var(--ts)) ease-out,
   border-color calc(140ms * var(--ts)) ease-out, transform calc(100ms * var(--ts)) ease-out; }
 .frame button:not(:disabled):active { transform: scale(.98); }
 body:not([data-v="0"]) table.data td { transition: background-color calc(120ms * var(--ts)) ease-out; }
 html.rm .frame *, html.rm .frame *::after { transition: none !important; }
 
-/* ---------- page content ---------- */
 article header { margin-bottom: 14px; }
 .lede { margin: 0 0 16px; }
 .krow { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 20px 0 22px; max-width: 900px; }
@@ -124,7 +116,6 @@ details.brk.x summary .chev { transform: rotate(180deg); }
 .dbody li { border-top: 1px solid var(--line); padding: 10px 0; }
 .dbody li span { display: block; font-size: 12px; color: var(--muted); }
 
-/* ---------- KPI detail panel ---------- */
 dialog.panel { border: 1px solid var(--line); border-radius: 8px; padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px);
   background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px rgba(0,0,0,.12); transform-origin: 0 0; overflow: auto; }
 dialog.panel::backdrop { background: rgba(24,24,24,.22); }
@@ -144,7 +135,6 @@ dialog.panel::backdrop { background: rgba(24,24,24,.22); }
 .pdef { color: var(--body); margin: 12px 0 6px; }
 .psrc { color: var(--muted); font-size: 12px; margin: 0; }
 
-/* ---------- skeleton (variant E) ---------- */
 .sk { position: relative; overflow: hidden; background: #ecede9; border-radius: 4px; }
 .sk::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%);
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.65), transparent); animation: shimmer calc(1200ms * var(--ts)) linear infinite; }
@@ -198,9 +188,6 @@ html.rm .sk::after { display: none; }
 <script src="meta-data.js"></script>
 <script>
 "use strict";
-// =====================================================================================
-// Shared helpers
-// =====================================================================================
 const M = window.META;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -209,7 +196,7 @@ const fmt = v => v == null ? "—" : Math.round(v).toLocaleString("en-US");
 const pct = v => (v * 100).toFixed(1) + "%";
 const spct = v => (v >= 0 ? "+" : "−") + pct(Math.abs(v));
 const usd = v => "$" + v.toFixed(2);
-const per = p => p.includes("-Q") ? p.slice(5) + " " + p.slice(0, 4) : p;   // "2026-Q2" -> "Q2 2026"
+const per = p => p.includes("-Q") ? p.slice(5) + " " + p.slice(0, 4) : p;
 
 const S = {
   v: "0", page: 2, prevPage: 1, dir: 1, period: "q", ts: 1, gen: 0, dgen: 0,
@@ -221,14 +208,13 @@ const fin = a => a.finished.catch(() => {});
 const tick = el => { const g = el._g = (el._g || 0) + 1; return () => el._g === g; };
 const cancelAll = el => el.getAnimations().forEach(a => a.cancel());
 
-// Easing tokens (CSS strings for WAAPI, control points for JS tweens).
 const E = {
-  std: "cubic-bezier(.2,0,0,1)",      // standard: fast start, long settle
-  in: "cubic-bezier(0,0,.2,1)",       // decelerate (entering)
-  out: "cubic-bezier(.4,0,1,1)",      // accelerate (leaving)
-  emph: "cubic-bezier(0,0,0,1)",      // emphasized decelerate
-  exit: "cubic-bezier(.3,0,1,1)",     // emphasized accelerate
-  move: "cubic-bezier(.4,0,.2,1)",    // move on screen (morph, draw)
+  std: "cubic-bezier(.2,0,0,1)",
+  in: "cubic-bezier(0,0,.2,1)",
+  out: "cubic-bezier(.4,0,1,1)",
+  emph: "cubic-bezier(0,0,0,1)",
+  exit: "cubic-bezier(.3,0,1,1)",
+  move: "cubic-bezier(.4,0,.2,1)",
 };
 const BZ = { std: [.2, 0, 0, 1], move: [.4, 0, .2, 1] };
 function bez(x1, y1, x2, y2) {
@@ -241,7 +227,6 @@ function bez(x1, y1, x2, y2) {
     return f(y1, y2, t);
   };
 }
-// rAF tween for things WAAPI can't interpolate (number text, SVG path data).
 function tween(ms, curve, fn) {
   return new Promise(res => {
     const d = T(ms);
@@ -251,7 +236,6 @@ function tween(ms, curve, fn) {
     requestAnimationFrame(step);
   });
 }
-// WAAPI shorthand, time-scaled.
 function A(el, kf, ms, easing, delay = 0, fill = "backwards") {
   return el.animate(kf, { duration: T(ms), delay: T(delay), easing, fill });
 }
@@ -265,9 +249,6 @@ function flipFrom(r0, r1) {
   return `translate(${r0.left - r1.left}px,${r0.top - r1.top}px) scale(${r0.width / r1.width},${r0.height / r1.height})`;
 }
 
-// =====================================================================================
-// Data (real META numbers, USD millions)
-// =====================================================================================
 const Q = M.quarterly.series, QP = M.quarterly.periods, N = QP.length - 1, Y = N - 4;
 const ROWS = [["revenue", "Revenue"], ["cost_of_revenue", "Cost of revenue"], ["rnd", "Research and development"],
   ["operating_income", "Operating income"], ["net_income", "Net income"], ["operating_cash_flow", "Operating cash flow"]];
@@ -288,7 +269,7 @@ const KC = [
 ].map(([key, label, mk]) => ({ key, label, k: M.kpis.find(k => k.metric_key === mk) }));
 function band(k) {
   const v = k.current_level, lo = Math.min(k.bear_threshold, k.bull_threshold), hi = Math.max(k.bear_threshold, k.bull_threshold);
-  const inv = k.bear_threshold > k.bull_threshold;   // cost KPIs: higher is worse
+  const inv = k.bear_threshold > k.bull_threshold;
   if (v < lo) return inv ? ["Bull side", "var(--green)"] : ["Bear side", "var(--red)"];
   if (v > hi) return inv ? ["Bear side", "var(--red)"] : ["Bull side", "var(--green)"];
   return ["Base range", "var(--muted)"];
@@ -296,10 +277,6 @@ function band(k) {
 const yoy = k => Q[k][N] / Q[k][Y] - 1;
 const VAL = M.valuation.scenario_set;
 
-// =====================================================================================
-// Page templates. Every top-level block carries data-r: C staggers them, D fades or FLIPs them.
-// data-share marks cards that exist on more than one page (D morphs them across pages).
-// =====================================================================================
 function sparkPath(vals, w, h, lo, hi, pad = 3) {
   let d = "", pen = false;
   vals.forEach((v, i) => {
@@ -394,9 +371,6 @@ function skeleton(i) {
   return a;
 }
 
-// =====================================================================================
-// Financials table + chart (persistent DOM so C and D can animate values in place)
-// =====================================================================================
 const cellsOf = tbl => $$("tbody .v", tbl);
 function crossfadeText(el, text, ms) {
   const cell = el.parentElement;
@@ -414,7 +388,7 @@ function setHead(tbl, d, fade) {
   $$("thead .v", tbl).forEach((el, i) => fade ? crossfadeText(el, d.cols[i], 180) : (el.textContent = d.cols[i]));
 }
 function setCells(tbl, d, fade) {
-  tick(tbl);   // stops a running count-up
+  tick(tbl);
   cellsOf(tbl).forEach((el, k) => {
     const v = d.rows[(k / 5) | 0].vals[k % 5];
     fade ? crossfadeText(el, fmt(v), 180) : (el.textContent = fmt(v));
@@ -428,7 +402,7 @@ function countTo(tbl, from, to, ms) {
   });
 }
 
-const CH = { W: 520, H: 214, L: 46, R: 10, T: 10, B: 186 };   // B = baseline y
+const CH = { W: 520, H: 214, L: 46, R: 10, T: 10, B: 186 };
 CH.slot = (CH.W - CH.L - CH.R) / 5; CH.bw = 38; CH.ph = CH.B - CH.T;
 function chartSVG() {
   const xs = [0, 1, 2, 3, 4].map(i => CH.L + i * CH.slot + CH.slot / 2);
@@ -459,7 +433,6 @@ function drawLine(path, ms, delay) {
   path.style.strokeDasharray = len + "px";
   fin(A(path, [{ strokeDashoffset: len + "px" }, { strokeDashoffset: "0px" }], ms, E.move, delay)).then(() => { path.style.strokeDasharray = ""; });
 }
-// mode: "instant" | "draw" (C: grow + draw in) | "morph" (D: move from the previous geometry)
 function drawChart(svg, d, mode = "instant", delay = 0) {
   const g = geom(d), old = svg._geo, live = tick(svg);
   svg._geo = g; svg._d = d;
@@ -483,9 +456,6 @@ function drawChart(svg, d, mode = "instant", delay = 0) {
   }
 }
 
-// =====================================================================================
-// KPI detail panel content
-// =====================================================================================
 function panelHTML(c) {
   const k = c.k, [st, col] = band(k), vals = Q[c.key], nn = vals.filter(v => v != null);
   const lo0 = Math.min(k.bear_threshold, k.bull_threshold, k.current_level), hi0 = Math.max(k.bear_threshold, k.bull_threshold, k.current_level);
@@ -509,10 +479,6 @@ function panelHTML(c) {
   </div>`;
 }
 
-// =====================================================================================
-// Shared motion building blocks
-// =====================================================================================
-// C: blocks in sequence, rows cascade, charts and sparklines draw in.
 function revealBlocks(root, base = 0) {
   $$("[data-r]", root).forEach((b, i) => {
     const d = base + Math.min(i, 8) * 50;
@@ -539,11 +505,7 @@ async function panelFadeOut(dlg, ms = 100) {
   await fin(A(dlg, FADE_OUT, ms, E.out, 0, "forwards"));
 }
 
-// =====================================================================================
-// Variants. Each: spec (shown on the page) + page / data / details / panelIn / panelOut.
-// =====================================================================================
 const V = {
-  // ---------------------------------------------------------------- 0 · Current
   "0": {
     label: "0 · Current", glide: 0,
     intent: "Today's app. Every article, dialog and opened disclosure fades in while rising 7px. Tab underline and segmented control jump; Quarterly/Annual values swap with no motion.",
@@ -565,7 +527,6 @@ const V = {
     panelOut: null,
   },
 
-  // ---------------------------------------------------------------- A · Quiet
   A: {
     label: "A · Quiet", glide: 200,
     intent: "Calm and document-like. Pages crossfade with no movement. Only the indicators move: the tab underline and the segment thumb glide to the new position.",
@@ -593,7 +554,6 @@ const V = {
     panelOut: dlg => panelFadeOut(dlg),
   },
 
-  // ---------------------------------------------------------------- B · Directional
   B: {
     label: "B · Directional (shared axis)", glide: 240,
     intent: "Spatial. Content slides 20px in the direction of the tab you moved to, while the outgoing page exits the opposite way. Quarterly ↔ Annual uses the same axis at 12px.",
@@ -627,7 +587,6 @@ const V = {
     },
   },
 
-  // ---------------------------------------------------------------- C · Staggered
   C: {
     label: "C · Staggered reveal", glide: 200,
     intent: "Presentational. Blocks arrive in reading order, table rows cascade, the chart line draws and bars grow from the baseline. Switching Quarterly/Annual counts each number from its old value to the new one.",
@@ -663,7 +622,6 @@ const V = {
     panelOut: dlg => panelFadeOut(dlg),
   },
 
-  // ---------------------------------------------------------------- D · Continuity
   D: {
     label: "D · Continuity (morph)", glide: 220,
     intent: "Things that persist keep their identity. Shared cards travel between Report and KPI Dashboard, table cells crossfade in place, chart bars and points morph to new positions, a KPI card grows into its detail panel, disclosures animate height. Only new content fades in.",
@@ -720,7 +678,6 @@ const V = {
     },
   },
 
-  // ---------------------------------------------------------------- E · Skeleton
   E: {
     label: "E · Skeleton to content", glide: 0,
     intent: "For slow data. A page or panel shows its layout as a shimmering skeleton for a simulated 300ms load, then crossfades to the real content. Indicators jump so the navigation itself feels instant.",
@@ -779,8 +736,6 @@ const V = {
   },
 };
 
-// Reduced-motion fallback (instant, or opacity-only ≤100ms). E keeps its own page() because the
-// skeleton is information (loading), not decoration.
 const RED = {
   page({ old, nu }) { old.remove(); if (S.v !== "0") A(nu, FADE_IN, 100, "linear"); },
   data(c) { c.apply(); },
@@ -788,9 +743,6 @@ const RED = {
   panelIn(dlg) { if (S.v !== "0") { A(dlg, FADE_IN, 100, "linear"); backdrop(dlg, 100); } },
 };
 
-// =====================================================================================
-// Navigation engine
-// =====================================================================================
 const stage = $("#stage"), ink = $("#ink"), panel = $("#panel");
 
 function build(i) {
@@ -831,7 +783,6 @@ function go(to, instant) {
   const ctx = { old, nu, dir, st: stage, live: () => S.gen === gen };
   (S.reduced && S.v !== "E" ? RED.page : V[S.v].page)(ctx);
 }
-// Replay = render the previous page instantly, then run the real transition to the current one.
 function replay() {
   closePanelNow();
   const to = S.page;
@@ -857,7 +808,6 @@ function setPeriod(p) {
   (S.reduced ? RED : V[S.v]).data(ctx);
 }
 
-// ---------- panel ----------
 let panelCard = null;
 function openPanel(card) {
   const c = KC.find(x => x.key === card.dataset.kpi);
@@ -880,7 +830,6 @@ function closePanelNow() {
   if (panelCard) { panelCard.style.opacity = ""; if (panelCard.isConnected) panelCard.focus({ preventScroll: true }); panelCard = null; }
 }
 
-// ---------- events ----------
 $("#sub").addEventListener("click", e => {
   const b = e.target.closest("[data-tab]");
   if (b && +b.dataset.tab !== S.page) go(+b.dataset.tab);
@@ -904,9 +853,6 @@ panel.addEventListener("cancel", e => { e.preventDefault(); closePanel(); });
 window.addEventListener("resize", () => placeInk(false));
 if (document.fonts) document.fonts.ready.then(() => placeInk(false));
 
-// =====================================================================================
-// Workshop controls
-// =====================================================================================
 const ORDER = ["0", "A", "B", "C", "D", "E"];
 $("#vt").innerHTML = ORDER.map(k => `<button type="button" data-v="${k}" aria-pressed="false">${V[k].label.replace(" (shared axis)", "").replace(" (morph)", "").replace(" reveal", "").replace(" to content", "")}</button>`).join("");
 
@@ -952,7 +898,6 @@ const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
 $("#os").textContent = mq.matches ? "(your OS asks for reduced motion)" : "";
 mq.addEventListener?.("change", e => { $("#os").textContent = e.matches ? "(your OS asks for reduced motion)" : ""; setReduced(e.matches); });
 
-// ---------- boot ----------
 let saved = null;
 try { saved = localStorage.getItem("motionVariant"); } catch (e) { /* storage blocked */ }
 $("#rm").checked = S.reduced;

@@ -1,5 +1,3 @@
-// Independent checks: a smaller company with perpetuity terminal values, negative net cash,
-// working-capital drag, missing tax history, and boundary inputs.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateValuationSchedule } from "../../../src/lib/research/valuation/schedules";
@@ -7,7 +5,7 @@ import { validateArtifactContent } from "../../../src/lib/research/stage-contrac
 import { valuationFinancialInputs } from "../../../src/lib/research/valuation/financial-inputs";
 
 async function engine() {
-  const modulePath = "../../../src/lib/research/valuation/engine";   // variable: not resolved by tsc before implementation
+  const modulePath = "../../../src/lib/research/valuation/engine";
   const mod: Record<string, any> = await import(modulePath).catch(() => ({}));
   for (const name of ["latestRiskFreeRate", "historyRatios", "equityBridge", "buildScenarioStatements", "buildFcffSchedule", "valuationPricePath", "assembleValuation", "impliedOperatingMargin", "valuationReadiness", "validateScenarioDriverCoverage", "valuationAssumptionsFormat"]) {
     assert.ok(name in mod, `engine export ${name} is missing`);
@@ -65,9 +63,8 @@ test("AC-4: shrinking revenue, working-capital release and per-year overrides", 
   const { buildScenarioStatements } = await engine();
   const [a, b] = buildScenarioStatements(input);
   near(a.revenue, 900); near(a.operating_income, 72); near(a.nopat, 54);
-  // Field name per the plan's StatementYear (matches build.change_in_net_working_capital in schedules.ts).
-  near(a.change_in_net_working_capital, -20, 1e-9);   // 0.2 * (900 - 1000): revenue fell, working capital is released
-  near(a.fcff, 54 + 45 - 54 + 20);            // NOPAT + D&A(5%) - capex(6%) - ΔNWC
+  near(a.change_in_net_working_capital, -20, 1e-9);
+  near(a.fcff, 54 + 45 - 54 + 20);
   near(b.revenue, 945); near(b.nopat, 94.5 * 0.7); near(b.depreciation_amortization, 37.8);
   near(b.fcff, 66.15 + 37.8 - 56.7 - 9);
 });
@@ -79,7 +76,6 @@ test("AC-5/AC-6: perpetuity terminal value and a net-debt bridge flow through th
   assert.equal(s.terminal.type, "perpetuity");
   const path = valuationPricePath(s);
   const tv = statements[1].fcff * 1.02 / (0.11 - 0.02);
-  // Valuation v2: each year-end value also carries the FCFF retained to then.
   near(path[1].price_target, (tv - 300 + statements[0].fcff + statements[1].fcff) / 40);
   near(path[0].price_target, ((tv + statements[1].fcff) / 1.11 - 300 + statements[0].fcff) / 40);
   near(((((tv + statements[1].fcff) / 1.11) + statements[0].fcff) / 1.11 - 300) / 40, calculateValuationSchedule(s).value_per_share, 1e-9);
@@ -140,7 +136,6 @@ test("AC-3: the equity bridge uses the latest balance row and names missing comp
   });
   const bridge = equityBridge(fi);
   assert.equal(bridge.period_end, "2026-06-30");
-  // Valuation v2: operating lease liabilities are not subtracted (their cost is in operating income).
   near(bridge.amount, 120 - 400);
   assert.deepEqual(bridge.excluded, { operating_lease_liabilities: 20 });
   assert.ok(bridge.missing.includes("marketable_securities"));

@@ -4,7 +4,6 @@ import { getTheme } from "@/lib/api/themes";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** One theme with its full result. */
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
     return successResponse(await getTheme((await params).id));

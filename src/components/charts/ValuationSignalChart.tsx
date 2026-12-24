@@ -47,7 +47,6 @@ const SIGNAL_LABELS: Record<string, string> = {
 export function ValuationSignalChart({ data }: ValuationSignalChartProps) {
   if (!data || data.length === 0) return <p className="py-8 text-sm text-[var(--ink-3)]">No valuation signals yet.</p>;
 
-  // Sort by cheapness_score descending (cheapest first)
   const chartData = data
     .filter((d) => d.signal !== "not_applicable")
     .map((d) => ({

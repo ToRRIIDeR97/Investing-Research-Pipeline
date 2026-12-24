@@ -1,4 +1,3 @@
-// V2: AC-4..AC-9 warehouse edge cases: paging, duplicates, URL rules, cutoffs and error paths.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +23,7 @@ test("AC-5: the same fact in two filings keeps both, sorted by end then filed", 
     fact({ period_start: "2023-10-01", period_end: "2024-09-28", value_decimal: "900", filed_date: "2024-11-01", accession: "0000320193-24-000123", fiscal_year: 2024 }),
     fact({}),
     fact({ duplicate_ordinal: 1, value_decimal: "1001" }),
-    fact({}), // exact repeat
+    fact({}),
   ], { cik: 320193, entityName: null });
   const rows = cf.facts["us-gaap"].Revenues.units.USD;
   assert.deepEqual(rows.map((r: any) => [r.end, r.filed, r.val]), [
@@ -49,7 +48,7 @@ test("AC-5: IFRS and srt facts map by namespace; non-numeric text facts are drop
 });
 
 const subs = submissions([
-  { form: "10-Q", accessionNumber: "0000000001-26-000010", filingDate: "2026-02-01" }, // after cutoff
+  { form: "10-Q", accessionNumber: "0000000001-26-000010", filingDate: "2026-02-01" },
   { form: "10-K/A", accessionNumber: "0000000001-25-000009", filingDate: "2025-11-20" },
   { form: "10-K", accessionNumber: "0000000001-25-000008", filingDate: "2025-10-31" },
 ]);
@@ -58,7 +57,7 @@ test("AC-7: filings and facts are paged; filings after the cutoff are not read",
   const { loadCompanyFacts } = await mod();
   const filings = [
     { accession: "0000000001-26-000010", form: "10-Q", filed_date: "2026-02-01" },
-    { accession: "000000000125000009", form: "10-K/A", filed_date: "2025-11-20" }, // undashed: compared without dashes
+    { accession: "000000000125000009", form: "10-K/A", filed_date: "2025-11-20" },
     { accession: "0000000001-25-000008", form: "10-K", filed_date: "2025-10-31" },
   ];
   const big = Array.from({ length: 10_000 }, (_, i) => fact({ accession: "0000000001-25-000008", cik: 1, concept_name: `C${i}`, concept_qname: `us-gaap:C${i}` }));
@@ -111,7 +110,7 @@ test("AC-9: quarterly observations read adapter output with the cutoff applied",
   const cf = warehouseFactsToCompanyFacts([
     q("2025-01-01", "2025-03-31", "2025-05-01", "100", "0000000001-25-000001"),
     q("2025-04-01", "2025-06-30", "2025-08-01", "110", "0000000001-25-000002"),
-    q("2025-07-01", "2025-09-30", "2026-01-15", "120", "0000000001-26-000003"), // filed after cutoff
+    q("2025-07-01", "2025-09-30", "2026-01-15", "120", "0000000001-26-000003"),
   ], { cik: 1, entityName: "X" });
   const obs = secQuarterlyObservations(cf, new Date("2025-12-31T00:00:00Z")).filter((o) => o.metric_key === "revenue");
   assert.deepEqual(obs.map((o) => [o.period_end, o.value_numeric]), [["2025-03-31", 100], ["2025-06-30", 110]]);

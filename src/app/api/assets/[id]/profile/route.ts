@@ -3,7 +3,6 @@ import { z } from "zod";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 import { lookupCompanyProfiles } from "@/lib/company-profiles/store";
 
-/** The asset's company profile (logo, website, leadership), or null when none was found. */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;

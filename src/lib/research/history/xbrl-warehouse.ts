@@ -1,12 +1,3 @@
-/**
- * Companyfacts from the XBRL warehouse (`services/xbrl`), with SEC companyfacts as the fallback.
- *
- * The warehouse parses filings with Arelle and serves point-in-time facts through a read-only API. This
- * module rebuilds SEC's companyfacts shape from its non-dimensional standard-taxonomy facts, so every
- * existing companyfacts reader keeps working. The warehouse is used only when it holds the issuer's
- * newest periodic filing by the cutoff; anything else falls back to SEC and records why.
- * Warehouse output is untrusted data, like SEC's.
- */
 import { fetchCapped, validateEndpointUrl } from "@/lib/net";
 
 type Row = Record<string, any>;
@@ -46,11 +37,10 @@ const NAMESPACE_PREFIXES: Array<[RegExp, string]> = [
 const PERIODIC_FORM = /^(10-K|10-Q|20-F|40-F)(\/A)?$/;
 const FILINGS_PAGE = 1_000;
 const FACTS_PAGE = 10_000;
-const MAX_OFFSET = 10_000; // the warehouse API caps offset at 10,000
+const MAX_OFFSET = 10_000;
 const MIN_FACTS_PAGE = 400;
-const WINDOW_MONTHS = 66; // the filing window fetchSecContext uses
+const WINDOW_MONTHS = 66;
 
-/** `XBRL_WAREHOUSE_URL` as a loopback or private URL, or null when unset. */
 export function warehouseUrlFromEnv(env: NodeJS.ProcessEnv = process.env): URL | null {
   const raw = String(env.XBRL_WAREHOUSE_URL ?? "").trim();
   if (!raw) return null;
@@ -62,10 +52,6 @@ function parseJson(value: unknown): unknown {
   try { return JSON.parse(value); } catch { return value; }
 }
 
-/**
- * Decided from `dimensions_json` alone: the warehouse stores "[]" for a fact without dimensions, and its
- * `dimension_hash` is the SHA-256 of that JSON, so the hash is never empty.
- */
 function isEmptyDimensions(row: Row): boolean {
   const dims = parseJson(row.dimensions_json);
   if (dims == null || dims === "") return true;
@@ -95,12 +81,10 @@ function unitOf(row: Row): string | null {
 
 const day = (value: unknown) => (value ? String(value).slice(0, 10) : "");
 
-/** Rebuild SEC companyfacts from warehouse fact rows (see the module comment for what is kept). */
 export function warehouseFactsToCompanyFacts(rows: Row[], entity: { cik: string | number; entityName?: string | null }): CompanyFacts {
   const facts: CompanyFacts["facts"] = {};
   const seen = new Set<string>();
   for (const row of rows) {
-    // is_nil is a UInt8 (0/1); duplicate facts are numbered from 1, so the first of a duplicate set is kept.
     if (row.is_nil === true || Number(row.is_nil) === 1 || Number(row.duplicate_ordinal ?? 1) > 1 || !isEmptyDimensions(row)) continue;
     const taxonomy = taxonomyOf(row);
     const concept = String(row.concept_name ?? "");
@@ -141,7 +125,6 @@ export function warehouseFactsToCompanyFacts(rows: Row[], entity: { cik: string 
 
 const bareAccession = (value: unknown) => String(value ?? "").replace(/-/g, "");
 
-/** Periodic filings (10-K, 10-Q, 20-F, 40-F, amendments included) that SEC submissions list, filed in the window. */
 function periodicFilings(submissions: unknown, fromDate: string, cutoffDate: string): { accession: string; filed: string }[] {
   const recent = (submissions as Row)?.filings?.recent ?? {};
   const forms: unknown[] = Array.isArray(recent.form) ? recent.form : [];
@@ -154,7 +137,6 @@ function periodicFilings(submissions: unknown, fromDate: string, cutoffDate: str
   return out.sort((a, b) => b.filed.localeCompare(a.filed));
 }
 
-/** The first day of the source window: five and a half years before the cutoff, as fetchSecContext selects filings. */
 function windowStart(cutoffDate: string): string {
   const d = new Date(`${cutoffDate}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return "0000-01-01";
@@ -180,7 +162,6 @@ async function getJson(fetchImpl: FetchLike, url: string, apiKey: string | null)
   return body;
 }
 
-/** Every fact row of one filing. A 503 (the API's result-size cap) retries the page with fewer rows. */
 async function filingFacts(input: { base: URL; cik: number; accession: string; fetchImpl: FetchLike; apiKey: string | null }): Promise<Row[]> {
   const rows: Row[] = [];
   let limit = FACTS_PAGE;
@@ -214,7 +195,6 @@ async function warehouseCompanyFacts(input: {
     if (offset + FILINGS_PAGE > MAX_OFFSET) throw new Error(`more than ${MAX_OFFSET + FILINGS_PAGE} filings for CIK ${input.cik}`);
   }
   if (!filings.length) throw new Error(`has no filings for CIK ${input.cik}`);
-  // Every periodic filing SEC lists in the run's window must be loaded: a partial load would silently drop history.
   const required = periodicFilings(input.submissions, windowStart(input.cutoffDate), input.cutoffDate);
   if (!required.length) throw new Error(`cannot be checked: SEC submissions list no periodic filing by ${input.cutoffDate}`);
   const loaded = new Set(filings.map((f) => bareAccession(f.accession)));
@@ -222,7 +202,6 @@ async function warehouseCompanyFacts(input: {
   if (missing.length) {
     throw new Error(`lacks ${missing.length} of ${required.length} periodic filings in the window (newest missing ${missing[0].accession}, filed ${missing[0].filed})`);
   }
-  // Only periodic filings by the cutoff: companyfacts readers use 10-K, 10-Q, 20-F and 40-F facts.
   const readable = filings.filter((f) => f.accession && PERIODIC_FORM.test(String(f.form ?? "")) && day(f.filed_date) && day(f.filed_date) <= input.cutoffDate);
   const rows: Row[] = [];
   for (const filing of readable) {
@@ -235,11 +214,6 @@ async function warehouseCompanyFacts(input: {
   return { companyFacts, accessions: readable.length };
 }
 
-/**
- * The run's companyfacts: from the warehouse when `XBRL_WAREHOUSE_URL` is set and it holds every periodic
- * filing SEC lists in the run's window, otherwise from SEC. A warehouse failure never fails the run.
- * `XBRL_WAREHOUSE_API_KEY`, when set, is sent as the warehouse's Bearer key (its `XBRL_API_KEY`).
- */
 export async function loadCompanyFacts(input: {
   cik: string; submissions: unknown; cutoffDate: string; userAgent: string;
   env?: NodeJS.ProcessEnv; fetchImpl?: FetchLike;

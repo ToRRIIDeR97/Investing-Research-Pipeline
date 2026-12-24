@@ -1,4 +1,3 @@
-// Test support: CSS modules resolve to class names; helpers for paths, fetch stubs and price series.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,7 +8,6 @@ export const root = join(__dirname, "../../..");
 export const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 export type Call = { url: string; init?: RequestInit };
-/** A fetch that answers by URL prefix and records every call. A route value of Error rejects. */
 export function stubFetch(routes: Array<[RegExp, unknown | ((url: string) => unknown)]>) {
   const calls: Call[] = [];
   const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
@@ -25,7 +23,6 @@ export function stubFetch(routes: Array<[RegExp, unknown | ((url: string) => unk
   return { fetchImpl, calls };
 }
 
-/** Business days from a start date, one close per day. */
 export function series(closes: number[], start = "2023-01-02") {
   const out: { day: string; close: number }[] = [];
   const d = new Date(`${start}T00:00:00Z`);
@@ -38,7 +35,6 @@ export function series(closes: number[], start = "2023-01-02") {
 }
 export const ramp = (n: number, from: number, to: number) => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / (n - 1));
 
-/** A warehouse fact row with defaults. */
 export function fact(over: Record<string, unknown>): Record<string, unknown> {
   return {
     accession: "0000320193-25-000079", cik: 320193, form: "10-K", filed_date: "2025-10-31",
@@ -52,14 +48,12 @@ export function fact(over: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-/** Submissions JSON with recent filings, newest first. */
 export function submissions(rows: Array<{ form: string; accessionNumber: string; filingDate: string }>) {
   return { filings: { recent: {
     form: rows.map((r) => r.form), accessionNumber: rows.map((r) => r.accessionNumber), filingDate: rows.map((r) => r.filingDate),
   } } };
 }
 
-/** QuantInputs for the engine A fixture, as loadQuantInputs would return them. */
 const fixture = JSON.parse(readFileSync(join(__dirname, "../fixtures/cases/engine_a_software.json"), "utf8"));
 
 

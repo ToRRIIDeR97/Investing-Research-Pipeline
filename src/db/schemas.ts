@@ -1,4 +1,3 @@
-// Every Drizzle schema module. The app client and the migrator share this object so they cannot drift (#17).
 import * as coreSchema from "./schema/core";
 import * as profilesSchema from "./schema/profiles";
 import * as workflowSchema from "./schema/workflow";

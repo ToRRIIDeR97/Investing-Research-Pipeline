@@ -57,14 +57,12 @@ test("code repairs the chapter labels that failed the outline in runs 02c8d48b a
   assert.doesNotThrow(() => validateProductOutline(fixed));
   const by = (id: string) => fixed.sections.find(s => s.id === id)!.coverage;
   assert.deepEqual(by("history"), ["history", "evidence", "business"]);
-  // The section already covering most of forecasts and downside keeps valuation; ties go to the earlier section.
   assert.deepEqual(by("scenarios"), ["forecasts", "valuation", "downside"]);
   assert.deepEqual(by("valuation"), ["downside"]);
   const check = (key: string) => fixed.coverage.find(c => c.key === key)!.section_ids;
   assert.deepEqual(check("valuation"), ["scenarios"]);
   assert.deepEqual(check("business"), ["history"]);
   assert.deepEqual(check("downside"), ["valuation", "scenarios"]);
-  // Valuation only in the opening summary needs real restructuring, so it is left for the model.
   const summaryOnly = normalizeOutlineStructure(plan([{ id: "summary", coverage: ["conclusion", "valuation"] }], [{ key: "valuation", section_ids: ["summary"] }]));
   assert.throws(() => validateProductOutline(summaryOnly));
 });

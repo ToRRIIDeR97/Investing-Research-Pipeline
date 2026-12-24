@@ -7,7 +7,6 @@ import { CompanyLogo } from "@/components/company/company";
 import styles from "./themes.module.css";
 import { Card, Tag, type TagTone } from "@/components/ui/primitives";
 
-/** A theme run's state in the shared words. */
 function themeStatus(status: string): [string, TagTone] {
   if (status === "completed") return ["Completed", "good"];
   if (status === "failed" || status === "cancelled") return ["Stopped", "bad"];
@@ -19,7 +18,6 @@ type Theme = { id: string; theme: string; status: string; created_at: string; sh
 const OBJECTIVES = [["growth", "Growth"], ["quality", "Quality (margins)"], ["value", "Value (earnings yield)"], ["balance_sheet", "Balance sheet (debt payback)"]] as const;
 const ROLES = [["supplier", "Suppliers (picks and shovels)"], ["operator", "Operators"], ["other", "Other"]] as const;
 
-/** Theme research: describe a theme and your objectives; past themes with their shortlists. */
 export default function ThemesPage() {
   const router = useRouter();
   const [themes, setThemes] = useState<Theme[]>([]);

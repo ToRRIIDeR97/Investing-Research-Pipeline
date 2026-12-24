@@ -4,7 +4,6 @@ import type { MouseEvent } from 'react';
 import styles from './financials.module.css';
 import { C } from "@/components/ui/palette";
 
-/** The per-row chart button. `color` is set while the row is on the chart. */
 export function ChartToggle({ name, color, disabled, reason, hint, icon = 'bars', onToggle }: {
   name: string; color: string | null; disabled?: boolean; reason?: string | null; hint?: string; icon?: 'bars' | 'line';
   onToggle: (additive: boolean, event: MouseEvent<HTMLButtonElement>) => void;

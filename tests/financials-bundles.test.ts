@@ -56,8 +56,6 @@ test('saved bundles accept sum keys with a plain-text label', () => {
   assert.equal(savedChartDefinition.safeParse({ ...base, series: [{ key: 'sm', as: 'bar', axis: 'left', label: 'x'.repeat(81) }] }).success, false);
 });
 
-// A bank income statement as filed: parts before their totals, two lines filed out of place at the
-// bottom (corporate borrowings, cost of operations), USD millions over four quarters.
 const M = 1e6;
 const line = (key: string, name: string, v: (number | null)[]): TreeInput => ({ key, name, unit: 'currency|USD', values: v.map((x) => (x === null ? null : x * M)) });
 const filed: TreeInput[] = [

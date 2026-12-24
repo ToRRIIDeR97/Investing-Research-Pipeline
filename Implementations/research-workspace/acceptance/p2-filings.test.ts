@@ -1,4 +1,3 @@
-// F-1 to F-4: which filings the library lists, and how a filing is compressed into an outline and plain text.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FILING_FORMS, compressFiling, filingForm, filingText, recentFilings, sectionText } from "../../../src/lib/research/filings/library";

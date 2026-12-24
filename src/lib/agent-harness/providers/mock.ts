@@ -78,7 +78,6 @@ function packetFromPrompt(prompt: string) {
   return {};
 }
 
-/** A synthetic framing that keeps the run's own archetypes, so mock runs compose as before. */
 function mockFraming(packet: Record<string, any>) {
   const name = packet.asset?.name || "the company";
   const current = packet.current_archetypes?.archetypes?.length ? packet.current_archetypes.archetypes : ["operating_company_core"];
@@ -119,8 +118,6 @@ function adaptiveReportResponse(packet: Record<string, any>) {
     } };
   }
   if (packet.output_contract === "report_section") {
-    // Writers return prose only (standard adaptive-3): code builds and places the exhibits. The ids cited are the
-    // ones the packet shows (reference tokens once the runtime tokenizes report packets).
     const section = packet.section_plan;
     return { section: { ...section,
       paragraphs: [
@@ -129,7 +126,6 @@ function adaptiveReportResponse(packet: Record<string, any>) {
       ], counterevidence: "The fixture cannot establish actual customer retention, competitive responses or future capital allocation.",
       implication: "Reassess the relevant operating assumptions when evidence changes; the fixture is not an investment recommendation.",
       gaps: ["Synthetic data cannot establish live investment quality."],
-      // A conclusion also returns its key reasons, citing evidence the packet shows.
       ...(Array.isArray(section.coverage) && section.coverage.includes("conclusion") ? { key_reasons: [
         { headline: "The core business funds its own growth.", explanation: "Operating cash covers reinvestment before any new capital is raised.",
           figure: "$186 million quarterly revenue", evidence_ids: evidence.slice(0, 1).map(e => e.id) },
@@ -186,7 +182,6 @@ function sourceReaderResponse(packet: Record<string, unknown>) {
       quoted_text: String(source.content_excerpt || "").slice(0, 240),
     };
   });
-  // The founder pass gets a founder fact from its first passage, as a real reader would.
   const batch = (packet.batch || {}) as Record<string, unknown>;
   const founderSource = batch.required_source_role === "founder_and_company_history" ? sources[0] : undefined;
   if (founderSource) claims.unshift({
@@ -646,7 +641,6 @@ function v3OperatingScenariosResponse(packet: Record<string, unknown>) {
 }
 
 function v3ValuationResponse(packet: Record<string, unknown>) {
-  // Operating companies: only the three valuation sets; code builds the schedules and the path. The fixture keeps the defaults.
   if (packet.output_contract === "valuation_assumptions") {
     const defaults = Array.isArray(packet.default_valuation_sets) ? packet.default_valuation_sets as Record<string, unknown>[] : [];
     return { valuation_assumptions: {
@@ -656,7 +650,6 @@ function v3ValuationResponse(packet: Record<string, unknown>) {
       source_notes: ["Synthetic fixture; not investment analysis"],
     } };
   }
-  // Deposit-funded banks: only the excess-return assumptions; the fixture keeps the code defaults.
   if (packet.output_contract === "bank_valuation_assumptions") {
     const defaults = (packet.default_bank_assumptions ?? {}) as Record<string, unknown>;
     return { bank_valuation_assumptions: {
@@ -665,7 +658,6 @@ function v3ValuationResponse(packet: Record<string, unknown>) {
       source_notes: ["Synthetic fixture; not investment analysis"],
     } };
   }
-  // Other financials: model-built equity schedules; code assembles the path, anchors and returns.
   return {
     valuation_scenario_set: {
       artifact_type: "valuation_scenario_set",
@@ -812,7 +804,6 @@ export class MockProvider implements ModelProvider {
     } else if (packet.output_contract === "team_requests") {
       response = { requests: [] };
     } else if (packet.output_contract === "team_answer") {
-      // Cite evidence or an artifact; otherwise a retrieved passage's document. Never asks for a re-run.
       const evidence_ids = ((packet.evidence as any[]) || []).slice(0, 1).map(e => e.id);
       const artifact_ids = ((packet.artifacts as any[]) || []).slice(0, 1).map(a => a.id);
       const source_ids = evidence_ids.length || artifact_ids.length ? [] : ((packet.passages as any[]) || []).slice(0, 1).map(p => p.source_id);
@@ -836,7 +827,6 @@ export class MockProvider implements ModelProvider {
         horizon_view: "Synthetic: demand compounds over the horizon.", exposure_wanted: "Synthetic: most revenue from grid equipment or services.",
         sources: ["Synthetic agency outlook"], etfs: ["GRID"] } };
     } else if (packet.output_contract === "theme_candidates") {
-      // Two overlapping lists, so agreement counts differ: PWR, HUBB and ETN are named by both.
       const c = (ticker: string, role: string, exposure: number | null, us_listed = true) => ({ ticker, name: `${ticker} synthetic`, role, exposure, us_listed, reason: `Synthetic reason for ${ticker}.` });
       response = { candidates: packet.angle === "leaders"
         ? [c("PWR", "supplier", 0.9), c("HUBB", "supplier", 0.7), c("ETN", "supplier", 0.6), c("GEV", "supplier", 0.8), c("NEE", "operator", 0.9), c("ABB", "supplier", 0.6, false)]
@@ -844,12 +834,10 @@ export class MockProvider implements ModelProvider {
     } else if (packet.output_contract === "theme_sic") {
       response = { sic_codes: [{ code: "1623", label: "Water, sewer, pipeline and power line construction" }] };
     } else if (packet.output_contract === "checklist_judgement") {
-      // One valid result per judgement item, citing the first supplied evidence when there is any.
       const first = ((packet.evidence as any[]) || [])[0]?.id;
       response = { results: ((packet.items as any[]) || []).map((item, i) => ({ id: item.id, status: i % 3 === 2 ? "unclear" : i % 3 === 1 ? "not_met" : "met",
         rationale: `Synthetic judgement of "${String(item.label ?? item.id).slice(0, 80)}" from the supplied research.`, evidence_ids: first ? [first] : [] })) };
     } else if (packet.output_contract === "research_chat") {
-      // One typed what-if when the workbench can recompute this run: two points off the base case's first-year margin.
       const workbench = packet.workbench as { available?: boolean; inputs?: { drivers?: Record<string, { fiscal_year: number; operating_margin: number }[]> } } | undefined;
       const first = workbench?.available ? workbench.inputs?.drivers?.base?.[0] : undefined;
       const scenario_proposals = first ? [{ name: "Margin squeeze", rationale: "Synthetic proposal: competition takes two points off the base case's first forecast-year operating margin.",
@@ -862,14 +850,12 @@ export class MockProvider implements ModelProvider {
     } else if (request.agentName === "valuation-analyst") {
       response = v3ValuationResponse(packet);
     } else if (request.agentName === "asset-analyst") {
-      // Route on the explicit output_contract discriminator (set by stage-specific handlers).
       const contract = packet.output_contract as string | undefined;
       if (contract?.startsWith("company_genesis")) {
         response = v3CompanyGenesisResponse(packet);
       } else if (contract === "historical_diagnosis") {
         response = v3HistoricalDiagnosisResponse(packet);
       } else if (contract?.startsWith("business_process_analysis")) {
-        // The three business calls (segments, flow, competition) get the full fixture; the handler keeps the keys each owns.
         response = v3BusinessProcessResponse(packet);
       } else if (contract?.startsWith("moat_analysis")) {
         response = v3MoatResponse(packet);
@@ -880,12 +866,10 @@ export class MockProvider implements ModelProvider {
       } else if (contract === "asset_valuation") {
         response = v3ValuationResponse(packet);
       } else if (contract?.startsWith("decision_synthesis")) {
-        // Both decision calls (thesis, registers) get the full fixture; the handler keeps the keys each call owns.
         response = v3DecisionResponse(packet);
       } else if (contract === "ai_reviewer") {
         response = STATIC["research-reviewer"];
       } else {
-        // Fall back to generic analyst response for unrecognized contracts
         response = analystResponse(packet);
       }
     }

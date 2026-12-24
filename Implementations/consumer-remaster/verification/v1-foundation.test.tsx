@@ -1,4 +1,3 @@
-// V1 (P1): boundaries the acceptance set doesn't touch.
 import "./v-support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

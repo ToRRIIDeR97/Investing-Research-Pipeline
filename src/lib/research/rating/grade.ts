@@ -1,15 +1,5 @@
-/**
- * Valuation grade bands, ported from Pragma's PragValue deviation-band system
- * (`pragma-web/api/app/services/pulsevalue.py`, DEVIATION_BAND_CUTOFFS and _compute_pq_deviation_band).
- *
- * Deviation is price over value, less one: negative means the stock trades below its value. The valuation
- * grade scales it by the square root of confidence; the combined grade adds bull/bear asymmetry and a
- * macro credit term with Pragma's weights (0.55, 0.25, 0.20).
- */
-
 export type Grade = "A+" | "A" | "A-" | "B+" | "B" | "B-" | "C+" | "C" | "C-" | "D" | "F";
 
-/** Bands in order; a deviation belongs to the first band whose `below` is strictly greater. F is open-ended. */
 export const GRADE_BANDS: ReadonlyArray<{ grade: Grade; below: number | null; label: string }> = [
   { grade: "A+", below: -0.4, label: "Deep discount" },
   { grade: "A", below: -0.25, label: "Significant discount" },
@@ -34,16 +24,11 @@ export function gradeLabel(grade: Grade): string {
   return GRADE_BANDS.find((band) => band.grade === grade)!.label;
 }
 
-/** (price / value − 1) × √(confidence / 100); 0 when price or value is 0. */
 export function adjustedDeviation(price: number, baseValue: number, confidence: number): number {
   if (!price || !baseValue) return 0;
   return (price / baseValue - 1) * Math.sqrt(confidence / 100);
 }
 
-/**
- * 0.55 × adjusted deviation + 0.25 × asymmetry + 0.20 × macro. Asymmetry rewards more upside to bull than
- * downside to bear (capped at ±0.30); macro is −0.10 × the credit z-score clamped to ±2, or 0 without one.
- */
 export function compositeDeviation(input: { adjustedDeviation: number; price: number; bear: number; bull: number; creditZ: number | null }): number {
   const { price } = input;
   const bearReturn = price > 0 ? input.bear / price - 1 : 0;

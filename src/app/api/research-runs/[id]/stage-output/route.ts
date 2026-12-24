@@ -3,12 +3,6 @@ import { pipelineSql } from "@/db/pipeline-sql";
 import { stageOutput } from "@/lib/agents/staging";
 import { handleApiError, createdResponse, ApiError, readJson } from "@/lib/api/errors";
 
-/**
- * POST /api/research-runs/:id/stage-output
- * Stage an agent output for validation before promotion to final tables.
- * §29: stageAgentOutput domain command.
- * §9.2: agent output → staging record → schema validation → accept/reject → final table
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -18,7 +12,6 @@ export async function POST(
     const body = await readJson(request);
     const sql = pipelineSql();
 
-    // Find the current running stage
     const stages = await sql`
       SELECT id FROM research_stages
       WHERE research_run_id = ${runId} AND status = 'running'
@@ -29,7 +22,6 @@ export async function POST(
     }
     const stageId = stages[0].id;
 
-    // Find or create a task for this stage
     let taskId = body.task_id;
     if (!taskId) {
       const tasks = await sql`

@@ -1,6 +1,3 @@
-// Worker-visible acceptance tests for Implementations/pipeline-simplification (AC-2, AC-3, AC-8).
-// Run: npx tsx --test Implementations/pipeline-simplification/acceptance/advisory-review.test.ts
-// Expectations come from implementation.md, not from the implementation. Don't weaken or skip them.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEPTH_CHECKS } from "../../../src/lib/research/reporting/depth";
@@ -8,8 +5,6 @@ import { composeDraft, draftDocument, reviewDraftedReport, type CompositionActio
 import { Outline, Section } from "../../../src/lib/research/reporting/contracts";
 import { fingerprint } from "../../../src/lib/research/reporting/report";
 import { evaluateQualityGates } from "../../../src/lib/workflow/quality-gates";
-
-// ---------- Fixture: a three-chapter draft written by fake actions ----------
 
 const sp = (id: string, coverage: string[]) => ({ id, title: `${id} title`, purpose: "Explain", coverage, artifact_ids: [] as string[] });
 const input = { asset_name: "Fixture", cutoff: "2026-01-01", is_test: true, artifacts: [], evidence: [], required_coverage: ["conclusion", "business", "valuation", "downside"] };
@@ -74,8 +69,6 @@ async function drafted() {
   return { db, draft, reload, log: { writes: 0, reviews: 0, reworks: 0 } as Log };
 }
 
-// ---------- AC-2 / AC-3: one review, no rewrite, no rework ----------
-
 test("AC-2, AC-3: a needs_more_work review with severe, research-gap and rework findings is reviewed once, rewritten never, reworked never", async () => {
   const { db, draft, reload, log } = await drafted();
   const findings = [finding("a", "Thin a.", "writing", "critical"), finding("b", "Valuation broken.", "analysis_rework", "critical", { owner_stage: "asset_valuation" }),
@@ -107,8 +100,6 @@ test("AC-2: a passing review with only minor findings is not rewritten either", 
   assert.deepEqual(log, { writes: 0, reviews: 1, reworks: 0 });
   assert.equal(result.document.content_hash, draft.document.content_hash);
 });
-
-// ---------- AC-8: the review verdict doesn't block completion; a missing review does ----------
 
 const reviewTask = (verdict: string) => ({ task_type: "ai_review", status: "completed", output_json: { review_verdict: verdict } });
 const outcome = (tasks: any[]) => evaluateQualityGates({ run: { run_type: "deep_dive" }, tasks }).missingCoverage;

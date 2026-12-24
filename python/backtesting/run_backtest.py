@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Local Research OS backtest runner.
-
-The generated strategy is intentionally narrow: it can define
-generate_signals(prices, params), import pandas/numpy, and return a signal
-column. Data access, artifact writing, and point-in-time checks stay here.
-
-Two phases (#11): `fetch` downloads prices with network access and runs no
-strategy code; `run` executes the strategy inside the caller's OS sandbox
-(no network, writes only to the backtest directory) on the fetched CSVs.
-"""
 
 from __future__ import annotations
 
@@ -62,7 +52,6 @@ def date_only(value: str | None) -> str | None:
 
 
 def rel_path(path: Path, storage_root: Path) -> str:
-    """Repository-relative path (storage/backtests/...). Never uses the cwd, which the sandbox can't read."""
     return os.path.relpath(path, storage_root.parent.parent).replace(os.sep, "/")
 
 
@@ -108,7 +97,7 @@ def download_prices(
     if cutoff_date and effective_end > cutoff_date:
         effective_end = cutoff_date
 
-    import yfinance as yf  # only the fetch phase, which runs no strategy code, needs the network
+    import yfinance as yf
 
     exclusive_end = (
         datetime.fromisoformat(effective_end) + timedelta(days=1)
@@ -230,7 +219,6 @@ def compute_metrics(
 
 
 def storage_root(config: dict[str, Any]) -> Path:
-    """Absolute storage/backtests path from the config, or the one beside this runner."""
     default = Path(__file__).resolve().parents[2] / "storage" / "backtests"
     return Path(config.get("storage_root") or default).resolve()
 
@@ -249,7 +237,6 @@ def price_paths(output_dir: Path) -> tuple[Path, Path]:
 
 
 def fetch(config: dict[str, Any]) -> None:
-    """Download asset and benchmark prices to CSV. Runs no model-written code."""
     asset_path, benchmark_path = price_paths(checked_output_dir(config))
     asset_path.parent.mkdir(parents=True, exist_ok=True)
     window = (config["start_date"], config.get("end_date"), config.get("market_data_cutoff_at"))
@@ -263,7 +250,6 @@ def read_prices(path: Path) -> "pd.DataFrame":
 
 
 def limit_resources(config: dict[str, Any]) -> None:
-    """CPU-time, memory and file-size limits for the strategy. Memory is enforced on Linux, not on macOS."""
     import resource
 
     limits = {
@@ -286,9 +272,6 @@ def run(config: dict[str, Any], fetched: bool = False) -> dict[str, Any]:
     symbol = config["symbol"]
     benchmark_symbol = config.get("benchmark_symbol")
     asset_path, benchmark_path = price_paths(output_dir)
-    # Both series are read before strategy code runs, so it can't rewrite the CSVs first. It runs
-    # in this process, though, and can still reach these frames or patch the code below: the
-    # sandbox protects the host, not the integrity of the results.
     prices = read_prices(asset_path)
     benchmark_prices = read_prices(benchmark_path) if benchmark_symbol else None
 

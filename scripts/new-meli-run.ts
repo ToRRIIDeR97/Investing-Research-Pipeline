@@ -33,8 +33,8 @@ const sql = postgres(process.env.DATABASE_URL!);
 
 async function main() {
   const runId = crypto.randomUUID();
-  const assetId = "326e7eec-50ae-40dc-b334-b9b74e1b965e"; // MercadoLibre, Inc.
-  const profileId = "917d1675-67d1-4dc3-bae6-69e9681c437c"; // Operating Company
+  const assetId = "326e7eec-50ae-40dc-b334-b9b74e1b965e";
+  const profileId = "917d1675-67d1-4dc3-bae6-69e9681c437c";
   const profileVersion = 1;
   const cutoffAt = process.env.RESEARCH_ACCEPTANCE_CUTOFF_AT || new Date().toISOString();
 
@@ -61,7 +61,6 @@ async function main() {
   let result = await runSystemResearchPipeline(runId);
   console.log("Initial Result:", JSON.stringify(result, null, 2));
 
-  // Loop to approve research plan and continue the pipeline
   let iterations = 0;
   while (result.status === "waiting_for_human" && iterations < 5) {
     iterations++;
@@ -79,7 +78,6 @@ async function main() {
     }
   }
 
-  // Query final run status and stats
   const [run] = await sql`SELECT status, actual_cost_usd, failure_reason FROM research_runs WHERE id = ${runId}`;
   console.log("\nFinal Run Details:");
   console.log(`Status: ${run.status}`);

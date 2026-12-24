@@ -1,18 +1,3 @@
-/**
- * npm run eval:score: score stored research runs with code checks and depth probes. SELECT-only (the
- * connection is opened read-only) and no model calls, so it may run against the live dev database.
- *
- *   npm run eval:score -- <run-id>            score one run; its eval case is found by asset
- *   npm run eval:score -- --case META         score the case's first baseline run
- *   npm run eval:score -- --all               every case
- *   npm run eval:score -- --stability META    compare the case's baseline runs (per-case CV, model choices)
- *   npm run eval:score -- --latest            each case's newest completed or approved v3 run (--case META for one)
- *   npm run eval:score -- --check             the trend in evals/scores.csv; exits 1 when a case regressed
- *   --no-write                                print only; by default results go to evals/results/ and evals/scores.csv
- *
- * After a change: score the latest runs (--latest), then --check, and quote the rows in the PR.
- * DATABASE_URL comes from the environment, then .env.local. --check reads only evals/scores.csv and needs none.
- */
 import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,13 +27,11 @@ function loadEnvFile(fileName: string) {
 }
 
 const command = parseScoreArgs(process.argv.slice(2));
-// --check needs no environment; every other mode reads .env.local first, as before.
 if (command.mode !== "check") loadEnvFile(".env.local");
 const write = "write" in command && command.write;
 const SET_PATH = resolve(process.cwd(), "evals", "eval-set.json");
 const SCORES_PATH = resolve(process.cwd(), "evals", "scores.csv");
 const cases: EvalCase[] = JSON.parse(readFileSync(SET_PATH, "utf8")).cases;
-// Opened on first use, so --check never reads .env.local for it or opens a connection.
 let client: Sql | undefined;
 function db(): Sql {
   if (client) return client;
@@ -84,7 +67,6 @@ async function score(runId: string, evalCase?: EvalCase) {
   };
 }
 
-/** JD-type issuers: statement capture must cover enough quarters before a depth score means anything. */
 function coverageStress(snapshot: RunSnapshot, evalCase: EvalCase) {
   const pack = latest(snapshot.artifacts, "financial_analytics");
   const quarters = Array.isArray(pack?.quarterly?.rows) ? pack.quarterly.rows.length : 0;
@@ -103,7 +85,6 @@ function record(result: Scored) {
   const row = [result.scoring_commit, result.case ?? "", result.run_id, result.run_created_at, result.cutoff, result.summary.checks_passed,
     result.summary.checks_applicable, result.summary.probes_flagged, result.summary.probes_total, result.summary.traits_present,
     result.summary.traits_total, value("figure_trace"), value("reader_leaks"), value("effective_verdict"), result.summary.human_rating_mean ?? "", result.scored_at].join(",");
-  // One row per run per scoring commit: a re-score on the same commit replaces its row.
   const lines = existsSync(SCORES_PATH) ? readFileSync(SCORES_PATH, "utf8").split(/\r?\n/).filter(Boolean).slice(1) : [];
   const kept = lines.filter((line) => !line.startsWith(`${result.scoring_commit},${result.case ?? ""},${result.run_id},`));
   writeFileSync(SCORES_PATH, [CSV_HEADER, ...kept, row].join("\n") + "\n");
@@ -120,7 +101,6 @@ function print(result: Scored) {
   console.log(`  traits absent: ${result.traits.filter((t) => !t.present).map((t) => t.id).join(", ") || "none"}`);
 }
 
-/** --check: the trend in evals/scores.csv. Reads that file only and writes nothing; exits 1 when a case regressed. */
 function check() {
   const trend = scoreTrend(parseScores(existsSync(SCORES_PATH) ? readFileSync(SCORES_PATH, "utf8") : ""));
   if (!trend.length) console.log("No scored runs in evals/scores.csv");
@@ -128,7 +108,6 @@ function check() {
   if (trend.some((c) => c.regressed)) process.exitCode = 1;
 }
 
-/** --latest: each case's newest pipeline-v3 run that is completed or approved, the rule lineage uses for a prior run. */
 async function latestTargets(only?: string) {
   const selected = only ? cases.filter((c) => c.id === only) : cases;
   if (only && !selected.length) throw new Error(`No eval case ${only}`);
@@ -163,7 +142,6 @@ async function main() {
     : command.mode === "all" ? cases.flatMap((c) => c.baseline_runs.length ? [{ runId: c.baseline_runs[0], evalCase: c }] : [])
     : command.mode === "case" ? caseTarget(command.caseId)
     : command.runIds.map((runId) => ({ runId }));
-  // --latest with no scored run is not an error: each case already printed "no run yet".
   if (command.mode !== "latest" && !targets.length) throw new Error(SCORE_USAGE);
   if (command.mode === "all") for (const c of cases.filter((x) => !x.baseline_runs.length)) console.log(`\n${c.id}: no run yet (${c.role})`);
   for (const target of targets) {

@@ -1,4 +1,3 @@
-/** Resolve the projection's own denominator in millions; never invent one. */
 export function projectionSharesInMillions(balance: Record<string, any>, reportedMillions: number): number {
   const equity = Number(balance.equity_base ?? balance.equity_usd_millions?.base);
   const bookValue = Number(balance.book_value_per_share_base ?? balance.book_value_per_diluted_share?.base);

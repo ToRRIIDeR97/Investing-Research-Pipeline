@@ -36,7 +36,6 @@ test('segment mix stacks segments of one metric from stored observations', () =>
   assert.equal(chart.unit, 'USD millions');
   assert.deepEqual(chart.points.map(p => p.values), [[90, 10], [110, 10], [138, 12]]);
   assert.equal(chart.points[0].exact[0], '90,000,000 USD');
-  // Stacking with the consolidated total, or a negative segment, would mislead.
   assert.throws(() => build({ kind: 'series', ...base, ...observed, stacked: true, lines: [line('Total', 'revenue'), line('Apps', 'revenue', 'apps')] }), /without the consolidated total/);
   assert.throws(() => build({ kind: 'series', ...base, ...observed, stacked: true, lines: [line('Labs', 'operating_income', 'labs'), line('Apps', 'revenue', 'apps')] }), /one metric/);
   assert.throws(() => build({ kind: 'series', ...base, ...observed, stacked: false, lines: [line('A', 'revenue'), line('B', 'revenue')] }), /Duplicate/);
@@ -56,11 +55,9 @@ test('a margin is divided in code and missing inputs stay missing', () => {
 
 test('scenario charts read bear, base and bull from the stored sets', () => {
   const value = build({ kind: 'scenarios', ...base, artifact_id: 'val', metric: 'value_per_share', unit: '' });
-  // Today's value per share from the stored method inputs, not the terminal-year anchors (80 / 100 / 130).
   const today = (cash: number) => (cash / 1.1 + cash / 1.21 + 1000 / 1.21 - 50) / 10;
   assert.deepEqual(value.points.map(p => p.period), ['Bear', 'Base', 'Bull']);
   value.points.forEach((p, i) => assert.ok(Math.abs(p.values[0]! - today([50, 60, 70][i])) < 1e-9));
-  // The scenario bars and the bridge give the same base value per share.
   const bridge = build({ kind: 'valuation_bridge', ...base, artifact_id: 'val', scenario: 'base' });
   assert.ok(bridge.notes[1].includes(`gives ${value.points[1].values[0]!.toLocaleString('en-US', { maximumFractionDigits: 2 })} USD a share today`));
   assert.deepEqual(value.reference, { label: 'Current price', value: 95 });
@@ -83,7 +80,6 @@ test('the valuation bridge is recalculated from the stored method inputs', () =>
   assert.deepEqual(chart.points.map(p => p.period), ['Forecast cash flows, discounted', 'Terminal value, discounted', 'Enterprise value', 'Net debt and leases', 'Equity value']);
   assert.ok(Math.abs(chart.points[2].values[0]! - (pv + tv)) < 1e-9);
   assert.ok(Math.abs(chart.points[4].values[0]! - (pv + tv - 50)) < 1e-9);
-  // The net-debt step hangs down from enterprise value.
   assert.ok(Math.abs(chart.points[3].base! - (pv + tv - 50)) < 1e-9);
   assert.match(chart.notes[1], /10 million diluted shares/);
 });

@@ -1,17 +1,9 @@
-/**
- * Quarterly statements from foreign-issuer earnings releases (6-K Ex-99.1), which carry no inline XBRL (RQ-SRC-2).
- * The HTML is untrusted: it is read with one linear tag scan (scanTags), with caps on size, tables, rows and cells,
- * and only labelled numeric cells under a recognised date and currency header become facts. Convenience-translation
- * columns (US$ beside RMB) are dropped. The output is FilingTable[], so statementObservations, coverage and the
- * analytics pack treat release figures like filed statements.
- */
 import { scanTags, dropComments, dropElements } from "@/lib/html-scan";
 import type { FilingFact, FilingSource, FilingTable, StatementKind } from "./filing-statements";
 
 const MAX_HTML = 4_000_000, MAX_TABLES = 120, MAX_ROWS = 150, MAX_CELLS = 40;
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const DATE = /^(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),\s*(\d{4})$/i;
-/** Reporting-currency tokens in release headers; anything else (US$, HK$ translations) is a convenience column. */
 const CURRENCY: Record<string, string> = { rmb: "CNY", "rmb'000": "CNY", hk$: "HKD", "us$": "USD", usd: "USD", "nt$": "TWD", "₩": "KRW", "r$": "BRL", "€": "EUR", eur: "EUR" };
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”" };
@@ -25,7 +17,6 @@ const clean = (text: string) => decode(text).replace(/[ \s]+/g, " ").trim();
 
 type RawTable = { index: number; before: string; rows: string[][] };
 
-/** Tables as rows of non-empty cell texts, with the text before each table, in one pass over the tags. */
 export function scanTables(html: string): RawTable[] {
   const source = dropElements(dropComments(html.slice(0, MAX_HTML)), ["script", "style"]);
   const tables: RawTable[] = [];
@@ -56,7 +47,6 @@ export function scanTables(html: string): RawTable[] {
   return tables;
 }
 
-/** "(1,234" then ")" is -1234; "—" is null. Returns null for non-numeric text. */
 function numericCells(cells: string[]): (number | null)[] | null {
   const out: (number | null)[] = [];
   for (let i = 0; i < cells.length; i++) {
@@ -74,7 +64,6 @@ function numericCells(cells: string[]): (number | null)[] | null {
 
 type Column = { end: string; periodicity: "quarterly" | "annual" | "ytd" | "instant"; months: number; currency: string };
 
-/** Header rows: a period phrase row, a date row and a currency row, read into one entry per value column. */
 function headerColumns(rows: string[][]): { columns: Column[]; dataStart: number } | null {
   let phrases: string[] = [], dates: string[] = [], currencies: string[] = [];
   for (let i = 0; i < Math.min(rows.length, 8); i++) {
@@ -99,7 +88,6 @@ function headerColumns(rows: string[][]): { columns: Column[]; dataStart: number
   return null;
 }
 
-/** Release line labels mapped to US-GAAP concepts, so the metric catalogue and analytics read them; others stay custom. */
 const PL = "(?:income|loss)(?:\\/(?:income|loss))?";
 const CASH = "net cash (?:provided by|used in)(?:\\/(?:provided by|used in))?";
 const CONCEPTS: [RegExp, string, boolean?][] = [
@@ -113,7 +101,6 @@ const CONCEPTS: [RegExp, string, boolean?][] = [
   [/^cash and cash equivalents$/, "CashAndCashEquivalentsAtCarryingValue"], [/^short-term investments$/, "ShortTermInvestments"],
   [/^accounts receivable, net\b/, "AccountsReceivableNetCurrent"], [/^inventories, net$/, "InventoryNet"],
   [/^property, equipment and software, net$/, "PropertyPlantAndEquipmentNet"], [/^total assets$/, "Assets"],
-  // Equity-method stakes are non-operating assets the bridge adds (long_term_investments), as for META's non-marketable equity.
   [/^investments? in equity (?:investees|method investees)$/, "EquityMethodInvestments"],
   [/^short-term (?:borrowings|debts?)$/, "ShortTermBorrowings"], [/^accounts payable$/, "AccountsPayableCurrent"],
   [/^long-term (?:borrowings|debts?)$/, "LongTermDebtNoncurrent"], [/^total liabilities$/, "Liabilities"],
@@ -124,7 +111,6 @@ const CONCEPTS: [RegExp, string, boolean?][] = [
   [new RegExp(`^${CASH} operating activities$`), "NetCashProvidedByUsedInOperatingActivities"],
   [new RegExp(`^${CASH} investing activities$`), "NetCashProvidedByUsedInInvestingActivities"],
   [new RegExp(`^${CASH} financing activities$`), "NetCashProvidedByUsedInFinancingActivities"],
-  // Release capex lines are negative outflows; the us-gaap payment concept is a positive amount.
   [/^(?:less: )?capital expenditures(?:, net of related sales proceeds)?$/, "PaymentsToAcquireProductiveAssets", true],
 ];
 const normalizeLabel = (label: string) => label.toLowerCase().replace(/[’']/g, "'").replace(/\s*\(\d+\)/g, "").replace(/\*+$/, "").replace(/\s+/g, " ").trim();
@@ -150,13 +136,8 @@ function startOf(end: string, months: number) {
   return start.toISOString().slice(0, 10);
 }
 
-/** reportingCurrency defaults to the first value column's currency (releases show the reporting currency first, translations after). */
 export interface ReleaseOptions { reportingCurrency?: string; yearEndMonth?: number; scale?: number }
 
-/**
- * Statement tables from one earnings release. Values are in millions unless the heading says otherwise; per-share
- * sections are skipped. Segment tables become facts on press:<Segment>Member dimensions.
- */
 export function extractReleaseStatements(html: string, source: FilingSource, options: ReleaseOptions): FilingTable[] {
   const yearEndMonth = options.yearEndMonth ?? 12;
   const out: FilingTable[] = [];
@@ -175,9 +156,7 @@ export function extractReleaseStatements(html: string, source: FilingSource, opt
       const values = numericCells(rest);
       if (!values || values.length !== header.columns.length || perShare) continue;
       const name = normalizeLabel(label);
-      // A segment section runs from its "Net revenues:" or "... from operations:" header to its total line.
       if (kind === "segment" && /^total/.test(name)) { section = ""; continue; }
-      // Segments are the lines of the revenue section; later sections count only those names, not reconciling items.
       const isRevenueSection = /net revenues/.test(section);
       if (kind === "segment" && isRevenueSection && !/eliminations|unallocated/.test(name)) segmentNames.add(name);
       const segment = kind === "segment" && section && segmentNames.has(name) ? label.replace(/\*+$/, "").trim() : null;
@@ -185,8 +164,6 @@ export function extractReleaseStatements(html: string, source: FilingSource, opt
         ? (segment && /net revenues/.test(section) ? ["Revenues"] : segment && /from operations/.test(section) ? ["OperatingIncomeLoss"] : null)
         : CONCEPTS.find(([pattern]) => pattern.test(name.replace(/[()]/g, "")))?.slice(1) as [string, boolean?] | undefined;
       if (kind === "segment" && !mapped) continue;
-      // A balance-sheet line that appears under both current and non-current headings (JD's "Unsecured senior notes")
-      // keeps the two apart, or one would replace the other as the same fact.
       const side = kind === "balance" ? (/^non-current|^noncurrent/.test(section) ? "_non_current" : /^current/.test(section) ? "_current" : "") : "";
       const concept = mapped ? `us-gaap:${mapped[0]}` : `press:${slug(label)}${side}`;
       const cells = header.columns.map((column, i) => {
@@ -203,7 +180,6 @@ export function extractReleaseStatements(html: string, source: FilingSource, opt
     }
     if (!rows.length) continue;
     const latest = header.columns.map((c) => c.end).sort().at(-1)!;
-    // A statement continued on the next page repeats its heading: one table, so balance checks see every line.
     const previous = out.at(-1);
     if (previous && previous.statement === kind && previous.period_end === latest) { previous.rows.push(...rows); continue; }
     const { fiscal_year, fiscal_quarter } = fiscal(latest, yearEndMonth);
@@ -214,7 +190,6 @@ export function extractReleaseStatements(html: string, source: FilingSource, opt
   return out;
 }
 
-/** An earnings release, judged from its opening text: "<Issuer> announces ... quarter ... results". */
 export function isResultsRelease(text: string): boolean {
   const head = clean(text.slice(0, 20_000).replace(/<[^<>]*>/g, " ")).slice(0, 3000);
   return /announces\s+(?:unaudited\s+)?(?:(?:first|second|third|fourth)\s+quarter|q[1-4]|quarterly|interim|full[- ]year|annual|fiscal)[^.]{0,80}results/i.test(head)
@@ -222,10 +197,6 @@ export function isResultsRelease(text: string): boolean {
 }
 
 const WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, fifty: 50, hundred: 100 };
-/**
- * Ordinary shares per ADS from release or 20-F text ("each ADS representing two Class A ordinary shares",
- * "one ADS represents 0.5 ordinary share"). Null when the text states none or several different ratios.
- */
 export function depositaryRatioFromText(text: string): number | null {
   const plain = clean(text.replace(/<[^<>]*>/g, " ")).slice(0, 2_000_000);
   const found = new Set<number>();
