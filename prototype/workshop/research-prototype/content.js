@@ -1,0 +1,42 @@
+// The SoFi report of 18 November 2026, rewritten in plain words. Numbers are unchanged; the price is the 23 December close.
+const SEC = 'https://www.sec.gov/Archives/edgar/data/1818874/';
+const DOC = { q3: ['10-Q, Q3 2026', SEC + '000181887426000070/sofi-20260930.htm', '5 Nov 2026'], q3r: ['Results release, Q3 2026', SEC + '000181887426000065/a2026q3earningsrelease.htm', '27 Oct 2026'], q2: ['10-Q, Q2 2026', SEC + '000181887426000054/sofi-20260630.htm', '6 Aug 2026'], q2r: ['Results release, Q2 2026', SEC + '000181887426000050/a2026q2earningsrelease.htm', '29 Jul 2026'], pres: ['Investor presentation, Q2 2026', 'https://s27.q4cdn.com/749715820/files/doc_financials/2026/q2/2026-Q2-Investor-Presentation.pdf', '29 Jul 2026'], q1: ['10-Q, Q1 2026', SEC + '000181887426000037/sofi-20260331.htm', '7 May 2026'], k: ['10-K, 2025', SEC + '000181887426000013/sofi-20251231.htm', '17 Feb 2026'], fred: ['US Treasury yields, FRED', 'https://fred.stlouisfed.org/series/DGS10', '18 Nov 2026'] };
+// [claim, document, topic]
+const CLAIMS = [
+  ['The core capital ratio of the holding company fell from 22.8% to 16.9% in nine months.', 'q3', 'Capital'],
+  ['Total loans rose from $38.0bn to $53.7bn over the same nine months.', 'q3', 'Capital'],
+  ['The bank’s own core capital ratio is 14.9%. It needs 6.5% to count as well capitalised.', 'q3', 'Capital'],
+  ['SoFi generally couldn’t pay dividends on its capital instruments under current Federal Reserve policy.', 'q3', 'Capital'],
+  ['Operations used $6.2bn of cash in the first half of 2026, against $1.4bn a year earlier, mainly because loans were made faster than they were sold.', 'q2', 'Cash'],
+  ['Operations used $3.7bn of cash in 2025, $1.1bn in 2024 and $7.2bn in 2023.', 'k', 'Cash'],
+  ['Net income was $241m in Q3 2026, against $139m a year earlier.', 'q3r', 'Profit'],
+  ['Net interest income rose 52% in a year to $788m in Q2 2026.', 'q2r', 'Profit'],
+  ['The lending margin was 5.98% in Q2 2026.', 'q2r', 'Profit'],
+  ['Deposits cost 1.56 points less than warehouse borrowing, which saves about $713m a year.', 'q2r', 'Profit'],
+  ['Loans written off ran at 1.62% a year in Q3 2026, down 0.28 points on the year.', 'q3', 'Credit'],
+  ['Loans written off were 2.07% in 2025, down from 2.63% in 2024.', 'k', 'Credit'],
+  ['Card losses ran at 6.68% a year in Q1 2026, down from 10.89%.', 'q1', 'Credit'],
+  ['Loan losses 10% higher than expected would cut pre-tax profit by $258m over a year.', 'q3', 'Credit'],
+  ['Technology Platform profit fell from $48m in Q4 2025 to $12m in Q2 2026.', 'pres', 'Technology'],
+  ['The 10-year US Treasury yield was 5.12% on 16 November 2026.', 'fred', 'Valuation'],
+];
+const HEADLINE = 'At $13.31, SoFi costs more than even our best case says it’s worth';
+const LEAD = 'Profit is growing fast, but growth is using up bank capital and issuing new shares faster than it produces cash. We value a share at $1.13 today.';
+const cite = n => `<button class="cite" data-cite="${n}" aria-label="Source: ${DOC[CLAIMS[n][1]][0]}">${[...new Set([0, 4, 6, 10, n])].indexOf(n) + 1}</button>`;
+const REASONS = [
+  ['Growth is using up capital and shares', '22.8% → 16.9%', 'core capital ratio in nine months', `Loans rose from $38.0bn to $53.7bn in nine months, which pulled the core capital ratio down from 22.8% to 16.9%.${cite(0)} Shares outstanding are up 7.6% in a year, and stock pay equals 39% of net income.`],
+  ['Profit isn’t turning into cash', '−$8.8bn', 'free cash flow in 12 months', `Net income over the last 12 months was $738m, but free cash flow was −$8.8bn in the 12 months to June, the latest available. Most of the gap is loans made faster than they were sold.${cite(4)} It could reverse if those sales catch up. It hasn’t yet.`],
+  ['Returns are below what shareholders need', '8.7% vs 13.1%', 'earned against required', 'SoFi earns about 8.7% on the capital invested in it, against a 13.1% cost of equity. Treat the gap as a guide: it rests on a risk measure we couldn’t verify.']];
+const OTHER = [['Capital is well above the minimum', 'The bank holds 14.9%, against the 6.5% it needs.'], ['Credit is improving', `Loans written off fell from 2.63% in 2024 to 1.62% in Q3 2026.${cite(10)}`], ['Lending income is growing fast', `Net interest income was $929m in Q3 2026, up 59% in a year, and net income rose 73%.${cite(6)}`]];
+// [signal, now, bear case, base case, bull case, position of now 0-100 (right is better), base band, verdict]
+const WATCH = [['Core capital ratio', '16.9%', '10%', '14.5% to 17%', '16.9%', 96, [65, 100], 'Top of the expected range', 'good'], ['Loans written off', '1.62%', '2.5%', '1.6% to 2.1%', '1.5%', 88, [40, 90], 'In line', ''], ['Lending margin', '5.98%', '5%', '5.5% to 6.2%', '6.2%', 82, [42, 100], 'In line', ''], ['Card losses', '6.68%', '9%', '6% to 8%', '5.5%', 66, [29, 86], 'In line', ''], ['Diluted shares', '1.30bn', '1.40bn', '1.30bn to 1.36bn', '1.30bn', 97, [40, 100], 'Best case so far', 'good']];
+const RISKS = [
+  ['Profit never becomes cash for shareholders', 70, 4, 'Loans keep growing faster than they’re sold, so reported profit stays locked up in the business.', 'Free cash flow stays below net income for four quarters running.'],
+  ['Growth keeps using up capital and issuing shares', 60, 4.5, 'More loans need more bank capital. Each point of extra capital held back takes about $0.33 off the value of a share.', 'New shares are issued in a profitable year.'],
+  ['Card and personal loan losses rise', 45, 4, 'Cards are now 40% of loans held for investment, up from 28%. A 10% rise in losses costs about $258m of pre-tax profit.', 'Losses rise above the expected range for two quarters.'],
+  ['Deposits cost more, squeezing the margin', 40, 4, 'Net interest income is the largest source of earnings, and we couldn’t compare SoFi’s deposit rates with the market.', 'Deposit rates stay close to the market while the margin falls.']];
+const OPEN = [['Are SoFi’s deposits really cheaper than the market?', 'We only have a comparison with its own warehouse borrowing. We’d need the national deposit survey and rivals’ rates.'], ['Does the technology platform make money after all costs?', 'Its profit before shared costs fell from $48m to $12m a quarter. SoFi doesn’t show the figure after them.'], ['Can it grow without issuing more shares?', 'It sold $3.2bn of new shares in 2025. We’d need three years of bank capital reports to test this.'], ['Do members really buy more over time?', 'Products per member rose from 1.47 to 1.56 in a year, but SoFi doesn’t report how many members have just one.'], ['Are the loans it sells priced to cover losses?', 'Loan sale prices against expected losses aren’t disclosed.'], ['How does it compare with Nu, Ally, Affirm and Chime?', 'Not comparable yet. Their filings weren’t checked for this report.']];
+const BIZ = [['Total net revenue', 'rev'], ['Net interest income', 'nii'], ['Net income', 'ni'], ['Total deposits', 'dep'], ['Cash from operations', 'ocf']];
+const ASKS = { 'Why is it worth so little?': 'To keep growing loans, SoFi has to hold back more capital than it earns until 2030. That shortfall is worth $3.93 a share today. It comes off the $5.06 that the later payoff is worth, which leaves $1.13.', 'What would change your mind?': 'Profits that turn into cash while the core capital ratio stays between 14.5% and 17%. The clearest sign would be four quarters where free cash flow keeps up with net income.', 'What’s the strongest argument against you?': 'Capital is well above the minimum, credit losses are falling and net income rose 73% in a year. If loan sales catch up with loans made, the cash gap could close quickly.', 'How sure are you?': 'Not very. Confidence is low because key questions are open, including deposit costs against the market and the technology platform’s real profit. The risk measure behind the 13.1% discount rate isn’t verified either.' };
+// The app's own Quant results, read from the running app on 24 December 2026.
+const QUANT = { AAPL: { grade: 'C−', view: 'Priced above fair value', bear: 214.65, base: 285.74, bull: 350.83, how: 'Operating companies: normal operating profit against what the whole business costs to buy', trend: '8 of 9 trend conditions met', chg: '+0.4%' }, SOFI: { grade: 'B−', view: 'Around fair value', bear: 7.17, base: 13.98, bull: 19.96, how: 'Banks: tangible assets, and whether returns beat the cost of shareholders’ money', trend: '0 of 9 trend conditions met', chg: '−19.8%' } };
