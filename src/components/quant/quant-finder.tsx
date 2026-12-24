@@ -8,6 +8,7 @@ import type { FinderSnapshot } from "@/lib/quant/directory";
 import { WatchlistSection } from "@/components/watchlist/watchlist";
 import { Sparkline } from "./quant-charts";
 import { Grades, QuantSearch, quantHref } from "./quant-search";
+import { Fold } from "@/components/ui/fold";
 import { QuantExplainer } from "./quant-explainer";
 import { formatMoney, QuantCurrency } from "./money";
 import styles from "./finder.module.css";
@@ -65,8 +66,8 @@ export function QuantFinder() {
     </section>
 
     <section className={styles.explain} aria-label="What the Quant page shows">
-      <Card title="PragValue"><QuantExplainer kind="value" /></Card>
-      <Card title="PragTrend"><QuantExplainer kind="trend" /></Card>
+      <Card><Fold title="How PragValue works" hint="what a share is worth"><QuantExplainer kind="value" /></Fold></Card>
+      <Card><Fold title="How PragTrend works" hint="is the price trend healthy"><QuantExplainer kind="trend" /></Fold></Card>
     </section>
   </div>;
 }

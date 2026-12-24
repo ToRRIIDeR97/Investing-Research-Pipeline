@@ -19,6 +19,14 @@ interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run
 
 const STAGES = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Decided"], ["stopped", "Stopped"], ["idea", "Not started"]] as const;
 
+function homeVerdict(s: NonNullable<AssetOverview["snapshot"]>): string {
+  const { base, bull } = s.values, unsure = s.price_verified ? "" : " This price hasn’t been checked against a second source.";
+  if (base == null || s.price == null) return "There isn’t enough here yet to compare the value with the price.";
+  if (bull != null && bull < s.price) return `Even our best case, ${money(bull, s.currency)} a share, is below the price.${unsure}`;
+  const best = bull != null ? ` Our best case is ${money(bull, s.currency)}.` : "";
+  return `Our middle case is ${base < s.price ? "below" : "above"} the price.${best}${unsure}`;
+}
+
 const greeting = (hour: number) => hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
 export default function HomePage() {
@@ -56,7 +64,6 @@ export default function HomePage() {
         <p className={styles.date}>{now ? now.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" }) : " "}</p>
         <h1>{now ? greeting(now.getHours()) : "Welcome back"}. {loading ? "" : decisions ? `${decisions} ${decisions === 1 ? "thing is" : "things are"} waiting on you.` : "Nothing is waiting on you."}</h1>
       </div>
-      <Link href="/research/new" className={ui.primary}>Start research</Link>
     </header>
 
     {loading ? <PageLoading shape="cards" label="Loading your research" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p> : <>
@@ -66,15 +73,15 @@ export default function HomePage() {
           <div><h2>{featured.canonical_name}</h2><Tag tone={stageOf(featured, reviewing).tone}>{stageOf(featured, reviewing).label}</Tag></div>
         </div>
         <div className={styles.featuredNumbers}>
-          <BigNumber label="Value per share" value={money(fs.values.base, fs.currency)} />
+          <BigNumber label="Worth today" value={money(fs.values.base, fs.currency)} />
           <BigNumber label="Price" value={money(fs.price, fs.currency)} />
-          <div className={styles.gap}><span>vs price</span><strong data-tone={fs.gap.base == null ? undefined : fs.gap.base < 0 ? "bad" : "good"}>{formatGap(fs.gap.base)}</strong></div>
+          <div className={styles.gap}><span>Against the price</span><strong data-tone={fs.gap.base == null ? undefined : fs.gap.base < 0 ? "bad" : "good"}>{formatGap(fs.gap.base)}</strong></div>
         </div>
-        <p className={styles.verdict}>The base case values a share at {money(fs.values.base, fs.currency)} against a {money(fs.price, fs.currency)} price{fs.price_verified ? "" : " (unverified)"}.{fs.values.bull != null && <> The hopeful case is {money(fs.values.bull, fs.currency)}.</>}</p>
+        <p className={styles.verdict}>{homeVerdict(fs)}</p>
         <div className={styles.featuredActions}>
           <Link className={ui.primary} href={`/assets/${featured.id}/view?view=memo&run=${featured.snapshot_run?.id}`}>Read the research</Link>
           {featuredReview ? <Link className={ui.secondary} href={`/review?run=${featuredReview.run_id}`}>Review the report</Link>
-            : <Link className={ui.secondary} href={`/assets/${featured.id}/view?view=valuation&run=${featured.snapshot_run?.id}`}>Valuation details</Link>}
+            : <Link className={ui.secondary} href={`/assets/${featured.id}/view?view=valuation&run=${featured.snapshot_run?.id}`}>See the valuation</Link>}
         </div>
       </Card>}
 
@@ -84,7 +91,7 @@ export default function HomePage() {
         <section aria-labelledby="research-title" className={styles.main}>
           <div className={styles.sectionHead}><h2 id="research-title">Your research</h2><Link href="/assets" className={ui.textLink}>All research</Link></div>
           {assets.length ? <div className={cards.cards}>{assets.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
-            : <Card><p className={ui.empty}>No assets yet. Start research to add one.</p></Card>}
+            : <Card><p className={ui.empty}>No companies yet. Start research to add one.</p></Card>}
         </section>
         <aside className={styles.side}>
           <section aria-labelledby="waiting-title">
@@ -101,7 +108,7 @@ export default function HomePage() {
           <section aria-labelledby="stand-title">
           <div className={styles.sectionHead}><h2 id="stand-title">Where things stand</h2></div>
           <Card>
-            <dl className={styles.stand}>{STAGES.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{assets.filter((a) => stageOf(a, reviewing).key === key).length}</dd></div>)}</dl>
+            {assets.length ? <dl className={styles.stand}>{STAGES.map(([key, label]) => [key, label, assets.filter((a) => stageOf(a, reviewing).key === key).length] as const).filter(([, , count]) => count > 0).map(([key, label, count]) => <div key={key}><dt>{label}</dt><dd>{count}</dd></div>)}</dl> : <p className={ui.empty}>No companies yet.</p>}
           </Card>
           </section>
         </aside>

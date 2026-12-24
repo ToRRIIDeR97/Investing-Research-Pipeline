@@ -19,8 +19,10 @@
 .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin: 4px 2px 12px; }
 .sectionHead h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
 .queue { display: grid; gap: 4px; }
-.queueRow { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; color: var(--ink); }
+.queueRow { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 8px 10px; border-radius: 14px; color: var(--ink); }
 .queueRow:hover { background: var(--hover); }
+.queueRow > :first-child { grid-row: 1 / 3; }
+.queueRow > :last-child { justify-self: start; }
 .queueRow strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stand { display: grid; gap: 2px; }
 .stand > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; }

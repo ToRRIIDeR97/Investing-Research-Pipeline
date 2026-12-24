@@ -210,25 +210,19 @@ test('the verdict sentence is built from the numbers', () => {
 });
 
 test('report tabs group the earlier views and keep their links', () => {
-  assert.equal(viewFromQuery(null), 'overview');
+  assert.equal(viewFromQuery(null), 'memo');
   assert.equal(viewFromQuery('report'), 'thesis');
   assert.equal(viewFromQuery('memo'), 'memo');
-  assert.equal(viewFromQuery('nonsense'), 'overview');
+  assert.equal(viewFromQuery('nonsense'), 'memo');
   assert.equal(viewQuery('thesis'), 'report');
-  assert.deepEqual(REPORT_TABS.map((t) => t.label), ['Overview', 'Memo', 'Model', 'Financials', 'Audit']);
+  assert.deepEqual(REPORT_TABS.map((t) => t.label), ['Research', 'Financials', 'Valuation', 'Sources']);
   for (const view of ['valuation', 'workbench', 'financials', 'kpis', 'metrics', 'thesis', 'evidence', 'sources', 'backtests', 'runs'] as const)
     assert.ok(tabOf(view), `${view} sits under a tab`);
-  assert.equal(tabOf('workbench')!.key, 'model');
+  assert.equal(tabOf('workbench')!.key, 'valuation');
   assert.equal(tabOf('kpis')!.key, 'financials');
-  assert.equal(tabOf('runs')!.key, 'audit');
+  assert.equal(tabOf('runs')!.key, 'sources');
   assert.equal(tabOf('notebook'), null);
-  assert.equal(tabOf('overview')!.key, 'overview');
-});
-
-test('the Model tab renders its views on one page', () => {
-  const model = REPORT_TABS.find((t) => t.key === 'model')!;
-  assert.equal(model.onePage, true);
-  assert.ok(REPORT_TABS.filter((t) => t.key !== 'model').every((t) => !t.onePage));
+  assert.equal(tabOf('overview')!.key, 'research');
 });
 
 test('the memo carries a valuation stored after the report without using it', () => {

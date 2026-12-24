@@ -1,4 +1,4 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	753962c27f72
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	753a5cfd6a8d
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
@@ -14,23 +14,29 @@ AGENTS.md	tsconfig.json	e5e7b035732c
 
 DESIGN.md	src/app/globals.css	ff84bab499c7
 
-DESIGN.md	src/components/research-ui.module.css	247f382f4553
+DESIGN.md	src/components/research-ui.module.css	747012063e0c
+
+DESIGN.md	src/components/ui/fold.module.css	098bc69cb2c4
+
+DESIGN.md	src/components/ui/fold.tsx	2686e95e547c
 
 DESIGN.md	src/components/ui/loading.module.css	032ae0bb5875
 
 DESIGN.md	src/components/ui/loading.tsx	10a998b4ad71
 
-DESIGN.md	src/components/ui/palette.ts	24b629b64548
+DESIGN.md	src/components/ui/palette.ts	1ba120b0c7c3
 
-DESIGN.md	src/components/ui/primitives.module.css	4592a78dfe0f
+DESIGN.md	src/components/ui/primitives.module.css	a29fd2b17eda
 
 DESIGN.md	src/components/ui/primitives.tsx	1e4c23f1376c
 
 DESIGN.md	src/components/ui/sliding.tsx	955b83039342
 
+DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
+
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	753962c27f72
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	753a5cfd6a8d
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -250,13 +256,13 @@ docs/system.md	src/lib/research/rating/grade.ts	a3cc24a5406a
 
 docs/system.md	src/lib/research/rating/trend.ts	f58e917e1b34
 
-docs/system.md	src/lib/research/report-tabs.ts	4e998fc16f4f
+docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
 docs/system.md	src/lib/research/run-context.ts	4efe06426054
 
-docs/system.md	src/lib/research/run-flow.ts	fb716274b582
+docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 
 docs/system.md	src/lib/research/run-polling.ts	a09145382f8d
 

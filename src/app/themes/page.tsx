@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ui from "@/components/research-ui.module.css";
 import { CompanyLogo } from "@/components/company/company";
 import styles from "./themes.module.css";
+import { Fold } from "@/components/ui/fold";
 import { Card, Tag, type TagTone } from "@/components/ui/primitives";
 
 function themeStatus(status: string): [string, TagTone] {
@@ -15,8 +16,9 @@ function themeStatus(status: string): [string, TagTone] {
 }
 
 type Theme = { id: string; theme: string; status: string; created_at: string; shortlist: { ticker: string; title?: string }[]; error: string | null };
-const OBJECTIVES = [["growth", "Growth"], ["quality", "Quality (margins)"], ["value", "Value (earnings yield)"], ["balance_sheet", "Balance sheet (debt payback)"]] as const;
-const ROLES = [["supplier", "Suppliers (picks and shovels)"], ["operator", "Operators"], ["other", "Other"]] as const;
+const OBJECTIVES = [["growth", "Growth"], ["quality", "Healthy margins"], ["value", "A low price for its earnings"], ["balance_sheet", "Little debt"]] as const;
+const WEIGHTS = ["Ignore", "A little", "Some", "A lot", "Most"];
+const ROLES = [["supplier", "Suppliers (picks and shovels)"], ["operator", "Operators (they run the thing itself)"], ["other", "Anything else"]] as const;
 
 export default function ThemesPage() {
   const router = useRouter();
@@ -51,35 +53,38 @@ export default function ThemesPage() {
 
   return <div className={ui.page}>
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Themes</h1></div></header>
+    <p className={ui.intro}>Find the companies behind a trend, such as grid equipment or obesity drugs.</p>
     {error && <p role="alert" className={ui.error}>{error}</p>}
     <div className={ui.grid}>
       <Card title="New theme" className={ui.s7}>
         <form onSubmit={create} className={ui.form}>
           <label className={ui.field}>Theme<input required minLength={3} maxLength={200} placeholder="The future of electricity" value={theme} onChange={(e) => setTheme(e.target.value)} /></label>
-          <div className={styles.row}>
-            <label className={ui.field}>Horizon (years)<input type="number" min={3} max={30} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></label>
-            <label className={ui.field}>Minimum exposure (%)<input type="number" min={0} max={100} value={minExposure} onChange={(e) => setMinExposure(Number(e.target.value))} /></label>
-          </div>
-          <fieldset className={styles.fieldset}><legend>Roles</legend>
+          <fieldset className={styles.fieldset}><legend>Look for</legend>
             {ROLES.map(([key, label]) => <label key={key} className={styles.check}><input type="checkbox" checked={roles.includes(key)}
               onChange={(e) => setRoles((r) => e.target.checked ? [...r, key] : r.filter((x) => x !== key))} />{label}</label>)}
           </fieldset>
-          <label className={styles.check}><input type="checkbox" checked={usOnly} onChange={(e) => setUsOnly(e.target.checked)} />US-listed stocks only</label>
-          <fieldset className={styles.fieldset}><legend>Objectives (weights)</legend>
-            {OBJECTIVES.map(([key, label]) => <label key={key} className={styles.slider}><span>{label}</span>
-              <input type="range" min={0} max={1} step={0.25} value={objectives[key]} onChange={(e) => setObjectives((o) => ({ ...o, [key]: Number(e.target.value) }))} />
-              <span>{objectives[key].toFixed(2)}</span></label>)}
-          </fieldset>
-          <label className={ui.field}>Your tickers (optional, e.g. an ETF&apos;s holdings)<textarea rows={2} placeholder="PWR, HUBB, ETN" value={tickers} onChange={(e) => setTickers(e.target.value)} /></label>
+          <Fold title="Fine-tune" hint="years, exposure and what matters most"><div className={ui.form}>
+            <div className={styles.row}>
+              <label className={ui.field}>Years ahead<input type="number" min={3} max={30} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></label>
+              <label className={ui.field}>Smallest share of sales from the theme (%)<input type="number" min={0} max={100} value={minExposure} onChange={(e) => setMinExposure(Number(e.target.value))} /></label>
+            </div>
+            <fieldset className={styles.fieldset}><legend>What matters most</legend>
+              {OBJECTIVES.map(([key, label]) => <label key={key} className={styles.slider}><span>{label}</span>
+                <input type="range" min={0} max={1} step={0.25} value={objectives[key]} onChange={(e) => setObjectives((o) => ({ ...o, [key]: Number(e.target.value) }))} />
+                <span>{WEIGHTS[objectives[key] * 4]}</span></label>)}
+            </fieldset>
+            <label className={styles.check}><input type="checkbox" checked={usOnly} onChange={(e) => setUsOnly(e.target.checked)} />US-listed stocks only</label>
+            <label className={ui.field}>Companies to include (optional)<textarea rows={2} placeholder="Tickers, such as PWR, HUBB, ETN" value={tickers} onChange={(e) => setTickers(e.target.value)} /></label>
+          </div></Fold>
           <div><button className={ui.primary} disabled={busy || !roles.length}>{busy ? "Creating…" : "Create theme"}</button></div>
-          <p className={ui.muted}>Running a theme makes a few model calls (within a budget) and reads SEC data; nothing is bought or traded.</p>
+          <p className={ui.muted}>Researching a theme costs a little, within a set budget. Nothing is bought or traded.</p>
         </form>
       </Card>
-      <Card title="Past themes" action={<span>{themes.length}</span>} className={ui.s5}>
+      <Card title="Your themes" className={ui.s5}>
         {themes.length ? <div className={ui.list}>{themes.map((t) => <Link key={t.id} href={`/themes/${t.id}`} className={ui.row}>
-          <div><div className={ui.rowTitle}>{t.theme}</div><div className={styles.meta}><Tag tone={themeStatus(t.status)[1]}>{themeStatus(t.status)[0]}</Tag>{t.shortlist.length ? <span>{t.shortlist.map((s) => s.ticker).join(", ")}</span> : null}<span>{t.created_at.slice(0, 10)}</span></div></div>
+          <div><div className={ui.rowTitle}>{t.theme}</div><div className={styles.meta}><Tag tone={themeStatus(t.status)[1]}>{themeStatus(t.status)[0]}</Tag>{t.shortlist.length ? <span>{t.shortlist.map((s) => s.ticker).join(", ")}</span> : null}<span>{new Date(t.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</span></div></div>
           {t.shortlist.length > 0 && <div className={styles.logoStack} aria-hidden="true">{t.shortlist.slice(0, 4).map((s) => <CompanyLogo key={s.ticker} subject={{ name: s.title || s.ticker, ticker: s.ticker, kind: "equity" }} name={s.title || s.ticker} ticker={s.ticker} size={30} shape="round" />)}</div>}
-        </Link>)}</div> : <p className={ui.empty}>No themes yet.</p>}
+        </Link>)}</div> : <p className={ui.empty}>No themes yet. The first one you create shows up here.</p>}
       </Card>
     </div>
   </div>;

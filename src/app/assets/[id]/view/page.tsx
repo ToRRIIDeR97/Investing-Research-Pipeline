@@ -3,35 +3,36 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { runProgressIsLive } from "@/lib/research/run-polling";
-import { ChevronRight, Search } from "lucide-react";
 
 import styles from "./page.module.css";
 import ui from "@/components/research-ui.module.css";
-import { useNotebook } from "@/components/notebook/use-notebook";
+import { CompanyHeader, PageTabs } from "@/components/company/company-header";
+import type { MenuItem } from "@/components/company/more-menu";
+import { CompanyFinancials } from "@/components/company-financials/company-financials";
+import { FinancialStatements } from "@/components/financial-statements";
+import { DecideDialog } from "@/components/memo/decide-dialog";
+import { ResearchArticle } from "@/components/memo/research-article";
+import { SourcesPage } from "@/components/memo/sources-page";
+import { ValuationPage } from "@/components/memo/valuation-page";
 import { InvestingNotebook } from "@/components/notebook/investing-notebook";
 import { NOTEBOOK_OPEN_EVENT, NotebookDrawer } from "@/components/notebook/notebook-drawer";
-import { researchBriefAction } from "@/lib/research/brief-presentation";
+import { useNotebook } from "@/components/notebook/use-notebook";
+import { ResearchChat } from "@/components/research-chat";
+import { KPIDashboard } from "@/components/research-dashboards";
 import { ResearchReport } from "@/components/research-report";
-import { FinancialStatements } from "@/components/financial-statements";
-import { KPIDashboard } from '@/components/research-dashboards';
-import { ResearchChat } from '@/components/research-chat';
-import { artifactContent, researchObservations } from '@/lib/research/reporting/data-views';
-import { assetSnapshot } from "@/lib/research/asset-snapshot";
-import { AssetHero, Leadership } from "@/components/company/company";
-import { KeyNumbers, KpiGauges } from "@/components/visuals/valuation-visuals";
-import { Tag, type TagTone } from "@/components/ui/primitives";
-import { CompanyOverview } from "./company-overview";
-import { companyStatusWord, statusTone } from "@/lib/research/run-status";
-import { isStoppedRun, primaryRunChoice, type PrimaryRunInput } from "@/lib/research/primary-run";
-import { ResearchMemoView } from "@/components/memo/research-memo";
-import { ModelView } from "@/components/memo/model-view";
-import { backtestLines, metricName, metricValue, providerLabel, sourceTypeLabel, words } from "@/lib/research/reporting/audit-format";
-import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
-import { REPORT_TABS, VIEW_LABELS, tabOf, viewFromQuery, viewQuery, type ReportView } from "@/lib/research/report-tabs";
+import { Fold } from "@/components/ui/fold";
 import { PageLoading } from "@/components/ui/loading";
+import { Tag } from "@/components/ui/primitives";
+import { isTab, type TabKey } from "@/lib/financials/view";
+import { assetSnapshot } from "@/lib/research/asset-snapshot";
+import { isStoppedRun, primaryRunChoice, type PrimaryRunInput } from "@/lib/research/primary-run";
+import { REPORT_TABS, VIEW_LABELS, tabOf, viewFromQuery, viewQuery, type ReportView } from "@/lib/research/report-tabs";
+import { artifactContent, researchObservations } from "@/lib/research/reporting/data-views";
+import { decisionLabel, shortName } from "@/lib/research/reporting/display";
+import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
+import { runProgressIsLive } from "@/lib/research/run-polling";
+import { runStatusWord, statusTone, type StatusWord } from "@/lib/research/run-status";
 
-type JsonRecord = Record<string, unknown>;
 type ResearchRecord = Record<string, any>;
 
 interface AssetDetail {
@@ -56,10 +57,6 @@ interface ResearchData {
   evidence: ResearchRecord[];
   metrics: ResearchRecord[];
   signals: ResearchRecord[];
-  scenarios: ResearchRecord[];
-  theses: ResearchRecord[];
-  risks: ResearchRecord[];
-  catalysts: ResearchRecord[];
   backtests: ResearchRecord[];
   sources: ResearchRecord[];
   modelCalls: ResearchRecord[];
@@ -75,10 +72,6 @@ const emptyResearchData: ResearchData = {
   evidence: [],
   metrics: [],
   signals: [],
-  scenarios: [],
-  theses: [],
-  risks: [],
-  catalysts: [],
   backtests: [],
   sources: [],
   modelCalls: [],
@@ -87,8 +80,7 @@ const emptyResearchData: ResearchData = {
 };
 
 type TabId = ReportView;
-const tabLabel = (tab: TabId) => VIEW_LABELS[tab];
-const fullReportTabs: readonly TabId[] = ["thesis", "financials", "kpis", "notebook"];
+const fullReportTabs: readonly TabId[] = ["thesis", "kpis", "notebook"];
 
 
 export default function ViewResearchPage() {
@@ -107,16 +99,12 @@ function ViewResearch() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeTab:TabId = viewFromQuery(requestedView);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [deciding, setDeciding] = useState(false);
   const loadVersion = useRef(0);
   const shownRun = useRef<ResearchRecord | null>(null);
   const shownFull = useRef(false);
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
-  const [monitor, setMonitor] = useState<MonitorCheck | null>(null);
-  useEffect(() => {
-    fetch(`/api/assets/${assetId}/monitor`).then((res) => res.ok ? res.json() : null).then(setMonitor).catch(() => setMonitor(null));
-  }, [assetId]);
 
   const loadResearch = useCallback(async (quiet = false) => {
     const version = ++loadVersion.current;
@@ -161,10 +149,6 @@ function ViewResearch() {
       const evidence = Array.isArray(readModels.evidence) ? readModels.evidence : [];
       const metrics = Array.isArray(readModels.metrics) ? readModels.metrics : [];
       const signals = Array.isArray(readModels.valuation_signals) ? readModels.valuation_signals : [];
-      const scenarios = Array.isArray(readModels.scenarios) ? readModels.scenarios : [];
-      const theses = Array.isArray(readModels.theses) ? readModels.theses : [];
-      const risks = Array.isArray(readModels.risks) ? readModels.risks : [];
-      const catalysts = Array.isArray(readModels.catalysts) ? readModels.catalysts : [];
       const backtests = Array.isArray(readModels.backtests) ? readModels.backtests : [];
       const sources = Array.isArray(readModels.sources) ? readModels.sources : [];
       const modelCalls = Array.isArray(readModels.model_calls) ? readModels.model_calls : [];
@@ -180,10 +164,6 @@ function ViewResearch() {
         evidence,
         metrics,
         signals,
-        scenarios,
-        theses,
-        risks,
-        catalysts,
         backtests,
         sources,
         modelCalls,
@@ -197,7 +177,7 @@ function ViewResearch() {
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
-  }, [assetId, requestedRunId]);
+  }, [assetId, requestedRunId, setLoading, setError, setData]);
 
   useEffect(() => {
     if (requestedRunId && data.asset?.id === assetId && data.activeRun?.id === requestedRunId) return;
@@ -215,598 +195,99 @@ function ViewResearch() {
     if (needsFullReport && !loading && !error) void loadResearch();
   }, [needsFullReport, loading, error, loadResearch]);
 
-  const filtered = useMemo(() => filterResearch(data, searchQuery), [data, searchQuery]);
-  const content = (type: string) => {
-    const artifact = data.artifacts.find((item) => (item.type ?? item.artifact_type) === type);
-    return asRecord(artifact?.content_json);
-  };
-  const thesis = content("investment_thesis");
-  const riskContent = content("risk_register");
-  const risks = Array.isArray(riskContent.risks) ? riskContent.risks.map(asRecord) : [];
-  const run = data.activeRun ? { ...data.activeRun, ...data.runDetail } : null;
-  const action = researchBriefAction(run ? { id: String(run.id), status: String(run.status), stages: run.stages } : null, assetId);
   const snapshot = useMemo(() => assetSnapshot(data.artifacts), [data.artifacts]);
 
-  function openSection(section: TabId) {
-    setSearchQuery("");
-    router.push(sectionHref(section));
-    window.scrollTo({ top: 0 });
-  }
-
-  function sectionHref(section:TabId, runId?:string) {
+  function sectionHref(section: TabId, runId?: string) {
     const query = new URLSearchParams(searchParams.toString());
-    query.set('view',viewQuery(section));
-    query.delete('proposal');
-    if (runId ?? data.activeRun?.id) query.set('run',runId ?? data.activeRun!.id);
+    query.set("view", viewQuery(section));
+    query.delete("proposal"); query.delete("section");
+    if (runId ?? data.activeRun?.id) query.set("run", runId ?? data.activeRun!.id);
     return `/assets/${assetId}/view?${query}`;
   }
 
   if (loading || (!error && needsFullReport) || (!error && data.asset && (data.asset.id !== assetId || (requestedRunId && data.activeRun?.id !== requestedRunId)))) return <div className={ui.page}><PageLoading shape="report" label="Loading research" /></div>;
-  if (error || !data.asset) return <div className={styles.message} role="alert">{error ?? "Asset not found."}<button onClick={()=>void loadResearch()}>Try again</button></div>;
+  if (error || !data.asset) return <div className={styles.message} role="alert">{error ?? "We couldn’t find this company."}<button onClick={() => void loadResearch()}>Try again</button></div>;
 
-  const asset = data.asset;
-  const primaryListing = (asset.listings?.find((item) => item.is_primary) ?? asset.listings?.[0])?.symbol ?? null;
-  const ticker = asset.asset_kind === "equity" ? primaryListing : null;
-  const heroLabel = companyStatusWord(data.runs.map((r) => ({ status: String(r.status), created_at: r.created_at, waiting_stage_key: r.waiting_stage_key ?? null, latest_decision: r.latest_decision ?? null }))) === "Needs your decision" ? "Needs your decision" : action.label;
-  const header = <>
-    <AssetHero assetId={assetId} name={asset.canonical_name} ticker={ticker} watch
-      meta={[cleanWords(asset.asset_kind.replace(/_asset/g, "")), asset.sector, asset.industry]}
-      status={activeTab !== "thesis" && activeTab !== "memo" && !(activeTab === "overview" && heroLabel === "Needs your decision") ? <Tag tone={heroStatus(heroLabel)[1]}>{heroStatus(heroLabel)[0]}</Tag> : undefined}
-      actions={<>
-        <Link href={`/assets/${assetId}`} className={ui.secondary}>Asset details</Link>
-        {ticker && <Link href={`/quant/${encodeURIComponent(ticker)}`} className={ui.secondary}>Quant</Link>}
-        {activeTab !== "notebook" && <button type="button" className={ui.secondary} onClick={() => window.dispatchEvent(new Event(NOTEBOOK_OPEN_EVENT))}>Notebook</button>}
-        {data.activeRun&&<ResearchChat key={data.activeRun.id} runId={data.activeRun.id} evidence={data.report?.report_document?.evidence??[]} workbenchHref={(proposal)=>`${sectionHref('workbench')}&proposal=${encodeURIComponent(proposal)}`}/>}
-        <Link href={`/assets/${assetId}/run?new=1`} className={ui.primary}>New research</Link>
-      </>} />
-    {isStoppedRun(data.activeRun ? { status: String(data.activeRun.status), latest_decision: data.activeRun.latest_decision ?? null } : null)
-      && <p className={styles.runNote}>From a run that stopped before review</p>}
-    {data.activeRun && activeTab !== "memo" && activeTab !== "overview" && <KeyNumbers snapshot={snapshot} kpis={0} label={`${asset.canonical_name} key numbers`} />}
-    <AssetTabs activeTab={activeTab} hrefFor={sectionHref} />
-  </>;
-  const viewArtifacts = [...data.artifacts, ...(data.report?.report_document?.artifacts ?? []).filter((a:ResearchRecord)=>!data.artifacts.some(b=>b.id===a.id))];
-  const reportDocument = data.report?.report_document ?? null;
-  const view = (body: React.ReactNode, wrap = false) => <div className={ui.page}>{header}<div key={activeTab}>
-    {activeTab !== "overview" && <h2 className="sr-only">{tabLabel(activeTab)}</h2>}
-    {wrap ? <section className={`${ui.tile} ${styles.wide}`}>{body}</section> : body}
-  </div>{activeTab !== "notebook" && <NotebookDrawer api={notebookApi} assetId={assetId} document={reportDocument} runId={data.activeRun?.id ?? null} artifacts={viewArtifacts}
-    notebookHref={sectionHref("notebook")} assetName={asset.canonical_name} />}</div>;
-  if (activeTab === 'memo') {
-    const memo = (data.report?.memo ?? null) as ResearchMemo | null;
-    if (!data.activeRun) return view(<div className={ui.grid}>
-      <section className={`${ui.tile} ${ui.s7}`}>
-        <div className={ui.tileHead}><h2>No research yet</h2></div>
-        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>Start a run to build the thesis, valuation and risk register for this asset.</p><Link className={ui.primary} href={action.href}>{action.action}</Link></div>
-      </section>
-      <Leadership subject={{ asset_id: assetId }} className={ui.s5} />
-    </div>);
-    if (!memo) return view(<section className={ui.tile}><div className={ui.tileHead}><h2>No memo for this run yet</h2></div>
-      <p className={ui.empty}>The memo appears once the run has stored its valuation or report. {runProgressIsLive(String(data.activeRun.status)) ? "The run is still in progress." : ""} <Link className={ui.textLink} href={sectionHref("thesis")}>Open the report</Link></p></section>);
-    return view(<ResearchMemoView key={data.activeRun.id} memo={memo} assetId={assetId} runId={String(data.activeRun.id)}
-      reportHash={typeof data.report?.report_document?.content_hash === "string" ? data.report.report_document.content_hash : null}
-      links={{ model: sectionHref("valuation"), financials: sectionHref("financials"), audit: sectionHref("thesis") }} onDecided={() => void loadResearch(true)} />);
-  }
-  if (activeTab === 'notebook') return view(<InvestingNotebook api={notebookApi} assetId={assetId} artifacts={viewArtifacts} document={reportDocument} runId={data.activeRun?.id ?? null}
-    runDate={data.activeRun?.created_at ? String(data.activeRun.created_at).slice(0, 10) : null} reportHref={(id) => `${sectionHref("thesis")}#report-${id}`} />);
-  if (activeTab === 'valuation' || activeTab === 'workbench') return view(data.activeRun
-    ? <ModelView key={data.activeRun.id} memo={(data.report?.memo ?? null) as ResearchMemo | null} snapshot={snapshot} runId={String(data.activeRun.id)}
-      signals={data.signals} focus={activeTab} proposalRef={searchParams.get('proposal')} />
-    : <section className={ui.tile}><p className={ui.empty}>Run research first. The Model tab shows a run&apos;s valuation and lets you recompute it.</p></section>);
-  if (activeTab === 'kpis') return view(<>
-    {snapshot && snapshot.kpis.length > 0 && <section className={`${ui.tile} mb-4`}>
-      <div className={ui.tileHead}><h2>Where each KPI sits</h2></div>
-      <div className="grid gap-x-6 md:grid-cols-2"><KpiGauges kpis={snapshot.kpis.slice(0, Math.ceil(snapshot.kpis.length / 2))} /><KpiGauges kpis={snapshot.kpis.slice(Math.ceil(snapshot.kpis.length / 2))} /></div>
-    </section>}
-    <section className={`${ui.tile} ${styles.wide}`}><KPIDashboard key={data.activeRun?.id} artifacts={viewArtifacts} onRefresh={()=>void loadResearch()} refreshing={loading}/></section>
-  </>);
-  if (activeTab === 'thesis' && data.report?.report_document) return view(<ResearchReport key={data.activeRun?.id} document={data.report.report_document} liveArtifacts={viewArtifacts} financialsHref={sectionHref('financials')}/>);
-  if (activeTab === 'financials') {
-    const observations = researchObservations(viewArtifacts);
-    return view(<FinancialStatements key={data.activeRun?.id} observations={observations} filingTables={artifactContent(viewArtifacts,'financial_statement_set').tables??[]} sources={data.sources} evidence={[...(data.report?.report_document?.evidence??[]),...data.evidence]} isTest={data.report?.report_document?.is_test}/>, true);
-  }
-
-  if (activeTab === "overview") {
-    const heatRisks = risks.map((risk) => ({ name: safeText(risk.risk_name, "Risk"), probability: typeof risk.probability === "number" ? risk.probability : null,
-      severity: typeof risk.severity === "number" ? risk.severity : null, detail: typeof risk.leading_indicator === "string" ? `Watch: ${risk.leading_indicator}` : null,
-      question: <RiskQuestion risk={risk} /> }));
-    const statement = thesis.thesis_statement ?? thesis.thesis ?? thesis.investment_thesis;
-    return view(!data.activeRun ? <div className={ui.grid}>
-      <section className={`${ui.tile} ${ui.s7}`}>
-        <div className={ui.tileHead}><h2>No research yet</h2></div>
-        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>Start a run to build the thesis, valuation and risk register for this asset.</p><Link className={ui.primary} href={action.href}>{action.action}</Link></div>
-      </section>
-      <Leadership subject={{ asset_id: assetId }} className={ui.s5} />
-    </div> : <CompanyOverview key={data.activeRun.id} assetId={assetId} snapshot={snapshot} memo={(data.report?.memo ?? null) as ResearchMemo | null}
-      runs={data.runs.map((r) => ({ id: String(r.id), created_at: r.created_at, status: String(r.status), actual_cost_usd: r.actual_cost_usd, budget_limit_usd: r.budget_limit_usd, waiting_stage_key: r.waiting_stage_key ?? null, latest_decision: r.latest_decision ?? null }))}
-      fallbackStatement={typeof statement === "string" && statement.trim() ? statement : null} risks={heatRisks}
-      missing={data.report?.incomplete ? (data.report.missing_sections ?? []).map((item: ResearchRecord) => String(item.label)) : null}
-      monitorNote={monitor ? monitorLabel(monitor) : null} onOpenReport={() => openSection("thesis")} onOpenMemo={() => openSection("memo")} />);
-  }
-
-  return view(<section className={ui.tile}>
-    {activeTab !== "runs" && !(activeTab === "thesis" && data.report?.report_document) && <div className={ui.toolbar}><div className={ui.search}><Search size={14} aria-hidden="true" /><input type="search" aria-label="Search this section" placeholder="Search this section" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /></div></div>}
-    <div className={styles.supporting}>
-      {activeTab === "evidence" && <EvidenceSection evidence={filtered.evidence} />}
-      {activeTab === "metrics" && <MetricsSection metrics={filtered.metrics} />}
-      {activeTab === "thesis" && (data.report?.report_document ? <ResearchReport document={data.report.report_document} /> : <><CanonicalReportSummary report={data.report} artifacts={data.artifacts} /><ThesisSection theses={filtered.theses} risks={filtered.risks} catalysts={filtered.catalysts} /></>)}
-      {activeTab === "backtests" && <BacktestsSection backtests={filtered.backtests} />}
-      {activeTab === "sources" && <SourcesSection sources={filtered.sources} modelCalls={filtered.modelCalls} runDetail={data.runDetail} />}
-      {activeTab === "runs" && <RunHistory runs={data.runs} activeRun={data.activeRun} stages={data.runDetail?.stages ?? []} assetId={assetId} onSelect={(id) => router.push(sectionHref("runs", id))} />}
-    </div>
-  </section>);
-}
-
-function RunHistory({ runs, activeRun, stages, assetId, onSelect }: { runs: ResearchRecord[]; activeRun: ResearchRecord | null; stages: ResearchRecord[]; assetId: string; onSelect: (id: string) => void }) {
-  return <>
-    <div className={ui.tileHead}><h2>Runs</h2><span className={ui.muted}>{runs.length}</span></div>
-    <div className={ui.table}><table>
-      <thead><tr><th>Run</th><th>Started</th><th>Id</th><th>Status</th><th className={ui.num}><span className="sr-only">Actions</span></th></tr></thead>
-      <tbody>{runs.map((item) => <tr key={item.id} className={item.id === activeRun?.id ? "bg-[var(--hover)]" : undefined}>
-        <td><button className="font-medium hover:underline" aria-current={item.id === activeRun?.id ? "true" : undefined} onClick={() => onSelect(item.id)}>{cleanWords(item.run_type)}</button></td>
-        <td>{formatDate(item.created_at)}</td><td className={ui.mono}>{shortId(item.id)}</td>
-        <td><span className={ui.status} data-status={item.status}>{cleanWords(item.status)}</span></td>
-        <td className={ui.num}><Link className={ui.textLink} href={`/assets/${assetId}/run?run=${item.id}`}>Open run</Link></td>
-      </tr>)}</tbody>
-    </table></div>
-    <div className={ui.tileHead}><h2>Stages for {activeRun ? shortId(activeRun.id) : "this run"}</h2><span className={ui.muted}>{stages.length}</span></div>
-    <DataTable columns={["Stage", "Status"]} rows={stages.map((stage: ResearchRecord) => [cleanWords(stage.stage_name ?? stage.stage_key), <span key="s" className={ui.status} data-status={stage.status}>{cleanWords(stage.status)}</span>])} />
-  </>;
-}
-
-function AssetTabs({ activeTab, hrefFor }: { activeTab: TabId; hrefFor: (view: TabId) => string }) {
+  const asset = data.asset, run = data.activeRun, name = asset.canonical_name, who = shortName(name);
+  const listing = (asset.listings?.find((item) => item.is_primary) ?? asset.listings?.[0])?.symbol ?? null, ticker = asset.asset_kind === "equity" ? listing?.replace(/_TEST.*$/, "") ?? null : null;
+  const memo = (data.report?.memo ?? null) as ResearchMemo | null, reportDocument = data.report?.report_document ?? null;
+  const reportHash = typeof reportDocument?.content_hash === "string" ? reportDocument.content_hash : null;
+  const word: StatusWord = runStatusWord(run?.status, run?.waiting_stage_key, run?.latest_decision), runLink = `/assets/${assetId}/run${run ? `?run=${encodeURIComponent(String(run.id))}` : ""}`, newRun = `/assets/${assetId}/run?new=1`;
+  const viewArtifacts = [...data.artifacts, ...(reportDocument?.artifacts ?? []).filter((a: ResearchRecord) => !data.artifacts.some((b) => b.id === a.id))];
   const current = tabOf(activeTab);
-  return <>
-    <nav aria-label="Asset views" className={styles.tabs}>
-      {REPORT_TABS.map((tab) => <Link key={tab.key} href={hrefFor(tab.views[0])} aria-current={current?.key === tab.key ? "page" : undefined}>{tab.label}</Link>)}
-    </nav>
-    {current && current.views.length > 1 && !current.onePage && <nav aria-label={`${current.label} views`} className={styles.subTabs}>
-      {current.views.map((view) => <Link key={view} href={hrefFor(view)} aria-current={activeTab === view ? "page" : undefined}>{tabLabel(view)}</Link>)}
-    </nav>}
-  </>;
-}
 
-interface MonitorCheck { status: string; refresh_due: boolean; reasons: string[]; checked_at: string; newer_run: boolean; }
+  const primary = !run ? <Link href={newRun} className={ui.primary}>Start research</Link>
+    : word === "Needs your decision" ? memo?.reviewOpen ? <button type="button" className={ui.primary} onClick={() => setDeciding(true)}>Review and decide</button> : <Link href={`/review?run=${encodeURIComponent(String(run.id))}`} className={ui.primary}>Review and decide</Link>
+    : word === "Needs plan approval" ? <Link href={runLink} className={ui.primary}>Check the plan</Link>
+    : word === "Researching" ? <Link href={runLink} className={ui.primary}>Follow the run</Link>
+    : <Link href={newRun} className={ui.primary}>{memo ? "Refresh research" : "Start research"}</Link>;
+  const menu: MenuItem[] = [
+    { label: "Notebook", ...(activeTab === "notebook" ? { href: sectionHref("notebook") } : { onSelect: () => window.dispatchEvent(new Event(NOTEBOOK_OPEN_EVENT)) }) },
+    ...(ticker ? [{ label: "Quant estimate", href: `/quant/${encodeURIComponent(ticker)}` }] : []),
+    { label: "About the company", href: `/assets/${assetId}` },
+    ...(run ? [{ label: "Open the run", href: runLink }, { label: "New research", href: newRun }] : []),
+    { label: "Print", onSelect: () => window.setTimeout(() => window.print(), 60) },
+  ];
 
-function heroStatus(label: string): [string, TagTone] {
-  return [label, statusTone(label)];
-}
+  const view = (body: React.ReactNode) => <div className={ui.page}>
+    <CompanyHeader assetId={assetId} name={name} ticker={ticker} industry={asset.industry ?? asset.sector} menu={menu}
+      status={word === "Not started" ? null : <Tag tone={statusTone(word)}>{word}</Tag>}>
+      {run ? <ResearchChat key={run.id} runId={run.id} evidence={reportDocument?.evidence ?? []} workbenchHref={(proposal) => `${sectionHref("workbench")}&proposal=${encodeURIComponent(proposal)}`} /> : null}
+      {primary}
+    </CompanyHeader>
+    <PageTabs label="Company pages" tabs={REPORT_TABS.map((tab) => ({ key: tab.key, label: tab.label, href: sectionHref(tab.views[0]), current: current?.key === tab.key }))} />
+    <div key={current?.key ?? activeTab} className={styles.body}><h2 className="sr-only">{VIEW_LABELS[activeTab]}</h2>{body}</div>
+    {run && memo?.reviewOpen ? <DecideDialog open={deciding} onClose={() => setDeciding(false)} name={who} runId={String(run.id)} assetId={assetId} reportHash={reportHash} onDecided={() => void loadResearch(true)} /> : null}
+    {activeTab !== "notebook" ? <NotebookDrawer api={notebookApi} assetId={assetId} document={reportDocument} runId={run?.id ?? null} artifacts={viewArtifacts} notebookHref={sectionHref("notebook")} assetName={name} /> : null}
+  </div>;
+  const blank = (title: string, text: string, actions: React.ReactNode) => <section className={styles.blank}><h2>{title}</h2><p>{text}</p><div>{actions}</div></section>;
+  const toFinancials = <Link className={ui.secondary} href={sectionHref("financials")}>See the financials</Link>;
 
-function monitorLabel(monitor: MonitorCheck) {
-  if (monitor.refresh_due) return "Refresh due";
-  return monitor.status === "current" ? "No refresh due" : monitor.status === "skipped" ? "Not checked" : "Check failed";
-}
+  if (activeTab === "notebook") return view(<InvestingNotebook api={notebookApi} assetId={assetId} artifacts={viewArtifacts} document={reportDocument} runId={run?.id ?? null}
+    runDate={run?.created_at ? String(run.created_at).slice(0, 10) : null} reportHref={(id) => `${sectionHref("thesis")}#report-${id}`} />);
 
-function cleanWords(value: unknown) {
-  const text = cleanLabel(value);
-  return text === "n/a" ? text : text.replace(/^./, (c) => c.toUpperCase());
-}
-
-function RiskQuestion({ risk }: { risk: JsonRecord }) {
-  return <details className={styles.question}>
-    <summary>{safeText(risk.risk_name, "Risk")}<ChevronRight size={14} /></summary>
-    <div><p>{safeText(risk.causal_mechanism ?? risk.description)}</p>
-      {typeof risk.leading_indicator === "string" && <p>{risk.leading_indicator}</p>}
-      {typeof risk.failure_threshold === "string" && <p>{risk.failure_threshold}</p>}
-    </div>
-  </details>;
-}
-
-function CanonicalReportSummary({ report, artifacts }: { report: ResearchRecord | null; artifacts: ResearchRecord[] }) {
-  const byType = new Map<string, ResearchRecord>();
-  for (const artifact of artifacts) {
-    if (!byType.has(String(artifact.type || artifact.artifact_type))) byType.set(String(artifact.type || artifact.artifact_type), artifact);
+  if (current?.key === "financials") {
+    if (activeTab === "kpis") {
+      const observations = researchObservations(viewArtifacts);
+      return view(!run ? blank("No company measures yet", "Measures only this company reports, such as members or orders, come from a research run.", <>{primary}{toFinancials}</>) : <div className={styles.stack}>
+        <Link className={ui.textLink} href={sectionHref("financials")}>← Back to the statements</Link>
+        <section className={`${ui.tile} ${styles.wide}`}><KPIDashboard key={run.id} artifacts={viewArtifacts} onRefresh={() => void loadResearch()} refreshing={loading} /></section>
+        {observations.length ? <section className={styles.folded}><Fold title="Figures saved with the research" hint="for checking against the statements"><FinancialStatements key={run.id} observations={observations} filingTables={artifactContent(viewArtifacts, "financial_statement_set").tables ?? []} sources={data.sources} evidence={[...(reportDocument?.evidence ?? []), ...data.evidence]} isTest={reportDocument?.is_test} /></Fold></section> : null}
+      </div>);
+    }
+    const section = searchParams.get("section"), openStatements = (next: TabKey) => {
+      const query = new URLSearchParams(searchParams.toString());
+      query.set("view", "financials"); query.set("section", next);
+      router.replace(`/assets/${assetId}/view?${query}`, { scroll: false });
+    };
+    const measures = run ? <Link className={ui.textLink} href={sectionHref("kpis")}>Company measures from the research</Link> : null;
+    return view(<CompanyFinancials assetId={assetId} tab={isTab(section) ? section : "summary"} onTab={openStatements} extra={measures} fallback={measures} />);
   }
-  const content = (type: string) => asRecord(byType.get(type)?.content_json);
-  const genesis = content("company_genesis");
-  const founder = content("founder_profile");
-  const thesis = content("investment_thesis");
-  const targetContent = content("annual_price_target_path");
-  const targetRows = Array.isArray(targetContent.price_target_path)
-    ? targetContent.price_target_path as ResearchRecord[]
-    : Array.isArray(targetContent.price_target_paths)
-    ? targetContent.price_target_paths as ResearchRecord[]
-    : Array.isArray(targetContent.annual_price_targets)
-      ? targetContent.annual_price_targets as ResearchRecord[]
-      : [];
-  const missing = Array.isArray(report?.missing_sections) ? report.missing_sections : [];
-  return <>
-    <details className={ui.section} open><summary>Investment thesis</summary><div className={ui.sectionBody}>
-      {Object.keys(thesis).length ? <LongText value={thesis.thesis || thesis.investment_thesis || thesis.thesis_statement} /> : <IncompleteState label="Investment thesis" />}
-    </div></details>
-    {missing.length > 0 && <details className={ui.section}><summary>Incomplete sections <span className={ui.muted}>{missing.length}</span></summary><ul className={ui.sectionBody}>{missing.map((item: ResearchRecord) => <li key={item.type}>{item.label}</li>)}</ul></details>}
-    <details className={ui.section}><summary>Company origins</summary><div className={ui.sectionBody}>
-      {Object.keys(genesis).length || Object.keys(founder).length ? <>
-        <InsightBlock label="Why the company started" value={genesis.customer_problem || genesis.pre_founding_environment || genesis.original_product} />
-        <InsightBlock label="Founder background" value={founder.background_summary || founder.motivations || genesis.founder_background || genesis.founder_motivations} />
-        <InsightBlock label="Strategic implications" value={genesis.present_day_implications || genesis.current_strategic_implication} />
-      </> : <IncompleteState label="Company origins" />}
-    </div></details>
-    <details className={ui.section}><summary>Annual price targets</summary><div className={ui.sectionBody}>
-      {targetRows.length ? <div className={ui.table}><table><thead><tr><th>Fiscal year</th><th>Bear</th><th>Base</th><th>Bull</th></tr></thead><tbody>
-        {groupPriceTargets(targetRows).map((row) => <tr key={row.year}><td>{row.year}</td><td>{formatCurrency(row.bear, "USD")}</td><td>{formatCurrency(row.base, "USD")}</td><td>{formatCurrency(row.bull, "USD")}</td></tr>)}
-      </tbody></table></div> : <IncompleteState label="Annual price target path" />}
-    </div></details>
-  </>;
-}
 
-function IncompleteState({ label }: { label: string }) {
-  return <div className="rounded-md border border-dashed border-[var(--caution-line)] bg-[var(--caution-bg)] px-3 py-3 text-sm text-[var(--caution-ink)]">{label} is incomplete: no canonical artifact was persisted.</div>;
-}
+  if (current?.key === "valuation") return view(<ValuationPage key={run?.id ?? assetId} assetId={assetId} name={name} ticker={ticker} memo={memo} snapshot={snapshot} runId={run ? String(run.id) : null}
+    signals={data.signals} focus={activeTab === "workbench"} proposalRef={searchParams.get("proposal")} />);
 
-function groupPriceTargets(rows: ResearchRecord[]) {
-  const grouped = new Map<string, { year: string; bear: unknown; base: unknown; bull: unknown }>();
-  for (const row of rows) {
-    const year = String(row.fiscal_year ?? row.year ?? row.fiscalYear ?? "unknown");
-    const item = grouped.get(year) || { year, bear: null, base: null, bull: null };
-    const scenario = String(row.scenario_type ?? row.scenario ?? "").toLowerCase();
-    const value = row.price_target ?? row.target ?? row.value_anchor ?? null;
-    if (scenario === "bear") item.bear = value;
-    if (scenario === "base") item.base = value;
-    if (scenario === "bull") item.bull = value;
-    grouped.set(year, item);
-  }
-  return [...grouped.values()].sort((a, b) => a.year.localeCompare(b.year));
-}
+  if (current?.key === "sources") return view(!run ? blank("No research sources yet", "The financials come from the company’s SEC filings, and prices from Yahoo Finance. A research run adds the documents it reads.", <>{primary}{toFinancials}</>)
+    : <SourcesPage key={run.id} focus={activeTab} assetId={assetId} run={run} runs={data.runs} stages={data.runDetail?.stages ?? []} evidence={data.evidence} sources={data.sources} metrics={data.metrics}
+      backtests={data.backtests} modelCalls={data.modelCalls} memo={memo} runHref={(id) => sectionHref("runs", id)} />);
 
-function EvidenceSection({ evidence }: { evidence: ResearchRecord[] }) {
-  return (
-    <section className={styles.dataSection}>
-      <SectionHeader title="Evidence claims" count={evidence.length} />
-      <DataTable
-        columns={["Claim", "Category", "Type", "Confidence", "Review", "Created"]}
-        rows={evidence.map((claim) => [
-          <LongText key="claim" value={claim.claim_text} />,
-          cleanLabel(claim.claim_category),
-          cleanLabel(claim.claim_type),
-          formatPercent(claim.confidence),
-          <StatusPill key="status" value={claim.review_status} />,
-          formatDate(claim.created_at),
-        ])}
-      />
-    </section>
-  );
-}
-
-function MetricsSection({ metrics }: { metrics: ResearchRecord[] }) {
-  return (
-    <section className={styles.dataSection}>
-      <SectionHeader title="Metric observations" count={metrics.length} />
-      <DataTable
-        columns={["Metric", "Value", "Period", "Source", "Confidence", "Review"]}
-        rows={metrics.map((metric) => [
-          <div key="metric" className="min-w-[220px]">
-            <div className="font-medium">{metricName(metric)}</div>
-            {metric.metric_category && <div className={ui.muted}>{words(metric.metric_category)}</div>}
-          </div>,
-          metric.value_numeric != null ? metricValue(metric.value_numeric, metric.unit, metric.currency) : safeText(metric.value_text, "—"),
-          formatDate(metric.period_end ?? metric.as_of_date),
-          providerLabel(metric.data_provider),
-          formatPercent(metric.confidence),
-          <StatusPill key="status" value={metric.review_status} />,
-        ])}
-      />
-    </section>
-  );
-}
-
-
-function ThesisSection({
-  theses,
-  risks,
-  catalysts,
-}: {
-  theses: ResearchRecord[];
-  risks: ResearchRecord[];
-  catalysts: ResearchRecord[];
-}) {
-  return (
-    <div>
-      {theses.length === 0 ? (
-        <EmptyState title="No thesis records" body="This run has not stored a thesis yet." />
-      ) : (
-        theses.map((thesis) => (
-          <details key={thesis.id} className={ui.section}><summary>Thesis notes</summary><div className={ui.sectionBody}>
-            <p className={ui.lead}>
-              {thesis.one_sentence_thesis}
-            </p>
-            <div className="mt-2 grid gap-3 lg:grid-cols-2">
-              <InsightBlock label="Why now" value={thesis.why_now} />
-              <InsightBlock label="Market missing" value={thesis.market_missing} />
-            </div>
-            <div className="mt-3">
-              <SectionHeader title="Drivers" count={thesis.drivers?.length ?? 0} compact />
-              <DataTable
-                columns={["Driver", "Type", "Impact", "Confidence", "Description"]}
-                rows={(thesis.drivers ?? []).map((driver: ResearchRecord) => [
-                  driver.driver_name,
-                  cleanLabel(driver.driver_type),
-                  driver.value_impact ?? "n/a",
-                  formatPercent(driver.confidence),
-                  <LongText key="description" value={driver.description} />,
-                ])}
-              />
-            </div>
-          </div></details>
-        ))
-      )}
-
-      <details className={ui.section}><summary>Risks <span className={ui.muted}>{risks.length}</span></summary><div className={ui.sectionBody}>
-        <DataTable
-          columns={["Risk", "Type", "Severity", "Probability", "Description", "Mitigants"]}
-          rows={risks.map((risk) => [
-            <div key="risk" className="min-w-[180px] font-medium">
-              {risk.risk_name}
-            </div>,
-            cleanLabel(risk.risk_type),
-            <SeverityPill key="severity" value={risk.severity} />,
-            cleanLabel(risk.probability),
-            <LongText key="description" value={risk.description} />,
-            <JsonPreview key="mitigants" value={risk.mitigants_json} />,
-          ])}
-        />
-      </div></details>
-
-      <details className={ui.section}><summary>Catalysts <span className={ui.muted}>{catalysts.length}</span></summary><div className={ui.sectionBody}>
-        <DataTable
-          columns={["Catalyst", "Type", "Expected Date", "Impact", "Status", "Description"]}
-          rows={catalysts.map((catalyst) => [
-            <div key="catalyst" className="min-w-[180px] font-medium">
-              {catalyst.catalyst_name}
-            </div>,
-            cleanLabel(catalyst.catalyst_type),
-            catalyst.expected_date ?? "n/a",
-            cleanLabel(catalyst.upside_downside),
-            <StatusPill key="status" value={catalyst.status} />,
-            <LongText key="description" value={catalyst.description} />,
-          ])}
-        />
-      </div></details>
-    </div>
-  );
-}
-
-function BacktestsSection({ backtests }: { backtests: ResearchRecord[] }) {
-  return (
-    <section className={styles.dataSection}>
-      <SectionHeader title="Backtests" count={backtests.length} />
-      <p className={`${ui.muted} px-[18px] pb-2`}>Each strategy is tested on history before the split date (in sample) and after it (out of sample). Out-of-sample results are the honest test.</p>
-      {backtests.length === 0 ? <EmptyState title="No backtests" body="This run stored no backtests." /> : backtests.map((backtest) => {
-        const { lines, splitDate, verdict } = backtestLines(backtest.metrics_json);
-        const split = lines.some((l) => l.inSample != null || l.outOfSample != null);
-        return <details key={backtest.id} className={ui.section}>
-          <summary>{backtest.strategy_name ?? backtest.name ?? "Backtest"} <span className={ui.muted}>{verdict ?? cleanWords(backtest.status)} · {formatDate(backtest.start_date)} to {formatDate(backtest.end_date)}</span></summary>
-          <div className={ui.sectionBody}>
-            {backtest.strategy_prompt && <p className={ui.muted}>{String(backtest.strategy_prompt).replace(/\b[a-z]+(?:_[a-z0-9]+)+\b/g, (key) => key.replace(/_/g, ' '))}</p>}
-            {lines.length ? <DataTable columns={split ? ["Measure", "Whole period", `In sample${splitDate ? ` (to ${formatDate(splitDate)})` : ""}`, "Out of sample"] : ["Measure", "Whole period"]}
-              rows={lines.map((l) => split ? [l.label, l.full, l.inSample ?? "—", l.outOfSample ?? "—"] : [l.label, l.full])} /> : <p className={ui.empty}>No results stored.</p>}
-          </div>
-        </details>;
-      })}
-    </section>
-  );
-}
-
-function SourcesSection({
-  sources,
-  modelCalls,
-  runDetail,
-}: {
-  sources: ResearchRecord[];
-  modelCalls: ResearchRecord[];
-  runDetail: ResearchRecord | null;
-}) {
-  return (
-    <div className="flex flex-col">
-      <section className={styles.dataSection}>
-        <SectionHeader title="Source documents" count={sources.length} />
-        <DataTable
-          columns={["Source", "Publisher", "Date", "Ingest", "Trust", "URI"]}
-          rows={sources.map((source) => [
-            <div key="source" className="min-w-[240px]">
-              <div className="font-medium">{source.title ?? source.document_title ?? "Source"}</div>
-              <div className={ui.muted}>{sourceTypeLabel(source.source_type ?? source.document_type)}</div>
-            </div>,
-            source.publisher ?? source.source_name ?? "n/a",
-            source.document_date ?? source.published_at ?? "n/a",
-            <StatusPill key="status" value={source.ingest_status ?? source.status} />,
-            formatPercent(source.trust_score),
-            source.uri ? (
-              <a
-                key="uri"
-                href={String(source.uri)}
-                target="_blank"
-                rel="noreferrer"
-                className={`${ui.textLink} max-w-[260px] truncate`}
-              >
-                {String(source.uri)}
-              </a>
-            ) : (
-              "n/a"
-            ),
-          ])}
-        />
-      </section>
-
-      <section className={styles.dataSection}>
-        <SectionHeader title="Pipeline stages" count={runDetail?.stages?.length ?? 0} />
-        <DataTable
-          columns={["Stage", "Status", "Started", "Completed", "Notes"]}
-          rows={(runDetail?.stages ?? []).map((stage: ResearchRecord) => [
-            <div key="stage" className="min-w-[220px] font-medium">
-              {stage.stage_name ?? words(stage.stage_key)}
-            </div>,
-            <StatusPill key="status" value={stage.status} />,
-            formatDateTime(stage.started_at),
-            formatDateTime(stage.completed_at),
-            <LongText key="notes" value={stage.error_message ?? stage.skip_reason ?? stage.notes} />,
-          ])}
-        />
-      </section>
-
-      <section className={styles.dataSection}>
-        <SectionHeader title="Model calls" count={modelCalls.length} />
-        <DataTable
-          columns={["Agent", "Model", "Tier", "Status", "Tokens", "Latency", "Cost"]}
-          rows={modelCalls.map((call) => [
-            call.agent_name ?? "n/a",
-            `${call.model_provider ?? ""} ${call.model_name ?? ""}`.trim(),
-            call.model_tier ?? "n/a",
-            <StatusPill key="status" value={call.status} />,
-            `${call.input_tokens ?? 0} in / ${call.output_tokens ?? 0} out`,
-            call.latency_ms ? `${formatNumber(call.latency_ms)} ms` : "n/a",
-            formatCurrency(call.cost_usd, "USD"),
-          ])}
-        />
-      </section>
-    </div>
-  );
-}
-
-
-
-function DataTable({ columns, rows }: { columns: string[]; rows: Array<Array<React.ReactNode>> }) {
-  if (rows.length === 0) return <div className={ui.empty}>No rows for this section.</div>;
-  return <div className={ui.table}><table>
-    <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
-    <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody>
-  </table></div>;
-}
-
-function SectionHeader({ title, count }: { title: string; count: number; compact?: boolean }) {
-  return <div className={ui.tileHead}><h2>{title}</h2><span className={ui.muted}>{count}</span></div>;
-}
-
-function InsightBlock({ label, value }: { label: string; value: unknown }) {
-  return <div className="py-2"><div className="mb-1 text-[12px] font-semibold text-[var(--ink-2)]">{label}</div><p>{safeText(value)}</p></div>;
-}
-
-function EmptyState({ title, body }: { title: string; body: string }) {
-  return <div className={ui.empty}><p className="font-medium text-[var(--ink)]">{title}</p><p>{body}</p></div>;
-}
-
-
-function LongText({ value }: { value: unknown }) {
-  return <div className={styles.longText}>{safeText(value)}</div>;
-}
-
-function JsonPreview({ value }: { value: unknown }) {
-  if (Array.isArray(value)) return value.length ? <ul className="list-disc pl-4">{value.map((item, i) => <li key={i}>{typeof item === "string" ? item : stringifyCompact(item)}</li>)}</ul> : <>—</>;
-  return <>{typeof value === "string" ? value : "—"}</>;
-}
-
-function StatusPill({ value }: { value: unknown }) {
-  const label = cleanLabel(value);
-  const status = label.includes("complete") || label.includes("accepted") ? "completed" : label.includes("fail") || label.includes("error") || label.includes("reject") ? "failed" : label.includes("pending") || label.includes("running") ? "pending" : "";
-  return <span className={ui.status} data-status={status}>{cleanWords(value)}</span>;
-}
-
-
-function SeverityPill({ value }: { value: unknown }) {
-  const label = cleanLabel(value);
-  const status = label.includes("high") || label.includes("severe") || label.includes("critical") ? "failed" : label.includes("medium") || label.includes("moderate") ? "pending" : "";
-  return <span className={ui.status} data-status={status}>{cleanWords(value)}</span>;
+  if (!run) return view(blank(`No research on ${who} yet`, "A report answers one question: is it worth the price? Until then, the financials and valuation are ready to read.", <>{primary}{toFinancials}</>));
+  if (activeTab === "thesis" && reportDocument) return view(<div className={styles.stack}><Link className={ui.textLink} href={sectionHref("memo")}>← Back to the short version</Link>
+    <ResearchReport key={run.id} document={reportDocument} liveArtifacts={viewArtifacts} financialsHref={sectionHref("financials")} /></div>);
+  if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Check what it will look into and what it may cost. Nothing runs until you approve it.", <>{primary}{toFinancials}</>)
+    : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, "The report shows up here once it has a value to give. You can follow each step on the run page.", <>{primary}{toFinancials}</>)
+    : blank("This run stopped before it reached a view", "The documents it read are under Sources. Start again, or open the run to see where it stopped.", <>{primary}<Link className={ui.secondary} href={runLink}>Open the run</Link></>));
+  return view(<ResearchArticle key={run.id} memo={memo} name={name} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
+    note={isStoppedRun({ status: String(run.status), latest_decision: run.latest_decision ?? null }) ? "This run stopped before its final review, so treat it as a draft." : null}
+    missing={data.report?.incomplete ? (data.report.missing_sections ?? []).map((item: ResearchRecord) => String(item.label)) : []}
+    links={{ report: sectionHref("thesis"), financials: sectionHref("financials"), valuation: sectionHref("valuation") }} />);
 }
 
 async function fetchJson<T>(url: string, fallback: T): Promise<T> {
   const response = await fetch(url);
   if (!response.ok) {
     if (response.status === 404) return fallback;
-    throw new Error("Unable to load research. Please try again.");
+    throw new Error("The research couldn’t be loaded.");
   }
   return response.json();
-}
-
-function filterResearch(data: ResearchData, query: string): ResearchData {
-  if (!query.trim()) return data;
-  const needle = query.toLowerCase();
-  const filterRows = (rows: ResearchRecord[]) =>
-    rows.filter((row) => JSON.stringify(row).toLowerCase().includes(needle));
-
-  return {
-    ...data,
-    evidence: filterRows(data.evidence),
-    metrics: filterRows(data.metrics),
-    signals: filterRows(data.signals),
-    scenarios: filterRows(data.scenarios),
-    theses: filterRows(data.theses),
-    risks: filterRows(data.risks),
-    catalysts: filterRows(data.catalysts),
-    backtests: filterRows(data.backtests),
-    sources: filterRows(data.sources),
-    modelCalls: filterRows(data.modelCalls),
-  };
-}
-
-function asRecord(value: unknown): JsonRecord {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : {};
-}
-
-function safeText(value: unknown, fallback = "n/a") {
-  if (value === null || value === undefined || value === "") return fallback;
-  if (typeof value === "string") return value;
-  return stringifyCompact(value);
-}
-
-function stringifyCompact(value: unknown) {
-  if (value === null || value === undefined || value === "") return "n/a";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "n/a";
-  }
-}
-
-function cleanLabel(value: unknown) {
-  return safeText(value, "n/a").replace(/_/g, " ").toLowerCase();
-}
-
-function shortId(value: unknown) {
-  const text = safeText(value, "n/a");
-  return text === "n/a" ? text : text.slice(0, 8);
-}
-
-
-
-function formatNumber(value: unknown) {
-  if (value === null || value === undefined || value === "") return "n/a";
-  const numberValue = Number(value);
-  if (!Number.isFinite(numberValue)) return safeText(value);
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: numberValue >= 100 ? 0 : 3,
-  }).format(numberValue);
-}
-
-function formatCurrency(value: unknown, currency: unknown) {
-  if (value === null || value === undefined || value === "") return "n/a";
-  const numberValue = Number(value);
-  if (!Number.isFinite(numberValue)) return safeText(value);
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: typeof currency === "string" && currency.length === 3 ? currency : "USD",
-    maximumFractionDigits: numberValue >= 100 ? 0 : 2,
-  }).format(numberValue);
-}
-
-function formatPercent(value: unknown) {
-  if (value === null || value === undefined || value === "") return "n/a";
-  const numberValue = Number(value);
-  if (!Number.isFinite(numberValue)) return safeText(value);
-  const percentValue = Math.abs(numberValue) <= 1 ? numberValue * 100 : numberValue;
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(percentValue)}%`;
-}
-
-function formatDate(value: unknown) {
-  if (!value) return "n/a";
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString();
-}
-
-function formatDateTime(value: unknown) {
-  if (!value) return "n/a";
-  const date = new Date(String(value));
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString();
 }

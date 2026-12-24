@@ -165,6 +165,8 @@ export function exitText(terminal:unknown):string|null {
   const raw=text(terminal);if(!raw)return null;
   const m=/^([\d.]+)\s*x\s+([a-z_]+?)_(\d{4})$/i.exec(raw);
   if(m)return `${m[1]}× ${plainLabel(m[2]).toLowerCase()} in ${m[3]}`;
+  const forever=/^perpetuity[ _]growth[ _](-?[\d.]+)$/i.exec(raw);
+  if(forever)return `Grows ${Number((Number(forever[1])*100).toFixed(2))}% a year after that`;
   return plainLabel(raw);
 }
 

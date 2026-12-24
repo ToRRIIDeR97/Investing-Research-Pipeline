@@ -12,13 +12,13 @@ export async function listedCompany(id: string): Promise<{ ticker: string; name:
   if (!UUID.test(id)) throw new ApiError("Asset id must be a UUID.", 400, "INVALID_ID");
   const [row] = await pipelineSql()`
     SELECT a.canonical_name, a.slug, a.asset_kind,
-      (SELECT l.symbol FROM listings l JOIN instruments i ON i.id = l.instrument_id WHERE i.asset_id = a.id ORDER BY l.created_at LIMIT 1) AS listed,
+      (SELECT l.symbol FROM listings l JOIN instruments i ON i.id = l.instrument_id WHERE i.asset_id = a.id ORDER BY l.is_primary DESC, l.symbol LIMIT 1) AS listed,
       (SELECT b.provider_symbol FROM market_price_bars b JOIN instruments i ON i.id = b.instrument_id WHERE i.asset_id = a.id ORDER BY b.trading_date DESC LIMIT 1) AS priced
     FROM assets a WHERE a.id = ${id}`;
   if (!row) throw new ApiError("Company not found.", 404, "NOT_FOUND");
   const name = String(row.canonical_name);
   if (/crypto|token|coin/i.test(String(row.asset_kind))) throw new ApiError(`${name} isn't a company, so it has no financial statements.`, 404, "NOT_SEC_FILER");
-  const ticker = String(row.listed ?? row.priced ?? row.slug).trim().toUpperCase();
+  const ticker = String(row.listed ?? row.priced ?? row.slug).trim().toUpperCase().replace(/_TEST.*$/, "");
   if (!TICKER_PATTERN.test(ticker)) throw new ApiError(`No ticker symbol is known for ${name}.`, 404, "NOT_SEC_FILER");
   return { ticker, name };
 }

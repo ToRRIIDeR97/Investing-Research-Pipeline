@@ -1,0 +1,29 @@
+.page { display: grid; gap: 18px; max-width: 940px; min-width: 0; }
+.page > * { min-width: 0; }
+.title { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
+.sub { margin-top: 4px; font-size: 14.5px; color: var(--ink-2); }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.filters input { flex: 1 1 200px; height: 40px; min-width: 0; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--tile); font-size: 14px; }
+.list { padding-block: 8px 20px; }
+.claim { display: grid; gap: 2px; padding: 15px 0; }
+.claim + .claim { border-top: 1px solid var(--line-soft); }
+.claim p { font-size: 15px; line-height: 1.55; }
+.claim a, .document a { white-space: normal; }
+.folds { padding-block: 8px; }
+.folds > :first-child { border-top: 0; }
+.group + .group { margin-top: 18px; }
+.group h3 { margin-bottom: 4px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.document { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; padding: 5px 0; }
+.document b { font-weight: 600; color: var(--ink); }
+.steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin: 0 0 12px; padding: 0; list-style: none; }
+.steps li { position: relative; display: flex; justify-content: space-between; gap: 10px; padding-left: 20px; }
+.steps li::before { content: ""; position: absolute; left: 0; top: 8px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.steps li[data-done]::before { border-color: var(--positive); background: var(--positive); }
+.steps b { font-weight: 500; color: var(--ink); }
+.steps span { font-size: 13px; color: var(--ink-3); }
+.run { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.run:first-child { border-top: 0; }
+.run b { font-weight: 600; color: var(--ink); }
+.run a:hover b { color: var(--navy); text-decoration: underline; text-underline-offset: 3px; }
+.run > :last-child { margin-left: auto; }
+@media (max-width: 600px) { .steps { grid-template-columns: minmax(0, 1fr); } }

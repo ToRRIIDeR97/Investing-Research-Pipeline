@@ -9,3 +9,6 @@ export const C = {
 } as const;
 
 export const SERIES = [C.navy, C.navy3, C.ink3, C.navy2, C.ink4] as const;
+
+export const COMPARE = ["#2B5C94", "#E08A2E", "#1F9A86", "#8C6BD1", "#C0507A"] as const;
+export const STACK = [C.navy, C.navy3, "#6B87A3", "#9DB1C4", "#CBD5DF"] as const;

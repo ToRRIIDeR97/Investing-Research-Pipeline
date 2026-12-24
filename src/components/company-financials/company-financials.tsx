@@ -1,0 +1,81 @@
+"use client";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { COMPARE } from "@/components/ui/palette";
+import { InlineLoading } from "@/components/ui/loading";
+import { FinancialsEngine, type Mode } from "@/lib/financials/metrics";
+import type { Scale } from "@/lib/financials/format";
+import type { FinancialsData, SegmentsData } from "@/lib/financials/types";
+import { defaultCharts, TABS, type Show, type TabKey } from "@/lib/financials/view";
+import { MasterView } from "./master-view";
+import { MetricPanel } from "./metric-panel";
+import { StatementView } from "./statement-view";
+import { SummaryView } from "./summary-view";
+import { Switch } from "./controls";
+import ui from "@/components/research-ui.module.css";
+import styles from "./financials.module.css";
+
+export type FinancialsState = { mode: Mode; range: number | null; show: Show; scale: Scale };
+export type Loaded<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "failed"; message: string; retry: boolean };
+
+export function useJson<T>(url: string | null): [Loaded<T>, () => void] {
+  const [state, setState] = useState<{ key: string; value: Loaded<T> }>({ key: "", value: { status: "loading" } }), [attempt, setAttempt] = useState(0);
+  const key = `${url}|${attempt}`;
+  useEffect(() => {
+    if (!url) return;
+    const abort = new AbortController();
+    fetch(url, { signal: abort.signal }).then(async (response) => {
+      const body = await response.json().catch(() => null);
+      setState({ key, value: response.ok ? { status: "ready", data: body as T } : { status: "failed", message: body?.error ?? "The figures couldn’t be loaded.", retry: response.status >= 500 } });
+    }).catch((error) => { if (error?.name !== "AbortError") setState({ key, value: { status: "failed", message: "The figures couldn’t be loaded.", retry: true } }); });
+    return () => abort.abort();
+  }, [url, key]);
+  return [state.key === key ? state.value : { status: "loading" }, useCallback(() => setAttempt((n) => n + 1), [])];
+}
+
+export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { assetId: string; tab: TabKey; onTab: (tab: TabKey) => void; extra?: ReactNode; fallback?: ReactNode }) {
+  const [statements, retry] = useJson<FinancialsData>(`/api/assets/${assetId}/financials`);
+  const ready = statements.status === "ready";
+  const [segments] = useJson<SegmentsData>(ready && (tab === "segments" || tab === "master") ? `/api/assets/${assetId}/financials/segments` : null);
+  const segmentData = segments.status === "ready" ? segments.data : null;
+  const [kept, setKept] = useState<SegmentsData | null>(null);
+  if (segmentData && segmentData !== kept) setKept(segmentData);
+  const engine = useMemo(() => (statements.status === "ready" ? new FinancialsEngine(statements.data, kept) : null), [statements, kept]);
+  const [state, setState] = useState<FinancialsState>({ mode: "a", range: 10, show: "Amounts", scale: "m" });
+  const [charts, setCharts] = useState<Partial<Record<TabKey, string[]>>>({}), [compared, setCompared] = useState<{ id: string; slot: number }[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null), [message, setMessage] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const say = useCallback((text: string) => { setMessage(text); clearTimeout(timer.current); timer.current = setTimeout(() => setMessage(""), 2600); }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const set = useCallback((change: Partial<FinancialsState>) => setState((s) => ({ ...s, ...change })), []);
+
+  const nav = <div className={styles.navRow}><Switch<TabKey> label="Financials section" options={TABS.map((t) => [t.key, t.label] as const)} value={tab} onChange={onTab} />{extra}</div>;
+  if (!engine) {
+    if (statements.status === "failed") return <section className={`${styles.card} ${styles.empty}`}><h2>No financial statements to show</h2><p>{statements.message}</p>{statements.retry ? <button type="button" className={ui.secondary} onClick={retry}>Try again</button> : fallback}</section>;
+    return <div className={styles.stack}><div className={styles.sub}>{nav}</div><section className={styles.card}><InlineLoading label="Reading the company’s filings" lines={5} /></section></div>;
+  }
+
+  const master = compared ?? defaultCharts(engine, "master").map((id, slot) => ({ id, slot })), shown = charts[tab] ?? defaultCharts(engine, tab);
+  const chart = (id: string) => {
+    if (tab === "master") {
+      if (master.some((c) => c.id === id)) { setCompared(master.filter((c) => c.id !== id)); return; }
+      if (master.length >= COMPARE.length) { say("The chart holds five rows. Remove one first."); return; }
+      setCompared([...master, { id, slot: COMPARE.findIndex((_, slot) => !master.some((c) => c.slot === slot)) }]);
+      return;
+    }
+    const on = shown.includes(id);
+    setCharts((c) => ({ ...c, [tab]: on ? shown.filter((x) => x !== id) : [...shown, id] }));
+    say(on ? "Removed from the charts" : "Added to the charts above");
+  };
+
+  const waiting = segments.status === "loading" && !kept, noSegments = tab === "segments" && !waiting && !engine.sections.segments.length;
+  return <div className={styles.root}>
+    <div className={styles.sub}>{nav}</div>
+    {tab === "summary" ? <SummaryView engine={engine} onOpen={setOpen} />
+      : tab === "master" ? <MasterView engine={engine} state={state} set={set} charts={master} onChart={chart} onOpen={setOpen} say={say} />
+      : tab === "segments" && waiting ? <section className={styles.card}><InlineLoading label="Reading the segment tables in the company’s filings" lines={5} /></section>
+      : noSegments ? <section className={`${styles.card} ${styles.empty}`}><h2>No breakdown to show</h2><p>{segments.status === "failed" ? segments.message : kept?.note}</p></section>
+      : <StatementView key={tab} engine={engine} tab={tab} state={state} set={set} charts={shown} onChart={chart} onOpen={setOpen} say={say} />}
+    {open ? <MetricPanel key={open} engine={engine} id={open} mode={state.mode} charted={tab === "master" ? master.some((c) => c.id === open) : shown.includes(open)} onChart={tab === "summary" ? null : chart} onClose={() => setOpen(null)} /> : null}
+    <div className={styles.toast} role="status" data-on={message ? "" : undefined}>{message}</div>
+  </div>;
+}

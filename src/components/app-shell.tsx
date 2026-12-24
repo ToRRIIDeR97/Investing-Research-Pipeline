@@ -27,6 +27,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { setOpen(false); setQuery(""); }, [pathname]);
   useEffect(() => {
+    const strip = document.querySelector<HTMLElement>('nav[aria-label="Main"]'), link = strip?.querySelector<HTMLElement>("[aria-current]");
+    if (strip && link) strip.scrollLeft = link.offsetLeft - (strip.clientWidth - link.offsetWidth) / 2;
+  }, [pathname, pendingReviews]);
+  useEffect(() => {
     const pointer = () => { document.documentElement.dataset.input = "pointer"; };
     const keyboard = () => { document.documentElement.dataset.input = "keyboard"; };
     const outside = (event: PointerEvent) => { if (box.current && !box.current.contains(event.target as Node)) setOpen(false); };
@@ -83,7 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={styles.tools}>
             <div className={styles.search} ref={box}>
               <Search size={14} aria-hidden="true" />
-              <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search assets" placeholder="Search assets"
+              <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search companies" placeholder="Search"
                 aria-autocomplete="list" aria-keyshortcuts="/ Control+K Meta+K"
                 aria-activedescendant={open && matches[active] ? `asset-search-${matches[active].id}` : undefined}
                 value={query}

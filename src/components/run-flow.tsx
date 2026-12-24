@@ -20,7 +20,7 @@ export function PhaseTrack({ phases }: { phases: readonly PhaseProgress[] }) {
       <div className={styles.phaseHead}><strong>{phase.label}</strong><span>{phase.total ? `${phase.done} of ${phase.total}` : "—"}</span></div>
       <div className={styles.phaseBar} aria-hidden="true"><i style={{ width: `${phase.total ? (phase.done / phase.total) * 100 : 0}%` }} /></div>
       <span className={styles.phaseMeta}>{PHASE_WORD[phase.state]} · {phase.blurb}</span>
-      {phase.gate && <span className={styles.gate} data-gate={phase.gate}>{phase.gate === "plan" ? "You approve the plan" : "You review the report"}</span>}
+      {phase.gate && phase.state !== "done" && <span className={styles.gate} data-gate={phase.gate}>{phase.gate === "plan" ? "You approve the plan" : "You review the report"}</span>}
     </li>)}
   </ol>;
 }

@@ -220,7 +220,7 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
   return <>
     {(() => {
       const e = parseEngineNote(v.engine_result.engine_note);
-      return <ContextStrip label="Valuation engine" badge={e.code ? `Engine ${e.code}` : "Engine"} title={e.audience ?? "Valuation engine"} line={e.method} figures={e.figures} explain={explainEngine(e.code)}
+      return <ContextStrip label="How it’s valued" badge={"How it’s valued"} title={e.audience ?? "How this company is valued"} line={e.method} figures={e.figures} explain={explainEngine(e.code)}
         about={{ name: "PragValue", open: about, onToggle: () => setAbout((o) => !o), controls: "about-value" }} />;
     })()}
     {about && <AboutCard kind="value" id="about-value" onClose={() => setAbout(false)} />}
