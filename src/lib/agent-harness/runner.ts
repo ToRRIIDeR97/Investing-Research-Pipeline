@@ -28,6 +28,36 @@ export function modelOutputCap(model: string): number | undefined {
   return undefined;
 }
 
+export function outputLimitFor(limit: number | undefined, model: string, configured: number | undefined) {
+  if (limit === undefined) return undefined;
+  const cap = modelOutputCap(model);
+  if (cap !== undefined) return Math.min(limit, cap);
+  return Math.min(limit, Math.max(configured ?? 0, numberEnv("RESEARCH_UNKNOWN_MODEL_OUTPUT_CAP", 65_536)));
+}
+
+const learnedLimits = new Map<string, number>();
+const MAX_LEARNED_LIMITS = 1_000;
+
+function rememberLimit(key: string, limit: number) {
+  const known = learnedLimits.get(key) ?? 0;
+  learnedLimits.delete(key);
+  learnedLimits.set(key, Math.max(known, limit));
+  if (learnedLimits.size > MAX_LEARNED_LIMITS) learnedLimits.delete(learnedLimits.keys().next().value!);
+}
+
+export function attemptTimeoutMs(configuredMs: number, outputLimit: number | undefined, callerSet: boolean) {
+  if (callerSet || outputLimit === undefined) return configuredMs;
+  return Math.max(configuredMs, Math.ceil(outputLimit / numberEnv("RESEARCH_MIN_OUTPUT_TOKENS_PER_SECOND", 100) * 1_000));
+}
+
+export const FULL_TASK_REPAIR_CHARS = 100_000;
+
+function boundedExcerpt(text: string, limit: number) {
+  if (text.length <= limit) return text;
+  const half = Math.floor(limit / 2);
+  return `${text.slice(0, half)}\n[... ${text.length - 2 * half} characters omitted ...]\n${text.slice(-half)}`;
+}
+
 const MAX_RETRY_DELAY_MS = 60_000;
 
 const DEFAULT_POLICY: ExecutionPolicy = {
@@ -114,6 +144,9 @@ function modelCandidates(agentName: ResearchAgentName, maxAttempts: number, prov
   const models = [primary, fallback ? normalizeModelEnvValue(fallback) : null]
     .filter((model): model is string => Boolean(model))
     .filter((model, index, all) => all.indexOf(model) === index);
+  if (!models.length) {
+    throw new ProviderError(`No model configured for agent ${agentName}: the model and fallback settings are empty after normalization`, "invalid_request");
+  }
   const attempts: string[] = [];
   while (attempts.length < maxAttempts) {
     for (const model of models) {
@@ -242,6 +275,7 @@ async function executePass(params: {
   let finishReason: string | undefined;
   let wire: WireRequestRecord | undefined;
   let lastSentStructured = false;
+  const startedAt = new Date();
   const snapshot = (): PassResult => {
     const started = providerStarted || inputTokens > 0 || outputTokens > 0 || Boolean(rawText);
     const input = started ? inputTokens || Math.ceil(((params.system?.length || 0) + params.prompt.length) / 4) : 0;
@@ -249,7 +283,7 @@ async function executePass(params: {
     const cache = cacheTokens({ cacheReadTokens, cacheWriteTokens });
     return { rawText, requestId, finishReason, usage: {
       inputTokens: input, outputTokens: output, reasoningTokens, ...cache,
-      costUsd: costUsd ?? calculateCost(params.model, input, output, cache),
+      costUsd: costUsd ?? calculateCost(params.model, input, output, cache, [startedAt, new Date()]),
     }, ...(wire ? { cache: passCacheTelemetry(wire, cacheReadTokens) } : {}) };
   };
   const iterator = params.provider.stream({
@@ -449,6 +483,9 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
   const originalPromptBytes = Buffer.byteLength(promptText, "utf8");
   const cacheScope = input.cacheScope || `agent:${input.agentName}`;
   let outputLimit = policy.maxOutputTokens;
+  const limitKey = (model: string) => input.limitScope === undefined ? undefined
+    : JSON.stringify([input.limitScope, input.agentName, provider.id, model, policy.maxOutputTokens]);
+  const exhaustedLimits = new Map<string, number>();
 
   for (let index = 0; index < candidates.length; index += 1) {
     const attemptNumber = index + 1;
@@ -456,15 +493,17 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
     const fallback = model !== primaryModel;
     const modelAttempt = candidates.slice(0, index + 1).filter((candidate) => candidate === model).length;
     const compactedFallback = fallback ? compactFallback(input) : { request: input, compacted: false };
-    const cap = modelOutputCap(model);
-    const attemptOutputLimit = outputLimit !== undefined && cap !== undefined ? Math.min(outputLimit, cap) : outputLimit;
+    const learned = learnedLimits.get(limitKey(model) ?? "");
+    if (learned !== undefined && outputLimit !== undefined) outputLimit = Math.max(outputLimit, learned);
+    const attemptOutputLimit = outputLimitFor(outputLimit, model, policy.maxOutputTokens);
     const currentInput = compactedFallback.request;
     const attemptPrompt = compactedFallback.compacted ? buildTaskPrompt(currentInput, config) : promptText;
     const attemptPromptBytes = Buffer.byteLength(attemptPrompt, "utf8");
     await input.hooks?.beforeAttempt?.({ attempt: attemptNumber, provider: provider.id, model });
     const started = Date.now();
     const startedAt = new Date(started).toISOString();
-    const deadline = createDeadlineController(input.signal, policy.totalTimeoutMs, policy.inactivityTimeoutMs);
+    const deadline = createDeadlineController(input.signal,
+      attemptTimeoutMs(policy.totalTimeoutMs, attemptOutputLimit, input.policy?.totalTimeoutMs !== undefined), policy.inactivityTimeoutMs);
     let pass: PassResult = { rawText: "", usage: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, costUsd: 0 } };
     let repairAttempted = false;
     let validationErrors: SchemaValidationError[] = [];
@@ -489,7 +528,7 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
         const partial = error instanceof ProviderError ? error.details.partial as PassResult | undefined : undefined;
         if ((timeoutReason === "total" || timeoutReason === "inactivity") && partial?.rawText.trim()) {
           try {
-            let candidate = parseStructuredOutput(partial.rawText, keys);
+            let candidate = parseStructuredOutput(partial.rawText, keys, outputSchema);
             let candidateErrors = validateSchema(candidate, effectiveOutputFormat);
             if (candidateErrors.length) {
               const coerced = coerceStructuredOutput(candidate, effectiveOutputFormat);
@@ -515,7 +554,7 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
       }
       let parsed: unknown;
       try {
-        parsed = parseStructuredOutput(pass.rawText, keys);
+        parsed = parseStructuredOutput(pass.rawText, keys, outputSchema);
         validationErrors = validateSchema(parsed, effectiveOutputFormat);
         if (validationErrors.length) {
           const coerced = coerceStructuredOutput(parsed, effectiveOutputFormat);
@@ -555,7 +594,7 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
           "Required output schema:",
           JSON.stringify(effectiveOutputFormat.schema || effectiveOutputFormat),
           "",
-          `Previous response: ${input.outputFormat ? pass.rawText : pass.rawText.slice(0, 12_000)}`,
+          `Previous response: ${boundedExcerpt(pass.rawText, input.outputFormat ? FULL_TASK_REPAIR_CHARS : 12_000)}`,
         ].join("\n\n");
         const repairPrompt = input.outputFormat ? `${messages.prompt}\n\n${repairInstructions}` : repairInstructions;
         if (deadline.remainingMs() < 10_000) {
@@ -586,7 +625,7 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
           usage: combineUsage(pass.usage, repair.usage),
         };
         try {
-          parsed = parseStructuredOutput(repair.rawText, keys);
+          parsed = parseStructuredOutput(repair.rawText, keys, outputSchema);
           validationErrors = validateSchema(parsed, effectiveOutputFormat);
           if (validationErrors.length) {
             const coerced = coerceStructuredOutput(parsed, effectiveOutputFormat);
@@ -668,14 +707,24 @@ export async function runResearchAgent<TStructured = unknown>(input: AgentReques
       };
       attempts.push(record);
       await input.hooks?.onAttemptComplete?.(record);
+      let retry = retryable(errorCategory);
       if (errorCategory === "output_exhausted" && attemptOutputLimit !== undefined) {
         outputLimit = Math.min(attemptOutputLimit * 2, Math.max(attemptOutputLimit, outputTokenCeiling()));
+        exhaustedLimits.set(model, Math.max(exhaustedLimits.get(model) ?? 0, attemptOutputLimit));
+        const key = limitKey(model);
+        if (key !== undefined) rememberLimit(key, outputLimitFor(outputLimit, model, policy.maxOutputTokens) ?? outputLimit);
+        const next = candidates[index + 1];
+        const used = next === undefined ? undefined : exhaustedLimits.get(next);
+        if (used !== undefined && (outputLimitFor(outputLimit, next, policy.maxOutputTokens) ?? Infinity) <= used) retry = false;
       }
+      const proseAfterRepair = (attempt: AgentAttempt) => attempt.errorCategory === "malformed_stream" && attempt.repairAttempted
+        && Boolean(attempt.errorMessage?.startsWith("Structured output validation failed"));
+      if (proseAfterRepair(record) && attempts.filter(proseAfterRepair).length > 1) retry = false;
       const exhausted = (kind: HarnessErrorCategory, message: string) => new ResearchAgentRunError(
         `Agent attempts exhausted: ${message}`, aggregateUsage(attempts, { provider: provider.id, model, promptVersion: config.promptVersion }),
         { attempts, error_type: kind, raw_response_excerpt: record.rawResponseExcerpt }, attempts
       );
-      if (!retryable(errorCategory) || index === candidates.length - 1) throw exhausted(errorCategory, record.errorMessage || "");
+      if (!retry || index === candidates.length - 1) throw exhausted(errorCategory, record.errorMessage || "");
       const retryAfter = failure instanceof ProviderError ? Number(failure.details.retryAfter) : 0;
       const overloaded = errorCategory === "server_error" || errorCategory === "rate_limit";
       const baseDelay = Number.isFinite(retryAfter) && retryAfter > 0

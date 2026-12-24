@@ -135,3 +135,16 @@ test("the statement summary lists captured filings, uncaptured window quarters a
   assert.deepEqual(summary.latest_balance_sheet, { period_end: "2026-06-30", form: "10-Q", lines: ["Long-term debt", "Finance lease liabilities"],
     current_debt_line: false, finance_lease_liability_line: true });
 });
+
+test("report facts carry every case's yearly scenario assumptions", () => {
+  const at = (driver_key: string, fiscal_year: number, value: unknown, unit = "ratio") => ({ driver_key, fiscal_year, value, unit, rationale: "Long analyst note", source_ids: ["s"] });
+  const valuation = { artifact_type: "valuation_scenario_set", content_json: { valuation_status: "withheld", withheld_reason: "No price" } };
+  const facts = buildReportFacts([valuation, { artifact_type: "operating_scenario_set", content_json: { scenarios: [
+    { scenario_type: "bull", numeric_assumptions: [at("funding_cost", 2026, 0.029), at("funding_cost", 2027, 0.028)] },
+    { scenario_type: "bear", numeric_assumptions: [at("credit_loss_rate", 2027, 0.088), at("funding_cost", 2026, 0.038), at("funding_cost", 2027, "n/a")] },
+    { scenario_type: "base", numeric_assumptions: [at("capex", 2026, 0.05, "decimal of revenue"), at("capex", 2027, 0.06, "decimal"), at("capex", 2027, 900, "USD millions")] }] } }])!;
+  assert.deepEqual(facts.scenario_assumptions, { columns: ["driver", "case", "unit", "2026", "2027"], rows: [
+    ["credit_loss_rate", "bear", "ratio", null, 0.088], ["funding_cost", "bear", "ratio", 0.038, null], ["funding_cost", "bull", "ratio", 0.029, 0.028],
+    ["capex", "base", "from 2026: decimal of revenue; from 2027: decimal", 0.05, 0.06], ["capex", "base", "USD millions", null, 900]] });
+  assert.ok(!("scenario_assumptions" in buildReportFacts([valuation])!));
+});

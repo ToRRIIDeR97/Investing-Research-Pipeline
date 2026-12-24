@@ -140,6 +140,7 @@ export interface AgentRequest<T = unknown> {
   hooks?: AgentLifecycleHooks;
   provider?: ModelProvider;
   cacheScope?: string;
+  limitScope?: string;
   perCallKeys?: string[];
   outputFormat?: AgentOutputFormat;
   model?: string;

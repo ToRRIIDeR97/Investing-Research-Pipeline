@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
+import { z } from "zod";
 import { db } from "@/db";
 import { model_call_logs } from "@/db/schema/ai";
-import { handleApiError, successResponse } from "@/lib/api/errors";
-import { eq, desc } from "drizzle-orm";
+import { handleApiError, successResponse, ApiError } from "@/lib/api/errors";
+import { and, eq, desc, gt } from "drizzle-orm";
 
 const summaryFields = {
   id: model_call_logs.id,
@@ -17,18 +18,34 @@ const summaryFields = {
   error_message: model_call_logs.error_message,
 };
 
+const DEFAULT_MODEL_CALL_LIMIT = 500;
+const MAX_MODEL_CALL_LIMIT = 1000;
+
+const listQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_MODEL_CALL_LIMIT).default(DEFAULT_MODEL_CALL_LIMIT),
+  since: z.coerce.date().optional(),
+});
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id: runId } = await params;
-    const summary = request.nextUrl.searchParams.get("summary") === "1";
+    const search = request.nextUrl.searchParams;
+    const summary = search.get("summary") === "1";
+    const query = listQuerySchema.safeParse({
+      limit: search.get("limit") ?? undefined,
+      since: search.get("since") ?? undefined,
+    });
+    if (!query.success) throw new ApiError("limit must be 1-1000 and since an ISO time", 400, "VALIDATION_ERROR");
+    const { limit, since } = query.data;
 
     const logs = await (summary ? db.select(summaryFields) : db.select())
       .from(model_call_logs)
-      .where(eq(model_call_logs.research_run_id, runId))
-      .orderBy(desc(model_call_logs.created_at));
+      .where(and(eq(model_call_logs.research_run_id, runId), since ? gt(model_call_logs.created_at, since) : undefined))
+      .orderBy(desc(model_call_logs.created_at))
+      .limit(limit);
 
     return successResponse(logs);
   } catch (error) {

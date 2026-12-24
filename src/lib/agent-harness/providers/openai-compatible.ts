@@ -59,7 +59,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     }
   }
 
-  async *stream(request: ModelRequest, signal: AbortSignal, options: { headers?: Record<string, string> } = {}): AsyncIterable<ModelEvent> {
+  async *stream(request: ModelRequest, signal: AbortSignal, options: { headers?: Record<string, string>; reasoningEffort?: string } = {}): AsyncIterable<ModelEvent> {
     const body = JSON.stringify({
       model: request.model,
       messages: [
@@ -70,6 +70,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       stream_options: { include_usage: true },
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
       ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
+      ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
     });
     yield { type: "request.sent", body };
     let response: Response;

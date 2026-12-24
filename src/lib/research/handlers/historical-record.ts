@@ -21,7 +21,7 @@ import { buildStatementSummary } from "../history/statement-summary";
 import { buildPeerBenchmark } from "../sources/peers";
 import { buildDemandBackdrop } from "../sources/demand";
 import postgres from "postgres";
-import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
+import { jsonbText, pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "../version";
 import { resolve, sep } from "node:path";
 import { readStoredText } from "@/lib/storage/stored-file";
@@ -71,20 +71,36 @@ async function saveExternalBenchmarks(sql: ReturnType<typeof postgres>, ctx: Res
   await saveReportArtifact(sql, ctx, "demand_backdrop", `${ctx.assetSlug}-demand-backdrop`, demand);
 }
 
-export async function writeDepositaryRatio(sql: ReturnType<typeof postgres>, assetId: string, ratio: number): Promise<string | null> {
-  const marked = await sql`SELECT id, depositary_ratio FROM instruments WHERE asset_id = ${assetId}
+export function depositaryRatioReplaces(stored: { depositary_ratio?: unknown; contract_specs_json?: unknown },ratio: number, asOf?: string | null): boolean {
+  if (!Number.isFinite(ratio) || ratio <= 0) return false;
+  const current = stored.depositary_ratio;
+  const currentNumber = current === null || current === undefined ? NaN : Number(current);
+  if (!Number.isFinite(currentNumber) || currentNumber <= 0) return true;
+  const storedAsOf = (stored.contract_specs_json as Record<string, unknown> | null)?.depositary_ratio_as_of;
+  return !!asOf && typeof storedAsOf === "string" && storedAsOf <= asOf && currentNumber !== ratio;
+}
+
+export async function writeDepositaryRatio(sql: ReturnType<typeof postgres>, assetId: string, ratio: number,
+  options: { asOf?: string | null; priceCurrency?: string | null } = {}): Promise<string | null> {
+  if (!Number.isFinite(ratio) || ratio <= 0) return null;
+  const marked = await sql`SELECT id, depositary_ratio, contract_specs_json FROM instruments WHERE asset_id = ${assetId}
     AND (lower(instrument_type) IN ('ads', 'adr', 'depositary_receipt', 'depositary_share') OR name ~* '\\m(ADS|ADR)\\M|depositary')
     ORDER BY created_at LIMIT 1`;
   let target = marked[0] ?? null;
   if (!target) {
-    const [price] = await sql`SELECT content_json->'valuation_price'->>'currency' AS currency FROM research_artifacts a
+    let currency = options.priceCurrency || null;
+    if (!currency) {
+      const [price] = await sql`SELECT content_json->'valuation_price'->>'currency' AS currency FROM research_artifacts a
       JOIN research_runs r ON r.id = a.research_run_id WHERE r.asset_id = ${assetId} AND a.artifact_type = 'market_price_history'
       ORDER BY a.created_at DESC LIMIT 1`;
-    const currency = price?.currency || "USD";
-    [target] = await sql`SELECT id, depositary_ratio FROM instruments WHERE asset_id = ${assetId} AND currency = ${currency} ORDER BY created_at LIMIT 1`;
+      currency = price?.currency || "USD";
+    }
+    [target] = await sql`SELECT id, depositary_ratio, contract_specs_json FROM instruments WHERE asset_id = ${assetId} AND currency = ${currency} ORDER BY created_at LIMIT 1`;
   }
-  if (!target || target.depositary_ratio !== null) return null;
-  await sql`UPDATE instruments SET depositary_ratio = ${ratio}, updated_at = NOW() WHERE id = ${target.id}`;
+  if (!target || !depositaryRatioReplaces(target, ratio, options.asOf)) return null;
+  await sql`UPDATE instruments SET depositary_ratio = ${ratio},
+    contract_specs_json = COALESCE(contract_specs_json, '{}'::jsonb) || ${jsonbText(options.asOf ? { depositary_ratio_as_of: options.asOf } : {})}::text::jsonb,
+    updated_at = NOW() WHERE id = ${target.id}`;
   return String(target.id);
 }
 
@@ -140,8 +156,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       (filings.repair?` Repair specialist: ${filings.repair.status} after ${filings.repair.attempts} attempt(s)${filings.repair.last_errors.length?`; last errors: ${filings.repair.last_errors.slice(0,3).join('; ')}`:''}.`:''));
     const quarters = (filings as { quarter_coverage?: { quarters: number; first: string | null; last: string | null; minimum: number } }).quarter_coverage;
     if (quarters && quarters.quarters < quarters.minimum) throw new Error(`Foreign-issuer statements cover ${quarters.quarters} quarters (${quarters.first ?? "none"} to ${quarters.last ?? "none"}), below the ${quarters.minimum} needed; the 20-F and the stored 6-K results releases do not give a 20-quarter history.`);
-    const depositary = (filings as { depositary_ratio?: { value: number } | null }).depositary_ratio;
-    if (depositary?.value) await writeDepositaryRatio(sql, ctx.assetId, depositary.value);
     const coverage = normalizerCoverage(requiredMetricKeys, [...filings.observations, ...secFacts]);
     const taskKey = "metric-normalizer:observations";
 
@@ -212,7 +226,7 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
         value_numeric: row.value_numeric !== null ? Number(row.value_numeric) : null,
         unit: String(row.unit || ""),
         currency: String(row.currency || "USD"),
-        confidence: Number(row.confidence || 1),
+        confidence: row.confidence === null || row.confidence === undefined ? 1 : Number(row.confidence),
         source_document_id: row.source_document_id,
         evidence_claim_id: row.evidence_claim_id,
         available_at: row.available_at ? new Date(row.available_at).toISOString().slice(0, 10) : null,
@@ -225,6 +239,9 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
     let end = latestCompletedQuarter(ctx.marketDataCutoffAt || ctx.cutoffAt);
     const marketHistory = await captureMarketHistory(sql, ctx, filings.observations, await latestPriceHistorySync(sql, ctx.runId))
       .catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
+    const depositary = (filings as { depositary_ratio?: { value: number } | null }).depositary_ratio;
+    if (depositary?.value) await writeDepositaryRatio(sql, ctx.assetId, depositary.value, { asOf: ctx.cutoffAt.toISOString(),
+      priceCurrency: "error" in marketHistory ? null : (marketHistory.valuation_price as { currency?: string } | null)?.currency });
     const latestFiling=[...filings.tables].sort((a,b)=>b.period_end.localeCompare(a.period_end))[0];
     if(latestFiling?.fiscal_year&&latestFiling?.fiscal_quarter)end={year:latestFiling.fiscal_year,quarter:latestFiling.fiscal_quarter};
     const filingObservations = filings.observations.map(row => HistoricalObservation.parse(row));

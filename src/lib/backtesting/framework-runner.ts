@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { createYahooMarketDataProvider } from "@/lib/market-data/providers/yahoo";
-import { timedFetch } from "@/lib/market-data/price-history";
+import { normalizeDailyBars, timedFetch } from "@/lib/market-data/price-history";
 import { deterministicBars } from "@/lib/market-data/providers/mock";
 import type { PriceBar } from "@/lib/market-data/provider";
 import type { ResearchRunContext } from "@/lib/research/run-context";
@@ -47,7 +47,7 @@ export async function loadFrameworkMarketDataset(
     sectorBenchmark: "XLF",
     broadBenchmark: "SPY",
   }
-): Promise<MarketDataset> {
+, fetchImpl: typeof fetch = timedFetch): Promise<MarketDataset> {
   const end = ctx.marketDataCutoffAt || ctx.cutoffAt || new Date();
   const start = new Date(end);
   start.setUTCFullYear(start.getUTCFullYear() - 6);
@@ -70,9 +70,10 @@ export async function loadFrameworkMarketDataset(
     };
   }
 
-  const yahoo = createYahooMarketDataProvider(timedFetch);
+  const yahoo = createYahooMarketDataProvider(fetchImpl);
   const history = (symbol: string) => yahoo.getPriceHistory(symbol, start, end, "1d")
-    .catch(() => yahoo.getPriceHistory(symbol, start, end, "1d"));
+    .catch(() => yahoo.getPriceHistory(symbol, start, end, "1d"))
+    .then((bars) => normalizeDailyBars(bars, end));
   const [asset, ...benchmarks] = await Promise.all([history(ctx.symbol), ...benchmarkConfig.symbols.map(history)]);
   return {
     symbol: ctx.symbol,

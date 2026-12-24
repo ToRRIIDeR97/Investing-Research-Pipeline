@@ -1,10 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
+import { randomUUID } from "node:crypto";
+import postgres from "postgres";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { acceptedWinner, describeTables, decideRow, decideTombstone, EXCLUDED_TABLES, fileLines, importFiles, importStore, isAcceptedPredicate, mirrorFiles, nextTombstones, orderTables, parentFirst, readTombstones, rowHash, shardWriter, storeShards, STORE_FORMAT, storeVisibilityError, writeTombstones } from "@/lib/maintenance/research-store";
 import { symlinkSkip } from "./helpers/platform";
-import { decideRow, fileLines, importFiles, mirrorFiles, orderTables, parentFirst, rowHash, shardWriter, storeShards } from "@/lib/maintenance/research-store";
+
+if (!process.env.DATABASE_URL && existsSync(".env.local")) {
+  const line = readFileSync(".env.local", "utf8").split(/\r?\n/).find(l => l.startsWith("DATABASE_URL="));
+  if (line) process.env.DATABASE_URL = line.slice("DATABASE_URL=".length).trim().replace(/^['"]|['"]$/g, "");
+}
+const skipDb = process.env.RUN_DB_INTEGRATION !== "1";
 
 const store = '{"id":"a","v":2}';
 const h = rowHash;
@@ -183,5 +191,94 @@ describe("research store table shards", () => {
       assert.deepEqual(shardFiles.get("runs")?.map(f => f.slice(-8)), ["0a.jsonl"]);
       assert.deepEqual(skipped.map(s => s.path), ["tables/runs/0b.jsonl"]);
     } finally { t.done(); }
+  });
+});
+
+describe("research store tombstones", () => {
+  it("records rows pushed before and deleted since, keeps earlier tombstones, and lifts any for rows present here", () => {
+    const next = nextTombstones({ previous: { old: "h0", back: "h1" }, base: { gone: "h2", kept: "h3" }, local: { kept: "h3", back: "h9" } });
+    assert.deepEqual(next, { old: "h0", gone: "h2" });
+  });
+  it("deletes a local row only when this machine hasn't changed it", () => {
+    assert.equal(decideTombstone({ local: "a", tomb: "a" }), "delete");
+    assert.equal(decideTombstone({ local: "b", tomb: "a", base: "b" }), "delete");
+    assert.equal(decideTombstone({ local: "c", tomb: "a", base: "b" }), "keep");
+    assert.equal(decideTombstone({ tomb: "a" }), "absent");
+  });
+  it("round-trips through tombstones/<table>.txt", async () => {
+    const t = scratch();
+    try {
+      assert.equal(await writeTombstones(t.root, { runs: { b: "h2", a: "h1" }, empty: {} }), 2);
+      assert.equal(readFileSync(join(t.root, "tombstones", "runs.txt"), "utf8"), "a h1\nb h2\n");
+      assert.ok(!existsSync(join(t.root, "tombstones", "empty.txt")));
+      assert.deepEqual(await readTombstones(t.root), { runs: { a: "h1", b: "h2" } });
+    } finally { t.done(); }
+  });
+  it("skips a linked tombstone file", { skip: symlinkSkip }, async () => {
+    const t = scratch();
+    try {
+      await writeTombstones(t.root, { runs: { a: "h1", b: "h2" } });
+      t.put("outside.txt", "x h\n");
+      t.link("tombstones/linked.txt", join(t.root, "outside.txt"));
+      assert.deepEqual(await readTombstones(t.root), { runs: { a: "h1", b: "h2" } });
+    } finally { t.done(); }
+  });
+});
+
+describe("research store accepted-row conflicts", () => {
+  it("recognises only the accepted-status partial index", () => {
+    assert.ok(isAcceptedPredicate("(status = 'accepted'::text)"));
+    assert.ok(!isAcceptedPredicate("((job_type = 'pipeline'::text) AND (status = ANY (ARRAY['queued'::text])))"));
+    assert.ok(!isAcceptedPredicate("(active_to IS NULL)"));
+  });
+  it("keeps the later acceptance, and the store row on a tie", () => {
+    assert.equal(acceptedWinner({ accepted_at: "2026-10-02T00:00:00Z" }, { accepted_at: "2026-10-01T00:00:00Z" }), "store");
+    assert.equal(acceptedWinner({ accepted_at: "2026-10-01T00:00:00Z" }, { accepted_at: "2026-10-02T00:00:00Z" }), "local");
+    assert.equal(acceptedWinner({ updated_at: "2026-10-01T00:00:00Z" }, { updated_at: "2026-10-01T00:00:00Z" }), "store");
+  });
+});
+
+describe("research store push guard", () => {
+  it("allows only a remote GitHub reports as private", () => {
+    assert.equal(storeVisibilityError("PRIVATE\n", "origin"), null);
+    assert.match(storeVisibilityError("PUBLIC", "origin")!, /origin is public.*--allow-public/);
+    assert.match(storeVisibilityError("INTERNAL", "origin")!, /is internal/);
+    assert.match(storeVisibilityError(null, "origin")!, /could not confirm/);
+  });
+});
+
+describe("research store tombstone foreign keys", () => {
+  it("keeps a tombstoned run that still has a local-only workbench scenario and deletes an unreferenced run", { skip: skipDb }, async () => {
+    const sql = postgres(process.env.DATABASE_URL!);
+    const assetId = randomUUID(), runKeep = randomUUID(), runDrop = randomUUID();
+    const slug = `store-fk-${assetId.slice(0, 8)}`;
+    const storeDir = mkdtempSync(join(tmpdir(), "research-store-fk-"));
+    try {
+      await sql`INSERT INTO assets (id, canonical_name, slug, asset_kind, status, base_currency)
+        VALUES (${assetId}, 'Store FK Fixture', ${slug}, 'equity', 'active', 'USD')`;
+      await sql`INSERT INTO research_runs (id, asset_id, run_type, status, pipeline_version)
+        VALUES (${runKeep}, ${assetId}, 'deep_dive', 'running', 3), (${runDrop}, ${assetId}, 'deep_dive', 'running', 3)`;
+      await sql`INSERT INTO valuation_scenarios (research_run_id, name, change_json, result_json)
+        VALUES (${runKeep}, ${`scenario-${runKeep.slice(0, 8)}`}, '{}'::jsonb, '{}'::jsonb)`;
+      const tables = await describeTables(sql);
+      const schema = Object.fromEntries(tables.map(t => [t.name, [...t.types].sort()]));
+      writeFileSync(join(storeDir, "manifest.json"), JSON.stringify({ format: STORE_FORMAT, excludedTables: [...EXCLUDED_TABLES], schema }));
+      const [keepRow] = await sql`SELECT to_jsonb(t)::text AS line FROM research_runs t WHERE id = ${runKeep}`;
+      const [dropRow] = await sql`SELECT to_jsonb(t)::text AS line FROM research_runs t WHERE id = ${runDrop}`;
+      await writeTombstones(storeDir, { research_runs: { [runKeep]: rowHash(String(keepRow.line)), [runDrop]: rowHash(String(dropRow.line)) } });
+      const result = await importStore(sql, { storeDir, projectRoot: process.cwd(), base: {} });
+      assert.equal((await sql`SELECT id FROM research_runs WHERE id = ${runKeep}`).length, 1, "the run with a local-only scenario is kept");
+      assert.equal((await sql`SELECT id FROM valuation_scenarios WHERE research_run_id = ${runKeep}`).length, 1, "the local-only workbench scenario is kept");
+      assert.equal((await sql`SELECT id FROM research_runs WHERE id = ${runDrop}`).length, 0, "the run with no local dependants is deleted");
+      assert.equal(result.deleted, 1, "only the unreferenced run was deleted");
+      assert.ok(result.conflicts.some(c => c.table === "research_runs" && c.id === runKeep && c.kept === "local"
+        && c.reason === "deleted on the other machine, still referenced here"), JSON.stringify(result.conflicts));
+    } finally {
+      await sql`DELETE FROM valuation_scenarios WHERE research_run_id IN (${runKeep}, ${runDrop})`.catch(() => undefined);
+      await sql`DELETE FROM research_runs WHERE id IN (${runKeep}, ${runDrop})`.catch(() => undefined);
+      await sql`DELETE FROM assets WHERE id = ${assetId}`.catch(() => undefined);
+      rmSync(storeDir, { recursive: true, force: true });
+      await sql.end();
+    }
   });
 });

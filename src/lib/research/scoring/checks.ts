@@ -1,6 +1,7 @@
 import { checkReportSubstance } from "../reporting/substance";
 import { reconcileCoverage } from "../reporting/compose";
 import { deriveReview, isPassing } from "../reporting/depth";
+import { MIN_QUESTION_CLAIMS, type SourceCoverage } from "../sources/reading-coverage";
 import { latest, type RunSnapshot, type ScoredArtifact } from "./load";
 
 type Row = Record<string, any>;
@@ -85,6 +86,15 @@ export function figureTrace(document: Row | null) {
   return { figures: total, matched, rate: total ? matched / total : null, unmatched_fact_figures: unmatchedFacts.length, unmatched_examples: unmatchedFacts.slice(0, 12) };
 }
 
+const CORE_READ_SHARE = { full: 0.9, sections: 0.5 };
+
+export function sourceCoverageGaps(coverage: SourceCoverage | null | undefined) {
+  if (!coverage?.core?.length && !coverage?.questions?.length) return null;
+  const documents = coverage.core.filter((doc) => doc.eligible > 0 && doc.read / doc.eligible < CORE_READ_SHARE[doc.mode]);
+  const questions = (coverage.questions ?? []).filter((question) => question.claims < MIN_QUESTION_CLAIMS);
+  return { documents, questions };
+}
+
 export function runChecks(snapshot: RunSnapshot): CheckResult[] {
   const { artifacts, document, review } = snapshot;
   const record = latest(artifacts, "historical_record");
@@ -130,6 +140,15 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
       trace ? `${trace.matched}/${trace.figures} traced (${trace.rate === null ? "n/a" : (trace.rate * 100).toFixed(0)}%), ${trace.unmatched_fact_figures} unmatched in fact paragraphs` : "no report",
       trace?.rate === null || !trace ? null : Number(trace.rate.toFixed(3))));
   } else checks.push(result("report_document", "Run has a report document", false, "no report_document"));
+  const sourceCoverage = snapshot.run.metadata?.source_coverage as SourceCoverage | undefined;
+  const gaps = sourceCoverageGaps(sourceCoverage);
+  const read = sourceCoverage?.core?.reduce((sum, doc) => sum + doc.read, 0) ?? 0;
+  const eligible = sourceCoverage?.core?.reduce((sum, doc) => sum + doc.eligible, 0) ?? 0;
+  checks.push(result("source_coverage", "Key documents read and every plan question has facts",
+    gaps ? !gaps.documents.length && !gaps.questions.length : null,
+    gaps ? [`${read}/${eligible} key-document passages read`, ...gaps.documents.map((doc) => `${doc.title} ${doc.read}/${doc.eligible}`),
+      ...gaps.questions.map((question) => `${question.id} ${question.claims} facts`)].join("; ") : "not recorded for this run",
+    gaps && eligible ? Number((read / eligible).toFixed(3)) : null));
   checks.push(result("hygiene_after_cutoff", "No accepted claim from a document published after the cutoff", snapshot.hygiene.claims_after_cutoff === 0,
     `${snapshot.hygiene.claims_after_cutoff} of ${snapshot.hygiene.accepted_claims}; ${snapshot.hygiene.undated_claims} undated`, snapshot.hygiene.claims_after_cutoff));
   return checks;

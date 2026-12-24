@@ -75,7 +75,9 @@ export function mapToSourceRole(
 export type CoverageSource = Pick<StoredSource, "sourceId" | "sourceType" | "title" | "url" | "metadata">;
 
 export async function withLinkedRunSources(sql: Sql, runId: string, current: CoverageSource[]): Promise<CoverageSource[]> {
-  const rows = await sql`SELECT d.id, d.source_type, d.title, d.url, d.metadata_json
+  const rows = await sql`SELECT d.id, d.source_type, d.title, d.url,
+      CASE WHEN jsonb_typeof(r.discovery_metadata_json) = 'object' AND r.discovery_metadata_json <> '{}'::jsonb
+        THEN r.discovery_metadata_json ELSE d.metadata_json END AS metadata_json
     FROM source_documents d JOIN research_run_sources r ON r.source_document_id = d.id
     WHERE r.research_run_id = ${runId} ORDER BY r.created_at, d.id`;
   const seen = new Set(current.map(source => source.sourceId));

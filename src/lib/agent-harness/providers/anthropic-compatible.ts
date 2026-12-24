@@ -115,13 +115,14 @@ export class AnthropicCompatibleProvider implements ModelProvider {
     let errorText: string | undefined;
     if (format && response.status === 400) {
       errorText = await response.text().catch(() => "");
-      if (/schema|output_config|too complex/i.test(errorText)) {
-        rememberRejectedSchema(format.schema);
+      if (/output_config\.format|schema|too complex/i.test(errorText)) {
+        const rejectedSchema = format.schema;
         format = undefined;
         errorText = undefined;
         body = serialize();
         yield { type: "request.sent", body };
         response = await this.post(body, signal, options.headers);
+        if (response.ok) rememberRejectedSchema(rejectedSchema);
       }
     }
 

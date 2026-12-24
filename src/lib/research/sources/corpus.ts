@@ -6,9 +6,12 @@ import { join } from "node:path";
 import { canonicalResearchKey } from "@/lib/research/v2-contracts";
 import { canonicalMetricPlan, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
 import { ensureDocumentIndexed, evidenceNeeds, rolePassageCounts, evidencePassageBudget, FOUNDER_NEED_KEYS, getEmbeddingProvider, indexDocumentContent, openingPassages, recordContradictions,
-  retrievePassages, runDocuments, type RetrievedPassage } from "@/lib/research/memory";
+  retrievePassages, runDocuments, coreDocuments, corePassageMax, passageCounts, readsCoreDocuments, selectCorePassages,
+  type RetrievalNeed, type RetrievedPassage, type RunDocument } from "@/lib/research/memory";
+import { questionNeed, type CoreCoverage, type PlanQuestion } from "@/lib/research/sources/reading-coverage";
 import { getAgentConfig } from "@/lib/agent-harness/registry";
-import { discoverRoleSources } from "@/lib/research/sources/role-discovery";
+import { discoverRoleSources, type SearchFailure } from "@/lib/research/sources/role-discovery";
+import { classifyFetchFailure } from "@/lib/research/sources/retrieval-log";
 import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 export { resolveSecCik };
@@ -162,36 +165,74 @@ function packetChunk(passage: RetrievedPassage, sourceType: string, need: string
   };
 }
 
-export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: StoredSource[], options: { kpis?: string[] } = {}) {
+const RECENT_MS = 2 * 365 * 86_400_000;
+
+export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: StoredSource[],
+  options: { kpis?: string[]; questions?: PlanQuestion[]; cutoff?: Date; readCore?: boolean } = {}) {
   const sourceIds = [...new Set(sources.filter((source) => !source.sourceId.startsWith("candidate-")).map((source) => source.sourceId))];
-  if (!sourceIds.length) return [];
+  const chunks: ReturnType<typeof packetChunk>[] = [];
+  const empty = { documents: 0, documents_read: 0, passages: 0, passages_read: 0, core: [] as CoreCoverage[] };
+  if (!sourceIds.length) return { chunks, coverage: empty, recentIds: [] as string[], thorough: false };
   const documents = (await runDocuments(sql, ctx.runId)).filter((doc) => sourceIds.includes(doc.id));
   const typeOf = new Map(documents.map((doc) => [doc.id, doc.sourceType]));
-  const roles = [...new Set(documents.map((doc) => doc.role).filter((role): role is string => Boolean(role)))];
-  const needs = evidenceNeeds(roles, { name: ctx.assetName }, { passageBudget: evidencePassageBudget(documents.length), kpis: options.kpis,
-    rolePassages: await rolePassageCounts(sql, ctx.runId, documents) });
-  const roleless = documents.filter((doc) => !doc.role).map((doc) => doc.id);
-  if (roleless.length) needs.push({ key: "general", query: `${ctx.assetName} business revenue growth risk strategy`, sourceIds: roleless, maxPassages: 4 });
   const embeddings = getEmbeddingProvider();
   if (embeddings) for (const sourceId of sourceIds) {
     if (typeOf.has(sourceId)) await ensureDocumentIndexed(sql, { sourceId, runId: ctx.runId, embeddings });
   }
-  const chunks: ReturnType<typeof packetChunk>[] = [];
+  const stored = await passageCounts(sql, ctx.runId, documents);
+  const thorough = Boolean(options.readCore) && readsCoreDocuments(ctx.runType);
+  const core = thorough ? coreDocuments(documents, options.cutoff?.toISOString().slice(0, 10)) : [];
+  const fullIds = new Set(core.filter((item) => item.mode === "full").map((item) => item.doc.id));
+  const sampled = documents.filter((doc) => !fullIds.has(doc.id));
+  const roles = [...new Set(documents.map((doc) => doc.role).filter((role): role is string => Boolean(role)))];
+  const budget = evidencePassageBudget(sampled.length);
+  const needs = evidenceNeeds(roles, { name: ctx.assetName }, { passageBudget: core.length ? Math.max(32, Math.floor(budget / 2)) : budget, kpis: options.kpis,
+    rolePassages: await rolePassageCounts(sql, ctx.runId, sampled) });
+  const roleless = documents.filter((doc) => !doc.role).map((doc) => doc.id);
+  if (roleless.length) needs.push({ key: "general", query: `${ctx.assetName} business revenue growth risk strategy`, sourceIds: roleless, maxPassages: 4 });
+
   const seen = new Set<string>();
   const add = (passage: RetrievedPassage, need: string) => {
     if (seen.has(passage.passage_id)) return;
     seen.add(passage.passage_id);
     chunks.push(packetChunk(passage, typeOf.get(passage.source_id) || "", need));
   };
-  for (const need of needs) {
-    const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: need.sourceIds || sourceIds }, embeddings });
+  const search = async (need: RetrievalNeed, scope: RunDocument[]) => {
+    const inScope = scope.filter((doc) => need.sourceIds ? need.sourceIds.includes(doc.id) : need.sourceRoles?.includes(doc.role || ""));
+    if (!inScope.length) return;
+    const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: inScope.map((doc) => doc.id) }, embeddings });
     for (const passage of result.passages) add(passage, need.key);
-    if (!result.passages.length && !FOUNDER_NEED_KEYS.includes(need.key)) {
-      const ids = documents.filter((doc) => need.sourceIds ? need.sourceIds.includes(doc.id) : need.sourceRoles?.includes(doc.role || "")).map((doc) => doc.id);
-      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: ids, perDocument: 2 })) add(passage, `${need.key}:opening`);
+    if (!result.passages.length && !FOUNDER_NEED_KEYS.includes(need.key) && !need.key.startsWith("question:")) {
+      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: inScope.map((doc) => doc.id), perDocument: 2 })) add(passage, `${need.key}:opening`);
     }
-  }
-  return chunks;
+  };
+  for (const need of needs.filter((item) => FOUNDER_NEED_KEYS.includes(item.key))) await search(need, documents);
+  const reading = core.length ? selectCorePassages(core,
+    await openingPassages(sql, { runId: ctx.runId, sourceIds: core.map((item) => item.doc.id), perDocument: 100_000 }), corePassageMax()) : [];
+  for (const item of reading) for (const passage of item.passages) add(passage, `core:${item.kind}`);
+
+  const dateOf = (doc: RunDocument) => Date.parse(doc.periodEnd || doc.publishedAt || "");
+  const newest = Math.max(...documents.map(dateOf).filter(Number.isFinite), 0);
+  const recentIds = documents.filter((doc) => !Number.isFinite(dateOf(doc)) || dateOf(doc) >= newest - RECENT_MS).map((doc) => doc.id);
+  if (thorough) for (const question of options.questions || []) await search(questionNeed(question, recentIds), documents);
+  for (const need of needs.filter((item) => !FOUNDER_NEED_KEYS.includes(item.key))) await search(need, sampled);
+
+  const coverage = {
+    documents: documents.length, documents_read: new Set(chunks.map((chunk) => chunk.source_id)).size,
+    passages: [...stored.values()].reduce((sum, count) => sum + count, 0), passages_read: chunks.length,
+    core: reading.filter((item) => item.eligible > 0).map((item): CoreCoverage => ({ source_id: item.doc.id, title: item.doc.title, kind: item.kind, mode: item.mode,
+      stored: stored.get(item.doc.id) || 0, eligible: item.eligible, read: item.passages.length })),
+  };
+  return { chunks, coverage, recentIds, thorough };
+}
+
+export async function widerQuestionPassages(sql: Sql, runId: string, question: PlanQuestion, sourceIds: string[], readIds: Set<string>, limit: number) {
+  if (!sourceIds.length) return [];
+  const typeOf = new Map((await runDocuments(sql, runId)).map((doc) => [doc.id, doc.sourceType]));
+  const need = questionNeed(question, sourceIds, true);
+  const found = await retrievePassages(sql, { runId, need, embeddings: getEmbeddingProvider() });
+  return found.passages.filter((passage) => !readIds.has(passage.passage_id)).slice(0, limit)
+    .map((passage) => packetChunk(passage, typeOf.get(passage.source_id) || "", need.key));
 }
 
 function factRows(companyFacts: Record<string, unknown>, taxonomy: string, conceptNames: string[], unit = "USD"): Record<string, unknown>[] {
@@ -661,7 +702,10 @@ export function irHostsFromText(text: string): string[] {
 
 async function storedIrSeedUrls(sql: Sql, assetId: string): Promise<string[]> {
   const rows = await sql`SELECT string_agg(dc.text, ' ' ORDER BY dc.chunk_index) AS text FROM document_chunks dc
-    WHERE dc.source_document_id = (SELECT sd.id FROM source_documents sd WHERE sd.asset_id = ${assetId} AND sd.source_type = 'sec_filing_8-k'
+    WHERE dc.source_document_id = (SELECT sd.id FROM source_documents sd
+      WHERE (sd.asset_id = ${assetId} OR EXISTS (SELECT 1 FROM research_run_sources rrs JOIN research_runs rr ON rr.id = rrs.research_run_id
+        WHERE rrs.source_document_id = sd.id AND rr.asset_id = ${assetId}))
+      AND sd.source_type = 'sec_filing_8-k'
       AND sd.url ~* 'ex(hibit)?-?99' ORDER BY sd.published_at DESC NULLS LAST, sd.created_at DESC LIMIT 1)`;
   return irHostsFromText(String(rows[0]?.text ?? "")).map((host) => `https://${host}/`);
 }
@@ -680,7 +724,8 @@ function submissionRows(block: Record<string, any> | undefined): SecFiling[] {
 }
 
 export async function loadSubmissionFilings(
-  submissions: Record<string, any>, earliestDate: string, cutoffDate: string, fetchImpl: typeof fetch = fetch,
+  submissions: Record<string, any>, earliestDate: string, cutoffDate: string,
+  fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetchCapped,
 ): Promise<SecFiling[]> {
   const rows = submissionRows(submissions.filings?.recent);
   const oldest = () => rows.reduce((min, row) => {
@@ -948,12 +993,19 @@ export async function storedSecFiling(sql: Sql, url: string): Promise<string | n
   return null;
 }
 
-export async function fetchSecFilingPayloads(sql: Sql, ctx: RunContext, secContext: Record<string, unknown>): Promise<SourcePayload[]> {
+export async function fetchSecFilingPayloads(sql: Sql, ctx: RunContext, secContext: Record<string, unknown>,
+  onPayload?: (payload: SourcePayload) => Promise<void>): Promise<SourcePayload[]> {
   const cik = textValue(secContext.cik);
   if (!cik) return [];
 
   const filings = arrayValue(secContext.recentFilings);
   const payloads: SourcePayload[] = [];
+  const emit = async (...items: SourcePayload[]) => {
+    for (const item of items) {
+      if (onPayload) await onPayload(item);
+      else payloads.push(item);
+    }
+  };
   for (const filing of filings) {
     const accessionNumber = textValue(filing.accessionNumber);
     const primaryDocument = textValue(filing.primaryDocument);
@@ -967,7 +1019,7 @@ export async function fetchSecFilingPayloads(sql: Sql, ctx: RunContext, secConte
       },
     ];
     if (textValue(filing.form).toUpperCase() === "6-K") {
-      payloads.push(...await foreignResultsPayloads(sql, ctx, cik, filing));
+      await emit(...await foreignResultsPayloads(sql, ctx, cik, filing));
       continue;
     }
     if (textValue(filing.form).toUpperCase() === "8-K") {
@@ -978,28 +1030,27 @@ export async function fetchSecFilingPayloads(sql: Sql, ctx: RunContext, secConte
     }
 
     for (const documentInfo of documents) {
-    const documentFiling = {
-      ...filing,
-      primaryDocument: documentInfo.document,
-      semanticRole: documentInfo.semanticRole,
-      attachmentType: documentInfo.attachmentType,
-    };
-    const url = secArchiveUrl(cik, accessionNumber, documentInfo.document);
-    const stored = await storedSecFiling(sql, url);
-    if (stored !== null) {
-      payloads.push(filingSourcePayload(ctx, cik, documentFiling, stored));
-      continue;
-    }
-    try {
-      let content = "";
-      if (process.env.RESEARCH_ACCEPTANCE_PROVIDER === "mock" || process.env.RESEARCH_TEST_MODE === "1") {
-        content = "Mock SEC filing content";
-      } else {
-        const response = await fetchCapped(url, {
-          headers: { "User-Agent": "ResearchOS/0.1 research-pipeline@example.com" },
-        });
-        if (!response.ok) {
-          payloads.push({
+      const documentFiling = {
+        ...filing,
+        primaryDocument: documentInfo.document,
+        semanticRole: documentInfo.semanticRole,
+        attachmentType: documentInfo.attachmentType,
+      };
+      const url = secArchiveUrl(cik, accessionNumber, documentInfo.document);
+      const stored = await storedSecFiling(sql, url);
+      if (stored !== null) {
+        await emit(filingSourcePayload(ctx, cik, documentFiling, stored));
+        continue;
+      }
+      let payload: SourcePayload;
+      try {
+        if (process.env.RESEARCH_ACCEPTANCE_PROVIDER === "mock" || process.env.RESEARCH_TEST_MODE === "1") {
+          payload = filingSourcePayload(ctx, cik, documentFiling, "Mock SEC filing content");
+        } else {
+          const response = await fetchCapped(url, {
+            headers: { "User-Agent": "ResearchOS/0.1 research-pipeline@example.com" },
+          });
+          payload = response.ok ? filingSourcePayload(ctx, cik, documentFiling, await response.text()) : {
             sourceType: `sec_filing_${textValue(filing.form, "unknown").toLowerCase().replace(/\s+/g, "_")}`,
             title: `${ctx.assetName} ${textValue(filing.form, "SEC filing")} ${documentInfo.attachmentType} download failed`,
             publisher: "SEC EDGAR",
@@ -1011,27 +1062,24 @@ export async function fetchSecFilingPayloads(sql: Sql, ctx: RunContext, secConte
             periodEnd: textValue(filing.reportDate, "") || null,
             metadata: { system_generated: true, source: "sec_edgar_filing", fetch_status: "failed", status_code: response.status, filing: documentFiling },
             chunkTitle: "SEC filing download failure",
-          });
-          continue;
+          };
         }
-        content = await response.text();
+      } catch {
+        payload = {
+          sourceType: `sec_filing_${textValue(filing.form, "unknown").toLowerCase().replace(/\s+/g, "_")}`,
+          title: `${ctx.assetName} ${textValue(filing.form, "SEC filing")} ${documentInfo.attachmentType} ${textValue(filing.reportDate, "")}`.trim(),
+          publisher: "SEC EDGAR",
+          url,
+          content: JSON.stringify({ filing: documentFiling, url, fetch_status: "failed" }, null, 2),
+          mimeType: "application/json",
+          qualityScore: "0.75",
+          publishedAt: textValue(filing.filingDate, "") || null,
+          periodEnd: textValue(filing.reportDate, "") || null,
+          metadata: { system_generated: true, source: "sec_edgar_filing", fetch_status: "failed", filing: documentFiling },
+          chunkTitle: "SEC filing metadata",
+        };
       }
-      payloads.push(filingSourcePayload(ctx, cik, documentFiling, content));
-    } catch {
-      payloads.push({
-        sourceType: `sec_filing_${textValue(filing.form, "unknown").toLowerCase().replace(/\s+/g, "_")}`,
-        title: `${ctx.assetName} ${textValue(filing.form, "SEC filing")} ${documentInfo.attachmentType} ${textValue(filing.reportDate, "")}`.trim(),
-        publisher: "SEC EDGAR",
-        url,
-        content: JSON.stringify({ filing: documentFiling, url, fetch_status: "failed" }, null, 2),
-        mimeType: "application/json",
-        qualityScore: "0.75",
-        publishedAt: textValue(filing.filingDate, "") || null,
-        periodEnd: textValue(filing.reportDate, "") || null,
-        metadata: { system_generated: true, source: "sec_edgar_filing", fetch_status: "failed", filing: documentFiling },
-        chunkTitle: "SEC filing metadata",
-      });
-    }
+      await emit(payload);
     }
   }
   return payloads;
@@ -1525,6 +1573,18 @@ async function fetchExorIssuerContext(ctx: RunContext) {
   };
 }
 
+const SOURCE_CHUNK_CHARS = 9000;
+const SOURCE_CHUNK_INSERT_BATCH = 200;
+
+export function sourcePayloadChunks(content: string) {
+  const chunks: { chunk_index: number; char_start: number; char_end: number; text: string; token_count: number }[] = [];
+  for (let start = 0; start < content.length; start += SOURCE_CHUNK_CHARS) {
+    const end = Math.min(content.length, start + SOURCE_CHUNK_CHARS);
+    chunks.push({ chunk_index: chunks.length, char_start: start, char_end: end, text: content.slice(start, end), token_count: Math.ceil((end - start) / 4) });
+  }
+  return chunks;
+}
+
 async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayload): Promise<StoredSource> {
   const content = payload.content;
   const hash = createHash("sha256").update(content).digest("hex");
@@ -1550,7 +1610,7 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
     )
     ON CONFLICT (file_hash) DO UPDATE
     SET retrieved_at = NOW()
-    RETURNING id, source_type, title, url, metadata_json
+    RETURNING id
   `;
   const sourceId = rows[0].id as string;
 
@@ -1565,44 +1625,36 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
     ON CONFLICT (research_run_id, source_document_id) DO NOTHING
   `;
 
-  const parseRows = await sql`
-    INSERT INTO document_parses (
-      source_document_id, parser_name, parser_version,
-      status, warnings_json, output_storage_path, completed_at
-    ) VALUES (
-      ${sourceId}, 'system-source-payload', '2', 'completed',
-      ${sql.json([])}, ${storagePath}, NOW()
-    )
-    ON CONFLICT (source_document_id, parser_name, parser_version, parse_config_json) DO UPDATE
-    SET status = 'completed', completed_at = NOW()
-    RETURNING id
-  `;
-  const parseId = parseRows[0].id as string;
-
-  const existingChunks = await sql`
-    SELECT id FROM document_chunks
-    WHERE source_document_id = ${sourceId} AND document_parse_id = ${parseId}
-    ORDER BY chunk_index ASC
-  `;
-  let chunkId = existingChunks[0]?.id as string | undefined;
-  if (!chunkId) {
-    const chunkSize = 9000;
-    for (let start = 0, chunkIndex = 0; start < content.length; start += chunkSize, chunkIndex += 1) {
-      const end = Math.min(content.length, start + chunkSize);
-      const chunkRows = await sql`
-        INSERT INTO document_chunks (
-          source_document_id, document_parse_id, chunk_index, section_title,
-          char_start, char_end, text, token_count, metadata_json
-        ) VALUES (
-          ${sourceId}, ${parseId}, ${chunkIndex}, ${payload.chunkTitle},
-          ${start}, ${end}, ${content.slice(start, end)}, ${Math.ceil((end - start) / 4)},
-          ${sql.json({ system_generated: true, source_payload: true })}
-        )
-        RETURNING id
-      `;
-      if (!chunkId) chunkId = chunkRows[0].id as string;
+  const { parseId, chunkId } = await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`source-payload:${sourceId}`}))`;
+    const [parse] = await tx`
+      INSERT INTO document_parses (
+        source_document_id, parser_name, parser_version,
+        status, warnings_json, output_storage_path, completed_at
+      ) VALUES (
+        ${sourceId}, 'system-source-payload', '2', 'completed',
+        ${tx.json([])}, ${storagePath}, NOW()
+      )
+      ON CONFLICT (source_document_id, parser_name, parser_version, parse_config_json) DO UPDATE
+      SET status = 'completed', completed_at = NOW()
+      RETURNING id
+    `;
+    const parseId = String(parse.id);
+    const [first] = await tx`SELECT id FROM document_chunks WHERE document_parse_id = ${parseId} ORDER BY chunk_index ASC LIMIT 1`;
+    if (first) return { parseId, chunkId: String(first.id) };
+    const rows = sourcePayloadChunks(content).map((chunk) => ({
+      source_document_id: sourceId, document_parse_id: parseId, section_title: payload.chunkTitle,
+      ...chunk, metadata_json: tx.json({ system_generated: true, source_payload: true }),
+    }));
+    let chunkId: string | undefined;
+    for (let start = 0; start < rows.length; start += SOURCE_CHUNK_INSERT_BATCH) {
+      const inserted = await tx`INSERT INTO document_chunks ${tx(rows.slice(start, start + SOURCE_CHUNK_INSERT_BATCH), "source_document_id",
+        "document_parse_id", "chunk_index", "section_title", "char_start", "char_end", "text", "token_count", "metadata_json")}
+        RETURNING id, chunk_index`;
+      chunkId ??= inserted.find((row) => Number(row.chunk_index) === 0)?.id as string | undefined;
     }
-  }
+    return { parseId, chunkId };
+  });
 
   if (payload.sourceType !== "primary_source_context") try {
     await indexDocumentContent(sql, { sourceId, content, mimeType: payload.mimeType, title: payload.title });
@@ -1614,10 +1666,10 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
     sourceId,
     parseId,
     chunkId: chunkId || "",
-    title: String(rows[0].title),
-    sourceType: String(rows[0].source_type),
-    url: rows[0].url ? String(rows[0].url) : undefined,
-    metadata: objectValue(rows[0].metadata_json),
+    title: payload.title,
+    sourceType: payload.sourceType,
+    url: payload.url || undefined,
+    metadata: payload.metadata,
   };
 }
 
@@ -1662,6 +1714,7 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
   const marketCutoff = ctx.marketDataCutoffAt ? new Date(ctx.marketDataCutoffAt) : null;
   const testMode = process.env.RESEARCH_ACCEPTANCE_PROVIDER === "mock" || process.env.RESEARCH_TEST_MODE === "1";
   const fxPayload = await fxSourcePayload(ctx, textValue(context.reportingCurrency, "USD"));
+  const searchFailures: SearchFailure[] = [];
   const [marketPayload, priceHistory, benchmarkPriceHistory, macroPayload, industryPayload, discoveredRolePayloads] = await Promise.all([
     marketSourcePayload(ctx),
     syncAssetPriceHistory(sql, { assetId: ctx.assetId, assetName: ctx.assetName, symbol: ctx.symbol, cutoffAt: marketCutoff }),
@@ -1674,6 +1727,7 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
       cutoffAt: ctx.marketDataCutoffAt,
       seedUrls,
       roleSeedUrls,
+      searchFailures,
     }, discoveryRoles),
   ]);
   const basePayload: SourcePayload = {
@@ -1681,14 +1735,17 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
     title: `${ctx.assetName} primary source context`,
     publisher,
     url: "https://data.sec.gov/",
-    content: JSON.stringify(secContext, null, 2),
+    content: JSON.stringify(secContext),
     mimeType: "application/json",
     qualityScore: "0.95",
     metadata: { system_generated: true, source: publisher, ...(context.sic ? { sic: String(context.sic), sic_description: nullableText(context.sicDescription) } : {}) },
     chunkTitle: "SEC API context",
   };
 
-  const filingPayloads = await fetchSecFilingPayloads(sql, ctx, context);
+  const stored: StoredSource[] = [await storeSourcePayload(sql, ctx, basePayload)];
+  await fetchSecFilingPayloads(sql, ctx, context, async (payload) => {
+    stored.push(await storeSourcePayload(sql, ctx, payload));
+  });
   const supplementalPayloads: SourcePayload[] = arrayValue(context.supplementalSources).map((source) => ({
     sourceType: textValue(source.sourceType, "profile_context"),
     title: textValue(source.title, `${ctx.assetName} profile source`),
@@ -1704,8 +1761,6 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
   }));
   const externalCandidates = externalSourcePayloads(ctx);
   const payloads = [
-    basePayload,
-    ...filingPayloads,
     ...supplementalPayloads,
     ...discoveredRolePayloads,
     ...(marketPayload ? [marketPayload] : []),
@@ -1713,9 +1768,14 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
     ...(fxPayload ? [fxPayload] : []),
     ...(industryPayload ? [industryPayload] : []),
   ];
-  const stored: StoredSource[] = [];
   for (const payload of payloads) {
     stored.push(await storeSourcePayload(sql, ctx, payload));
+  }
+  for (const failure of searchFailures) {
+    const { status, reason } = classifyFetchFailure(new Error(failure.error));
+    await sql`INSERT INTO source_retrieval_attempts (research_run_id, source_role, attempt_status, failure_reason, attempt_metadata_json)
+      VALUES (${ctx.runId}, ${failure.role}, ${status}, ${`search_${reason}`},
+        ${jsonbText({ query: failure.query, error: failure.error.slice(0, 500) })}::text::jsonb)`;
   }
   for (const attachment of stored.filter(
     (source) => textValue(source.metadata?.attachmentType) === "earnings_exhibit"
@@ -1841,6 +1901,7 @@ export async function persistEvidence(
 }
 
 export const EVIDENCE_QUOTE_CHARS = 280;
+const CLAIMS_PER_QUESTION = 6;
 const RECENCY_WINDOW_MS = 5 * 365 * 86_400_000;
 
 export function rankEvidencePacket<T extends Record<string, any>>(rows: T[], limit: number, asOf: number | null = null): T[] {
@@ -1858,19 +1919,27 @@ export function rankEvidencePacket<T extends Record<string, any>>(rows: T[], lim
     .sort((a, b) => b.score - a.score || String(a.row.id).localeCompare(String(b.row.id)))
     .map((item) => item.row);
   const inventory = sorted.filter((row) => row.claim_type === "source_inventory_fact");
+  const picked = new Set<T>();
+  const questionIds = [...new Set(sorted.flatMap((row) => Array.isArray(row.question_ids) ? row.question_ids.map(String) : []))].sort();
+  for (let round = 0; round < CLAIMS_PER_QUESTION; round += 1) {
+    for (const id of questionIds) {
+      const next = sorted.find((row) => !picked.has(row) && Array.isArray(row.question_ids) && row.question_ids.includes(id));
+      if (next && picked.size < limit) picked.add(next);
+    }
+  }
   const byType = new Map<string, T[]>();
   for (const row of sorted) {
-    if (row.claim_type === "source_inventory_fact") continue;
+    if (row.claim_type === "source_inventory_fact" || picked.has(row)) continue;
     const type = String(row.claim_type || "").trim().toLowerCase();
     byType.set(type, [...(byType.get(type) || []), row]);
   }
-  const ranked: T[] = [];
+  const ranked: T[] = [...picked];
   for (let round = 0; ranked.length < limit; round += 1) {
     const taken = [...byType.values()].map((bucket) => bucket[round]).filter(Boolean);
     if (!taken.length) break;
     ranked.push(...taken);
   }
-  return [...ranked, ...inventory].slice(0, limit);
+  return [...ranked, ...inventory.filter((row) => !picked.has(row))].slice(0, limit);
 }
 
 export function evidenceQuote(quote: unknown, claimText: unknown): string | null {
@@ -1880,13 +1949,13 @@ export function evidenceQuote(quote: unknown, claimText: unknown): string | null
 }
 
 export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
-  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 120));
+  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 200));
   const rows = await sql`
     SELECT DISTINCT ON (ec.id)
       ec.id, ec.claim_text, ec.claim_type, ec.claim_category,
       ec.period_start, ec.period_end, ec.as_of_date, ec.confidence,
       sl.source_document_id AS source_id, sl.document_chunk_id,
-      sl.char_start, sl.char_end, el.quoted_text,
+      sl.char_start, sl.char_end, el.quoted_text, ec.metadata_json->'agent_output'->'question_ids' AS question_ids,
       COALESCE(ec.period_end, ec.as_of_date, sd.period_end, sd.published_at) AS evidence_date
     FROM evidence_claims ec
     LEFT JOIN evidence_links el ON el.evidence_claim_id = ec.id
@@ -1896,8 +1965,8 @@ export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
     ORDER BY ec.id, el.confidence DESC NULLS LAST, el.id
   `;
   const asOf = ctx.marketDataCutoffAt ? Date.parse(ctx.marketDataCutoffAt) : Date.now();
-  return rankEvidencePacket([...rows], limit, asOf).map(({ evidence_date: _date, quoted_text, ...row }) => ({
-    ...row, quote: evidenceQuote(quoted_text, row.claim_text),
+  return rankEvidencePacket([...rows], limit, asOf).map(({ evidence_date: _date, quoted_text, question_ids, ...row }) => ({
+    ...row, ...(Array.isArray(question_ids) && question_ids.length ? { question_ids } : {}), quote: evidenceQuote(quoted_text, row.claim_text),
   }));
 }
 

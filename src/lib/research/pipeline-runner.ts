@@ -126,7 +126,8 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
     const briefs = teamBriefScheduler(ctx => prepareResearchTeam(sql, ctx));
     try {
       if (run.status === "pending") await startRun(runId);
-      for (let iteration = 0; iteration < MAX_SCHEDULING_PASSES; iteration += 1) {
+      for (let iteration = 0; ; iteration += 1) {
+        if (iteration >= MAX_SCHEDULING_PASSES) throw new Error(`Pipeline exceeded ${MAX_SCHEDULING_PASSES} stage iterations`);
         if (signal?.aborted) throw new ResearchRunInterrupted("Research run interrupted");
         const [state] = await sql`SELECT status FROM research_runs WHERE id = ${runId}`;
         if (state.status !== "running") break;
@@ -226,7 +227,8 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
     return { runId, status: result.status, completedStages: Number(result.completed),
       totalStages: Number(result.total), notes, failure_reason: result.failure_reason };
   } finally {
-    if (locked) await lease`SELECT pg_advisory_unlock(hashtextextended(${`research-run:${runId}`}, 0))`;
+    if (locked) await lease`SELECT pg_advisory_unlock(hashtextextended(${`research-run:${runId}`}, 0))`
+      .catch((error) => console.warn(`advisory unlock failed for run ${runId}; closing the connection releases it:`, error));
     lease.release();
     await lockClient.end({ timeout: 5 });
   }

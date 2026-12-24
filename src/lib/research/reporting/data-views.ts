@@ -8,6 +8,17 @@ export function researchObservations(artifacts:Row[]):Row[] {
   return mergeObservations(artifactContent(artifacts,'financial_statement_set').observations??[],
     artifactContent(artifacts,'historical_record').observations??[],artifactContent(artifacts,'market_price_history').observations??[]);
 }
+export function listRows<T=Row>(body:unknown):T[] {
+  if(Array.isArray(body))return body as T[];
+  const page=body&&typeof body==='object'?body as Row:{};
+  const rows=[page.items,page.rows,page.data].find(Array.isArray);
+  return (rows??[]) as T[];
+}
+export function runIsTerminal(status:unknown):boolean {return status==='completed'||status==='cancelled';}
+export function pickShownRun<T extends Row>(runs:T[],requestedId:string|null,pinnedId:string|null):T|null|undefined {
+  if(requestedId)return runs.find(r=>r.id===requestedId);
+  return (pinnedId?runs.find(r=>r.id===pinnedId):undefined)??runs[0]??null;
+}
 export function mergeObservations(filed:Row[],historical:Row[],market:Row[]):Row[] {
   const signature=(r:Row)=>JSON.stringify([r.metric_key,r.periodicity,r.fiscal_year,r.fiscal_quarter,r.unit,r.currency,r.reporting_basis,r.segment??'',r.geography??'']);
   const keys=new Set(filed.map(signature));const rows=[...filed,...historical.filter((r:Row)=>!keys.has(signature(r)))];

@@ -46,9 +46,9 @@ def parse_date(value: str | None) -> datetime | None:
     return parsed
 
 
-def date_only(value: str | None) -> str | None:
-    parsed = parse_date(value)
-    return parsed.date().isoformat() if parsed else None
+def last_public_close_day(market_data_cutoff_at: str | None) -> str | None:
+    cutoff = parse_date(market_data_cutoff_at)
+    return (cutoff - timedelta(days=1)).date().isoformat() if cutoff else None
 
 
 def rel_path(path: Path, storage_root: Path) -> str:
@@ -92,8 +92,8 @@ def download_prices(
     end_date: str | None,
     market_data_cutoff_at: str | None,
 ) -> "pd.DataFrame":
-    cutoff_date = date_only(market_data_cutoff_at)
-    effective_end = end_date or cutoff_date or datetime.utcnow().date().isoformat()
+    cutoff_date = last_public_close_day(market_data_cutoff_at)
+    effective_end = end_date or cutoff_date or last_public_close_day(datetime.utcnow().isoformat())
     if cutoff_date and effective_end > cutoff_date:
         effective_end = cutoff_date
 
@@ -118,8 +118,8 @@ def download_prices(
         max_date = prices.index.max().date().isoformat()
         if max_date > cutoff_date:
             raise ValueError(
-                f"Market data for {symbol} extends beyond cutoff "
-                f"{cutoff_date}: max date {max_date}"
+                f"Market data for {symbol} extends beyond the last close public "
+                f"by the cutoff ({cutoff_date}): max date {max_date}"
             )
 
     return prices

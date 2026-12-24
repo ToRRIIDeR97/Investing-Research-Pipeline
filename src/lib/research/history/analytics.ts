@@ -2,11 +2,12 @@ import { z } from "zod";
 import { BASE_INPUTS, MetricBook, shiftPeriod, type InputValue, type PeriodRef } from "../reporting/metric-catalogue";
 import { sharesAtPeriodEnd } from "@/lib/market-data/price-history";
 import { computeStartPeriod, enumerateQuarters } from "./normalizer";
+import { columnKind, type Kind } from "./column-kind";
+
+export { columnKind };
 
 type Row = Record<string, any>;
 type Num = number | null;
-type Kind = "money" | "ratio" | "days" | "x" | "shares";
-
 const Cell = z.union([z.number(), z.string(), z.boolean(), z.null()]);
 const Table = z.object({ columns: z.array(z.string()), rows: z.array(z.array(Cell)) });
 export type AnalyticsTable = z.infer<typeof Table>;
@@ -34,15 +35,6 @@ export const FinancialAnalytics = z.object({
 export type FinancialAnalytics = z.infer<typeof FinancialAnalytics>;
 
 const DIGITS: Record<Kind, number> = { money: 1, ratio: 4, days: 1, x: 2, shares: 1 };
-const MONEY = new Set(["revenue", "operating_income", "fcf_ttm", "fcf_after_lease_principal_ttm", "growth_capex_ttm", "nopat_ttm", "net_income_ttm", "invested_capital",
-  "cash", "marketable_securities", "long_term_debt", "net_cash", "buybacks_ttm", "dividends_ttm", "sbc_ttm", "market_cap",
-  "change_in_revenue_ttm", "change_in_nopat_ttm", "change_in_invested_capital", "cumulative_operating_income", "revenue_ttm", "operating_income_ttm"]);
-export function columnKind(column: string): Kind {
-  if (/^(dso|dpo|dio|ccc)$/.test(column)) return "days";
-  if (column === "capex_to_da" || column === "revenue_to_net_ppe") return "x";
-  if (column === "shares" || column === "shares_year_ago") return "shares";
-  return MONEY.has(column) ? "money" : "ratio";
-}
 const round = (value: Num, kind: Kind): Num => value === null || !Number.isFinite(value) ? null : Number(value.toFixed(DIGITS[kind]));
 const label = (p: PeriodRef) => `${p.year}Q${p.quarter}`;
 const div = (a: Num, b: Num): Num => a === null || b === null || b <= 0 ? null : a / b;
@@ -85,7 +77,7 @@ export const ANALYTICS_DEFINITIONS: Record<string, string> = {
   sbc_to_revenue: "Stock-based compensation (cash-flow statement) ÷ revenue, quarter",
   "segments.share_of_operating_income": "Segment operating income ÷ consolidated income from operations",
   "segments.loss_to_earner_operating_income": "A burner segment's operating loss ÷ the earner segments' operating income, same period",
-  "segments.role": "earner when the segment's operating income summed over the window is positive, burner otherwise",
+  "segments.role": "earner when the segment's operating income summed over the window is positive, burner otherwise; null when the filings tag no segment operating income",
   fcf_ttm: "Operating cash flow − capex, trailing 12 months",
   fcf_after_lease_principal_ttm: "FCF − finance-lease principal payments, trailing 12 months",
   fcf_to_net_income: "TTM FCF ÷ TTM net income",
@@ -280,7 +272,7 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
 function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], consolidatedIncome: Num[], endYear: number, endQuarter: number, startYear: number) {
   const latest = new Map<string, Row>();
   for (const r of rows) {
-    if (r.metadata_json?.statement !== "segment" || !r.segment || r.geography) continue;
+    if (r.metadata_json?.statement !== "segment" || !r.segment || r.geography || r.metric_key === "contract_revenue") continue;
     const row = { ...r, segment: null, segment_name: segmentName(String(r.segment)) };
     const key = JSON.stringify([row.segment_name, r.metric_key, r.periodicity, r.fiscal_year, r.fiscal_quarter, r.unit]);
     const prior = latest.get(key);
@@ -294,7 +286,8 @@ function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], c
   const income = (name: string, p: PeriodRef) => books.get(name)!.quarterly.get("operating_income", p).value;
   const revenue = (name: string, p: PeriodRef) => books.get(name)!.quarterly.get("revenue", p).value;
   const cumulative = new Map(names.map((name) => [name, window.reduce((sum, p) => sum + (income(name, p) ?? 0), 0)]));
-  const role = (name: string) => cumulative.get(name)! >= 0 ? "earner" : "burner";
+  const quartersWithIncome = (name: string) => window.filter((p) => income(name, p) !== null).length;
+  const role = (name: string) => quartersWithIncome(name) === 0 ? null : cumulative.get(name)! >= 0 ? "earner" : "burner";
   const earners = names.filter((n) => role(n) === "earner");
   const earnerIncome = (at: (name: string) => Num): Num => {
     const values = earners.map(at);
@@ -322,8 +315,8 @@ function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], c
     const rev = book.ttm("revenue", end).value, oi = book.ttm("operating_income", end).value;
     const lastFour = consolidatedIncome.slice(-4);
     const totalIncome = lastFour.length === 4 && lastFour.every((v) => v !== null) ? (lastFour as number[]).reduce((a, b) => a + b, 0) : null;
-    return { segment: name, role: role(name), quarters_with_operating_income: window.filter((p) => income(name, p) !== null).length,
-      cumulative_operating_income: round(millions(cumulative.get(name)!), "money"),
+    return { segment: name, role: role(name), quarters_with_operating_income: quartersWithIncome(name),
+      cumulative_operating_income: quartersWithIncome(name) ? round(millions(cumulative.get(name)!), "money") : null,
       revenue_ttm: round(millions(rev), "money"), operating_income_ttm: round(millions(oi), "money"), operating_margin_ttm: round(div(oi, rev), "ratio"),
       share_of_operating_income_ttm: round(totalIncome !== null && totalIncome > 0 && oi !== null ? oi / totalIncome : null, "ratio"),
       loss_to_earner_operating_income_ttm: round(lossShare(name, oi, earnerIncome((n) => books.get(n)!.quarterly.ttm("operating_income", end).value)), "ratio") };

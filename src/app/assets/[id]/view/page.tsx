@@ -27,7 +27,7 @@ import { isTab, type TabKey } from "@/lib/financials/view";
 import { assetSnapshot } from "@/lib/research/asset-snapshot";
 import { isStoppedRun, primaryRunChoice, type PrimaryRunInput } from "@/lib/research/primary-run";
 import { REPORT_TABS, VIEW_LABELS, tabOf, viewFromQuery, viewQuery, type ReportView } from "@/lib/research/report-tabs";
-import { artifactContent, researchObservations } from "@/lib/research/reporting/data-views";
+import { artifactContent, pickShownRun, researchObservations, runIsTerminal } from "@/lib/research/reporting/data-views";
 import { decisionLabel, shortName } from "@/lib/research/reporting/display";
 import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
 import { runProgressIsLive } from "@/lib/research/run-polling";
@@ -103,6 +103,7 @@ function ViewResearch() {
   const loadVersion = useRef(0);
   const shownRun = useRef<ResearchRecord | null>(null);
   const shownFull = useRef(false);
+  const pinnedRunId = useRef<string | null>(null);
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
 
@@ -122,8 +123,11 @@ function ViewResearch() {
       );
       if (version !== loadVersion.current) return;
       const targetRunId = requestedRunId;
-      const activeRun = targetRunId ? sortedRuns.find((run) => run.id === targetRunId) : primaryRunChoice(sortedRuns as (ResearchRecord & PrimaryRunInput)[])?.run ?? null;
+      const preferred = primaryRunChoice(sortedRuns as (ResearchRecord & PrimaryRunInput)[])?.run as ResearchRecord | undefined;
+      const orderedRuns = preferred ? [preferred, ...sortedRuns.filter((run) => run.id !== preferred.id)] : sortedRuns;
+      const activeRun = pickShownRun(orderedRuns, targetRunId, pinnedRunId.current);
       if (targetRunId && !activeRun) throw new Error("Research run not found.");
+      pinnedRunId.current = activeRun?.id ?? null;
 
       if (!activeRun) {
         shownRun.current = null;
@@ -181,12 +185,15 @@ function ViewResearch() {
 
   useEffect(() => {
     if (requestedRunId && data.asset?.id === assetId && data.activeRun?.id === requestedRunId) return;
+    pinnedRunId.current = null;
     void loadResearch();
     return () => { loadVersion.current++; };
   }, [assetId, requestedRunId]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadResearch(true); }, 60_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && !runIsTerminal(shownRun.current?.status)) void loadResearch(true);
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [assetId, requestedRunId]);
 

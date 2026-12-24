@@ -1,13 +1,15 @@
 import type { Sql } from "../run-context";
 import { fetchCapped, isPrivateHostname } from "@/lib/net";
-import { loadSubmissionFilings, resolveSecCik, secArchiveUrl, storedSecFiling } from "../sources/corpus";
+import { isResultsCover, loadSubmissionFilings, resolveSecCik, secArchiveUrl, storedSecFiling } from "../sources/corpus";
 import { extractFilingStatements, statementObservations, type FilingSource, type FilingTable } from "../history/filing-statements";
 import { refreshDecision, scoreDashboard, type MonitorFiling, type MonitorItemResult } from "./monitor-score";
 import { notebookMonitorItems } from "../notebook/readings";
 
 export const EDGAR_HOSTS = ["data.sec.gov", "www.sec.gov"];
 const SEC_USER_AGENT = "ResearchOS/0.1 research-pipeline@example.com";
-const FORMS = new Set(["10-Q", "10-K"]);
+const FORMS = new Set(["10-Q", "10-K", "20-F", "40-F", "10-Q/A", "10-K/A", "20-F/A", "40-F/A"]);
+const RESULT_FORMS = new Set(["6-K", "6-K/A"]);
+const MAX_SIX_K_COVERS = 12;
 const MAX_CAPTURED = 4;
 const MAX_FILING_BYTES = 40_000_000;
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
@@ -67,23 +69,32 @@ export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fet
   if (!response.ok) throw new Error(`SEC submissions for CIK ${cik} failed: ${response.status}`);
   const submissions = await response.json();
   const rows = await loadSubmissionFilings(submissions, cutoff, today, fetchEdgar);
-  const fresh = rows.filter(f => FORMS.has(f.form) && DATE.test(String(f.filingDate ?? "")) && String(f.filingDate) > cutoff && String(f.filingDate) <= today
+  const fresh = rows.filter(f => (FORMS.has(f.form) || RESULT_FORMS.has(f.form)) && DATE.test(String(f.filingDate ?? "")) && String(f.filingDate) > cutoff && String(f.filingDate) <= today
     && ACCESSION.test(String(f.accessionNumber ?? "")) && DOCUMENT.test(String(f.primaryDocument ?? "")));
 
   const filings: MonitorFiling[] = [];
   const tables: FilingTable[] = [];
-  for (const [index, f] of fresh.entries()) {
+  const filingHtml = async (url: string) => {
+    const stored = await storedSecFiling(sql, url);
+    if (stored !== null) return stored;
+    const download = await fetchEdgar(url);
+    return download.ok ? download.text() : null;
+  };
+  let parsed = 0, covers = 0;
+  for (const f of fresh) {
     const url = secArchiveUrl(cik, f.accessionNumber!, f.primaryDocument!);
     const reportDate = DATE.test(String(f.reportDate ?? "")) ? String(f.reportDate) : null;
     const filing: MonitorFiling = { form: f.form, filing_date: String(f.filingDate), report_date: reportDate, accession: f.accessionNumber!, url, captured: false };
-    filings.push(filing);
-    if (index >= MAX_CAPTURED) continue;
-    let html = await storedSecFiling(sql, url);
-    if (html === null) {
-      const download = await fetchEdgar(url);
-      if (!download.ok) continue;
-      html = await download.text();
+    if (RESULT_FORMS.has(f.form)) {
+      if (covers++ >= MAX_SIX_K_COVERS) continue;
+      const cover = await filingHtml(url);
+      if (cover !== null && isResultsCover(cover)) filings.push(filing);
+      continue;
     }
+    filings.push(filing);
+    if (parsed++ >= MAX_CAPTURED) continue;
+    const html = await filingHtml(url);
+    if (html === null) continue;
     const source: FilingSource = { id: `monitor:${f.accessionNumber}`, url, published_at: String(f.filingDate), period_end: reportDate ?? "", metadata_json: { form: f.form, accessionNumber: f.accessionNumber } };
     const captured = extractFilingStatements(html, source);
     filing.captured = captured.length > 0;
@@ -97,7 +108,7 @@ export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fet
   const newPeriods = new Set(tables.map(t => `${t.fiscal_year}-${t.fiscal_quarter}`));
   const observations = tables.length ? statementObservations([...priorTables, ...tables]) as Record<string, any>[] : [];
   const isNew = (o: Record<string, any>) => newPeriods.has(`${o.fiscal_year}-${o.periodicity === "annual" ? 4 : o.fiscal_quarter}`);
-  const notebook = await sql`SELECT label, metric_key, segment, bear_line, bull_line FROM notebook_kpis WHERE asset_id = ${target.asset_id}
+  const notebook: Record<string, any>[] = await sql`SELECT label, metric_key, segment, bear_line, bull_line FROM notebook_kpis WHERE asset_id = ${target.asset_id}
     ORDER BY position, created_at`;
   const items = [...(dashboard?.items ?? []), ...notebookMonitorItems(notebook.map(r => ({ label: String(r.label), metric_key: String(r.metric_key),
     segment: r.segment ?? null, bear_line: r.bear_line == null ? null : Number(r.bear_line), bull_line: r.bull_line == null ? null : Number(r.bull_line) })))];

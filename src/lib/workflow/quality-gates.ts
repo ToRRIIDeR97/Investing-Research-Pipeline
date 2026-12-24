@@ -306,10 +306,13 @@ export function evaluateLoadedResearchQuality(data: RunQualityData): ResearchQua
   const blockingMissingCoverage = missingCoverage.filter(
     (item) => item.requiredForCompletion && ["high", "critical"].includes(item.severity)
   );
+  for (const item of missingCoverage) {
+    if (!blockingMissingCoverage.includes(item) && !errors.includes(item.description) && !warnings.includes(item.description)) {
+      warnings.push(item.description);
+    }
+  }
   const hasFailures = errors.length > 0 || blockingMissingCoverage.length > 0;
-  const status: ResearchQualityGateResult["status"] = hasFailures || missingCoverage.some((item) => !isAdvisoryReviewItem(item))
-    ? "needs_more_work"
-    : "pass";
+  const status: ResearchQualityGateResult["status"] = hasFailures ? "needs_more_work" : "pass";
   const actionReadiness = actionReadinessFor(data, threshold, status);
 
   return {
@@ -362,7 +365,7 @@ export async function loadRunQualityData(
     unlinkedFactClaims,
     artifactHeads,
   ] = await Promise.all([
-    sql`SELECT * FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`,
+    sql`SELECT stage_key, status FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`,
     Number(run.pipeline_version || 1) >= 3
       ? sql`SELECT id, task_key, task_type, status, output_json, created_at FROM research_tasks
           WHERE research_run_id = ${runId} AND task_type = 'ai_review' AND status = 'completed'
@@ -377,24 +380,24 @@ export async function loadRunQualityData(
       WHERE sd.research_run_id = ${runId} OR rrs.research_run_id = ${runId}
       ORDER BY sd.created_at DESC
     `,
-    sql`SELECT * FROM evidence_claims WHERE research_run_id = ${runId} AND review_status != 'rejected' ORDER BY created_at DESC`,
+    sql`SELECT id, claim_text FROM evidence_claims WHERE research_run_id = ${runId} AND review_status != 'rejected' ORDER BY created_at DESC`,
     sql`
-      SELECT mo.*, md.metric_key, md.display_name AS metric_display_name
+      SELECT mo.value_text, mo.review_status, md.metric_key, md.display_name
       FROM metric_observations mo
       JOIN metric_definitions md ON md.id = mo.metric_definition_id
       WHERE mo.research_run_id = ${runId}
       ORDER BY mo.created_at DESC
     `,
-    sql`SELECT * FROM valuation_signals WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
-    sql`SELECT * FROM scenarios WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
+    sql`SELECT lens_family, signal_name, signal, current_value_text, metadata_json FROM valuation_signals WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
+    sql`SELECT scenario_type, value_anchor, valuation_model_run_id FROM scenarios WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
     sql`SELECT * FROM source_gaps WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
     sql`SELECT * FROM review_decisions WHERE research_run_id = ${runId} ORDER BY reviewed_at DESC`,
     sql`SELECT * FROM analysis_sections WHERE research_run_id = ${runId} ORDER BY module_key`,
     sql`SELECT * FROM valuation_model_runs WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
     sql`SELECT * FROM indicator_definitions WHERE research_run_id = ${runId} ORDER BY indicator_key`,
     sql`SELECT * FROM strategy_combinations WHERE research_run_id = ${runId} ORDER BY combination_key`,
-    sql`SELECT * FROM backtest_runs WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
-    sql`SELECT * FROM backtest_artifacts WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
+    sql`SELECT id, metrics_json FROM backtest_runs WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
+    sql`SELECT id FROM backtest_artifacts WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
     sql`
       SELECT COUNT(*) AS cnt
       FROM evidence_claims ec
@@ -413,7 +416,7 @@ export async function loadRunQualityData(
   let artifacts = artifactHeads;
   if (Number(run.pipeline_version || 1) >= 3) {
     const modules = requiredAnalysisModules(profile);
-    if (modules.length && modulesUncoveredByName({ evidence, metrics }, modules, analysisOutputs({ run, artifacts, tasks })).length) {
+    if (modules.length && modulesUncoveredByName({ evidence, metrics, signals }, modules, analysisOutputs({ run, artifacts, tasks })).length) {
       artifacts = await sql`SELECT artifact_type, status, content_json FROM research_artifacts
         WHERE research_run_id = ${runId} AND status IN ('validated', 'accepted')`;
     }
@@ -560,20 +563,21 @@ function analysisOutputs(data: Pick<RunQualityData, "run" | "artifacts" | "tasks
 }
 
 function modulesUncoveredByName(
-  data: Pick<RunQualityData, "evidence" | "metrics">,
+  data: Pick<RunQualityData, "evidence" | "metrics" | "signals">,
   modules: unknown[],
   outputs: Row[]
 ): unknown[] {
-  const evidenceText = data.evidence.map((claim) => claim.claim_text).join(" ").toLowerCase();
-  const metricsText = data.metrics
-    .map((metric) => [metric.metric_key, metric.display_name, metric.value_text].join(" "))
-    .join(" ")
-    .toLowerCase();
+  const texts = [
+    ...data.evidence.map((claim) => claim.claim_text),
+    ...data.metrics.map((metric) => [metric.metric_key, metric.display_name, metric.value_text].join(" ")),
+    ...data.signals.map((signal) => [signal.lens_family, "valuation", signal.signal_name].join(" ")),
+  ].map(wordSet);
+
   return modules.filter((moduleKey) => {
     const normalized = String(moduleKey).toLowerCase();
-    const tokens = normalized.split(/[_\s-]+/).filter(Boolean);
+    const tokens = [...wordSet(normalized)];
     return !outputs.some((task) => `${task.task_key ?? ""} ${task.task_type ?? ""}`.toLowerCase().includes(normalized))
-      && !tokens.some((token) => evidenceText.includes(token) || metricsText.includes(token));
+      && !(tokens.length && texts.some((words) => tokens.every((token) => words.has(token))));
   });
 }
 
@@ -680,7 +684,6 @@ function addValuationCoverage(
 }
 
 const ADVISORY_FAILING_VERDICTS = ["needs_more_work", "fail", "failed"];
-const isAdvisoryReviewItem = (item: MissingCoverageItem) => item.key === "ai_review_outcome" && !item.requiredForCompletion;
 
 function addAiReviewCoverage(
   data: RunQualityData,
@@ -706,8 +709,7 @@ function addAiReviewCoverage(
     return;
   }
 
-  const output = normalizeReviewOutput(reviewTask.output_json);
-  const passFail = String(output.pass_fail || output.passFail || output.status || output.review_verdict || "").toLowerCase();
+  const passFail = reviewVerdict(reviewTask.output_json);
 
   if (!passFail) {
     const description = "AI review output has no parsed verdict.";
@@ -724,6 +726,19 @@ function addAiReviewCoverage(
 
   if (passFail === "conditional_pass") {
     warnings.push("AI review outcome is conditional_pass.");
+  }
+
+  if (!PASSING_REVIEW_VERDICTS.has(passFail) && !ADVISORY_FAILING_VERDICTS.includes(passFail)) {
+    const description = `AI review outcome is ${passFail}.`;
+    errors.push(description);
+    missingCoverage.push({
+      key: "ai_review_outcome",
+      severity: "critical",
+      area: "AI review",
+      description,
+      requiredForCompletion: true,
+    });
+    return;
   }
 
   if (ADVISORY_FAILING_VERDICTS.includes(passFail)) {
@@ -791,9 +806,8 @@ function actionReadinessFor(
   const decision = String(data.reviewDecisions[0]?.status || "").toLowerCase();
   const baseReadiness = (decision === "approved_for_tracking" || decision === "watchlist") ? "review_ready" : "investment_ready";
   const reviewTask = data.tasks.find((task) => task.task_type === "ai_review" && task.status === "completed");
-  const reviewOutput = normalizeReviewOutput(reviewTask?.output_json);
-  const reviewVerdict = String(reviewOutput.pass_fail || reviewOutput.passFail || reviewOutput.status || reviewOutput.review_verdict || "").toLowerCase();
-  if (["conditional_pass", ...ADVISORY_FAILING_VERDICTS].includes(reviewVerdict) && baseReadiness === "investment_ready") return "review_ready";
+  const verdict = reviewVerdict(reviewTask?.output_json);
+  if (["conditional_pass", ...ADVISORY_FAILING_VERDICTS].includes(verdict) && baseReadiness === "investment_ready") return "review_ready";
 
   const metadata = typeof data.run.metadata_json === "string"
     ? JSON.parse(data.run.metadata_json)
@@ -818,6 +832,10 @@ function hasSource(sources: Row[], keywords: string[]) {
   });
 }
 
+function wordSet(text: unknown): Set<string> {
+  return new Set(String(text ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+}
+
 function numericLike(value: unknown) {
   if (value === null || value === undefined || value === "") return false;
   return Number.isFinite(Number(value));
@@ -837,16 +855,25 @@ function stringifyBrief(value: unknown) {
   }
 }
 
+const PASSING_REVIEW_VERDICTS = new Set(["pass", "conditional_pass"]);
+
+export function reviewVerdict(output: unknown): string {
+  const review = normalizeReviewOutput(output);
+  const verdict = review.review_verdict !== undefined ? review.review_verdict : review.pass_fail;
+  return typeof verdict === "string" ? verdict.trim().toLowerCase() : "";
+}
+
 function normalizeReviewOutput(output: unknown): Row {
   if (!output) return {};
   if (typeof output === "string") {
     try {
-      return JSON.parse(output);
+      const parsed = JSON.parse(output);
+      return parsed && typeof parsed === "object" ? parsed : {};
     } catch {
-      return { status: output };
+      return {};
     }
   }
-  return output as Row;
+  return typeof output === "object" ? output as Row : {};
 }
 
 function isOpenGap(gap: Row) {

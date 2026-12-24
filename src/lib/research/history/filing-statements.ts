@@ -20,12 +20,15 @@ const NUMBER_WORDS:Record<string,number>=Object.fromEntries([['no',0],['none',0]
   ...['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'].map((word,i)=>[word,i+1])]);
 
 const SEGMENT_CONCEPTS=new Set([...METRICS.filter(m=>m.key==='revenue'||m.key==='net_revenue').flatMap(m=>m.concepts),'OperatingIncomeLoss'].map(c=>`us-gaap:${c}`));
-type Contexts=Map<string,{start:string|null;end:string;dimensions:string;segmentMember:string|null}>;
+type Contexts=Map<string,{start:string|null;end:string;dimensions:string;segmentMember:string|null;operatingSegments:boolean}>;
 function parseFiling(html:string){
   const $=load(html); const contexts:Contexts=new Map();
   $('xbrli\\:context').each((_,el)=>{const c=$(el);const members=c.find('xbrldi\\:explicitmember, xbrldi\\:typedmember').toArray();
-    const segmentMember=members.length===1&&$(members[0]).attr('dimension')==='us-gaap:StatementBusinessSegmentsAxis'&&members[0].tagName?.toLowerCase()==='xbrldi:explicitmember'?clean($(members[0]).text()):null;
-    contexts.set(c.attr('id')!,{start:c.find('xbrli\\:startdate').text()||null,end:c.find('xbrli\\:enddate, xbrli\\:instant').text(),dimensions:clean(c.find('xbrli\\:segment, xbrli\\:scenario').text()),segmentMember});});
+    const isOperatingSegments=(m:typeof members[number])=>$(m).attr('dimension')==='srt:ConsolidationItemsAxis'&&clean($(m).text())==='us-gaap:OperatingSegmentsMember';
+    const operatingSegments=members.length===2&&members.some(isOperatingSegments);
+    const axes=operatingSegments?members.filter(m=>!isOperatingSegments(m)):members;
+    const segmentMember=axes.length===1&&$(axes[0]).attr('dimension')==='us-gaap:StatementBusinessSegmentsAxis'&&axes[0].tagName?.toLowerCase()==='xbrldi:explicitmember'?clean($(axes[0]).text()):null;
+    contexts.set(c.attr('id')!,{start:c.find('xbrli\\:startdate').text()||null,end:c.find('xbrli\\:enddate, xbrli\\:instant').text(),dimensions:clean(c.find('xbrli\\:segment, xbrli\\:scenario').text()),segmentMember,operatingSegments});});
   return {$,contexts,tables:$('table').toArray()};
 }
 
@@ -78,7 +81,7 @@ export function extractFilingStatements(html:string, source:FilingSource, overri
         const periodicity=start?(days>=330&&days<=380?'annual':days>=70&&days<=110?'quarterly':'ytd'):'instant';
         const delta=(Date.parse(focusEnd)-Date.parse(end))/86400000/91.3125;const qIndex=focusYear*4+focusQuarter-1-Math.round(delta);
         const validFiscal=Number.isFinite(delta)&&Number.isInteger(focusYear)&&focusYear>1900&&focusQuarter>=1&&focusQuarter<=4;
-        return {concept:fact.attr('name')||'',value:Number.isFinite(value)?value:null,text,unit:units.get(fact.attr('unitref')||'')||fact.attr('unitref')||'',start,end,dimensions:context?.dimensions||'',locator:fact.attr('id')||'',scale,
+        return {concept:fact.attr('name')||'',value:Number.isFinite(value)?value:null,text,unit:units.get(fact.attr('unitref')||'')||fact.attr('unitref')||'',start,end,dimensions:(statement==='segment'?context?.segmentMember:context?.dimensions)||'',locator:fact.attr('id')||'',scale,
           fiscal_year:validFiscal?Math.floor(qIndex/4):null,fiscal_quarter:validFiscal?qIndex%4+1:null,periodicity} as FilingFact;
       })
     }))}));
@@ -99,7 +102,12 @@ export function extractFilingStatements(html:string, source:FilingSource, overri
     const hit=unlabelled.find(i=>fingerprint($,elements[i],contexts)===statement);
     if(hit!==undefined)tables.push(build(hit,statement,`Identified by XBRL tags as ${statement}`,'xbrl_tags'));
   }
-  const isSegmentFact=(f:any)=>SEGMENT_CONCEPTS.has(String($(f).attr('name')||''))&&!!contexts.get($(f).attr('contextref')||'')?.segmentMember;
+  const contextOf=(f:any)=>contexts.get($(f).attr('contextref')||'');
+  const segmentKey=(f:any)=>{const c=contextOf(f)!;return JSON.stringify([$(f).attr('name'),c.segmentMember,c.start,c.end]);};
+  const segmentFacts=$('ix\\:nonfraction').toArray().filter(f=>SEGMENT_CONCEPTS.has(String($(f).attr('name')||''))&&!!contextOf(f)?.segmentMember);
+  const direct=new Set(segmentFacts.filter(f=>!contextOf(f)!.operatingSegments).map(segmentKey));
+  const kept=new Set(segmentFacts.filter(f=>!contextOf(f)!.operatingSegments||!direct.has(segmentKey(f))));
+  const isSegmentFact=(f:any)=>kept.has(f);
   elements.forEach((el,tableIndex)=>{
     if(tables.some(t=>t.table_index===tableIndex)||!$(el).find('ix\\:nonfraction').toArray().some(isSegmentFact))return;
     tables.push(build(tableIndex,'segment','Reportable segment facts identified by XBRL segment axis','xbrl_tags',isSegmentFact));
@@ -148,9 +156,10 @@ export function statementObservations(tables:FilingTable[]) {
     if(prior?.table.filed===c.table.filed&&((category==='income_statement'&&prior.table.statement==='income')||(category==='balance_sheet'&&prior.table.statement==='balance')))continue;
     selected.set(identity,{...c,revision:(prior?.revision??0)+(prior&&f.value!==prior.fact.value?1:0)});
   }
+  const reportsNetRevenue=candidates.some(c=>c.fact.concept==='us-gaap:RevenuesNetOfInterestExpense'&&!c.fact.dimensions);
   for(const {fact:f,table,order,label,revision} of selected.values()) {
     const key=f.concept.startsWith('us-gaap:')?METRICS.find(m=>(m.concepts as readonly string[]).includes(f.concept.split(':')[1]))?.key:undefined;
-    const metric=key==='revenue'&&candidates.some(c=>c.fact.concept==='us-gaap:RevenuesNetOfInterestExpense')?'contract_revenue':key||f.concept.replace(/[^a-zA-Z0-9_]/g,'_');
+    const metric=key==='revenue'&&reportsNetRevenue?'contract_revenue':key||f.concept.replace(/[^a-zA-Z0-9_]/g,'_');
     const base={metric_key:metric,value_numeric:f.value,unit:f.unit,currency:/^[A-Z]{3}$/.test(f.unit)?f.unit:null,segment:f.dimensions||null,fiscal_year:f.fiscal_year,fiscal_quarter:f.fiscal_quarter,period_start:f.start,period_end:f.end,reporting_basis:'gaap',metric_type:'reported',source_document_id:table.source_document_id,available_at:table.filed,confidence:1,restatement_version:revision,comparability_status:'comparable',metadata_json:{metric_category:f.periodicity==='instant'?'balance_sheet':{income:'income_statement',segment:'income_statement',balance:'balance_sheet',cashflow:'cash_flow'}[table.statement as 'income'],dimensions:f.dimensions||null,statement_label:label,statement_order:order,concept:f.concept,source_url:table.source_url,source_locator:f.locator,statement:table.statement}};
     if(f.periodicity==='quarterly'||f.periodicity==='annual')observations.push({...base,periodicity:f.periodicity,fiscal_quarter:f.periodicity==='annual'?null:f.fiscal_quarter});
     if(f.periodicity==='instant'){

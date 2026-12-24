@@ -256,7 +256,7 @@ export const AGENT_CONFIGS: Record<ResearchAgentName, ResearchAgentConfig> = {
         asset_hypothesis: objectValue,
         run_type: {
           type: "string",
-          enum: ["full_research", "quick_scan", "thesis_investigation", "backtest_only", "refresh"],
+          enum: ["full_research", "quick_scan", "thesis_investigation", "refresh"],
         },
         required_modules: stringArray,
         source_strategy: objectArray,
@@ -795,9 +795,10 @@ export function resolveTaskModel(input: { agentName: ResearchAgentName; tier?: s
   return { model: resolveAgentModel(input.agentName), source };
 }
 
-export function resolveTaskEffort(input: { tier?: string | null; stageKey?: string | null }): (typeof EFFORTS)[number] | undefined {
+export function resolveTaskEffort(input: { tier?: string | null; stageKey?: string | null; stageDefault?: string | null }): (typeof EFFORTS)[number] | undefined {
   const values = [
     ((key) => key ? process.env[`RESEARCH_STAGE_${envKey(key)}_EFFORT`] : undefined)(stageSettingKey(input.stageKey, "EFFORT")),
+    input.stageDefault ?? undefined,
     isModelTier(input.tier) ? process.env[`RESEARCH_${envKey(input.tier)}_EFFORT`] : undefined,
     process.env.RESEARCH_EFFORT,
   ];

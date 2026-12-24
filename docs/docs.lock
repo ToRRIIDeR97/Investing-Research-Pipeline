@@ -1,4 +1,4 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	753a5cfd6a8d
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	54d2a9942256
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
@@ -36,7 +36,7 @@ DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	753a5cfd6a8d
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	54d2a9942256
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -140,7 +140,7 @@ docs/architecture.md	src/lib/research/run-queue.ts	8fefdf147a68
 
 docs/architecture.md	src/lib/research/team-plan.ts	a7c1adb6905b
 
-docs/architecture.md	src/lib/workflow/orchestrator.ts	0c3253e13c91
+docs/architecture.md	src/lib/workflow/orchestrator.ts	05d98c6d75aa
 
 docs/architecture.md	src/lib/workflow/stages.ts	f13aff6314d5
 
@@ -148,11 +148,11 @@ docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
 docs/architecture.md	tools/gen_stages.py	737455645240
 
-docs/local-agent-harness.md	.env.example	2ac27571431e
+docs/local-agent-harness.md	.env.example	8d2f26bc56cd
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	dc8e3327145e
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible.ts	d964f19b02f9
+docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible.ts	2d1ac6f6a336
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-schema.ts	1cbb9b540f5a
 
@@ -160,13 +160,13 @@ docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	3d66ed568d9a
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	a520055181ef
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	d67ffe37e7e3
+docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	56e68bd54027
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	6f360bcff78c
+docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	62203d7acc99
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/provider.ts	23df3bedee3e
 
-docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	66144bef3829
+docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	0a73fed6c2ea
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
@@ -182,27 +182,27 @@ docs/local-development.md	src/db/migrate.ts	6d96ed068348
 
 docs/operations.md	scripts/monitor-check.ts	adc82e6d1248
 
-docs/operations.md	scripts/research-store.ts	6044edcabf68
+docs/operations.md	scripts/research-store.ts	607410dacc4a
 
 docs/operations.md	scripts/storage-gc.ts	3035e81cccc5
 
-docs/operations.md	src/lib/maintenance/research-store.ts	0af0d6cdf28c
+docs/operations.md	src/lib/maintenance/research-store.ts	5fb5973bf8ba
 
 docs/operations.md	src/lib/maintenance/storage-compact.ts	bcfcab489ce9
 
 docs/operations.md	src/lib/maintenance/storage-gc.ts	e177c0947195
 
-docs/operations.md	src/lib/research/monitoring/monitor-check.ts	38209ca986c9
+docs/operations.md	src/lib/research/monitoring/monitor-check.ts	0fce88e34173
 
 docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
 
 docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	bab46a9dc87a
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	8c7b243c3ca9
+docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c638bf
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
 
-docs/security.md	.env.example	2ac27571431e
+docs/security.md	.env.example	8d2f26bc56cd
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -214,7 +214,7 @@ docs/security.md	src/lib/api/auth.ts	8a49fccad0c8
 
 docs/security.md	src/lib/html-scan.ts	582c4615cd3c
 
-docs/security.md	src/lib/maintenance/research-store.ts	0af0d6cdf28c
+docs/security.md	src/lib/maintenance/research-store.ts	5fb5973bf8ba
 
 docs/security.md	src/lib/net.ts	248f3994affa
 
@@ -238,13 +238,13 @@ docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
 docs/system.md	src/lib/research/handlers/index.ts	8198b46f77c3
 
-docs/system.md	src/lib/research/model-tiering.ts	44f2aa3cb831
+docs/system.md	src/lib/research/model-tiering.ts	40fdd3f525a4
 
 docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
 
 docs/system.md	src/lib/research/pipeline-helpers.ts	5705a6bee1c8
 
-docs/system.md	src/lib/research/pipeline-runner.ts	21faf59e246c
+docs/system.md	src/lib/research/pipeline-runner.ts	1033bff0987a
 
 docs/system.md	src/lib/research/primary-run.ts	ef2fa7ebcf95
 
@@ -260,7 +260,7 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	4efe06426054
+docs/system.md	src/lib/research/run-context.ts	353b690032ab
 
 docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 
@@ -270,7 +270,7 @@ docs/system.md	src/lib/research/run-queue-error.ts	2d16949823a1
 
 docs/system.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/system.md	src/lib/research/run-service.ts	74e75afa4a4e
+docs/system.md	src/lib/research/run-service.ts	7b70413eb0a5
 
 docs/system.md	src/lib/research/run-status.ts	79ec4119142f
 
@@ -290,15 +290,15 @@ docs/system.md	src/lib/research/v2-contracts.ts	ba5335e734fd
 
 docs/system.md	src/lib/research/version.ts	e118cfb628e4
 
-docs/system.md	src/lib/workflow/orchestrator.ts	0c3253e13c91
+docs/system.md	src/lib/workflow/orchestrator.ts	05d98c6d75aa
 
-docs/system.md	src/lib/workflow/quality-gates.ts	252c4f50fb75
+docs/system.md	src/lib/workflow/quality-gates.ts	4b0fc416fc37
 
 docs/system.md	src/lib/workflow/stages.ts	f13aff6314d5
 
-docs/system.md	src/lib/workflow/task-queue.ts	9d914023fc30
+docs/system.md	src/lib/workflow/task-queue.ts	11f3bb94148b
 
-docs/system.md	src/lib/workflow/validators.ts	e5fe5af93c36
+docs/system.md	src/lib/workflow/validators.ts	b97d78cf4f2b
 
 docs/system.md	src/workers/poll-loop.ts	16fcd9849a21
 

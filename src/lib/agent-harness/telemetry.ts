@@ -6,10 +6,14 @@ export interface ModelPricing {
   cacheReadCostPerMillion?: number;
   cacheWriteCostPerMillion?: number;
   longContext?: { thresholdTokens: number; multiplier: number };
+  peak?: { multiplier: number; utcHours: [number, number][] };
 }
 
+const DEEPSEEK_PEAK: ModelPricing["peak"] = { multiplier: 2, utcHours: [[1, 4], [6, 10]] };
+
 const PRICING_DB: Record<string, ModelPricing> = {
-  "deepseek-v4.1-flash": { inputCostPerMillion: 0.3, outputCostPerMillion: 1.2 },
+  "deepseek-v4.1-flash-fast": { inputCostPerMillion: 0.3, outputCostPerMillion: 1.2, cacheReadCostPerMillion: 0.006, peak: DEEPSEEK_PEAK },
+  "deepseek-v4.1-flash": { inputCostPerMillion: 0.15, outputCostPerMillion: 0.6, cacheReadCostPerMillion: 0.003, peak: DEEPSEEK_PEAK },
   "deepseek-v4-flash": { inputCostPerMillion: 0.05, outputCostPerMillion: 0.1 },
   "deepseek-v4-pro": { inputCostPerMillion: 0.14, outputCostPerMillion: 0.28 },
   "qwen3.7-plus": { inputCostPerMillion: 0.3, outputCostPerMillion: 0.6 },
@@ -35,6 +39,14 @@ export interface CacheTokenUsage {
   cacheWriteTokens?: number;
 }
 
+export type BillingTime = Date[] | "peak";
+
+function inPeakHours(peak: NonNullable<ModelPricing["peak"]>, at: Date) {
+  const day = at.getUTCDay();
+  const hour = at.getUTCHours();
+  return day >= 1 && day <= 5 && peak.utcHours.some(([start, end]) => hour >= start && hour < end);
+}
+
 const warnedModels = new Set<string>();
 
 export function familyPricedModel(model: string): string | null {
@@ -43,7 +55,7 @@ export function familyPricedModel(model: string): string | null {
   return pickLatest(words, Object.keys(PRICING_DB).map((id) => ({ id })))?.id ?? null;
 }
 
-function pricingFor(model: string, promptTokens = 0): ModelPricing {
+function pricingFor(model: string, promptTokens = 0, billing: BillingTime = [new Date()]): ModelPricing {
   const normalized = model.toLowerCase();
   let found = Object.entries(PRICING_DB).find(([key]) => normalized.includes(key))?.[1];
   if (!found) {
@@ -62,9 +74,11 @@ function pricingFor(model: string, promptTokens = 0): ModelPricing {
   }
   const pricing = found ?? DEFAULT_PRICING;
   const long = pricing.longContext;
-  if (!long || !(promptTokens > long.thresholdTokens)) return pricing;
-  const scale = (value: number | undefined) => value === undefined ? undefined : value * long.multiplier;
-  return { inputCostPerMillion: pricing.inputCostPerMillion * long.multiplier, outputCostPerMillion: pricing.outputCostPerMillion * long.multiplier,
+  const multiplier = (long && promptTokens > long.thresholdTokens ? long.multiplier : 1)
+    * (pricing.peak && (billing === "peak" || billing.some((at) => inPeakHours(pricing.peak!, at))) ? pricing.peak.multiplier : 1);
+  if (multiplier === 1) return pricing;
+  const scale = (value: number | undefined) => value === undefined ? undefined : value * multiplier;
+  return { inputCostPerMillion: pricing.inputCostPerMillion * multiplier, outputCostPerMillion: pricing.outputCostPerMillion * multiplier,
     cacheReadCostPerMillion: scale(pricing.cacheReadCostPerMillion), cacheWriteCostPerMillion: scale(pricing.cacheWriteCostPerMillion) };
 }
 
@@ -75,8 +89,8 @@ export function oneHourCacheWriteSurcharge(model: string, tokens: number, prompt
   return (tokens / 1_000_000) * (pricing.inputCostPerMillion * 2 - fiveMinute);
 }
 
-export function calculateCost(model: string, inputTokens = 0, outputTokens = 0, cache: CacheTokenUsage = {}): number {
-  const pricing = pricingFor(model, inputTokens);
+export function calculateCost(model: string, inputTokens = 0, outputTokens = 0, cache: CacheTokenUsage = {}, billing: BillingTime = [new Date()]): number {
+  const pricing = pricingFor(model, inputTokens, billing);
   const cacheRead = Math.min(Math.max(0, cache.cacheReadTokens ?? 0), inputTokens);
   const cacheWrite = Math.min(Math.max(0, cache.cacheWriteTokens ?? 0), inputTokens - cacheRead);
   const uncached = inputTokens - cacheRead - cacheWrite;

@@ -28,7 +28,6 @@ export const createResearchRunSchema = z.object({
     "quick_scan",
     "deep_dive",
     "thesis_investigation",
-    "backtest_only",
     "full_initiation_report",
   ]),
   prior_run_id: z.string().guid().nullable().optional(),

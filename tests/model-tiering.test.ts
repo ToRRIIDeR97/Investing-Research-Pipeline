@@ -11,7 +11,7 @@ import { decisionErrorsBlameThesis, runDecisionCalls } from "../src/lib/research
 
 const KEYS = ["RESEARCH_ALL_AGENTS_MODEL", "RESEARCH_ASSET_ANALYST_MODEL", "RESEARCH_PREMIUM_MODEL", "RESEARCH_MID_MODEL", "RESEARCH_CHEAP_MODEL",
   "RESEARCH_STAGE_DECISION_SYNTHESIS_MODEL", "RESEARCH_PREMIUM_FALLBACK_MODEL", "RESEARCH_STAGE_DECISION_SYNTHESIS_FALLBACK_MODEL",
-  "RESEARCH_EFFORT", "RESEARCH_PREMIUM_EFFORT", "RESEARCH_STAGE_MOAT_ANALYSIS_EFFORT", "RESEARCH_PREMIUM_TIMEOUT_MS",
+  "RESEARCH_EFFORT", "RESEARCH_PREMIUM_EFFORT", "RESEARCH_CHEAP_EFFORT", "RESEARCH_STAGE_MOAT_ANALYSIS_EFFORT", "RESEARCH_PREMIUM_TIMEOUT_MS",
   "RESEARCH_ATTEMPT_BUDGET_RESERVE_USD", "RESEARCH_CHEAP_ATTEMPT_BUDGET_RESERVE_USD", "RESEARCH_MAX_OUTPUT_TOKENS"];
 async function withEnv<T>(values: Record<string, string>, run: () => T | Promise<T>): Promise<T> {
   const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
@@ -143,12 +143,11 @@ test("no effort or thinking without the option, without an effort, or for models
   }
 });
 
-test("OpenCode Go (DeepSeek through the OpenAI protocol, minimax through the Anthropic one) and OpenAI-compatible bodies carry no effort", async () => {
+test("OpenCode Go minimax and plain OpenAI-compatible bodies carry no effort", async () => {
   const signal = new AbortController().signal;
   const go = new OpenCodeGoProvider("https://opencode.ai/zen/go/v1", "fixture-key", ["opencode.ai"]);
   const openai = new OpenAICompatibleProvider({ mode: "direct", baseUrl: "https://opencode.ai/zen/go/v1", apiKey: "fixture-key", allowedHosts: ["opencode.ai"] });
   const viaOpenAi = await bodiesFor(async () => {
-    await drain(go.stream(request("deepseek-v4-pro", "high"), signal));
     await drain(openai.stream(request("deepseek-v4-pro", "high"), signal));
   }, openaiSse);
   const viaAnthropic = await bodiesFor(() => drain(go.stream(request("minimax-m3", "high"), signal)));
@@ -156,6 +155,17 @@ test("OpenCode Go (DeepSeek through the OpenAI protocol, minimax through the Ant
     assert.ok(!/effort|thinking|reasoning_effort/.test(JSON.stringify(Object.keys(body))), JSON.stringify(Object.keys(body)));
     assert.equal(body.output_config?.effort, undefined);
   }
+});
+
+test("cheap DeepSeek calls keep high effort except source reading, unless an effort is set", async () => {
+  const effort = (agentName: "source-reader" | "research-reviewer") => taskExecution({ agentName, modelTier: "cheap", stageKey: "source_test" }).effort;
+  await withEnv({ RESEARCH_CHEAP_MODEL: "deepseek-v4.1-flash" }, () => {
+    assert.equal(effort("source-reader"), "low");
+    assert.equal(effort("research-reviewer"), "high");
+  });
+  await withEnv({ RESEARCH_CHEAP_MODEL: "deepseek-v4.1-flash", RESEARCH_CHEAP_EFFORT: "low" }, () => assert.equal(effort("research-reviewer"), "low"));
+  await withEnv({ RESEARCH_CHEAP_MODEL: "deepseek-v4.1-flash", RESEARCH_EFFORT: "max" }, () => assert.equal(effort("source-reader"), "max"));
+  await withEnv({ RESEARCH_CHEAP_MODEL: "claude-haiku-5-5" }, () => assert.equal(effort("research-reviewer"), "low"));
 });
 
 test("the runner passes the task model and the policy effort to the provider", async () => {

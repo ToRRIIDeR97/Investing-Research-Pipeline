@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { ModelEvent, ModelProvider, ModelRequest, ProviderHealth } from "../types";
+import type { ModelEvent, ModelProvider, ModelRequest, ProviderHealth, ReasoningEffort } from "../types";
 import { AnthropicCompatibleProvider } from "./anthropic-compatible";
 import { OpenAICompatibleProvider } from "./openai-compatible";
+
+const DEEPSEEK_EFFORT: Record<ReasoningEffort, string> = { low: "low", medium: "high", high: "high", xhigh: "high", max: "max" };
 
 export class OpenCodeGoProvider implements ModelProvider {
   readonly id = "opencode-go-direct";
@@ -29,6 +31,7 @@ export class OpenCodeGoProvider implements ModelProvider {
     const options = { headers: { "x-opencode-session": request.cacheAffinityId || this.fallbackSession } };
     if (/^(qwen|minimax)/i.test(request.model)) return this.anthropic.stream(request, signal, options);
     const providerRequest = /^kimi-/i.test(request.model) ? { ...request, temperature: undefined } : request;
-    return this.openai.stream(providerRequest, signal, options);
+    const reasoningEffort = /^deepseek-/i.test(request.model) && request.effort ? DEEPSEEK_EFFORT[request.effort] : undefined;
+    return this.openai.stream(providerRequest, signal, { ...options, reasoningEffort });
   }
 }

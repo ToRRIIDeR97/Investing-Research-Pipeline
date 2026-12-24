@@ -10,8 +10,11 @@ import { plainProse, stopReason, testName } from "@/lib/research/reporting/displ
 import { AssetHero } from "@/components/company/company";
 import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
+import type { SourceCoverage } from "@/lib/research/sources/reading-coverage";
 import { FramingEditor, type FramingEdits } from "@/components/framing-editor";
 import { pollTick, qualityNeedsRefresh, qualityRefreshKey, runProgressIsLive } from "@/lib/research/run-polling";
+import { listRows } from "@/lib/research/reporting/data-views";
+import { safeUrl } from "@/lib/research/reporting/presentation.mjs";
 import { Card, Tag } from "@/components/ui/primitives";
 import { runStatusWord, stateTone, statusTone } from "@/lib/research/run-status";
 import { flowStep, formatEstimate, phaseProgress, runFeed, runNow, type RunEstimate } from "@/lib/research/run-flow";
@@ -36,6 +39,7 @@ interface RunProgress {
   } | null;
   workerHealthy: boolean;
   sourceRoleCount: number;
+  sourceCoverage: SourceCoverage | null;
   budgetLimit: number | null;
   currentStage: string | null;
   stages: {
@@ -150,6 +154,8 @@ interface TimelineEvent {
   detail: string;
   status: string;
 }
+
+const THEATER_ROW_LIMIT = 200;
 
 function humanize(value: string | null | undefined) {
   return value ? plainLabel(value) : "Not known";
@@ -300,6 +306,18 @@ function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
   </>;
 }
 
+function SourceCoverageCard({ coverage }: { coverage: SourceCoverage }) {
+  return <Card flush className={ui.s12} title="Source coverage" action={<span className={styles.count}>{coverage.passages_read.toLocaleString()} of {coverage.passages.toLocaleString()} passages</span>}>
+    <div className={styles.inset}><p className={ui.muted}>{coverage.claims} facts from {coverage.documents_read} of {coverage.documents} documents.{coverage.core.length ? " Key documents are read in full or by section; the rest are sampled." : " Documents were sampled."}</p></div>
+    {coverage.core.length > 0 && <div className={ui.table}><table><thead><tr><th>Key document</th><th>Reading</th><th className={ui.num}>Passages read</th></tr></thead><tbody>
+      {coverage.core.map((doc) => <tr key={doc.source_id}><td>{doc.title}</td><td>{doc.mode === "full" ? "In full" : "Main sections"}</td><td className={ui.num}>{doc.read} of {doc.eligible}</td></tr>)}
+    </tbody></table></div>}
+    {coverage.questions.length > 0 && <div className={ui.table}><table><thead><tr><th>Plan question</th><th>Search</th><th className={ui.num}>Facts</th></tr></thead><tbody>
+      {coverage.questions.map((question) => <tr key={question.id}><td>{question.question}</td><td>{question.searched_again ? "Searched again" : "Searched once"}</td><td className={ui.num}>{question.claims}</td></tr>)}
+    </tbody></table></div>}
+  </Card>;
+}
+
 function RunDetails({ progress, theater, quality, messages }: { progress: RunProgress; theater: TheaterData; quality: ResearchQuality | null; messages: Message[] }) {
   const completed = progress.stages.filter((stage) => stage.status === "completed").length;
   const running = progress.stages.filter((stage) => ["running", "waiting_for_human", "failed"].includes(stage.status));
@@ -347,6 +365,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       </div>
       <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
     </Card>
+    {progress.sourceCoverage && <SourceCoverageCard coverage={progress.sourceCoverage} />}
     <Card flush className={ui.s12} title="Model calls" action={<span className={styles.count}>{theater.modelCalls.length}</span>}>
       {theater.modelCalls.length ? <div className={`${ui.table} ${styles.scroll}`}><table><thead><tr><th>Agent</th><th>Model</th><th>Tier</th><th>Status</th><th className={ui.num}>Cost</th></tr></thead><tbody>
         {theater.modelCalls.map((call) => <tr key={call.id}><td>{call.agent_name || call.model_tier}{call.error_message && <div className={ui.error}>{call.error_message}</div>}</td><td className={ui.mono}>{call.model_provider}/{call.model_name}</td><td>{call.model_tier}</td><td><StatusBadge status={call.status} /></td><td className={ui.num}>{formatMoney(call.cost_usd)}</td></tr>)}
@@ -618,19 +637,19 @@ export default function RunResearchPage() {
         await Promise.all([
           fetch(`/api/research-runs/${id}`),
           fetch(`/api/research-runs/${id}/sources?summary=1`),
-          fetch(`/api/research-runs/${id}/agent-traces?summary=1`),
-          fetch(`/api/research-runs/${id}/model-calls?summary=1`),
+          fetch(`/api/research-runs/${id}/agent-traces?summary=1&limit=${THEATER_ROW_LIMIT}`),
+          fetch(`/api/research-runs/${id}/model-calls?summary=1&limit=${THEATER_ROW_LIMIT}`),
           fetch(`/api/research-runs/${id}/backtests?summary=1`),
         ]);
 
       if (!runRes.ok) throw new Error("Unable to refresh this run.");
       const data = await runRes.json();
-      const sources = sourcesRes.ok ? await sourcesRes.json() : [];
-      const traces = tracesRes.ok ? await tracesRes.json() : [];
-      const modelCalls = modelCallsRes.ok ? await modelCallsRes.json() : [];
-      const backtests = backtestsRes.ok ? await backtestsRes.json() : [];
-      const qualityKey = qualityRefreshKey(data, { sources: Array.isArray(sources) ? sources.length : 0,
-        modelCalls: Array.isArray(modelCalls) ? modelCalls.length : 0, backtests: Array.isArray(backtests) ? backtests.length : 0 });
+      const sourceRows = listRows<SourceDocument>(sourcesRes.ok ? await sourcesRes.json() : []);
+      const traceRows = listRows<AgentTrace>(tracesRes.ok ? await tracesRes.json() : []);
+      const modelCallRows = listRows<ModelCall>(modelCallsRes.ok ? await modelCallsRes.json() : []);
+      const backtestRows = listRows<BacktestRun>(backtestsRes.ok ? await backtestsRes.json() : []);
+      const qualityKey = qualityRefreshKey(data, { sources: sourceRows.length,
+        modelCalls: modelCallRows.length, backtests: backtestRows.length });
       const lastQuality = qualityShown.current?.runId === id ? qualityShown.current : null;
       const qualityRes = qualityNeedsRefresh(lastQuality, qualityKey) ? await fetch(`/api/research-runs/${id}/quality`) : null;
       const qualityData = qualityRes?.ok ? await qualityRes.json() : undefined;
@@ -653,6 +672,7 @@ export default function RunResearchPage() {
         latestJob: data.latest_job || null,
         workerHealthy: Boolean(data.worker_health?.healthy),
         sourceRoleCount: Number(data.source_role_count || new Set((data.source_role_coverage || []).map((row: any) => row.source_role)).size),
+        sourceCoverage: data.metadata_json?.source_coverage ?? null,
         budgetLimit: data.budget_limit_usd ? Number(data.budget_limit_usd) : null,
         currentStage: data.stages?.find((s: any) => s.status === "running")?.stage_key || null,
         stages: data.stages?.map((s: any) => ({
@@ -678,7 +698,7 @@ export default function RunResearchPage() {
           started_at: t.started_at,
           completed_at: t.completed_at,
         })),
-        sourceCount: Array.isArray(sources) ? sources.length : 0,
+        sourceCount: sourceRows.length,
         exportCount: data.metadata_json?.export_count || 0,
         totalCost: parseFloat(data.actual_cost_usd || "0"),
         createdAt: data.created_at,
@@ -687,10 +707,10 @@ export default function RunResearchPage() {
       });
 
       setTheater({
-        sources: Array.isArray(sources) ? sources : [],
-        traces: Array.isArray(traces) ? traces : [],
-        modelCalls: Array.isArray(modelCalls) ? modelCalls : [],
-        backtests: Array.isArray(backtests) ? backtests : [],
+        sources: sourceRows,
+        traces: traceRows,
+        modelCalls: modelCallRows,
+        backtests: backtestRows,
       });
       if (qualityRes) {
         setQuality(qualityData ?? null);
@@ -943,7 +963,7 @@ export default function RunResearchPage() {
         <div className={ui.grid}>
           <RunDetails progress={progress} theater={theater} quality={quality} messages={messages} />
           <Card flush className={ui.s6} title="Sources" action={<span className={styles.count}>{theater.sources.length}</span>}>
-            <div className={styles.scroll}>{theater.sources.length ? theater.sources.map((source) => <div key={source.id} className={ui.row}><div><div className={ui.rowTitle}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="hover:underline">{source.title}</a> : source.title}</div><p className={ui.rowMeta}>{[humanize(source.source_type), source.publisher].filter(Boolean).join(" · ")}</p></div></div>) : <p className={ui.empty}>No sources attached.</p>}</div>
+            <div className={styles.scroll}>{theater.sources.length ? theater.sources.map((source) => <div key={source.id} className={ui.row}><div><div className={ui.rowTitle}>{safeUrl(source.url) ? <a href={safeUrl(source.url)!} target="_blank" rel="noreferrer" className="hover:underline">{source.title}</a> : source.title}</div><p className={ui.rowMeta}>{[humanize(source.source_type), source.publisher].filter(Boolean).join(" · ")}</p></div></div>) : <p className={ui.empty}>No sources attached.</p>}</div>
             <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" aria-label="Upload source file" />
             {showLinkInput && <form className={`${ui.form} ${ui.tileBody}`} onSubmit={(event) => { event.preventDefault(); handleLinkAttach(); }}><label className={ui.field}>Source URL<input type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} required disabled={isUploading} /></label><div className="flex gap-3"><button className={ui.primary} disabled={isUploading || !linkUrl.trim()}>Attach source</button><button type="button" className={ui.secondary} onClick={() => { setShowLinkInput(false); setLinkUrl(""); }}>Cancel</button></div></form>}
             <div className={ui.actions}><button className={ui.textLink} onClick={() => setShowLinkInput(!showLinkInput)} disabled={isUploading}>Attach link</button><button className={ui.secondary} onClick={() => fileInputRef.current?.click()} disabled={isUploading}>{isUploading ? "Attaching…" : "Attach file"}</button></div>

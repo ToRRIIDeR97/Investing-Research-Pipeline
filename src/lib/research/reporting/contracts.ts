@@ -146,7 +146,7 @@ export function fillChartPlanGap<S extends ReportSection>(plan: { chart_plan?: s
 
 export function validateChartPlan(plan: { chart_plan?: string }, section: ReportSection) {
   if (chartPlanMet(plan, section)) return;
-  throw new Error(`section_plan.chart_plan plans a chart ("${(plan.chart_plan ?? "").trim()}"). Add it as a history, series, ratio, scenarios or valuation_bridge visual from stored data, or state in gaps why the chart is omitted.`);
+  throw new Error(`section_plan.chart_plan plans a chart ("${(plan.chart_plan ?? "").trim()}"). Add it as a history, series, ratio, scenarios, valuation_bridge or analytics (financial_analytics tables) visual from stored data, or state in gaps why the chart is omitted.`);
 }
 
 const qualitativeVisuals = (visuals: unknown) => Array.isArray(visuals)

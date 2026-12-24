@@ -34,7 +34,7 @@ test("effective_config keeps the run's settings, the history of a changed job, a
     assert.deepEqual(Object.keys(config.tasks).sort(), ["decision_synthesis", "team_answer"]);
     assert.equal(config.tasks.decision_synthesis.effort, "high");
     assert.equal(config.tasks.decision_synthesis.max_output_tokens, 65_536);
-    assert.equal(config.tasks.team_answer.effort, "low");
+    assert.equal(config.tasks.team_answer.effort, "high");
     assert.deepEqual([...config.tasks.decision_synthesis.models].sort(), [plain.model, "claude-opus-5-5"].sort());
   } finally {
     if (saved === undefined) delete process.env.RESEARCH_PREMIUM_MODEL; else process.env.RESEARCH_PREMIUM_MODEL = saved;

@@ -10,6 +10,8 @@ import { isPrivateHostname, publicFetch, readCapped } from "@/lib/net";
 
 const execFileAsync = promisify(execFile);
 
+export type SearchFailure = { role: SourceRole; query: string; error: string };
+
 export type RoleDiscoveryContext = {
   assetName: string;
   symbol: string;
@@ -18,6 +20,7 @@ export type RoleDiscoveryContext = {
   roleSeedUrls?: Partial<Record<SourceRole, string[]>>;
   roleQueries?: Partial<Record<SourceRole, string[]>>;
   requestedOnly?: boolean;
+  searchFailures?: SearchFailure[];
 };
 
 export type DiscoveredRoleSource = {
@@ -195,6 +198,7 @@ export async function discoverRoleSources(
     return [];
   }
   if (process.env.RESEARCH_WEB_DISCOVERY_ENABLED === "0") return [];
+  searchEndpoint();
 
   const maxPerRole = positiveInteger(process.env.RESEARCH_WEB_DISCOVERY_MAX_PER_ROLE, 2);
   const maxRoles = positiveInteger(process.env.RESEARCH_WEB_DISCOVERY_MAX_ROLES, 8);
@@ -227,7 +231,13 @@ export async function discoverRoleSources(
     let requestedEnd = 0;
     for (const query of queries) {
       if (!requested.includes(query) && candidates.length >= maxPerRole * 3) break;
-      const found = await searchWeb(query, fetchImpl);
+      let found: SearchCandidate[];
+      try {
+        found = await searchWeb(query, fetchImpl);
+      } catch (error) {
+        context.searchFailures?.push({ role, query, error: error instanceof Error ? error.message : String(error) });
+        continue;
+      }
       if (requested.includes(query)) {
         candidates.splice(requestedEnd, 0, ...found);
         requestedEnd += found.length;
@@ -316,19 +326,25 @@ function isIssuerSeedSite(sourceUrl: string, seedUrls: string[]): boolean {
   }
 }
 
-async function searchWeb(query: string, fetchImpl: typeof fetch): Promise<SearchCandidate[]> {
+function searchEndpoint(): URL | null {
   const endpoint = process.env.RESEARCH_WEB_SEARCH_ENDPOINT;
+  if (!endpoint) return null;
+  const url = new URL(endpoint);
+  if (url.protocol !== "https:") throw new Error("RESEARCH_WEB_SEARCH_ENDPOINT must use HTTPS");
+  return url;
+}
+
+async function searchWeb(query: string, fetchImpl: typeof fetch): Promise<SearchCandidate[]> {
+  const endpoint = searchEndpoint();
   if (endpoint) {
-    const url = new URL(endpoint);
-    if (url.protocol !== "https:") throw new Error("RESEARCH_WEB_SEARCH_ENDPOINT must use HTTPS");
-    url.searchParams.set("q", query);
+    endpoint.searchParams.set("q", query);
     const headers: Record<string, string> = { Accept: "application/json" };
     const apiKey = process.env.RESEARCH_WEB_SEARCH_API_KEY;
     if (apiKey) {
       headers.Authorization = `Bearer ${apiKey}`;
       headers["Ocp-Apim-Subscription-Key"] = apiKey;
     }
-    const response = await safeFetch(url.toString(), fetchImpl, headers);
+    const response = await safeFetch(endpoint.toString(), fetchImpl, headers);
     if (!response.ok) return [];
     const payload = JSON.parse(new TextDecoder().decode(await readCapped(response, 1_000_000)));
     return parseSearchPayload(payload, query);
@@ -594,11 +610,10 @@ function isAcceptableSourceUrl(value: string): boolean {
   return !SEARCH_HOSTS.some((searchHost) => hostname === searchHost || hostname.endsWith(`.${searchHost}`));
 }
 
-function unwrapDuckDuckGoUrl(value: string): string {
+export function unwrapDuckDuckGoUrl(value: string): string {
   try {
     const url = new URL(value);
-    const target = url.searchParams.get("uddg");
-    return target ? decodeURIComponent(target) : value;
+    return url.searchParams.get("uddg") || value;
   } catch {
     return value;
   }

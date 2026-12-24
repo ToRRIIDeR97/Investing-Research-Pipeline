@@ -17,7 +17,7 @@ const MAX_CLOSE_GAP_DAYS = 7;
 const DAY = 86_400_000;
 const USER_AGENT = "ResearchOS/0.1 market-data@example.com";
 
-export type SplitEvent = { ex_day: string; ratio: number };
+export type SplitEvent = { ex_day: string; ratio: number; ex_at?: string };
 export type StoredBar = {
   id: string;
   day: string;
@@ -69,6 +69,12 @@ export function closeOnSplitBasis(close: number, tradingDay: string, fromDay: st
     .filter((split) => split.ex_day > tradingDay && split.ex_day <= basis && split.ratio > 0)
     .reduce((product, split) => product * split.ratio, 1);
   return (close * factor(fromDay)) / factor(toDay);
+}
+
+export function splitBasisDay(retrievedAt: Date, splits: SplitEvent[], timeZone?: string | null): string {
+  const day = exchangeDay(retrievedAt, timeZone);
+  const pending = splits.some((split) => split.ex_day === day && split.ex_at && Date.parse(split.ex_at) > retrievedAt.getTime());
+  return pending ? isoDay(new Date(Date.parse(`${day}T00:00:00Z`) - DAY)) : day;
 }
 
 export function crossCheckClose(close: number, adjustedClose: number | null, reference: number | undefined,
@@ -275,17 +281,28 @@ export async function syncAssetPriceHistory(sql: Sql,
 
 async function loadSplits(sql: Sql, instrumentId: string): Promise<SplitEvent[]> {
   const rows = await sql`
-    SELECT DISTINCT ex_date, split_ratio FROM corporate_actions
+    SELECT DISTINCT ex_date, split_ratio,
+      (SELECT exchange_timezone FROM market_price_bars b WHERE b.instrument_id = ${instrumentId} AND b.provider = ${PRIMARY_PRICE_PROVIDER}
+        AND b.exchange_timezone IS NOT NULL LIMIT 1) AS exchange_timezone
+    FROM corporate_actions
     WHERE instrument_id = ${instrumentId} AND provider = ${PRIMARY_PRICE_PROVIDER} AND action_type = 'split' AND ex_date IS NOT NULL`;
-  return rows.map((row) => ({ ex_day: isoDay(new Date(row.ex_date)), ratio: Number(row.split_ratio) })).filter((split) => split.ratio > 0);
+  return rows.map((row) => {
+    const exAt = new Date(row.ex_date);
+    return { ex_day: exchangeDay(exAt, row.exchange_timezone), ratio: Number(row.split_ratio), ex_at: exAt.toISOString() };
+  }).filter((split) => split.ratio > 0);
+}
+
+export function unverifiedDetails(day: string, referenceLastDay: string, url: string | null, now: Date): Row | null {
+  return day < referenceLastDay ? { provider: "stooq", reference_missing_at: now.toISOString(), reason: "No Stooq close for this day", url } : null;
 }
 
 async function crossCheckWithStooq(sql: Sql, instrumentId: string, symbol: string, start: Date, end: Date, now: Date,
   fetchImpl: typeof fetch): Promise<NonNullable<PriceHistorySync["cross_check"]>> {
   const pending = await sql`
-    SELECT id, trading_date, close, adjusted_close, retrieved_at FROM market_price_bars
+    SELECT id, trading_date, close, adjusted_close, retrieved_at, exchange_timezone FROM market_price_bars
     WHERE instrument_id = ${instrumentId} AND provider = ${PRIMARY_PRICE_PROVIDER} AND provider_symbol = ${symbol}
-      AND verification_status = 'unverified' AND trading_date >= ${start.toISOString()} AND trading_date <= ${end.toISOString()}
+      AND verification_status = 'unverified' AND verification_json->>'reference_missing_at' IS NULL
+      AND trading_date >= ${start.toISOString()} AND trading_date <= ${end.toISOString()}
     ORDER BY trading_date`;
   const counts = async () => {
     const rows = await sql`
@@ -316,27 +333,31 @@ async function crossCheckWithStooq(sql: Sql, instrumentId: string, symbol: strin
       ${stooq.status === "ok" ? "success" : "failed"}, ${stooq.status === "ok" ? null : stooq.reason}, ${Date.now() - started}, ${now.toISOString()})`;
   if (stooq.status !== "ok") return { provider: "stooq", status: "unavailable", reason: stooq.reason, url: stooq.url, ...(await counts()) };
   const splits = await loadSplits(sql, instrumentId);
-  const today = isoDay(now);
+  const stooqLastDay = [...stooq.closes.keys()].sort().at(-1) ?? "";
   const checked = pending.flatMap((row) => {
     const day = isoDay(new Date(row.trading_date));
-    const retrievedDay = isoDay(new Date(row.retrieved_at));
+    const retrievedDay = splitBasisDay(new Date(row.retrieved_at), splits, row.exchange_timezone);
+    const today = splitBasisDay(now, splits, row.exchange_timezone);
     const rebase = (value: number) => closeOnSplitBasis(value, day, retrievedDay, today, splits);
     const check = crossCheckClose(rebase(Number(row.close)), row.adjusted_close === null ? null : rebase(Number(row.adjusted_close)), stooq.closes.get(day));
-    return check ? [{ id: String(row.id), status: check.status, details: { ...check, url: stooq.url, checked_at: now.toISOString() } }] : [];
+    if (check) return [{ id: String(row.id), status: check.status, details: { ...check, url: stooq.url, checked_at: now.toISOString() } }];
+    const missing = unverifiedDetails(day, stooqLastDay, stooq.url, now);
+    return missing ? [{ id: String(row.id), status: "unverified", details: missing }] : [];
   });
   if (checked.length) await sql`
-    UPDATE market_price_bars m SET verification_status = v.status, verification_json = v.details, verified_at = ${now.toISOString()}
+    UPDATE market_price_bars m SET verification_status = v.status, verification_json = v.details,
+      verified_at = CASE WHEN v.status = 'unverified' THEN m.verified_at ELSE ${now.toISOString()}::timestamptz END
     FROM jsonb_to_recordset(${sql.json(checked)}::jsonb) AS v(id uuid, status text, details jsonb)
     WHERE m.id = v.id`;
   return { provider: "stooq", status: "checked", url: stooq.url, ...(await counts()) };
 }
 
-export function storedBarFromRow(row: Row): StoredBar {
+export function storedBarFromRow(row: Row, splits: SplitEvent[] = []): StoredBar {
   const volume = row.volume === null || row.volume === undefined || row.volume === "" ? null : Number(row.volume);
   return {
     id: String(row.id), day: isoDay(new Date(row.trading_date)), close: Number(row.close),
     adjusted_close: row.adjusted_close === null ? null : Number(row.adjusted_close), currency: String(row.currency),
-    provider_symbol: String(row.provider_symbol), retrieved_day: isoDay(new Date(row.retrieved_at)),
+    provider_symbol: String(row.provider_symbol), retrieved_day: splitBasisDay(new Date(row.retrieved_at), splits, row.exchange_timezone ?? null),
     available_at: new Date(row.available_at).toISOString(), verification_status: String(row.verification_status),
     verification_json: (row.verification_json || {}) as Row,
     volume: volume !== null && Number.isFinite(volume) ? volume : null,
@@ -346,15 +367,15 @@ export function storedBarFromRow(row: Row): StoredBar {
 export async function loadStoredPriceHistory(sql: Sql, assetId: string, symbol: string, cutoffAt: Date) {
   const rows = await sql`
     SELECT b.id, b.instrument_id, b.trading_date, b.close, b.adjusted_close, b.currency, b.provider_symbol, b.retrieved_at,
-      b.available_at, b.verification_status, b.verification_json, b.volume
+      b.exchange_timezone, b.available_at, b.verification_status, b.verification_json, b.volume
     FROM market_price_bars b JOIN instruments i ON i.id = b.instrument_id
     WHERE i.asset_id = ${assetId} AND b.provider = ${PRIMARY_PRICE_PROVIDER} AND b.provider_symbol = ${symbol.toUpperCase()}
       AND b.available_at <= ${cutoffAt.toISOString()}
     ORDER BY b.trading_date`;
-  const bars: StoredBar[] = rows.map(storedBarFromRow);
   const instrumentIds = [...new Set(rows.map((row) => String(row.instrument_id)))];
   const loaded = (await Promise.all(instrumentIds.map((id) => loadSplits(sql, id)))).flat();
   const splits = [...new Map(loaded.map((split) => [`${split.ex_day}:${split.ratio}`, split])).values()];
+  const bars: StoredBar[] = rows.map((row) => storedBarFromRow(row, splits));
   return { bars, splits };
 }
 

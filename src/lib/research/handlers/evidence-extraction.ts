@@ -7,7 +7,9 @@ import {
   deterministicEvidenceFallback,
   reconcileSourceGaps,
   SOURCE_META_CLAIM,
+  widerQuestionPassages,
 } from "../sources/corpus";
+import { claimsPerQuestion, cleanQuestionIds, MIN_QUESTION_CLAIMS, planQuestions, recordSourceCoverage } from "../sources/reading-coverage";
 import {
   createSourceReaderBatches,
   mergeSourceReaderOutputs,
@@ -42,13 +44,14 @@ export const FOUNDER_GAP_ERROR = "No accepted claim affirms the founder or compa
 export const FOUNDER_TERMS = /founder|founded|founding|co-?founded|started by|origin|motivat|professor|mission|lab to the market/i;
 export const ABSENCE_STATEMENT = /\b(?:does|do|did)\s+not\b|\bdoesn['’]t\b|\bcannot\b|\bnot\s+(?:name|named|identif\w*|state[ds]?|disclos\w*|mention\w*|provide[ds]?|support\w*|present|available|known)\b|\bno\s+(?:founder|founding|information|evidence|mention|narrative)\b|\b(?:is|are|remains?)\s+(?:unknown|unclear|absent|missing)\b/i;
 
-export function evidenceTargets(runType: string, sourceCount: number, env: Record<string, string | undefined> = process.env) {
+export function evidenceTargets(runType: string, sourceCount: number, env: Record<string, string | undefined> = process.env, passageCount = 0) {
   const deep = runType === "deep_dive" || runType === "full_initiation_report";
   const base = Number(env.RESEARCH_EVIDENCE_TARGET_BASE || (deep ? 40 : 20));
   const perSource = Number(env.RESEARCH_EVIDENCE_TARGET_PER_SOURCE || 3);
   const max = Number(env.RESEARCH_EVIDENCE_TARGET_MAX || 160);
+  const readingMax = Number(env.RESEARCH_EVIDENCE_TARGET_MAX || 600);
   const floor = deep ? 25 : 12;
-  return { target: Math.max(floor, Math.min(max, Math.round(base + perSource * sourceCount))), floor };
+  return { target: Math.max(floor, Math.min(max, Math.round(base + perSource * sourceCount)), Math.min(readingMax, passageCount)), floor };
 }
 
 const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<string, unknown>) => exactJsonPrompt({
@@ -65,6 +68,7 @@ const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<s
     NO_META_CLAIMS,
     CONTRADICTION_SHAPE,
     "Prefer annual and quarterly SEC filings for financial facts.",
+    "When research_framing.key_questions is present, add question_ids to each claim that helps answer or disprove one of them: the matching key question ids copied exactly. Leave it out for a claim that bears on none.",
     "Extract at least one decision-relevant claim from every substantive source_corpus chunk before taking additional claims from the same chunk.",
     "For source_role=founder_and_company_history, prioritize the founder's identity, background, stated motivation, problem being solved, company origin, early constraints, and first proof point.",
     "For source_role=industry_primary or peer_company_primary, prioritize independent industry structure and comparative evidence rather than repeating issuer claims.",
@@ -114,17 +118,20 @@ export async function extractEvidenceForSources(sql: ReturnType<typeof postgres>
   const v2Ctx = v2RunContext(ctx);
   const rows = await sql`
     SELECT sd.id as "sourceId", dp.id as "parseId", dc.id as "chunkId",
-           sd.source_type as "sourceType", sd.title, sd.metadata_json as metadata
+           sd.source_type as "sourceType", sd.title,
+           CASE WHEN jsonb_typeof(rrs.discovery_metadata_json) = 'object' AND rrs.discovery_metadata_json <> '{}'::jsonb
+             THEN rrs.discovery_metadata_json ELSE sd.metadata_json END as metadata
     FROM source_documents sd
     JOIN document_parses dp ON dp.source_document_id = sd.id AND dp.status = 'completed'
     JOIN document_chunks dc ON dc.source_document_id = sd.id AND dc.document_parse_id = dp.id
+    LEFT JOIN research_run_sources rrs ON rrs.source_document_id = sd.id AND rrs.research_run_id = ${ctx.runId}
     WHERE sd.id = ANY(${sourceIds}::uuid[])
   `;
   const sources = rows.map(row => ({ sourceId: String(row.sourceId), parseId: String(row.parseId), chunkId: String(row.chunkId),
     content: "", title: String(row.title), sourceType: String(row.sourceType), metadata: (row.metadata as Record<string, any>) || {} }));
   const kpis = await runHeadlineKpis(sql, ctx);
-  const sourcePacket = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
-  const batches = createSourceReaderBatches(sourcePacket as any[], {
+  const { chunks: sourcePacket } = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
+  const batches = createSourceReaderBatches(sourcePacket, {
     maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
     maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
   });
@@ -162,12 +169,13 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
              sd.source_type as "sourceType", sd.title, sd.publisher, sd.url,
              sd.published_at as "publishedAt", sd.period_end as "periodEnd",
              sd.created_at as "createdAt",
-             sd.metadata_json as metadata
+             CASE WHEN jsonb_typeof(rrs.discovery_metadata_json) = 'object' AND rrs.discovery_metadata_json <> '{}'::jsonb
+               THEN rrs.discovery_metadata_json ELSE sd.metadata_json END as metadata
       FROM source_documents sd
       JOIN document_parses dp ON dp.source_document_id = sd.id AND dp.status = 'completed'
       JOIN document_chunks dc ON dc.source_document_id = sd.id AND dc.document_parse_id = dp.id
-      LEFT JOIN research_run_sources rrs ON rrs.source_document_id = sd.id
-      WHERE sd.research_run_id = ${ctx.runId} OR rrs.research_run_id = ${ctx.runId}
+      LEFT JOIN research_run_sources rrs ON rrs.source_document_id = sd.id AND rrs.research_run_id = ${ctx.runId}
+      WHERE sd.research_run_id = ${ctx.runId} OR rrs.id IS NOT NULL
       ORDER BY sd.id, dc.chunk_index
     `;
     const excludedSourceIds = [...new Set(sourceRows.filter((row) => {
@@ -214,16 +222,19 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     }));
 
     const kpis = await runHeadlineKpis(sql, ctx);
-    const sourcePacket = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
+    const questions = planQuestions(ctx.researchFraming);
+    const { chunks: sourcePacket, coverage, recentIds, thorough } = await buildSourcePacket(sql, v2Ctx, sources, { kpis, questions, cutoff: ctx.cutoffAt, readCore: true });
     if (!(sourcePacket as any[]).some((chunk) => FOUNDER_NEED_KEYS.includes(chunk.need))) {
       await requestFounderSources(sql, ctx, sources.map((source) => source.sourceId));
     }
 
-    const { target: evidenceTarget, floor: evidenceFloor } = evidenceTargets(ctx.runType, sources.length);
-    const batches = createSourceReaderBatches(sourcePacket as any[], {
+    const { target: evidenceTarget, floor: evidenceFloor } = evidenceTargets(ctx.runType, sources.length, process.env,
+      thorough ? sourcePacket.length : 0);
+    const batchLimits = {
       maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
       maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
-    });
+    };
+    const batches = createSourceReaderBatches(sourcePacket, batchLimits);
 
     if (!batches.length) {
       throw new Error("Source-reader has no persisted source chunks to analyze");
@@ -268,6 +279,34 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       }));
       outputs.push(...gapOutputs);
       evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+    }
+
+    const searchedAgain = new Set<string>();
+    if (thorough) {
+      const counts = claimsPerQuestion(evidenceOutput.evidence_claims, questions);
+      const readIds = new Set(sourcePacket.map((chunk) => chunk.document_chunk_id));
+      const followUps = [];
+      for (const question of questions.filter((item) => counts[item.id] < MIN_QUESTION_CLAIMS)) {
+        searchedAgain.add(question.id);
+        const chunks = await widerQuestionPassages(sql, ctx.runId, question, recentIds, readIds, batchLimits.maxChunks);
+        for (const chunk of chunks) readIds.add(chunk.document_chunk_id);
+        const [batch] = createSourceReaderBatches(chunks, batchLimits);
+        if (batch) followUps.push({ question, batch: { ...batch, id: `question-${question.id}` } });
+      }
+      const answers = await mapWithConcurrency(followUps, ({ question, batch }) => callResearchAgent<Record<string, unknown>>({
+        sql, ctx, stageKey: "evidence_extraction",
+        taskKey: `source-reader:question:${question.id}:${sourceReaderBatchFingerprint(batch)}`,
+        taskType: "evidence_extraction_question", agentName: "source-reader", modelTier: "cheap",
+        packet: { asset: v2Ctx, batch: { id: batch.id, count: followUps.length, claim_target: batch.chunks.length + 1, focus_question_id: question.id }, source_corpus: batch.chunks },
+        promptFactory: promptFactory(batch.chunks.length + 1), perCallKeys: BATCH_KEYS,
+      }));
+      if (answers.length) {
+        outputs.unshift(...answers);
+        batches.unshift(...followUps.map((item) => item.batch));
+        evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+        coverage.passages_read += followUps.reduce((sum, item) => sum + item.batch.chunks.length, 0);
+        coverage.documents_read = new Set(batches.flatMap((batch) => batch.chunks.map((chunk) => chunk.source_id))).size;
+      }
     }
 
     let founderPassTaskKey: string | undefined;
@@ -319,7 +358,9 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       }
     }
 
-    let persistedEvidenceCount = await persistEvidence(sql, v2Ctx, sources, evidenceOutput, evidenceTarget + 10);
+    for (const claim of usableClaims(evidenceOutput)) claim.question_ids = cleanQuestionIds(claim.question_ids, questions);
+    let persistedEvidenceCount = await persistEvidence(sql, v2Ctx, sources, evidenceOutput,
+      evidenceTarget + Math.max(10, batches.length) + searchedAgain.size * batchLimits.maxChunks);
 
     if (persistedEvidenceCount < evidenceFloor) {
       const fallbackEvidence = deterministicEvidenceFallback(v2Ctx, sources, {}, evidenceFloor - persistedEvidenceCount);
@@ -333,6 +374,8 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     }
 
     await reconcileSourceGaps(sql, v2Ctx, evidenceOutput, "system:source-reader");
+    await recordSourceCoverage(sql, ctx.runId, coverage, thorough ? questions : [], searchedAgain)
+      .catch((error) => console.warn(`source_coverage write failed for run ${ctx.runId}:`, error));
 
     return {
       status: "success",

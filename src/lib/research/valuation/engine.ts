@@ -96,9 +96,12 @@ const BRIDGE_ITEMS = [
   ["finance_lease_liabilities", -1], ["noncontrolling_interest", -1],
 ] as const;
 
+export const MAX_BRIDGE_ITEM_AGE_DAYS = 400;
+
 export type EquityBridge = {
   amount: number; period_end: string; components: Record<string, number>; missing: string[];
   carried_forward: Record<string, string>;
+  stale?: Record<string, string>;
   excluded: Record<string, number>;
 };
 
@@ -111,17 +114,19 @@ export function equityBridge(fi: ValuationFinancialInputs | null): EquityBridge 
   const dated = withItem("cash_and_equivalents").at(-1) ?? rows.filter((row) => items.some(([key]) => cell(fi, row, key) !== null)).at(-1);
   if (!dated) return null;
   const date = String(dated[0]);
-  const components: Record<string, number> = {}, carried_forward: Record<string, string> = {};
+  const components: Record<string, number> = {}, carried_forward: Record<string, string> = {}, stale: Record<string, string> = {};
+  const oldest = new Date(Date.parse(`${date.slice(0, 10)}T00:00:00Z`) - MAX_BRIDGE_ITEM_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
   for (const [key] of items) {
     const row = withItem(key).filter((candidate) => String(candidate[0]) <= date).at(-1);
     if (!row) continue;
+    if (String(row[0]).slice(0, 10) < oldest) { stale[key] = String(row[0]); continue; }
     components[key] = cell(fi, row, key)!;
     if (String(row[0]) !== date) carried_forward[key] = String(row[0]);
   }
   const amount = items.reduce((sum, [key, sign]) => sum + (key in components ? sign * components[key] : 0), 0);
   const leaseRow = ifrs ? undefined : withItem("operating_lease_liabilities").filter((row) => String(row[0]) <= date).at(-1);
   return {
-    amount: Number(amount.toFixed(6)), period_end: date, components, carried_forward,
+    amount: Number(amount.toFixed(6)), period_end: date, components, carried_forward, ...(Object.keys(stale).length ? { stale } : {}),
     excluded: leaseRow ? { operating_lease_liabilities: cell(fi, leaseRow, "operating_lease_liabilities")! } : {},
     missing: items.map(([key]) => key).filter((key) => key !== "other_borrowings" && !(key in components)),
   };
@@ -222,6 +227,7 @@ export function assembleValuation(input: {
   schedules: Record<Scenario, ValuationMethodInput>;
   probabilities: Partial<Record<"probability_bear" | "probability_base" | "probability_bull", unknown>>;
   marketPrice: number | null; currency: string; fiscalYearEnd?: string;
+  marketPriceCurrency?: string | null;
 }) {
   const { schedules, currency } = input;
   const paths = Object.fromEntries(SCENARIOS.map((scenario) => {
@@ -240,7 +246,7 @@ export function assembleValuation(input: {
   const market = Number(input.marketPrice);
   const totalReturn = (price: number) => (market > 0 ? (price - market) / market : 0);
   const probabilities = SCENARIOS.map((scenario) => Number(input.probabilities[`probability_${scenario}`]));
-  const weighted = probabilities.every(Number.isFinite) && Math.abs(probabilities.reduce((sum, p) => sum + p, 0) - 1) <= 0.001
+  const weighted = probabilities.every((p) => Number.isFinite(p) && p >= 0) && Math.abs(probabilities.reduce((sum, p) => sum + p, 0) - 1) <= 0.001
     ? SCENARIOS.reduce((sum, scenario, i) => sum + anchors[scenario] * probabilities[i], 0) : null;
   const weightedToday = weighted === null ? null : SCENARIOS.reduce((sum, scenario, i) => sum + today[scenario] * probabilities[i], 0);
   const irr = (anchor: number) => market > 0 && anchor > 0 ? (anchor / market) ** (1 / horizonYears) - 1 : null;
@@ -262,7 +268,7 @@ export function assembleValuation(input: {
       ...(market > 0 ? { current_market_price: market } : {}),
     },
     annual_price_target_path: {
-      artifact_type: "annual_price_target_path" as const, currency, market_price_currency: currency,
+      artifact_type: "annual_price_target_path" as const, currency, market_price_currency: input.marketPriceCurrency || currency,
       annual_projections: years.map((fiscal_year, i) => ({
         fiscal_year, target_date: `${fiscal_year}-${monthDay}`,
         operating_values: Object.fromEntries(SCENARIOS.flatMap((scenario) => {

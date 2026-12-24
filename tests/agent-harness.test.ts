@@ -449,7 +449,14 @@ test("unexpected model tool calls fail without execution or a continuation reque
 
 test("telemetry computes deterministic costs", () => {
   assert.equal(calculateCost("deepseek-v4-pro", 10_000, 20_000), 0.007);
-  assert.equal(calculateCost("deepseek-v4.1-flash", 10_000, 20_000), 0.027);
+  const cost = (at: string[]) => calculateCost("deepseek-v4.1-flash", 10_000, 20_000, {}, at.map((value) => new Date(value)));
+  assert.equal(cost(["2026-12-24T10:00:00Z"]), 0.0135);
+  assert.equal(cost(["2026-12-24T09:59:59Z"]), 0.027);
+  assert.equal(cost(["2026-12-24T09:59:00Z", "2026-12-24T10:02:00Z"]), 0.027);
+  assert.equal(cost(["2026-12-24T04:30:00Z"]), 0.0135);
+  assert.equal(cost(["2026-12-26T07:00:00Z"]), 0.0135);
+  assert.equal(calculateCost("deepseek-v4.1-flash", 10_000, 20_000, {}, "peak"), 0.027);
+  assert.equal(calculateCost("deepseek-v4.1-flash-fast", 10_000, 20_000, {}, [new Date("2026-12-26T07:00:00Z")]), 0.027);
 });
 
 test("artifact contract errors enter the model repair loop before a task can complete", async () => {
