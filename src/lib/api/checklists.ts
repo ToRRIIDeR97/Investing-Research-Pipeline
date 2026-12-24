@@ -1,9 +1,3 @@
-/**
- * Investment checklists' server side: global checklists (at most 50; the built-in default is seeded on the first
- * listing when none exist) and per-asset evaluations. Measures are computed by code from the run's stored artifacts;
- * judgement items get one cheap-tier model call behind the paid gate, whose output `judgementErrors` checks (so bad
- * output goes through the normal repair). Nothing here writes `research_artifacts`.
- */
 import type { NextRequest } from "next/server";
 import { asc, count, desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -53,7 +47,6 @@ const uniqueViolation = (error: unknown) => {
   return e?.code === "23505" || e?.cause?.code === "23505";
 };
 
-/** Every checklist, the default first. The built-in default is stored the first time the list is empty. */
 export async function listChecklists() {
   const [{ total }] = await db.select({ total: count() }).from(investment_checklists);
   if (total === 0) await db.insert(investment_checklists).values({ name: DEFAULT_CHECKLIST.name, items_json: DEFAULT_CHECKLIST.items, is_default: true }).onConflictDoNothing();
@@ -80,7 +73,6 @@ export async function createChecklist(body: unknown) {
   }
 }
 
-/** Replaces a checklist's name and items (the whole checklist is re-validated). */
 export async function updateChecklist(id: string, body: unknown) {
   const checklist = Checklist.parse(body);
   try {
@@ -94,7 +86,6 @@ export async function updateChecklist(id: string, body: unknown) {
   }
 }
 
-/** Past evaluations keep their snapshot; their checklist link is cleared. */
 export async function deleteChecklist(id: string) {
   const [row] = await db.delete(investment_checklists).where(eq(investment_checklists.id, checklistId(id))).returning({ id: investment_checklists.id });
   if (!row) throw new ApiError("Checklist not found", 404, "NOT_FOUND");
@@ -107,7 +98,6 @@ export async function requireChecklistAsset(assetId: string) {
   return String(row.id);
 }
 
-/** The run to evaluate: the one named (it must be the asset's), else the asset's newest run with a report. */
 async function evaluationRun(assetId: string, runId: string | undefined) {
   const sql = pipelineSql();
   if (runId) {
@@ -122,7 +112,6 @@ async function evaluationRun(assetId: string, runId: string | undefined) {
   return String(row.id);
 }
 
-/** The newest version of each artifact the measures read. */
 async function measureArtifacts(runId: string): Promise<ChecklistArtifact[]> {
   const rows = await pipelineSql()`SELECT DISTINCT ON (artifact_type) artifact_type, artifact_version, content_json FROM research_artifacts
     WHERE research_run_id = ${runId} AND artifact_type IN ('financial_analytics', 'report_facts', 'stock_rating') AND status IN ('validated', 'accepted')
@@ -133,10 +122,6 @@ async function measureArtifacts(runId: string): Promise<ChecklistArtifact[]> {
 const judgementContract = outputContract({ results: v4.array(v4.object({ id: v4.string(), status: v4.enum(["met", "not_met", "unclear"]),
   rationale: v4.string().min(1).max(600), evidence_ids: v4.array(v4.string()).max(20) })).max(30) });
 
-/**
- * One cheap-tier call that judges the checklist's judgement items from a digest of the run's report and its evidence.
- * Returns the checked output, or null with the reason every judgement item stays unknown.
- */
 async function judge(runId: string, items: JudgementItem[]): Promise<{ output: z.infer<typeof JudgementOutput> | null; reason: string;
   evidence: Map<string, { source_title: string; claim_text: string }> }> {
   const evidence = new Map<string, { source_title: string; claim_text: string }>();
@@ -173,7 +158,6 @@ async function judge(runId: string, items: JudgementItem[]): Promise<{ output: z
   }
 }
 
-/** Evaluates a checklist on one of the asset's runs and stores the result. */
 export async function evaluateForAsset(assetId: string, body: unknown) {
   const v = z.object({ checklist_id: z.string().regex(UUID, "Not an id"), research_run_id: z.string().regex(UUID, "Not an id").optional() }).strict().parse(body);
   const checklist = await getChecklist(v.checklist_id);

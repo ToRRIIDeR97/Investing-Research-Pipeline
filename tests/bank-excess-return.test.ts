@@ -18,7 +18,6 @@ const build = (assumptions?: BankAssumptions, valuationDate = SOFI.valuationDate
 
 test("SoFi's filings give tangible equity, the deposit share and the year-to-date net income in the opening book", () => {
   const { base, current } = sofiInputs();
-  // 11,295.137 equity − 1,425.159 goodwill − 208.093 intangibles at 30 Sep 2026 (10-Q filed 5 Nov 2026).
   assert.equal(base.tangible_equity, 9661.9);
   assert.equal(base.book_date, "2026-09-30");
   assert.equal(base.deposit_share_of_assets, 0.7574, "51,325m deposits over 67,767m assets");
@@ -44,7 +43,6 @@ test("code defaults take RWA growth from loan growth, CET1 targets from the scen
   assert.deepEqual(baseCase.capital_path.map((p) => [p.rwa_growth, p.target_cet1_ratio]), [[0.4, 0.14], [0.2, 0.13], [0.15, 0.125], [0.12, 0.125], [0.1, 0.125]]);
   assert.equal(baseCase.cost_of_equity, 0.1267);
   assert.equal(baseCase.terminal_growth, 0.025, "2.5%, under the 4.92% risk-free rate");
-  // Final explicit ROTE 2,170.9 / 13,636.9 = 15.92%; halfway to 12.67% is 14.29%.
   assert.equal(baseCase.terminal_rote, 0.1429);
   assert.match(defaults.basis.join(" "), /average_loan_growth/);
 });
@@ -52,10 +50,8 @@ test("code defaults take RWA growth from loan growth, CET1 targets from the scen
 test("SoFi's base case: the capital path follows RWA and the CET1 target, and Q4 2026 alone counts in the first year", () => {
   const rows = tableRows(build().additions.capital_schedule.base as any);
   const first = rows[0], last = rows.at(-1)!;
-  // 957.0m FY2026 net income less 564.3m already in the 30 Sep book; equity charge 0.1267 × 9,661.9 × 92/365.
   assert.equal(first.counted_net_income, 392.7);
   assert.equal(first.equity_charge, 308.6);
-  // Closing equity = 9,661.9 × 14.0% / 14.9% × 1.40^(92/365).
   assert.equal(first.closing_tangible_equity, 9881.8);
   assert.equal(last.closing_tangible_equity, 15000.6);
   assert.equal(last.rote, 0.1592);
@@ -70,13 +66,11 @@ test("SoFi reproduces: value today per case, the weighted value and a terminal v
   const set = built.assembled.valuation_scenario_set as Record<string, any>;
   assert.deepEqual([set.value_today_bear, set.value_today_base, set.value_today_bull].map((v: number) => Number(v.toFixed(2))), [5.14, 8.62, 11.07]);
   assert.equal(Number(set.weighted_value_today.toFixed(2)), 8.06);
-  // FCFE in the same run put 97%, 83%, 97% then 106% of base value in the terminal value.
   assert.deepEqual(built.additions.terminal_value_share, { bear: -0.2106, base: 0.1252, bull: 0.2373 });
   for (const share of Object.values(built.additions.terminal_value_share)) assert.ok(share! < 0.5);
   assert.equal(built.reverse.implied_rote, 0.2088, "12.86 is 1.81x tangible book: a 20.9% ROTE for good at 12.67% and 2.5%");
   assert.equal(built.additions.cross_checks.price_to_tangible_book, 1.81);
   assert.ok(built.additions.sanity.flags.some((f) => f.flag === "capital_raise_bull"), "the bull case outgrows its earnings and must raise capital");
-  // Stress cases sit below bear.
   for (const stress of built.additions.stress_cases) assert.ok(stress.value_per_share! < Number(set.value_today_bear.toFixed(2)));
 });
 
@@ -99,7 +93,6 @@ test("report_facts passes SoFi's bank valuation on every valuationCheck criterio
 });
 
 test("excess returns on book equal discounted distributions plus terminal equity (clean surplus)", () => {
-  // With the valuation on the book date the first-year charge and its discounting cover the same fraction.
   const built = build(undefined, "2026-09-30");
   const calc = calculateValuationSchedule(built.schedules.base);
   const r = calc.discount_rate;
@@ -107,9 +100,7 @@ test("excess returns on book equal discounted distributions plus terminal equity
   const times = calc.years.map((y) => y.years_from_valuation_date!);
   const ddm = calc.years.reduce((n, y, i) => n + y.equity_build!.distributable / (1 + r) ** times[i], 0)
     + (last.equity_build!.closing_tangible_equity + calc.terminal_value) / (1 + r) ** times.at(-1)!;
-  // The stub charge is simple interest (r × fraction), so the two differ by a few millions on a 11.7bn value.
   assert.ok(Math.abs(ddm - calc.equity_value) < 20, `${ddm} vs ${calc.equity_value}`);
-  // The path's terminal-year value is the final tangible equity, its terminal and the capital distributed, per share.
   const distributed = calc.years.reduce((n, y) => n + y.equity_build!.distributable, 0);
   const anchor = valuationPricePath(built.schedules.base).at(-1)!.price_target;
   assert.ok(Math.abs(anchor - (last.equity_build!.closing_tangible_equity + calc.terminal_value + distributed) / SOFI.shares) < 1e-9);

@@ -1,18 +1,10 @@
-/**
- * The filings library's server side: an asset's stored primary filings, a filing's outline, one section's text and
- * the plain-text download. Read only. Everything comes from database rows (`source_documents` and the passages in
- * `document_chunks`); no path or URL from the client is ever read, and a document must belong to one of the asset's
- * runs (or carry the asset's id) to be served.
- */
 import { pipelineSql } from "@/db/pipeline-sql";
 import { ApiError } from "@/lib/api/errors";
 import { MEMORY_PARSER, MEMORY_PARSER_VERSION } from "@/lib/research/memory/indexing";
 import { FILING_FORMS, compressFiling, filingForm, filingText, recentFilings, sectionText, type FilingChunk } from "@/lib/research/filings/library";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Candidate documents read per asset before the library's own filter. */
 const MAX_CANDIDATES = 500;
-/** Passages read per filing, and the characters kept, so one request stays bounded. */
 const MAX_CHUNKS = 20_000;
 const MAX_TEXT_CHARS = 8_000_000;
 const PREVIEW_CHARS = 400;
@@ -37,11 +29,6 @@ const toDoc = (r: Record<string, any>): DocRow => ({ id: String(r.id), source_ty
   published_at: iso(r.published_at), retrieved_at: iso(r.retrieved_at) ?? new Date(0).toISOString(), period_end: iso(r.period_end),
   metadata_json: r.metadata_json && typeof r.metadata_json === "object" ? r.metadata_json as Record<string, unknown> : null });
 
-/**
- * The asset's own filing documents: attached to one of its runs (directly or through research_run_sources) or
- * carrying its id; SEC filings and earnings materials only (peer documents are other companies'), never a failed
- * download.
- */
 async function assetFilingRows(assetId: string, documentId?: string) {
   const sql = pipelineSql();
   const rows = await sql`SELECT sd.id, sd.source_type, sd.title, sd.url, sd.published_at, sd.retrieved_at, sd.period_end, sd.metadata_json
@@ -58,7 +45,6 @@ async function assetFilingRows(assetId: string, documentId?: string) {
   return rows.map(toDoc);
 }
 
-/** The asset's primary filings from the last two years, newest first, with whether their text is stored. */
 export async function listFilings(assetId: string, now = new Date()) {
   const filings = recentFilings(await assetFilingRows(assetId), now);
   const ids = filings.map((f) => f.id);
@@ -68,7 +54,6 @@ export async function listFilings(assetId: string, now = new Date()) {
   return filings.map((f) => ({ id: f.id, form: f.form, title: f.title, url: f.url, published_at: f.published_at, period_end: f.period_end, has_text: readable.has(f.id) }));
 }
 
-/** One of the asset's filings (any date), or 404: the ownership check every filing route and filing note makes. */
 export async function requireFilingOfAsset(assetId: string, documentId: string) {
   filingId(documentId);
   const [doc] = await assetFilingRows(assetId, documentId);
@@ -77,10 +62,6 @@ export async function requireFilingOfAsset(assetId: string, documentId: string) 
   return { ...doc, form };
 }
 
-/**
- * The filing's stored passages: the research-memory parse (passages with section titles) when there is one, else the
- * newest completed parse's chunks. Bounded in rows and characters.
- */
 async function filingChunks(documentId: string): Promise<{ chunks: FilingChunk[]; truncated: boolean; parser: string | null }> {
   const sql = pipelineSql();
   const [parse] = await sql`SELECT id, parser_name FROM document_parses dp WHERE dp.source_document_id = ${documentId} AND dp.status = 'completed'
@@ -104,14 +85,12 @@ async function filingChunks(documentId: string): Promise<{ chunks: FilingChunk[]
 const describe = (doc: Awaited<ReturnType<typeof requireFilingOfAsset>>) =>
   ({ id: doc.id, form: doc.form, title: doc.title, url: doc.url, published_at: doc.published_at, period_end: doc.period_end });
 
-/** The outline: the filing, its sections (title, size, preview) and the totals. */
 export async function filingOutline(assetId: string, documentId: string) {
   const doc = await requireFilingOfAsset(assetId, documentId);
   const { chunks, truncated } = await filingChunks(doc.id);
   return { filing: describe(doc), has_text: chunks.length > 0, truncated, ...compressFiling(chunks, PREVIEW_CHARS) };
 }
 
-/** One section's full text. */
 export async function filingSection(assetId: string, documentId: string, section: string) {
   if (!/^\d{1,5}$/.test(section)) throw new ApiError("Section not found", 404, "NOT_FOUND");
   const doc = await requireFilingOfAsset(assetId, documentId);
@@ -123,7 +102,6 @@ export async function filingSection(assetId: string, documentId: string, section
   return { filing: describe(doc), index, title: outline.title, text };
 }
 
-/** The plain-text download and a safe file name. */
 export async function filingDownload(assetId: string, documentId: string) {
   const doc = await requireFilingOfAsset(assetId, documentId);
   const { chunks } = await filingChunks(doc.id);

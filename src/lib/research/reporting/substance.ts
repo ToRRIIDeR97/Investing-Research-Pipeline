@@ -1,6 +1,5 @@
 import type { ReportSection, ResearchQuestion, CoverageCheck } from "./contracts";
 
-/** Pipeline vocabulary that must not reach a reader. "Process node" and "accounting artifact" are left alone: they are domain terms. */
 const INTERNAL_TERMS: [RegExp, string][] = [
   [/\bcorpus\b/i, "corpus"],
   [/\bnode[ _-](?:confidence|id|key|score)s?\b/i, "node field"],
@@ -10,7 +9,6 @@ const INTERNAL_TERMS: [RegExp, string][] = [
   [/\bconfidence(?: score| level)?(?: of| is|:|=)? ?(?:0?\.\d+|1\.0+)\b/i, "confidence score"],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i, "record ID"],
   [/\b[a-z]+_[a-z]+(?:_[a-z]+)*\b/, "field name"],
-  // Process narration seen in stored reports. Narrow on purpose: a hit becomes an advisory review finding.
   [/\b(?:an?|the) (?:earlier|previous|prior) draft\b/i, "draft history"],
   [/\bthe model'?s note\b/i, "model note"],
   [/\bstored (?:matrix|valuation outputs?|FCFF (?:cases|schedules?))\b/i, "stored outputs"],
@@ -25,21 +23,10 @@ export interface SubstanceFinding {
 }
 
 const REPAIR = "Rewrite in an analyst's voice: name the filing or disclosure, say plainly what is unknown, and omit IDs, field names, confidence scores and drafting history.";
-/**
- * Terms checked in conclusion chapters only: their prompts carry the plain-language rule (runtime.ts PLAIN_LANGUAGE_RULE)
- * and the research memo shows their text. Body chapters aren't told to avoid these, so flagging them there would force
- * review findings against chapters for a word their prompt never mentioned.
- */
 const CONCLUSION_TERMS: [RegExp, string][] = [[/\bfalsifiers?\b/i, "falsifier"]];
 const leaks = (text: string, conclusion = false) => [...INTERNAL_TERMS, ...(conclusion ? CONCLUSION_TERMS : [])]
   .filter(([pattern]) => pattern.test(text)).map(([, label]) => label);
 
-/**
- * A deterministic floor under the AI review: an analysis paragraph must carry a figure or a citation, and
- * reader-facing text must not leak pipeline terms. Every reader-facing field is scanned: prose, gaps, visual
- * and table titles and captions, and, when given, research questions and coverage rationales. Findings join
- * the review's advisory findings for the human reviewer; they never fail a run or rewrite a chapter.
- */
 export function checkReportSubstance(sections: ReportSection[],
   extra: { questions?: ResearchQuestion[]; coverage?: CoverageCheck[] } = {}): SubstanceFinding[] {
   const findings: SubstanceFinding[] = [];
@@ -64,7 +51,6 @@ export function checkReportSubstance(sections: ReportSection[],
       if (leaked.length) add(s.id, `The ${where} uses internal pipeline terms (${leaked.join(", ")}).`, REPAIR);
     }
   }
-  // Questions and coverage belong to the outline; their findings carry the first section they cite, or none.
   for (const q of extra.questions ?? []) {
     const leaked = leaks([q.question, q.answer, q.follow_up].join(" \n "));
     if (leaked.length) add("", `Research question "${q.id}" uses internal pipeline terms (${leaked.join(", ")}).`, REPAIR);

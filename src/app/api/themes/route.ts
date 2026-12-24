@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { createdResponse, handleApiError, successResponse } from "@/lib/api/errors";
 import { createTheme, listThemes, readThemeBody, sameOrigin } from "@/lib/api/themes";
 
-/** Past themes, newest first (request, status and shortlist). */
 export async function GET() {
   try {
     return successResponse(await listThemes());
@@ -11,7 +10,6 @@ export async function GET() {
   }
 }
 
-/** Creates a theme from a validated `ThemeRequest`; running it is a separate, paid step. */
 export async function POST(request: NextRequest) {
   try {
     sameOrigin(request);

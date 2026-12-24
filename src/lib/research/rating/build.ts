@@ -1,7 +1,3 @@
-/**
- * The `stock_rating` artifact: a code-built grade from the accepted valuation and the stored prices.
- * Agents never write it. See grade.ts, confidence.ts and trend.ts for the ported Pragma methods.
- */
 import { closeOnSplitBasis, type SplitEvent } from "@/lib/market-data/price-history";
 import { adjustedDeviation, compositeDeviation, gradeForDeviation, gradeLabel, type Grade } from "./grade";
 import { dataQualityFrom, ratingConfidence, type DataQuality } from "./confidence";
@@ -32,7 +28,6 @@ export type StockRating = {
 const r4 = (n: number) => Number(n.toFixed(4));
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 
-/** Daily closes restated on the latest bar's split basis (bars are stored on the basis of the day they were retrieved). */
 export function splitAdjustedCloses(bars: Array<{ day: string; close: number; retrieved_day?: string }>, splits: SplitEvent[]): Close[] {
   const toDay = bars[bars.length - 1]?.day;
   if (!toDay) return [];

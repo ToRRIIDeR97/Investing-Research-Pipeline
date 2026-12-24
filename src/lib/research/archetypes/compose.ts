@@ -1,7 +1,3 @@
-/**
- * Composable archetype composition logic for Research OS v3.
- */
-
 import { businessArchetypes, archetypeOverlays, getArchetype, getOverlay, isDefaultValuationRule } from "./registry";
 import type {
   ComposedProfile,
@@ -24,7 +20,6 @@ function dedupeByKey<T extends { [key: string]: any }>(items: T[], key: keyof T)
       seen.set(k, item);
       continue;
     }
-    // For booleans like required, prefer true
     const existing = seen.get(k)!;
     const merged = { ...existing } as T;
     if ("required" in item && "required" in existing) {
@@ -76,7 +71,6 @@ export function composeProfile(
     return o;
   }).filter((o): o is NonNullable<typeof o> => o !== undefined);
 
-  // Conflict detection
   const allKeys = new Set(archetypeKeys);
   for (const a of resolvedArchetypes) {
     for (const conflict of a.conflicts_with) {
@@ -90,9 +84,6 @@ export function composeProfile(
     }
   }
 
-  // Valuation method conflicts. A specific archetype's explicit rule for a method (one that differs from the shared
-  // defaults, e.g. holding_company requiring sotp or etf_fund forbidding dcf) overrides operating_company_core's rule,
-  // so core + holding_company composes instead of conflicting on sotp. Two specific archetypes can still conflict.
   const explicitMethods = new Set(resolvedArchetypes.filter((a) => a.key !== "operating_company_core")
     .flatMap((a) => a.valuation_methods).filter((r) => !isDefaultValuationRule(r)).map((r) => r.method));
   const methodRules: ValuationMethodRule[] = [

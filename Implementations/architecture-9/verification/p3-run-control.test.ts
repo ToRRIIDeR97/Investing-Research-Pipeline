@@ -33,7 +33,6 @@ describe("run-control migration and boundaries", { skip: !DB }, () => {
     for (const runId of [pending, decided, clean]) await createStagesForRun(runId);
     await sql`UPDATE research_stages SET validation_result_json = ${sql.json({ transient_failures: 2, last_transient_error: "Provider HTTP 529" })}
       WHERE research_run_id = ${pending} AND stage_key = 'moat_analysis'`;
-    // Rows the application would have written are absent: these runs carry only the old JSON.
     await migrate();
     await migrate();
 

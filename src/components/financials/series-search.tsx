@@ -12,15 +12,9 @@ type Result =
   | { type: 'bundle'; chart: SavedChart }
   | { type: 'item'; key: string; label: string; group: string };
 
-/**
- * The chart's command bar: type to find a line item, ratio or saved bundle and add it with Enter.
- * Bundles come first. `/` focuses it when no other field has focus.
- */
 export function SeriesSearch({ options, bundles, selected, resolve, check, onAdd, onBundle }: {
   options: SeriesOptionGroup[]; bundles: SavedChart[]; selected: string[];
-  /** Latest value and availability for a result row. */
   resolve: (key: string) => ResolvedSeries;
-  /** Why a series can't join the chart, if it can't. */
   check: (series: ResolvedSeries) => string | null;
   onAdd: (key: string, series: ResolvedSeries) => void; onBundle: (chart: SavedChart) => void;
 }) {

@@ -1,7 +1,3 @@
-/**
- * Validators for valuation methods and annual price target paths.
- */
-
 import {
   AnnualPriceTargetPath,
   ValuationScenarioSet,
@@ -27,18 +23,15 @@ export function validateAnnualPriceTargetPath(
   const warnings: string[] = [];
   const data = parsed.data;
 
-  // C11-T10: Scenario currency differs from market price currency
   if (data.currency !== data.market_price_currency) {
     errors.push(`Scenario currency '${data.currency}' differs from market price currency '${data.market_price_currency}' without an explicit conversion rate.`);
   }
 
-  // Find all years
   const targetYears = Array.from(new Set(data.price_target_path.map((p) => p.fiscal_year))).sort((a, b) => a - b);
   if (targetYears.length === 0) {
     errors.push("Price target path is empty.");
   }
 
-  // C11-T5: Missing intermediate forecast year
   if (targetYears.length > 1) {
     const minYear = targetYears[0];
     const maxYear = targetYears[targetYears.length - 1];
@@ -50,25 +43,21 @@ export function validateAnnualPriceTargetPath(
   }
 
   for (const entry of data.price_target_path) {
-    // C11-T7: Linear interpolation submitted without operating calculations
     if (entry.is_interpolated) {
       errors.push(`Price target for year ${entry.fiscal_year} in scenario '${entry.scenario_type}' is linearly interpolated without operating calculations.`);
     }
 
-    // C11-T13: MELI uses unadjusted CFO-minus-capex as economic FCF -> Valuation gate blocks FCF-derived targets
     const isFCFMethod = entry.valuation_method.toLowerCase().includes("fcf") || entry.valuation_method.toLowerCase().includes("cash flow");
     if (isFCFMethod && scenarioSet && !scenarioSet.uses_adjusted_fcf) {
       errors.push(`Valuation method '${entry.valuation_method}' is blocked because unadjusted FCF is used for a fintech-heavy company.`);
     }
 
-    // C11-T14: Segment shares/margins do not reconcile -> SOTP blocked
     const isSOTP = entry.valuation_method.toLowerCase().includes("sotp") || entry.valuation_method.toLowerCase().includes("sum of parts") || entry.valuation_method.toLowerCase().includes("sum-of-parts");
     if (isSOTP && scenarioSet && !scenarioSet.segments_reconciled) {
       errors.push(`SOTP method '${entry.valuation_method}' is blocked because segment assumptions do not reconcile to consolidated results.`);
     }
   }
 
-  // C11-T6: Final-year path differs from terminal anchor
   if (scenarioSet && targetYears.length > 0) {
     const finalYear = targetYears[targetYears.length - 1];
     if (finalYear === scenarioSet.terminal_year) {

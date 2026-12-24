@@ -8,7 +8,6 @@ import { discoverRoleSources } from "../src/lib/research/sources/role-discovery"
 const ledger = (completed: string[]) => STAGE_CONFIGS.map(s => ({ stage_key: s.key, status: completed.includes(s.key) ? "completed" : "pending" }));
 test("four planning specialists, the collector and on-demand repair cover every stage with an acyclic dependency graph", () => {
   assert.equal(BRIEF_ROLES.length, 4);
-  // The collector reviews its corpus during discovery rather than writing a brief before it.
   assert.deepEqual(Object.keys(TEAM_ROLES).filter(role => !BRIEF_ROLES.includes(role as never)), ["data", "repair"]);
   assert.deepEqual(Object.keys(STAGE_DEPENDENCIES), STAGE_CONFIGS.map(s => s.key));
   const stages = ledger([]);
@@ -51,7 +50,6 @@ test("collector searches the requested question and only accepts fetched documen
 });
 test("business analysis starts once the financial analytics exist, and forecasts wait for both branches", () => {
   const stages = ledger(STAGE_CONFIGS.slice(0, 7).map(s => s.key));
-  // The price-only backtest branch starts at plan approval and stays ready beside the analysis.
   assert.deepEqual(readyStages(stages), ["historical_record", "indicator_design"]);
   stages.find(s => s.stage_key === "historical_record")!.status = "completed";
   assert.deepEqual(readyStages(stages), ["company_genesis", "historical_diagnosis", "indicator_design"]);
@@ -61,24 +59,19 @@ test("business analysis starts once the financial analytics exist, and forecasts
   assert.deepEqual(readyStages(stages), ["business_process_analysis", "indicator_design"]);
   assert.ok(!readyStages(stages).includes("asset_valuation"));
   stages.find(s => s.stage_key === "research_plan")!.status = "waiting_for_human";
-  // Initial plan approval cannot be treated as dependency completion.
   assert.deepEqual(readyStages(ledger(STAGE_CONFIGS.slice(0, 3).map(s => s.key))), ["research_plan"]);
 });
 test("replaying a specialist invalidates its consumers without reopening plan approval", () => {
   const financial = dependentStages(["historical_record"]);
   for (const key of ["historical_diagnosis", "operating_model", "asset_valuation", "ai_reviewer", "human_review", "export", "refresh_schedule"]) assert.ok(financial.includes(key));
   for (const key of ["research_plan", "source_discovery", "evidence_extraction"]) assert.ok(!financial.includes(key));
-  // Analysis that read the analytics digest is redone; unchanged packets reuse their stored outputs.
   for (const key of ["company_genesis", "business_process_analysis", "moat_analysis"]) assert.ok(financial.includes(key));
   assert.ok(dependentStages(["source_discovery"]).includes("historical_record"));
 });
 test("requests reopen only a code rework's stage, and unresolved material questions block the report", () => {
   const request: TeamRequest = { id: "r1", role: "valuation", question: "What is the disclosed maintenance capex?", material: true, needs_sources: true, source_role: "regulatory_filing" };
-  // Research request routing AC-5: missing disclosure goes to the collector without reopening source_discovery,
-  // and an arriving request reopens nothing; only the owner's requires_rerun names its stage.
   assert.deepEqual(requestStageRoots([request]), []);
   assert.deepEqual(requestStageRoots([{ ...request, needs_sources: false }]), []);
-  // pipeline-simplification: an owner's requires_rerun names no root (was ["asset_valuation"]); only code's rework does.
   assert.deepEqual(requestStageRoots([{ ...request, response: { status: "answered", answer: "Recompute", evidence_ids: [], artifact_ids: ["a1"], requires_rerun: true } }]), []);
   assert.deepEqual(requestStageRoots([{ ...request, rework_stage: "asset_valuation", response: { status: "answered", answer: "Rework", evidence_ids: [], artifact_ids: [], requires_rerun: true } }]), ["asset_valuation"]);
   const outline = includeUnansweredQuestions({ sections: [], coverage: [], questions: [] }, { round: 2, state: "answered", requests: [{ ...request, response: { status: "unavailable", answer: "Issuer does not disclose it", evidence_ids: [], artifact_ids: [] } }] });

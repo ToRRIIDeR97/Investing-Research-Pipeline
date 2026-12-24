@@ -49,7 +49,6 @@ test("prior_research carries documents, blocked questions, unavailable requests,
   assert.equal(block.valuation_summary?.cases.find(c => c.scenario_type === "base")?.value_per_share, 110);
   assert.deepEqual(block.human_follow_up, { open_questions: "Explain capex returns.", what_would_change_mind: null });
   assert.deepEqual(block.omitted, { documents: 0, blocked_questions: 0, unavailable_requests: 0 });
-  // Deterministic: the same inputs give the same bytes, so the cached prefix is stable.
   assert.equal(JSON.stringify(buildPriorResearch(priorInputs())), JSON.stringify(block));
 });
 
@@ -59,16 +58,12 @@ test("prior_research is capped at about 10 KB, dropping the oldest documents fir
   assert.ok(priorResearchBytes(block) <= PRIOR_RESEARCH_MAX_BYTES, `${priorResearchBytes(block)} bytes`);
   assert.ok(block.omitted.documents > 0);
   assert.equal(block.documents.length + block.omitted.documents, 400);
-  // Questions and requests survive while documents can still be dropped.
   assert.equal(block.blocked_questions.length, 1);
   assert.equal(block.unavailable_requests.length, 1);
-  // Newest documents are kept.
   const newest = inputs.documents.filter(d => String(d.published_at) === "2026-06-01").map(d => d.id);
   assert.ok(newest.some(n => block.documents.some(d => d.id === n)));
-  // Long text is clipped too.
   const long = buildPriorResearch({ ...priorInputs(), review: { status: "approved_for_tracking", open_questions: "y".repeat(5000), what_would_change_mind: null } });
   assert.ok((long.human_follow_up?.open_questions?.length ?? 0) <= 400);
-  // An unreviewed prior run is labelled so.
   const unreviewed = buildPriorResearch({ ...priorInputs(), artifacts: priorInputs().artifacts.map(a => ({ ...a, status: "validated" })), review: null });
   assert.equal(unreviewed.review_status, "unreviewed");
 });
@@ -91,7 +86,6 @@ test("version_change_log diffs valuation, drivers, decision and thesis against t
   assert.equal(change("thesis.statement"), undefined);
   assert.ok(log.unchanged > 0);
   assert.equal(log.material_changes, log.changes.filter(c => c.material).length);
-  // The same inputs on both sides: nothing changed, and with no new documents a change would be method or model.
   const same = buildVersionChangeLog(id(1), prior, { ...prior });
   assert.deepEqual([same.changes.length, same.cause], [0, "method_or_model"]);
   const lines = changeLogMarkdown(log).join("\n");
@@ -115,9 +109,7 @@ test("the report shows the change log only when the run has a prior; otherwise i
     { artifacts: artifacts(102, 95), source_cutoff: null, document_ids: [] });
   const linked = createReport(reportInput([{ id: id(10), artifact_type: "version_change_log", scope_key: "c", artifact_version: 1, content_json: log as any }]));
   assert.match(linked.markdown, /## Changes since the prior run\n\nCompared with run 00000000-0000-4000-8000-000000000001 \(research cutoff 2026-06-30\)/);
-  // Removing the change-log section gives back the report without it, so nothing else moved.
   assert.equal(linked.markdown.replace(/## Changes since the prior run[\s\S]*?(?=## Sources)/, ""), plain.markdown);
-  // The stored report re-renders to the same hash (the approval integrity check).
   assert.equal(createReport(linked).content_hash, linked.content_hash);
 });
 
@@ -138,7 +130,6 @@ test("monitor scoring reads only the new quarter: capex intensity 0.57 is in dan
   assert.deepEqual([margin.status, Number(margin.value!.toFixed(2))], ["healthy", 0.42]);
   assert.equal(impressions.status, "not_checkable");
   assert.match(impressions.reason, /ad_impressions_yoy_growth/);
-  // Without new statements nothing is checkable, so the analyst's current level never counts as a fresh reading.
   assert.ok(scoreDashboard(dashboard, [], context).every(k => k.status === "not_checkable"));
   const due = refreshDecision({ filings: [{ form: "10-Q", filing_date: "2026-10-30", report_date: "2026-09-30", accession: "0001326801-26-000001", url: "", captured: true }],
     kpis: [capex, margin, impressions], nextRefreshAt: "2027-01-01T00:00:00.000Z", now: new Date("2026-11-01T00:00:00Z") });
@@ -158,7 +149,6 @@ test("monitor-check fetches only EDGAR hosts over HTTPS", async () => {
   assert.deepEqual(calls, ["https://data.sec.gov/submissions/CIK0000000001.json"]);
 });
 
-// A 10-Q in inline XBRL: three-month revenue and operating income for the quarter ending 2026-09-30.
 const tenQ = `<ix:nonNumeric name="dei:DocumentFiscalYearFocus">2026</ix:nonNumeric><ix:nonNumeric name="dei:DocumentFiscalPeriodFocus">Q3</ix:nonNumeric><ix:nonNumeric name="dei:DocumentPeriodEndDate">2026-09-30</ix:nonNumeric>
 <xbrli:unit id="usd"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>
 <xbrli:context id="q3"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>2026-07-01</xbrli:startDate><xbrli:endDate>2026-09-30</xbrli:endDate></xbrli:period></xbrli:context>
@@ -182,12 +172,10 @@ test("monitor-check finds the 10-Q filed after the cutoff, captures it from a fi
     monitoring_dashboard: { items: [dashboard[1], dashboard[2]] },
     refresh_schedule: { next_refresh_at: "2027-01-01T00:00:00.000Z" },
   };
-  // A read-only stand-in for the database: no stored filing copy, and the run's artifacts by type.
   const sql = (async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join("?");
     if (/FROM source_documents/.test(text)) return [];
     if (/FROM research_artifacts/.test(text)) { const type = String(values[1]); return content[type] ? [{ content_json: content[type] }] : []; }
-    // The operator's notebook KPI: operating margin in percent, with their own danger line at 30%.
     if (/FROM notebook_kpis/.test(text)) return [{ label: "My operating margin", metric_key: "metric:operating_margin", segment: null, bear_line: 30, bull_line: 45 }];
     throw new Error(`Unexpected query: ${text}`);
   }) as unknown as Sql;
@@ -198,12 +186,10 @@ test("monitor-check finds the 10-Q filed after the cutoff, captures it from a fi
   const [margin, impressions, mine] = result.kpis;
   assert.deepEqual([margin.status, margin.value, margin.period], ["danger", 0.25, "2026-Q3"]);
   assert.equal(impressions.status, "not_checkable");
-  // A notebook KPI is scored on the same new quarter, in the percent its lines are written in.
   assert.deepEqual([mine.source, mine.kpi, mine.status, mine.value, mine.period], ["notebook", "My operating margin", "danger", 25, "2026-Q3"]);
   assert.equal(result.status, "refresh_due");
   assert.equal(result.reasons.length, 3);
   assert.ok(result.reasons.some(r => r.startsWith("Your KPI My operating margin is in danger")));
-  // Nothing new after a later cutoff: current, with no fetch beyond the submissions index.
   calls.length = 0;
   const quiet = await checkAsset(sql, { asset_id: id(5), slug: "example", symbol: "EXM", run_id: id(1), source_cutoff_at: "2026-10-31T00:00:00.000Z", cik: "0000000001" },
     { fetch: fixtureFetch, now: new Date("2026-11-01T00:00:00Z") });
@@ -233,8 +219,6 @@ test("monitor-check watches a foreign issuer's 20-F and 6-K results releases, no
   assert.equal(result.status, "refresh_due");
 });
 
-// ---------------------------------------------------------------- valuation v2 artifacts
-// The artifact is built by the real v2 engine and assembled the way handlers/asset-valuation.ts stores it.
 const v2Ratios = { da_to_revenue: 0.05, capex_to_revenue: 0.06, tax_rate: 0.2 };
 const v2Statements = (growth: number, margin: number, years: number) => buildScenarioStatements({ baseRevenue: 1000, baseYear: 2025, ratios: v2Ratios,
   drivers: Array.from({ length: years }, (_, i) => ({ fiscal_year: 2026 + i, revenue_growth: growth, operating_margin: margin })) });
@@ -274,7 +258,6 @@ test("a valuation-v2 artifact is read for its matrix, weighted target, per-case 
   assert.equal(snap.matrix.find(m => m.case === "bull" && m.set === "aggressive")?.value_per_share, cell[5]);
   assert.deepEqual(snap.valuation_sets.map(s => [s.set, Number(s.discount_rate!.toFixed(4)), s.terminal_growth, s.ronic]),
     [["conservative", 0.1, 0.02, 0.2], ["base", 0.09, 0.025, 0.2], ["aggressive", 0.08, 0.03, 0.2]]);
-  // prior_research carries the v2 summary within the cap.
   const block = buildPriorResearch({ ...priorInputs(), artifacts: [...priorInputs().artifacts.filter(a => a.artifact_type !== "valuation_scenario_set"), artifact] });
   assert.equal(block.valuation_summary?.matrix.length, 9);
   assert.equal(block.valuation_summary?.forecast_years, 5);
@@ -292,7 +275,6 @@ test("the change log diffs two v2 valuations: forecast years, sets, matrix cells
   assert.ok(field("valuation.matrix.base.base"));
   assert.equal(field("drivers.set.base.ronic"), undefined, "an unchanged RONIC is not listed");
   assert.match(changeLogMarkdown(log).join("\n"), /\| Explicit forecast years \| 5 \| 7 \|/);
-  // The same v2 artifact on both sides: nothing changes.
   assert.equal(buildVersionChangeLog(id(1), side(v2Artifact(5, 0.09)), side(v2Artifact(5, 0.09))).changes.length, 0);
 });
 
@@ -316,7 +298,6 @@ test("without a stored CIK, monitor-check resolves it from SEC's ticker map thro
   assert.ok(calls.every(c => c.redirect === "error" && /^ResearchOS\//.test(String(c.agent))), "every request goes through edgarFetch");
   assert.equal(calls[1].url, "https://data.sec.gov/submissions/CIK0000000001.json");
   assert.deepEqual([result.status, result.filings.map(f => f.form)], ["refresh_due", ["10-Q"]]);
-  // A symbol the ticker map lacks is skipped, not failed.
   const unknown = await checkAsset(sql, { ...target, symbol: "NOPE" }, { fetch: fixtureFetch, now: new Date("2026-11-01T00:00:00Z") });
   assert.equal(unknown.status, "skipped");
 });

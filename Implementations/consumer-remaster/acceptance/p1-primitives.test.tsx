@@ -1,4 +1,3 @@
-// P1: AC-5 shared primitives.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

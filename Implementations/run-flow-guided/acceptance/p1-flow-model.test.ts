@@ -1,4 +1,3 @@
-// P1: AC-1 to AC-6, the pure run-flow model.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STAGE_CONFIGS } from "../../../src/lib/workflow/stages";

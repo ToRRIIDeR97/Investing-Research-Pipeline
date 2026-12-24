@@ -3,12 +3,6 @@ import { pipelineSql } from "@/db/pipeline-sql";
 import { generateValuationSignals } from "@/lib/valuation/signal-generator";
 import { handleApiError, createdResponse, ApiError } from "@/lib/api/errors";
 
-/**
- * POST /api/research-runs/:id/generate-signals
- * Trigger valuation signal generation based on the asset's research profile. Idempotent: a
- * repeat POST replaces the signals an earlier one generated for this run (#135).
- * §29: recordValuationSignal domain command.
- */
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -17,7 +11,6 @@ export async function POST(
     const { id: runId } = await params;
     const sql = pipelineSql();
 
-    // Get run and profile info
     const runs = await sql`
       SELECT asset_id, profile_id FROM research_runs WHERE id = ${runId}
     `;

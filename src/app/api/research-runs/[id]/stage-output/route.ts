@@ -3,12 +3,6 @@ import { pipelineSql } from "@/db/pipeline-sql";
 import { stageOutput, STAGED_SCHEMA_KEYS } from "@/lib/agents/staging";
 import { handleApiError, createdResponse, ApiError, readJson } from "@/lib/api/errors";
 
-/**
- * POST /api/research-runs/:id/stage-output
- * Stage an agent output for validation before promotion to final tables.
- * §29: stageAgentOutput domain command.
- * §9.2: agent output → staging record → schema validation → accept/reject → final table
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -19,7 +13,6 @@ export async function POST(
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       throw new ApiError("A JSON object body is required", 400, "VALIDATION_ERROR");
     }
-    // An unknown schema key would only fail later, at accept, with a 500 (#122).
     if (typeof body.output_schema_key !== "string" || !STAGED_SCHEMA_KEYS.includes(body.output_schema_key)) {
       throw new ApiError(`output_schema_key must be one of: ${STAGED_SCHEMA_KEYS.join(", ")}`, 400, "UNKNOWN_SCHEMA_KEY");
     }
@@ -28,7 +21,6 @@ export async function POST(
     }
     const sql = pipelineSql();
 
-    // Find the current running stage
     const stages = await sql`
       SELECT id FROM research_stages
       WHERE research_run_id = ${runId} AND status = 'running'
@@ -39,7 +31,6 @@ export async function POST(
     }
     const stageId = stages[0].id;
 
-    // Find or create a task for this stage
     let taskId = body.task_id;
     if (!taskId) {
       const tasks = await sql`

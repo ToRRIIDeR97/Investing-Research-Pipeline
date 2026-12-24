@@ -1,19 +1,12 @@
-// The documents a full report reads properly, instead of sampling them alongside five years of older filings.
 import { latestFilings, passageScore } from "./filing-passages";
 import type { RetrievedPassage, RunDocument } from "./retrieve";
 
 export type CoreKind = "earnings" | "quarterly" | "annual" | "investor_material" | "proxy";
-/** `full` reads every substantive passage; `sections` reads the ones that carry the document's analysis. */
 export interface CoreDocument { doc: RunDocument; kind: CoreKind; mode: "full" | "sections" }
 
 const date = (doc: RunDocument) => doc.periodEnd || doc.publishedAt || "";
 const newestFirst = (a: RunDocument, b: RunDocument) => date(b).localeCompare(date(a)) || a.id.localeCompare(b.id);
 
-/**
- * The newest earnings release and quarterly report (read in full), and the newest annual report, investor material and
- * proxy statement (read by section). A quarterly report older than the annual report is read by section too. Other
- * documents, such as an 8-K about a board change or an ownership schedule, stay in the sampled set.
- */
 export function coreDocuments(documents: RunDocument[], cutoff?: string): CoreDocument[] {
   const known = documents.filter((doc) => !(cutoff && doc.publishedAt && doc.publishedAt > cutoff));
   const filings = latestFilings(known, cutoff);
@@ -36,7 +29,6 @@ const PROXY_SECTION = /beneficial ownership|summary compensation|compensation ta
 const INVESTOR_SKIP = /footnotes|non-gaap|reconciliation/i;
 const MIN_PASSAGE_CHARS = 120;
 
-/** Whether a core document's passage is worth reading: legal, cover and index text never is. */
 export function isCorePassage(core: Pick<CoreDocument, "kind" | "mode">, passage: Pick<RetrievedPassage, "section_path" | "text">): boolean {
   const own = passage.section_path.at(-1) || "";
   if (passage.text.trim().length < MIN_PASSAGE_CHARS || BOILERPLATE_SECTION.test(own)) return false;
@@ -52,17 +44,11 @@ export const corePassageMax = (env: Record<string, string | undefined> = process
   return env.RESEARCH_CORE_PASSAGES_MAX?.trim() && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 600;
 };
 
-/** Full reports and deep dives read the core documents; quick updates and RESEARCH_CORE_PASSAGES_MAX=0 only sample. */
 export const readsCoreDocuments = (runType: string, env: Record<string, string | undefined> = process.env) =>
   (runType === "deep_dive" || runType === "full_initiation_report") && corePassageMax(env) > 0;
 
 const wording = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/**
- * The passages to read, at most `max`. Documents read in full come first; the rest take turns, best-scoring passage
- * first, so a long annual report can't crowd out the proxy. A passage identical to one already taken is skipped.
- * The result is in document order, so a batch holds neighbouring text. `eligible` counts what was worth reading.
- */
 export function selectCorePassages(core: CoreDocument[], passages: RetrievedPassage[], max: number) {
   const seen = new Set<string>();
   const queues = core.map((item) => {

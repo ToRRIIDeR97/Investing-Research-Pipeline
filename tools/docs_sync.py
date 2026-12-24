@@ -36,7 +36,7 @@ from pathlib import Path
 
 LOCK = "docs/docs.lock"
 GENERATORS = "docs/generators.json"
-SKIP = ("Implementations/",)  # point-in-time task plans, never checked
+SKIP = ("Implementations/",)
 BEGIN = re.compile(r"<!-- BEGIN GENERATED: (.+?) -->$")
 END = "<!-- END GENERATED -->"
 ME = "python tools/docs_sync.py"
@@ -136,12 +136,9 @@ def save_lock(lock):
     path = ROOT / LOCK
     path.parent.mkdir(parents=True, exist_ok=True)
     lines = [f"{d}\t{f}\t{h}" for d in sorted(lock) for f, h in sorted(lock[d].items())]
-    # A blank line between entries lets git merge branches that changed different files.
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n\n".join(lines) + "\n")
 
-
-# --- generators ------------------------------------------------------------
 
 def cell(s):
     return str(s).replace("|", "\\|").replace("\n", " ")
@@ -252,8 +249,6 @@ def render(doc, text, all_files, all_docs):
         i = j + 1
     return "\n".join(out)
 
-
-# --- commands --------------------------------------------------------------
 
 def generate(quiet=False):
     all_files = files()
@@ -370,7 +365,7 @@ def hook():
         os.chdir(data["cwd"])
     if not set_root():
         return 0
-    generate(quiet=True)  # broken blocks are reported by problems() below
+    generate(quiet=True)
     found = problems()
     session = re.sub(r"\W", "", str(data.get("session_id", "")))
     memo = Path(tempfile.gettempdir()) / f"docs_sync_{session or 'nosession'}.txt"

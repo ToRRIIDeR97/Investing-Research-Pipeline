@@ -1,9 +1,3 @@
-/**
- * Annual fundamentals for listings that don't file with SEC (BBCA.JK, VOD.L, 7203.T), from Yahoo Finance's public
- * fundamentals-timeseries endpoint, in the same shape `annualFundamentals` builds from companyfacts. Yahoo's output is
- * untrusted: every value is type-checked and the response is size-capped. Cash-flow outflows Yahoo reports as negative
- * (capex, dividends) are stored positive, as SEC reports them.
- */
 import { readCapped } from "@/lib/net";
 import { FIELDS, type AnnualFundamentals, type AnnualRow, type Field } from "./fundamentals";
 
@@ -12,7 +6,6 @@ const HEADERS = { "User-Agent": "Mozilla/5.0", Accept: "application/json" };
 const MAX_BYTES = 4_000_000;
 const TIMEOUT_MS = 12_000;
 
-/** Yahoo series per field, in priority order. */
 const SERIES: Record<Field, string[]> = {
   revenue: ["TotalRevenue", "OperatingRevenue"],
   gross_profit: ["GrossProfit"],
@@ -35,7 +28,6 @@ const SERIES: Record<Field, string[]> = {
 const POSITIVE: Field[] = ["capex", "dividends"];
 const EXTRA = ["OrdinarySharesNumber", "ShareIssued"];
 
-/** Every series type the endpoint is asked for. */
 export function yahooFundamentalTypes(): string[] {
   const names = new Set<string>();
   for (const list of Object.values(SERIES)) for (const n of list) names.add(n);
@@ -45,7 +37,6 @@ export function yahooFundamentalTypes(): string[] {
 
 type Point = { date: string; value: number; currency: string | null };
 
-/** Series name (with its annual/quarterly prefix) → dated values. Pure; tolerates malformed bodies. */
 function readSeries(body: unknown): Map<string, Point[]> {
   const out = new Map<string, Point[]>();
   const result = (body as { timeseries?: { result?: unknown } })?.timeseries?.result;
@@ -70,7 +61,6 @@ function readSeries(body: unknown): Map<string, Point[]> {
   return out;
 }
 
-/** Yahoo's timeseries as annual fundamentals (newest five years first), or null when no year has revenue. Pure. */
 export function parseYahooFundamentals(body: unknown, options: { years?: number } = {}): AnnualFundamentals | null {
   const series = readSeries(body);
   const at = (name: string) => new Map((series.get(name) ?? []).map((p) => [p.date, p]));
@@ -116,11 +106,9 @@ export function parseYahooFundamentals(body: unknown, options: { years?: number 
   const quarters = [...qRev.keys()].filter((d) => qEbit.has(d)).sort().reverse().slice(0, 4)
     .map((d) => ({ period_end: d, revenue: qRev.get(d)!.value, ebit: qEbit.get(d)!.value }));
 
-  // `taxonomy` names the statement vocabulary; Yahoo restates filings in its own (IFRS-like) line items.
   return { currency, taxonomy: "ifrs-full", years, missing, shares_outstanding: shares, quarters };
 }
 
-/** Fetches and parses Yahoo fundamentals for a symbol. Throws when Yahoo can't be reached. */
 export async function fetchYahooFundamentals(symbol: string, fetchImpl: typeof fetch = fetch, now = new Date()): Promise<AnnualFundamentals | null> {
   const params = new URLSearchParams({
     type: yahooFundamentalTypes().join(","),

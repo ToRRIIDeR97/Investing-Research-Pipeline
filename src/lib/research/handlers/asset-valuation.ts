@@ -31,10 +31,8 @@ import {
 } from "../valuation/bank";
 import { readStoredText } from "@/lib/storage/stored-file";
 
-/** Shared by both valuation prompts: anchor discount rates on the sourced beta and equity risk premium. */
 const COST_OF_CAPITAL_RULE = "cost_of_capital_inputs holds a regression beta against the S&P 500 (beta), a dated implied equity risk premium (equity_risk_premium) and the CAPM cost of equity they give with risk_free_rate (capm_cost_of_equity). Build each discount rate from them, cite their values and as-of dates in rationale, and explain any departure from the CAPM rate. Flag an input marked unverified or stale; when one is null, say so and state the assumption used instead.";
 
-/** The valuation analyst prompt for FCFF assets: three valuation sets. Rules precede the packet so the packet stays last. */
 export const valuationPrompt = (p: Record<string, unknown>) => exactJsonPrompt({
   agentName: "valuation-analyst",
   requiredKeys: ["valuation_assumptions"],
@@ -51,7 +49,6 @@ export const valuationPrompt = (p: Record<string, unknown>) => exactJsonPrompt({
   ],
 });
 
-/** The bank analyst prompt: only the excess-return assumptions; code builds the capital path, schedules and cross-checks. */
 export const bankValuationPrompt = (p: Record<string, unknown>) => exactJsonPrompt({
   agentName: "valuation-analyst",
   requiredKeys: ["bank_valuation_assumptions"],
@@ -59,7 +56,6 @@ export const bankValuationPrompt = (p: Record<string, unknown>) => exactJsonProm
   extraRules: [...BANK_METHOD_RULES, COST_OF_CAPITAL_RULE],
 });
 
-/** Other financials valued on equity cash flows or book value: the model builds the schedules, code assembles them. */
 const EquityMethodsOutput = z.object({
   valuation_scenario_set: z.object({
     artifact_type: z.literal("valuation_scenario_set"),
@@ -72,7 +68,6 @@ const EquityMethodsOutput = z.object({
 });
 const METHOD_ORDER = ModelMethodInput.shape.method.options;
 
-/** The three schedules of the first method (in METHOD_ORDER) that has all of them; the path is assembled from it. */
 export function primarySchedules(models: ValuationMethodInput[]): Record<Scenario, ValuationMethodInput> | null {
   for (const method of METHOD_ORDER) {
     const found = SCENARIOS.map((scenario) => models.find((model) => model.method === method && model.scenario_type === scenario));
@@ -81,14 +76,11 @@ export function primarySchedules(models: ValuationMethodInput[]): Record<Scenari
   return null;
 }
 
-/** Upper bounds on model-written equity schedules: a terminal multiple, and shares in millions (one trillion shares). */
 export const MAX_TERMINAL_MULTIPLE = 100;
 export const MAX_DILUTED_SHARES_MILLIONS = 1e6;
-/** diluted_shares above this multiple of the reported count, or amounts above this multiple of the largest captured one, are a unit slip. */
 const MAX_SHARES_TO_REPORTED = 3;
 const MAX_AMOUNT_TO_CAPTURED = 50;
 
-/** Bounds and rate checks for model-built equity schedules, one message per problem. */
 export function equityMethodBoundErrors(models: ValuationMethodInput[], options: {
   riskFree?: number | null; referenceSharesMillions?: number | null; largestCapturedAmount?: number | null; statementCurrency?: string | null;
 }): { path: string; message: string }[] {
@@ -115,7 +107,6 @@ export function equityMethodBoundErrors(models: ValuationMethodInput[], options:
   return errors;
 }
 
-/** The largest absolute currency amount in financial_inputs (millions), for the unit check on model schedules. */
 export function largestCapturedAmount(fi: { columns: string[]; quarterly: unknown[][]; annual: unknown[][] } | null): number | null {
   if (!fi) return null;
   const skip = new Set(["period_end", "fiscal_year", "fiscal_quarter", "diluted_shares", "employees", "period_end_close", "market_cap", "price_verified"]);
@@ -155,11 +146,6 @@ export function equityMethodsFormat(options: {
   };
 }
 
-/**
- * For a deposit-funded lender, loan growth is funded mostly by deposits and borrowing; only the equity it ties up
- * reduces cash to shareholders. Deducting the whole balance-sheet growth makes every explicit year negative and
- * leaves the terminal value as more than all of the value.
- */
 export const BANK_FCFE_RULE = "For a bank or other deposit-funded lender, FCFE is net income minus the equity retained to keep the target capital ratio as the balance sheet grows: put that retained equity (growth in risk-weighted assets, or loans when RWA is not given, times the target CET1 or equity-to-assets ratio) in change_in_net_working_capital. Never deduct loan growth, balance-sheet growth or a funding-surplus proxy from the operating scenarios in full; deposits and borrowings fund the rest. When RWA or a target ratio is not in the packet, use the latest reported CET1 or equity-to-assets ratio from the filings or financial_inputs, or else 10% as a stated analyst assumption. State the ratio and its source in source_notes. A missing RWA series, call report, tax rate (use the historical effective rate) or an unreconciled corporate line in the scenarios is a gap to note, never a reason to withhold the valuation.";
 
 export const equityMethodsPrompt =(p: Record<string, unknown>) => exactJsonPrompt({
@@ -182,11 +168,6 @@ export const equityMethodsPrompt =(p: Record<string, unknown>) => exactJsonPromp
   ],
 });
 
-/**
- * The run's market snapshot as the valuation may use it. The snapshot is always a live fetch, so when it
- * was fetched more than a day after the cutoff (a historical run) its live price and 52-week range describe
- * a later market: they are dropped, and there is no fallback price.
- */
 export function valuationMarketSnapshot(text: string, cutoff: Date): { snapshot: Record<string, unknown>; historical: boolean; fallbackPrice: number | null } {
   let parsed: any = {};
   try { parsed = JSON.parse(text); } catch { parsed = {}; }
@@ -202,7 +183,6 @@ export function valuationMarketSnapshot(text: string, cutoff: Date): { snapshot:
   } };
 }
 
-/** Withheld artifacts: zero anchors and markers, never price targets. */
 function withheldValuation(reason: string, horizon: number[], currency: string) {
   const status = { valuation_status: "withheld", withheld_reason: reason };
   const year = horizon.at(-1)!;
@@ -234,10 +214,6 @@ type ValuationSignalRow = {
   comparison_range_json: Record<string, unknown>; signal: string; cheapness_score: number | null; confidence: number | null;
 };
 
-/**
- * Write this attempt's valuation_signals (consumed by the workflow gate, exports and the signal chart).
- * Signals an earlier attempt wrote under keys this attempt no longer produces are deleted.
- */
 export async function persistValuationSignals(sql: ReturnType<typeof postgres>,
   ctx: Pick<ResearchRunContext, "runId" | "assetId" | "profileId">, signals: ValuationSignalRow[]) {
   await sql`
@@ -309,7 +285,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       probability_bull: scenarioSetInput.probability_bull,
     };
     const cutoff = ctx.marketDataCutoffAt || ctx.cutoffAt;
-    // Captured statements and period-end prices, reduced to a compact table.
     const capturedRows = await sql`
       SELECT artifact_type, content_json->'observations' AS observations, content_json->'cross_check' AS cross_check,
         content_json->'beta' AS beta, content_json ? 'quarter_coverage' AS foreign_issuer,
@@ -326,7 +301,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       marketObservations: Array.isArray(captured("market_price_history")?.observations) ? captured("market_price_history")!.observations : [],
       marketCrossCheck: captured("market_price_history")?.cross_check ?? null,
       cutoff,
-      // quarter_coverage is recorded only for foreign issuers (20-F/40-F filers and 6-K releases).
       foreignIssuer: captured("financial_statement_set")?.foreign_issuer === true,
     });
     const requireDepreciationAddBack = hasDepreciationInputs(financialInputs);
@@ -343,8 +317,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
     `;
     const snapshot = valuationMarketSnapshot(String(marketRow?.text || "{}"), cutoff);
     let marketSnapshot = snapshot.snapshot;
-    // Prefer the stored close on the valuation date (cutoff-consistent, cross-checked when possible).
-    // Only a run valued as of its fetch date may fall back to the snapshot's live price.
     const valuationPrice = await valuationDatePrice(sql, ctx.assetId, ctx.symbol, cutoff)
       .catch(() => null);
     const priceWithheld = snapshot.historical && !valuationPrice
@@ -359,7 +331,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         valuation_price_verification_status: valuationPrice.verification_status,
       };
     }
-    // The run's FRED DGS10 document supplies the risk-free rate on or before the cutoff.
     const [fred] = await sql`
       SELECT sd.id, string_agg(dc.text, '' ORDER BY dc.chunk_index) AS csv
       FROM research_run_sources rrs
@@ -373,7 +344,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
     `;
     const riskFree = fred?.csv ? latestRiskFreeRate(String(fred.csv), cutoff.toISOString()) : null;
     const riskFreeRate = riskFree ? { ...riskFree, series_id: "DGS10", source: "FRED", source_document_id: String(fred.id) } : null;
-    // Beta comes from the captured market_price_history; the ERP from the recorded reference value public by the cutoff.
     const costOfCapital = costOfCapitalInputs({ beta: captured("market_price_history")?.beta ?? null, riskFreeRate: riskFree, cutoffAt: cutoff });
     const [primaryDoc] = await sql`
       SELECT d.id, d.storage_path
@@ -402,8 +372,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       );
       if (reportedDilutedShares) {
         const shareFact = reportedDilutedShares;
-        // Chunks are fixed slices of this file, so the fact's offset in the file selects the chunk(s)
-        // holding it; a fact that straddles a chunk boundary is located across both.
         const span = secFactSpan(fileText, "WeightedAverageNumberOfDilutedSharesOutstanding", shareFact);
         const overlapping = span ? await sql`
           SELECT dc.id, dc.document_parse_id, dc.char_start, dc.char_end, dc.text
@@ -479,7 +447,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       }
     }
 
-    // Shares are an input, never model-written: reported diluted shares, else the latest captured diluted count.
     const sharesAt = financialInputs?.columns.indexOf("diluted_shares") ?? -1;
     const capturedSharesRow = sharesAt < 0 ? undefined : [...financialInputs!.annual, ...financialInputs!.quarterly]
       .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
@@ -496,8 +463,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
     const fiscalYearEnd = baseRow ? String(baseRow[0]).slice(5) : undefined;
     const asset = { runId: ctx.runId, assetId: ctx.assetId, assetName: ctx.assetName, symbol: ctx.symbol, profileKey: ctx.profileKey };
     const equityMethods = ctx.archetypeKeys.includes("bank") || ctx.profileKey === "financials";
-    // Deposit-funded banks (the bank archetype, or deposits >= 30% of assets in the filings) with tangible equity, valued in
-    // their reporting currency, take the code-built excess-return method; other financials keep model-built schedules.
     const fiscalMonthDay = fiscalYearEnd ?? "12-31";
     const bankBase = companyFactsDoc ? bankCapitalBase({ companyFacts: companyFactsDoc.facts, currency: companyFactsDoc.currency, cutoff,
       firstForecastYearStart: new Date(Date.parse(`${horizon[0] - 1}-${fiscalMonthDay}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) }) : null;
@@ -506,13 +471,10 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       && (!valuePriceCurrency || valuePriceCurrency === companyFactsDoc!.currency) && (!financialInputs?.currency || financialInputs.currency === companyFactsDoc!.currency);
     const taskKey = "valuation-analyst:valuation";
     let output: Record<string, any>;
-    // Code-computed lens values (FCFF and bank paths); the legacy equity path keeps one signal per lens.
     let lenses: LensValue[] | null = null;
 
-    /** The excess-return valuation for a deposit-funded bank; withholds without a model call when an input is missing. */
     const valueBank = async (): Promise<Record<string, any>> => {
       const base = bankBase!;
-      // A forecast year that ended by the book date is already in the opening tangible equity.
       const bankHorizon = horizon.filter((year) => `${year}-${fiscalMonthDay}` > base.book_date);
       const drivers = Object.fromEntries(SCENARIOS.map((scenario) => [scenario,
         scenarioList.find((entry) => entry.scenario_type === scenario)?.yearly_drivers])) as Record<Scenario, YearlyDriver[] | undefined>;
@@ -521,7 +483,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       if (!bankHorizon.length) readiness.missing.push(`a forecast year ending after the ${base.book_date} book date`);
       if (readiness.missing.length) return withheldValuation(`Valuation inputs are missing: ${readiness.missing.join("; ")}.`, horizon, currency);
       const pinned = operatingModelFirstYear(upstream.operating_model, baseRevenue);
-      // Statements run over the whole horizon (growth compounds from the base year); the valuation uses the years after the book date.
       const statements = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, buildScenarioStatements({
         baseRevenue: baseRevenue!, baseYear, ratios, firstYear: scenario === "base" ? pinned : null,
         drivers: drivers[scenario]!.filter((driver) => horizon.includes(driver.fiscal_year)),
@@ -609,8 +570,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       };
     };
 
-    // Statements in one currency and a price in another need an FX rate and the depositary ratio, or the valuation is
-    // withheld. Both paths (FCFF and equity methods) convert with it.
     const priceCurrency = valuationPrice?.currency ? String(valuationPrice.currency) : marketSnapshot.currency ? String(marketSnapshot.currency) : null;
     const statementCurrency = financialInputs?.currency ?? null;
     const series = statementCurrency && priceCurrency && statementCurrency !== priceCurrency ? fxSeriesFor(statementCurrency, priceCurrency) : null;
@@ -624,10 +583,8 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       GROUP BY sd.id, sd.retrieved_at, dp.id ORDER BY sd.retrieved_at DESC LIMIT 1
     ` : [];
     const fxValue = fxDoc?.csv && series ? latestFredValue(String(fxDoc.csv), cutoff.toISOString()) : null;
-    // This run's filings carry the ratio as of its cutoff; the instrument's value can come from a newer run.
     const usableRatio = (value: unknown) => { const ratio = Number(value); return Number.isFinite(ratio) && ratio > 0 ? ratio : null; };
     const [instrument] = await sql`SELECT depositary_ratio FROM instruments WHERE asset_id = ${ctx.assetId} AND depositary_ratio IS NOT NULL ORDER BY created_at LIMIT 1`;
-    // A depositary listing (an ADS/ADR instrument, or a 20-F/40-F filer) needs its ratio even in one currency.
     const [depositary] = await sql`
       SELECT 1 FROM instruments WHERE asset_id = ${ctx.assetId}
         AND (lower(instrument_type) IN ('ads', 'adr', 'depositary_receipt', 'depositary_share') OR name ~* '\\m(ADS|ADR)\\M|depositary')
@@ -638,23 +595,18 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
     const depositaryRatio = usableRatio(captured("financial_statement_set")?.depositary_ratio) ?? usableRatio(instrument?.depositary_ratio);
     const conversion = currencyConversion({ statementCurrency, priceCurrency, depositaryRatio,
       fx: fxValue && series ? { series: series.series, perUsd: series.perUsd, ...fxValue } : null, depositaryListing: Boolean(depositary) });
-    // Equity methods can be built without captured statements (from accepted metrics); the schedules are then
-    // written in the price currency, so only the depositary ratio applies.
     const equityCurrency = statementCurrency ?? priceCurrency ?? currency;
     const equityConversion = statementCurrency ? conversion
       : currencyConversion({ statementCurrency: equityCurrency, priceCurrency: equityCurrency, depositaryRatio, fx: null, depositaryListing: Boolean(depositary) });
 
     if (priceWithheld) {
-      // A historical run is never valued against a later market; nothing a model could judge would change that.
       output = withheldValuation(`Market price unavailable: ${priceWithheld}.`, horizon, currency);
     } else if (bankMethod) {
       output = await valueBank();
     } else if (equityMethods) {
       if (equityConversion.missing.length) {
-        // Nothing a model could judge is missing here; withhold without a call and name each input.
         output = withheldValuation(`Valuation inputs are missing: ${equityConversion.missing.join("; ")}.`, horizon, priceCurrency || currency);
       } else {
-        // Other financials: the model builds FCFE, dividend or book schedules; code assembles the path from the primary method.
         const metricRows = await sql`
           SELECT md.metric_key, mo.period_end, mo.value_numeric, mo.value_text, mo.unit, mo.currency
           FROM metric_observations mo
@@ -695,7 +647,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         if (set.valuation_status === "withheld") {
           output = withheldValuation(String(set.withheld_reason).trim(), horizon, currency);
         } else {
-          // Raise ordinary shares to the reported count, then convert to the price currency per listed share.
           const models: ValuationMethodInput[] = set.method_inputs.map((model: ValuationMethodInput) => convertMethodInput(
             dilutedMillions && dilutedMillions > model.diluted_shares ? { ...model, diluted_shares: dilutedMillions } : model, equityConversion));
           const primary = primarySchedules(models)!;
@@ -715,7 +666,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       const baseRevenue = ratios.base_year?.revenue ?? null;
       const readiness = valuationReadiness({ drivers, horizon, dilutedSharesMillions: dilutedMillions, marketPrice, baseRevenue });
       if (!readiness.ready || conversion.missing.length) {
-        // Nothing a model could judge is missing here; withhold without a call and name each input.
         output = withheldValuation(`Valuation inputs are missing: ${[...readiness.missing, ...conversion.missing].join("; ")}.`, horizon, priceCurrency || currency);
       } else {
         const fx = conversion.fx_rate, valueCurrency = conversion.price_currency || currency;
@@ -822,7 +772,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       }
     }
 
-    // A non-positive code-built anchor cannot be a price target; record it as withheld rather than fail the stage.
     const built = output.valuation_scenario_set;
     const nonPositive = withheldValuationReason(built) ? [] : SCENARIOS.filter((scenario) => !(Number(built[`terminal_anchor_${scenario}`]) > 0));
     if (nonPositive.length) {
@@ -831,7 +780,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
     }
     const scenarioSet = output.valuation_scenario_set;
     const targetPath = output.annual_price_target_path;
-    // A withheld valuation is recorded as such; no anchor is derived or invented for it.
     const withheldReason = withheldValuationReason(scenarioSet);
     if (navInputs) scenarioSet.nav_cross_check = navInputs;
     if (reportedDilutedShares) {
@@ -842,7 +790,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         treatment: "Reported diluted shares are the minimum forecast denominator; further issuance is an unquantified source gap.",
       };
     } else if (capturedShares && capturedSharesRow) {
-      // No quarterly SEC fact (a 20-F filer, say): the latest captured diluted count is the denominator, so it is the count to cover.
       scenarioSet.dilution_assumption = {
         reported_diluted_weighted_average_shares: Math.round(capturedShares * 1e6),
         reported_period_end: String(capturedSharesRow[0]),
@@ -931,7 +878,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
 
     await persistValuationSignals(sql, ctx, signals);
 
-    // Persist to scenarios table. A withheld valuation clears anchors left by an earlier attempt.
     if (withheldReason) {
       await sql`
         UPDATE scenarios SET value_anchor = NULL, assumptions_json = ${sql.json({ withheld_reason: withheldReason })}
@@ -962,7 +908,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       `;
     }
 
-    // Persist generated sub-artifacts
     scenarioSet.method_schedules = (scenarioSet.method_inputs ?? []).map(calculateValuationSchedule);
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
@@ -982,10 +927,6 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       });
     }
 
-    // Preserve the run-scoped module-attempt contract used by the profile
-    // gate. The v3 valuation handler produces the consolidated artifacts in
-    // one bounded call, so each required module is recorded as covered by
-    // that completed valuation task.
     for (const moduleKey of requiredModules) {
       const moduleTask = await createV3Task(
         sql,

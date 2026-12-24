@@ -1,4 +1,3 @@
-// Logo normalization (logoBox in src/components/company/logo-box.ts): every logo covers about the same area.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { logoBox } from "../src/components/company/logo-box";

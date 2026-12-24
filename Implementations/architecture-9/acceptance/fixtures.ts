@@ -4,18 +4,15 @@ import { join, relative, resolve } from "node:path";
 import postgres from "postgres";
 import { STAGE_CONFIGS } from "../../../src/lib/workflow/stages";
 
-/** Tests run from the repository root. */
 export const ROOT = resolve(process.cwd());
 export const DB = process.env.RUN_DB_INTEGRATION === "1";
 
-/** A stage ledger for readyStages: every stage pending unless a status is given; run-type skips applied. */
 export function ledger(statuses: Record<string, string> = {}, runType = "deep_dive") {
   return STAGE_CONFIGS.map(stage => ({ stage_key: stage.key,
     status: statuses[stage.key] ?? (stage.skipForRunTypes.includes(runType) ? "skipped" : "pending") }));
 }
 export const completed = (keys: string[]) => Object.fromEntries(keys.map(key => [key, "completed"]));
 
-/** Source files under src/, as repo-relative forward-slash paths. */
 export function sourceFiles(dir = join(ROOT, "src")): string[] {
   return readdirSync(dir).flatMap(name => {
     const path = join(dir, name);
@@ -24,10 +21,8 @@ export function sourceFiles(dir = join(ROOT, "src")): string[] {
   });
 }
 export const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
-/** Code lines only: block and line comments removed. */
 export const code = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, "").split(/\r?\n/).filter(line => !/^\s*\/\//.test(line)).join("\n");
 
-/** One asset with its listing, and runs created through the same inserts the lifecycle suite uses. */
 export function runFixture(label: string) {
   const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
   const assetId = crypto.randomUUID(), instrumentId = crypto.randomUUID();
@@ -43,7 +38,6 @@ export function runFixture(label: string) {
       await sql`INSERT INTO listings (id, instrument_id, exchange, symbol, is_primary)
         VALUES (${crypto.randomUUID()}, ${instrumentId}, 'NASDAQ', ${`A9${assetId.slice(0, 4).toUpperCase()}`}, true)`;
     },
-    /** Insert a run row only; the caller creates its stages. */
     async newRun(status = "pending", metadata: Record<string, unknown> = {}, runType = "deep_dive") {
       const runId = crypto.randomUUID();
       runIds.push(runId);

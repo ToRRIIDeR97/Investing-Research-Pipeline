@@ -1,6 +1,3 @@
-/* Shared tokens for the UI workshop prototypes. Values copied from src/app/globals.css and the
-   component CSS modules so every variant reads like the current app (light only: the app has no
-   dark mode). */
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap");
 
 :root {
@@ -58,7 +55,6 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* App chrome: mirrors the sticky header and asset sub-nav. */
 .app-top { background: var(--surface); border-bottom: 1px solid var(--line); }
 .app-top .bar { display: flex; align-items: center; gap: 24px; height: 52px; padding: 0 24px; }
 .app-top .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; }
@@ -67,7 +63,6 @@ button { cursor: pointer; }
 .app-top .sub b { color: var(--ink); font-weight: 500; margin-right: 12px; }
 .app-top .sub .on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); padding: 12px 0; }
 
-/* Workshop chrome: the variant switcher that sits above each page. */
 .ws { position: sticky; top: 0; z-index: 50; background: #1b1d21; color: #e9e9e6; font-size: 13px; }
 .ws .row { display: flex; align-items: center; gap: 16px; padding: 10px 24px; flex-wrap: wrap; }
 .ws a { color: #c9cbd0; text-decoration: none; }

@@ -1,6 +1,3 @@
-// Runs a command with DATABASE_URL pointed at the local test database research_os_arch_test on this Windows checkout.
-// The URL is built from WINDOWS_DATABASE_ADMIN_URL in the repository's .env and is never printed.
-// Usage (from the repository root): node Implementations/report-templates/scratch/with-test-db.cjs npm run test:sofi-v3
 const { readFileSync, existsSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");

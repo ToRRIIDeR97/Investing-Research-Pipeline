@@ -18,7 +18,6 @@ export async function POST(
   try {
     const { id: runId } = await params;
 
-    // Verify the research run exists
     const [run] = await db
       .select({ id: research_runs.id, asset_id: research_runs.asset_id })
       .from(research_runs)
@@ -29,7 +28,6 @@ export async function POST(
       throw new ApiError("Research run not found", 404, "NOT_FOUND");
     }
 
-    // Refuse an oversized or unsized body before reading it (#24).
     const declaredBytes = request.headers.get("content-length");
     if (!declaredBytes || Number(declaredBytes) > MAX_UPLOAD_BYTES) {
       throw new ApiError(`Uploads need a Content-Length of at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`, 413, "UPLOAD_TOO_LARGE");
@@ -43,7 +41,6 @@ export async function POST(
       throw new ApiError("url must be an http or https URL without credentials", 400, "INVALID_URL");
     }
 
-    // URL-only source — no file required
     if (sourceType === "url" && (!file || !(file instanceof File))) {
       if (!url) {
         throw new ApiError("No URL provided", 400, "MISSING_URL");
@@ -51,7 +48,6 @@ export async function POST(
 
       const urlHash = createHash("sha256").update(url).digest("hex");
 
-      // Check for existing document with same URL hash (deduplication — §6.2)
       const [existingUrl] = await db
         .select()
         .from(source_documents)
@@ -98,27 +94,21 @@ export async function POST(
       throw new ApiError(`Uploads are limited to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`, 413, "UPLOAD_TOO_LARGE");
     }
 
-    // Read file content as buffer
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    // Compute SHA-256 hash
     const hash = createHash("sha256").update(buffer).digest("hex");
 
-    // Lowercased and allowlisted; anything else is stored as .bin
     const originalName = file.name || "unknown";
     const ext = storedExtension(originalName);
 
-    // Ensure storage directory exists
     const storageDir = join(process.cwd(), "storage", "sources");
     await mkdir(storageDir, { recursive: true });
 
-    // Write file to storage
     const storageFilename = `${hash}.${ext}`;
     const storagePath = join(storageDir, storageFilename);
     await writeFile(storagePath, buffer);
 
-    // Check for existing document with same hash (deduplication — §6.2)
     const [existing] = await db
       .select()
       .from(source_documents)
@@ -126,20 +116,17 @@ export async function POST(
       .limit(1);
 
     if (existing) {
-      // Link existing document to this run if not already linked
       if (!existing.research_run_id) {
         await db
           .update(source_documents)
           .set({ research_run_id: runId })
           .where(eq(source_documents.id, existing.id));
       }
-      // Another run may hold the document; this run sees it through its own link.
       await linkToRun(runId, existing.id);
       await parseSourceIfNeeded(existing.id, existing.storage_path);
       return createdResponse(existing);
     }
 
-    // Create source_documents record
     const [sourceDoc] = await db
       .insert(source_documents)
       .values({
@@ -181,7 +168,6 @@ async function parseSourceIfNeeded(sourceDocumentId: string, storagePath: string
     return null;
   }
 
-  // Only a completed parse counts; a failed one is retried by the next upload.
   const [existingParse] = await db
     .select({ id: document_parses.id })
     .from(document_parses)

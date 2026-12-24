@@ -1,14 +1,11 @@
-// Shared fixtures for the decision-synthesis determinism acceptance tests.
 import assert from "node:assert/strict";
 
 export const CLAIM_A = "11111111-1111-4111-8111-111111111111";
 export const CLAIM_B = "22222222-2222-4222-8222-222222222222";
 export const INVENTED = "89383f80-0000-4000-8000-000000000000";
 
-/** Loads the planned module and fails on the missing export instead of crashing the file. */
 export async function loadFinalize() {
   let mod: Record<string, any> = {};
-  // A variable specifier keeps tsc from resolving a module that exists only after implementation.
   const modulePath = "../../../src/lib/research/decision/finalize";
   try { mod = await import(modulePath); } catch { mod = {}; }
   for (const name of ["finalizeDecisionOutput", "decisionOutputFormat"]) {
@@ -34,11 +31,6 @@ export const catalyst = (name: string, extra: Record<string, unknown> = {}) => (
   evidence: "Company guidance", ...extra,
 });
 
-/**
- * A model answer that passes DECISION_SYNTHESIS_CONTRACT on main except for one deliberate
- * difference: dilution_omitted is true. That flag becomes code-owned (AC-6), so the new
- * model-facing format must accept it (AC-8).
- */
 export function rawDecision(overrides: Record<string, any> = {}) {
   return {
     investment_thesis: {

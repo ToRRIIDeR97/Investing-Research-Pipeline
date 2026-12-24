@@ -22,7 +22,6 @@ test("core documents are the newest of each kind, never one published after the 
   const core = coreDocuments(documents, "2026-11-30");
   assert.deepEqual(core.map((item) => [item.doc.id, item.kind, item.mode]), [["er", "earnings", "full"], ["q3", "quarterly", "full"],
     ["k25", "annual", "sections"], ["deck", "investor_material", "sections"], ["proxy", "proxy", "sections"]]);
-  // After a new annual report, the older quarterly report is no longer the document to read in full.
   const newYear = coreDocuments([...documents, doc("k26", "regulatory_filing", "10-K", "2026-12-31")]);
   assert.equal(newYear.find((item) => item.kind === "quarterly")?.mode, "sections");
 });

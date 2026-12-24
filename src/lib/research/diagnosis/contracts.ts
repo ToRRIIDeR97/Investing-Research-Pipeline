@@ -1,7 +1,3 @@
-/**
- * Historical diagnosis contracts for Research OS v3.
- */
-
 import { z } from "zod/v4";
 
 export const StructuralCyclicalTemporary = z.enum([

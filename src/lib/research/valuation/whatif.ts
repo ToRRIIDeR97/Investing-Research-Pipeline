@@ -1,12 +1,3 @@
-/**
- * Valuation what-if: recompute a stored v2 FCFF valuation under changed assumptions, in code, with no model call and
- * no write. Used by the valuation workbench (`/api/research-runs/:id/workbench`) and `scripts/valuation-whatif.ts`.
- *
- * Changes are typed (`WorkbenchChange`): valuation-set overrides (discount rate, terminal growth, RONIC, fade years),
- * yearly operating-driver overrides per case (revenue growth, operating margin) and case probabilities. They are
- * checked against the same rules as the valuation contract (`validateValuationSets`), so an edit the analyst could not
- * have made is refused rather than computed.
- */
 import { z } from "zod";
 import { calculateValuationSchedule } from "./schedules";
 import { SCENARIOS, type Scenario, type StatementYear } from "./engine";
@@ -30,17 +21,12 @@ export const WorkbenchChange = z.object({
 }).strict();
 export type WorkbenchChange = z.infer<typeof WorkbenchChange>;
 
-/**
- * The stored artifacts a what-if reads. `pinnedToReport` says the valuation is the version the run's report was built
- * from; `newerValuation` is a validated valuation stored after it, which the workbench mentions but does not use.
- */
 export interface WhatIfData {
   valuation: Row | null; scenarios: Row | null; analytics: Row | null;
   pinnedToReport?: boolean; newerValuation?: { version: number; createdAt: string } | null;
 }
 
 export type WhatIfAvailability = { available: true } | { available: false; reason: string };
-/** Whether the workbench can recompute this run's valuation; when not, a reason a reader can act on. */
 export function whatIfAvailability(data: WhatIfData): WhatIfAvailability {
   const v = data.valuation;
   if (!v) return { available: false, reason: "This run has no valuation yet." };
@@ -53,11 +39,6 @@ export function whatIfAvailability(data: WhatIfData): WhatIfAvailability {
   return { available: true };
 }
 
-/**
- * Re-derives a case's statements after driver edits. Years before the first edit are kept exactly. From there the
- * revenue chain follows the new growth, operating income the new margin, NOPAT the stored tax rate; capex and D&A keep
- * their stored share of revenue and working capital its stored ratio to the revenue change. FCFF follows from those.
- */
 export function editStatements(stored: StatementYear[], edits: { fiscal_year: number; revenue_growth?: number; operating_margin?: number }[] = []): StatementYear[] {
   const byYear = new Map(edits.map((e) => [e.fiscal_year, e]));
   for (const year of byYear.keys()) if (!stored.some((s) => s.fiscal_year === year)) throw new WhatIfError(`FY${year} is outside the forecast (FY${stored[0].fiscal_year}-FY${stored.at(-1)!.fiscal_year}).`);
@@ -88,7 +69,6 @@ export function editStatements(stored: StatementYear[], edits: { fiscal_year: nu
 
 export class WhatIfError extends Error { constructor(message: string) { super(message); this.name = "WhatIfError"; } }
 
-/** The inputs `buildFcffValuation` needs, from a stored v2 valuation. */
 function storedInputs(data: WhatIfData) {
   const v = data.valuation!;
   const base = v.method_inputs.find((m: Row) => m.scenario_type === "base");
@@ -117,17 +97,12 @@ export type WhatIfResult = {
   flags: string[];
 };
 
-/** The editable starting point: the stored sets, probabilities and each case's yearly drivers. */
 export function workbenchInputs(data: WhatIfData) {
   const inputs = storedInputs(data);
   return { sets: inputs.sets, probabilities: { bear: Number(inputs.probabilities.probability_bear ?? 0), base: Number(inputs.probabilities.probability_base ?? 0), bull: Number(inputs.probabilities.probability_bull ?? 0) },
     drivers: Object.fromEntries(SCENARIOS.map((s) => [s, inputs.statements[s].map((y) => ({ fiscal_year: y.fiscal_year, revenue_growth: r4(y.revenue_growth)!, operating_margin: r4(y.operating_margin)! }))])) as Record<Scenario, { fiscal_year: number; revenue_growth: number; operating_margin: number }[]> };
 }
 
-/**
- * Recomputes the stored valuation with a change applied. With no change it reproduces the stored valuation. Throws
- * WhatIfError, with a reader-facing message, when the change breaks a valuation rule or the run cannot be recomputed.
- */
 export function computeWhatIf(data: WhatIfData, change: WorkbenchChange = {}): WhatIfResult {
   const availability = whatIfAvailability(data);
   if (!availability.available) throw new WhatIfError(availability.reason);
@@ -166,24 +141,17 @@ export function computeWhatIf(data: WhatIfData, change: WorkbenchChange = {}): W
   };
 }
 
-/** What a saved scenario keeps of a result: values, returns, anchors and weights (already rounded by `computeWhatIf`). */
 export type ScenarioSummary = Pick<WhatIfResult, "value_today" | "return_today" | "anchors" | "probabilities">;
 export function scenarioSummary(result: WhatIfResult): ScenarioSummary {
   return { value_today: { ...result.value_today }, return_today: { ...result.return_today }, anchors: { ...result.anchors }, probabilities: { ...result.probabilities } };
 }
 
 export const MAX_SCENARIO_PROPOSALS = 3;
-/** One scenario the chat proposes: a name, why, and a typed change the workbench applies. */
 export const ScenarioProposal = z.object({
   name: z.string().trim().min(1).max(80), rationale: z.string().trim().min(1).max(1000), change: WorkbenchChange,
 }).strict();
 export type ScenarioProposal = z.infer<typeof ScenarioProposal>;
 
-/**
- * Checks the chat's scenario proposals: an array of at most three strict `{ name, rationale, change }` objects whose
- * changes compute against this run's stored valuation. Each error names its proposal (`"<name>: <reason>"`); an empty
- * array means valid.
- */
 export function scenarioProposalErrors(proposals: unknown, data: WhatIfData): string[] {
   if (!Array.isArray(proposals)) return ["scenario_proposals must be an array."];
   const errors: string[] = [];

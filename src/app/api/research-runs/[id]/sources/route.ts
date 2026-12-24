@@ -4,7 +4,6 @@ import { research_run_sources, source_documents } from "@/db/schema/corpus";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 import { eq, desc, or } from "drizzle-orm";
 
-// The fields the run page lists. metadata_json (discovery and parse details) is most of a row's size.
 const summaryFields = {
   id: source_documents.id,
   title: source_documents.title,
@@ -14,7 +13,6 @@ const summaryFields = {
   created_at: source_documents.created_at,
 };
 
-// `?summary=1` returns only summaryFields; the run page polls it.
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

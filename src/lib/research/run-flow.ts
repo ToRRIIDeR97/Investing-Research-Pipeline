@@ -1,13 +1,7 @@
-/**
- * The guided run flow (workshop prototype/workshop/run-flow, variant A with B, C and D elements): the five steps a
- * person goes through, the 25 stages grouped into five phases, plain-words progress, estimates from past runs, and
- * what is waiting on the person. Pure and client-safe; the pages and `/api/research-runs/estimates` use it.
- */
 import { STAGE_CONFIGS } from "@/lib/workflow/stages";
 
 export interface FlowStage { key: string; status: string; started_at?: string | null; completed_at?: string | null }
 
-/** The five steps of the flow, in order. */
 export const FLOW_STEPS = [
   { key: "company", label: "Company" },
   { key: "question", label: "Question" },
@@ -19,16 +13,14 @@ export type FlowStepKey = (typeof FLOW_STEPS)[number]["key"];
 
 export interface RunPhase { key: string; label: string; blurb: string; stages: readonly string[]; gate?: "plan" | "review" }
 
-/** The pipeline's stages in five phases, in stage order. Frame ends at the plan gate; Decide holds the final review. */
 export const RUN_PHASES: readonly RunPhase[] = [
-  { key: "frame", label: "Frame", blurb: "Question, identity and plan", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
-  { key: "gather", label: "Gather", blurb: "Filings, calls and facts", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
-  { key: "understand", label: "Understand", blurb: "How the business works", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "operating_model"] },
-  { key: "value", label: "Value", blurb: "Scenarios, value and tests", stages: ["operating_scenarios", "asset_valuation", "indicator_design", "strategy_design", "backtest_execution", "backtest_review"] },
-  { key: "decide", label: "Decide", blurb: "Rating, report and review", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"], gate: "review" },
+  { key: "frame", label: "Plan", blurb: "Your question and what to check", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
+  { key: "gather", label: "Gather", blurb: "Read filings, calls and prices", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
+  { key: "understand", label: "Analyse", blurb: "How the business makes money", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "operating_model"] },
+  { key: "value", label: "Value", blurb: "What a share is worth", stages: ["operating_scenarios", "asset_valuation", "indicator_design", "strategy_design", "backtest_execution", "backtest_review"] },
+  { key: "decide", label: "Write and check", blurb: "The report and a second look", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"], gate: "review" },
 ];
 
-/** What each stage does, in plain words: while it runs, and once it has finished. */
 const STAGE_WORDS: Record<string, { doing: string; done: string }> = {
   intake: { doing: "Reading your question", done: "Read your question" },
   asset_identity: { doing: "Confirming which company this is", done: "Confirmed the company and its listing" },
@@ -63,7 +55,6 @@ const ACTIVE = new Set(["running", "queued"]);
 export type PhaseState = "done" | "active" | "waiting" | "failed" | "pending";
 export interface PhaseProgress extends RunPhase { total: number; done: number; state: PhaseState }
 
-/** Each phase's progress over the stages present in a run (unknown keys ignored). Skipped stages count as done. */
 export function phaseProgress(stages: readonly FlowStage[]): PhaseProgress[] {
   return RUN_PHASES.map((phase) => {
     const mine = stages.filter((s) => phase.stages.includes(s.key));
@@ -76,7 +67,6 @@ export function phaseProgress(stages: readonly FlowStage[]): PhaseProgress[] {
   });
 }
 
-/** Where a person is in the flow: no run asks the question; before the plan is approved it's the plan step. */
 export function flowStep(input: { hasRun: boolean; status: string | null | undefined; stages: readonly FlowStage[] }): { index: number; key: FlowStepKey } {
   const at = (key: FlowStepKey) => ({ index: FLOW_STEPS.findIndex((s) => s.key === key), key });
   if (!input.hasRun) return at("question");
@@ -89,7 +79,6 @@ export function flowStep(input: { hasRun: boolean; status: string | null | undef
 
 const words = (key: string) => STAGE_WORDS[key] ?? { doing: "Working on the next step", done: "Finished a step" };
 
-/** One sentence for what is happening now: the running stage, else a queued one; null when nothing is. */
 export function runNow(stages: readonly FlowStage[]): string | null {
   const current = stages.find((s) => s.status === "running") ?? stages.find((s) => s.status === "queued");
   return current ? words(current.key).doing : null;
@@ -97,7 +86,6 @@ export function runNow(stages: readonly FlowStage[]): string | null {
 
 export interface FeedItem { text: string; at: string | null; now?: boolean }
 
-/** The run in plain words, newest first: what is running now, then each finished stage with when it finished. */
 export function runFeed(stages: readonly FlowStage[]): FeedItem[] {
   const order = new Map<string, number>(STAGE_CONFIGS.map((s, i) => [s.key, i]));
   const now = stages.filter((s) => s.status === "running").map((s) => ({ text: words(s.key).doing, at: s.started_at ?? null, now: true }));
@@ -120,11 +108,6 @@ function median(values: number[]) {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
-/**
- * Typical cost and machine time of past runs, by run type. Time leaves out the wait at the plan gate:
- * (plan started − created) + (report review finished − plan approved). Runs that never reached the report review, or
- * whose times don't add up, are left out; a type with none left has no entry.
- */
 export function runEstimates(rows: readonly EstimateRow[]): Record<string, RunEstimate> {
   const by = new Map<string, { cost: number[]; minutes: number[] }>();
   for (const r of rows) {
@@ -139,7 +122,6 @@ export function runEstimates(rows: readonly EstimateRow[]): Record<string, RunEs
   }]));
 }
 
-/** "Past 3 runs: about $1.72 and 45 min", or that there is no history for this type. */
 export function formatEstimate(e: RunEstimate | undefined): string {
   if (!e || e.runs === 0) return "No past runs of this type yet";
   const m = Math.round(e.medianMinutes);
@@ -147,19 +129,17 @@ export function formatEstimate(e: RunEstimate | undefined): string {
   return `${e.runs} past run${e.runs === 1 ? "" : "s"}: typically $${e.medianCostUsd.toFixed(2)} and ${time}`;
 }
 
-/** The run types a person can pick, with what each actually does differently (stages.ts, evidence and refresh). */
 export const RUN_DEPTHS = [
-  { value: "quick_scan", label: "Quick scan", detail: "Fewer facts and no backtest stages; refresh after 180 days" },
-  { value: "thesis_investigation", label: "Thesis investigation", detail: "Every stage, standard fact depth; refresh after 180 days" },
-  { value: "deep_dive", label: "Deep dive", detail: "Every stage including backtests, deeper fact extraction; refresh after 90 days" },
-  { value: "full_initiation_report", label: "Initiation report", detail: "Same stages and depth as a deep dive, filed as an initiation; refresh after 90 days" },
+  { value: "quick_scan", label: "Quick scan", detail: "A lighter read with no trading-rule tests. Good for 180 days" },
+  { value: "thesis_investigation", label: "Thesis investigation", detail: "The full analysis at normal depth. Good for 180 days" },
+  { value: "deep_dive", label: "Deep dive", detail: "The full analysis with more facts and trading-rule tests. Good for 90 days" },
+  { value: "full_initiation_report", label: "Initiation report", detail: "A deep dive written as a first report on the company. Good for 90 days" },
 ] as const;
 
 export interface WaitingItem { kind: "review" | "plan"; run_id: string; asset_id: string; asset_name: string; ticker?: string | null; href: string; label: string }
 interface QueueRow { run_id: string; asset_id: string; asset_name: string }
 interface AssetRow { id: string; canonical_name: string; ticker?: string | null; latest_run?: { id: string; status: string; waiting_stage_key?: string | null } | null }
 
-/** What waits on the person: final reviews first (the review queue), then plans to approve; each run once. */
 export function waitingOnYou(queue: readonly QueueRow[], assets: readonly AssetRow[]): WaitingItem[] {
   const tickers = new Map(assets.map((a) => [a.id, a.ticker ?? null]));
   const reviews: WaitingItem[] = queue.map((q) => ({ kind: "review", run_id: q.run_id, asset_id: q.asset_id, asset_name: q.asset_name,

@@ -11,7 +11,6 @@ export async function GET(
   try {
     const { id: assetId } = await params;
 
-    // Get the most recent research run for this asset
     const [latestRun] = await db
       .select({ id: research_runs.id })
       .from(research_runs)
@@ -23,7 +22,6 @@ export async function GET(
       return successResponse([]);
     }
 
-    // Get all stages for the latest run
     const stages = await db
       .select({
         stage_key: research_stages.stage_key,

@@ -1,8 +1,4 @@
 "use client";
-/**
- * "How it was built" on the Quant Value tab (workshop prototype/workshop/how-it-was-built.html, variant H3): how much
- * each valuation metric counts, as one bar, then Inputs, Assumptions and Caveats as drawers with counts.
- */
 import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/primitives";
@@ -43,7 +39,6 @@ export function HowItWasBuilt({ s }: { s: QuantSnapshot }) {
   return <Card title="How it was built">
     {segments.length > 0 && <>
       <div className={styles.weights} role="img" aria-label={`Metric weights: ${segments.map((x) => `${x.metric} ${x.pct}%`).join(", ")}`}>
-        {/* Navy steps lighter with each metric; text flips to ink on the light ones. */}
         {segments.map((x, i) => <span key={x.metric} title={`${x.metric}: ${x.pct}%`} data-light={i >= 3 ? "" : undefined}
           style={{ flexGrow: x.pct, background: `color-mix(in srgb, var(--navy) ${Math.max(22, 100 - i * 20)}%, var(--tile))` }}>{x.pct >= 8 ? `${x.pct}%` : ""}</span>)}
       </div>

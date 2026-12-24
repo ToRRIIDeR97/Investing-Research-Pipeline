@@ -1,16 +1,3 @@
-"""One egress process per source, enforced with PostgreSQL advisory locks.
-
-Rate limiters are per process. `SourceEgressLock` makes sure only one process
-sends a given source's traffic: it takes a session-level `pg_try_advisory_lock`
-on `xbrl:<source>-egress` over a dedicated connection and keeps that connection
-open while it holds the lock. PostgreSQL releases the lock when the connection
-ends, so a crashed holder never blocks the next process. Different sources use
-different lock names and never block each other. No table is involved.
-
-`SecEgressLock` is the `sec` lock (`xbrl:sec-egress`, unchanged) and raises
-`SecEgressBusyError`.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,18 +15,17 @@ LOCK_NAME = "xbrl:sec-egress"
 
 
 def lock_name(source: str) -> str:
-    """The advisory lock name for one source's egress (`xbrl:<source>-egress`)."""
     if not is_source_code(source):
         raise ValueError(f"Invalid source code: {source!r}")
     return f"xbrl:{source}-egress"
 
 
 class EgressBusyError(SourceAccessError):
-    """Another process holds this source's egress lock."""
+    pass
 
 
 class SecEgressBusyError(EgressBusyError, SecAccessError):
-    """Another process holds the SEC egress lock."""
+    pass
 
 
 class EgressLock(Protocol):
@@ -49,8 +35,6 @@ class EgressLock(Protocol):
 
 
 class SourceEgressLock:
-    """Session-level PostgreSQL advisory lock guarding one source's egress."""
-
     def __init__(
         self,
         settings: Settings,
@@ -78,10 +62,6 @@ class SourceEgressLock:
         return self._connection is not None
 
     async def acquire(self) -> None:
-        """Take the lock without waiting; raise `EgressBusyError` if another holds it.
-
-        Acquiring again while held is a no-op.
-        """
         async with self._guard:
             if self._connection is not None:
                 return
@@ -100,13 +80,6 @@ class SourceEgressLock:
             self._checked_at = time.monotonic()
 
     async def verify(self) -> None:
-        """Confirm the held lock is still ours, at most every `check_interval` seconds.
-
-        A session lock lives exactly as long as its connection. If the connection
-        dropped silently, PostgreSQL has released the lock and another process may
-        hold it now, so the lock is re-acquired (raising `SecEgressBusyError` if
-        that fails) before more requests are sent.
-        """
         if self._connection is None or time.monotonic() - self._checked_at < self._check_interval:
             return
         async with self._guard:
@@ -129,7 +102,6 @@ class SourceEgressLock:
         await self.acquire()
 
     async def release(self) -> None:
-        """Unlock and close the dedicated connection. Safe to call when not held."""
         async with self._guard:
             connection, self._connection = self._connection, None
             if connection is None:
@@ -142,7 +114,6 @@ class SourceEgressLock:
                 await connection.close()
 
     def _busy(self) -> EgressBusyError:
-        # Any lock on the `sec` source raises the SEC error, whichever class built it.
         if self.source == SEC_SOURCE:
             return SecEgressBusyError(
                 "another process holds the SEC egress lock; only one process may "
@@ -154,7 +125,6 @@ class SourceEgressLock:
         )
 
     async def abandon(self) -> None:
-        """Drop the session without unlocking, as a crashed holder would (tests)."""
         async with self._guard:
             connection, self._connection = self._connection, None
             if connection is not None:
@@ -162,8 +132,6 @@ class SourceEgressLock:
 
 
 class SecEgressLock(SourceEgressLock):
-    """The SEC egress lock (`xbrl:sec-egress`); a busy lock raises `SecEgressBusyError`."""
-
     def __init__(
         self,
         settings: Settings,
@@ -180,12 +148,6 @@ class SecEgressLock(SourceEgressLock):
 
 
 class LazyEgress:
-    """Holds an egress lock from first use until `close` (no HTTP client needed).
-
-    Parse-only workers in online Arelle mode use it: Arelle may resolve taxonomies
-    from SEC hosts, and that traffic must count as this process's SEC egress.
-    """
-
     def __init__(self, lock: EgressLock) -> None:
         self.lock = lock
         self._held = False

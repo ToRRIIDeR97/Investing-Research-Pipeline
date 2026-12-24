@@ -33,7 +33,6 @@ test("stored upload extensions are lowercased and allowlisted, and url fields mu
 });
 
 test("Docling parsing runs without blocking the event loop (#24)", { skip: posixShellSkip }, async () => {
-  // A stand-in python3 that takes a second, as a real parse of a large PDF would.
   const bin = await mkdtemp(join(tmpdir(), "research-os-python-"));
   await writeFile(join(bin, "python3"), `#!/bin/sh\nsleep 1\necho '{"chunks":[],"tables":[],"metadata":{"parser":"docling"},"warnings":[]}'\n`);
   await chmod(join(bin, "python3"), 0o755);
@@ -98,7 +97,6 @@ test("the ingest route refuses oversized or unsized bodies and invalid urls befo
     const document = await created.json();
     assert.equal(document.url, "https://acme.example/report");
 
-    // The same source uploaded to a second run is linked to that run too (#124).
     await sql`INSERT INTO research_runs (id, asset_id, run_type, status, pipeline_version) VALUES (${secondRunId}, ${asset.id}, 'deep_dive', 'running', 3)`;
     const again = await POST(new NextRequest(`http://localhost/api/research-runs/${secondRunId}/sources/ingest`, {
       method: "POST", body: urlForm("https://acme.example/report"), headers: { "content-length": "400" },

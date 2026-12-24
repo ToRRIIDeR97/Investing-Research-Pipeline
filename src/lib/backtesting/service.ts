@@ -161,7 +161,6 @@ export async function createBacktestRequest(
   return result;
 }
 
-/** The fields a run list shows. A summary leaves out parameters, assumptions and results. */
 export const BACKTEST_SUMMARY_FIELDS = ["id", "status", "strategy_name", "strategy_prompt", "symbol", "benchmark_symbol", "error_message", "created_at"] as const;
 export type BacktestRunSummary = Pick<BacktestRunRecord, (typeof BACKTEST_SUMMARY_FIELDS)[number]>;
 

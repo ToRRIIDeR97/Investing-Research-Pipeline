@@ -9,7 +9,6 @@ import {
 } from "@/lib/market-data/price-history";
 import { marketMetrics, researchObservations } from "@/lib/research/reporting/data-views";
 
-// Regular-session opens in New York: 13:30 UTC (EDT) / 14:30 UTC (EST).
 const nyOpen = (day: string, edt = true) => Date.parse(`${day}T${edt ? "13:30" : "14:30"}:00Z`) / 1000;
 
 function chart(days: string[], closes: number[], events?: Record<string, unknown>) {
@@ -49,7 +48,6 @@ describe("price history: Yahoo bars to market_price_bars rows", () => {
     }) as typeof fetch);
     const bars = await provider.getPriceHistory("META", new Date("2026-10-01T00:00:00Z"), new Date("2026-10-09T18:00:00Z"), "1d");
     assert.match(urls[0], /\/META\?period1=\d+&period2=\d+&interval=1d/);
-    // At 18:00 UTC on 9 October the session is still open: that bar is provisional.
     const normalized = normalizeDailyBars(bars, new Date("2026-10-09T18:00:00Z"));
     assert.deepEqual(normalized.map((b) => b.trading_date.toISOString()), ["2026-10-07T00:00:00.000Z", "2026-10-08T00:00:00.000Z"]);
     const rows = priceBarRows("inst-1", "yahoo", "META", normalized, new Date("2026-10-09T18:00:00Z"));
@@ -62,7 +60,6 @@ describe("price history: Yahoo bars to market_price_bars rows", () => {
   });
 
   it("dates bars by the exchange's local day, not the UTC day", () => {
-    // Tokyo opens at 00:00 UTC; 23:30 UTC on 1 Oct is already 2 Oct in Tokyo.
     assert.equal(exchangeDay(new Date("2026-10-01T23:30:00Z"), "Asia/Tokyo"), "2026-10-02");
     assert.equal(exchangeDay(new Date("2026-10-01T23:30:00Z"), null), "2026-10-01");
   });
@@ -107,8 +104,8 @@ describe("price history: Stooq cross-check", () => {
 
   it("verifies within 0.5%, flags larger differences and leaves missing days unverified", () => {
     assert.equal(crossCheckClose(734.38, null, 734.38)?.status, "verified");
-    assert.equal(crossCheckClose(734.38, null, 731.0)?.status, "verified"); // 0.46%
-    const mismatch = crossCheckClose(734.38, null, 728.0); // 0.88%
+    assert.equal(crossCheckClose(734.38, null, 731.0)?.status, "verified");
+    const mismatch = crossCheckClose(734.38, null, 728.0);
     assert.equal(mismatch?.status, "mismatch");
     assert.equal(mismatch?.diff_pct, 0.8764);
     const dividendBasis = crossCheckClose(734.38, 731.9, 731.9);
@@ -121,12 +118,9 @@ describe("price history: Stooq cross-check", () => {
 
 describe("price history: period-end closes and market cap", () => {
   it("takes the last trading day on or before a quarter end across weekends and holidays", () => {
-    // Q1 2024 ended Sunday 31 March; Friday 29 March was Good Friday, so the close is Thursday's.
     const bars = [bar("2024-03-27", 493.86), bar("2024-03-28", 485.58), bar("2024-04-01", 491.35)];
     assert.equal(closeOnOrBefore(bars, "2024-03-31")?.day, "2024-03-28");
-    // Q4 2024 ended Tuesday 31 December, a trading day.
     assert.equal(closeOnOrBefore([bar("2024-12-30", 591.24), bar("2024-12-31", 585.51)], "2024-12-31")?.day, "2024-12-31");
-    // A close more than a week before the period end is not a period-end price.
     assert.equal(closeOnOrBefore([bar("2024-03-20", 500)], "2024-03-31"), null);
     assert.equal(closeOnOrBefore([bar("2024-04-01", 500)], "2024-03-31"), null);
   });
@@ -135,7 +129,7 @@ describe("price history: period-end closes and market cap", () => {
     const rows = [
       shares("us-gaap:CommonClassAMember", 2_206_000_000, "2026-06-30", "2026-07-30"),
       shares("us-gaap:CommonClassBMember", 342_000_000, "2026-06-30", "2026-07-30"),
-      shares("us-gaap:CommonClassAMember", 2_206_000_000, "2026-06-30", "2026-07-30"), // same fact from another table
+      shares("us-gaap:CommonClassAMember", 2_206_000_000, "2026-06-30", "2026-07-30"),
       shares("us-gaap:CommonClassAMember", 2_196_000_000, "2026-03-31", "2026-04-30"),
       shares(null, 2_566_000_000, "2026-06-30", "2026-07-30", "us_gaap_WeightedAverageNumberOfDilutedSharesOutstanding"),
     ];
@@ -159,7 +153,6 @@ describe("price history: period-end closes and market cap", () => {
     ];
     const verified = { verification_status: "verified", verification_json: { provider: "stooq", reference_close: 738.09, diff_pct: 0 } };
     const bars = [bar("2025-12-31", 660.09), bar("2026-06-30", 738.09, verified), bar("2026-09-30", 750)];
-    // The run's market data stops on 15 September 2026: Q3 is after the cutoff.
     const rows = periodEndMarketObservations({ bars, splits: [], statementObservations: statements, cutoffAt: new Date("2026-09-15T12:00:00Z"), symbol: "META" });
     const key = (r: Record<string, any>) => `${r.metric_key}:${r.periodicity}:${r.fiscal_year}:${r.fiscal_quarter}`;
     assert.deepEqual(rows.map(key).sort(), [
@@ -181,7 +174,6 @@ describe("price history: period-end closes and market cap", () => {
 
   it("ignores closes that were not public by the cutoff", () => {
     const bars = [bar("2026-10-07", 700), bar("2026-10-08", 705)];
-    // At 12:37 UTC on 8 October the 8 October session has not closed.
     const price = valuationPriceFromBars(bars, [], new Date("2026-10-08T12:37:00Z"));
     assert.deepEqual([price?.price, price?.trading_date, price?.verified], [700, "2026-10-07", false]);
     assert.equal(valuationPriceFromBars(bars, [], new Date("2026-10-07T12:00:00Z")), null);
@@ -190,13 +182,9 @@ describe("price history: period-end closes and market cap", () => {
 
   it("re-expresses split-adjusted closes on the traded and share-count bases", () => {
     const splits = [{ ex_day: "2024-06-10", ratio: 10 }];
-    // Stored in 2026 on the post-split basis; traded at ten times that before the split.
     assert.equal(closeOnSplitBasis(49.5, "2023-12-29", "2026-10-10", "2023-12-29", splits), 495);
-    // A bar fetched before the split is already on the traded basis.
     assert.equal(closeOnSplitBasis(495, "2023-12-29", "2024-01-05", "2023-12-29", splits), 495);
-    // Bars after the split are unaffected.
     assert.equal(closeOnSplitBasis(120, "2024-07-01", "2026-10-10", "2024-07-01", splits), 120);
-    // Fiscal Q1 2025 shares, filed after the split on the post-split basis.
     const statements = [{ ...shares(null, 24_000_000_000, "2024-04-28", "2024-06-26"), fiscal_year: 2025, fiscal_quarter: 1 }];
     const rows = periodEndMarketObservations({ bars: [bar("2024-04-26", 87.73)], splits, cutoffAt: new Date("2024-07-01"), symbol: "NVDA",
       statementObservations: statements });
@@ -207,16 +195,13 @@ describe("price history: period-end closes and market cap", () => {
   });
 
   it("treats a series fetched on the ex-date before the open as pre-split (#120)", () => {
-    // NVDA 10:1, ex-date 10 June 2024; Yahoo stamps the event at the 13:30 UTC open.
     const splits = [{ ex_day: "2024-06-10", ratio: 10, ex_at: "2024-06-10T13:30:00.000Z" }];
     const early = splitBasisDay(new Date("2024-06-10T05:00:00Z"), splits, "America/New_York");
     assert.equal(early, "2024-06-09");
-    // A close fetched before the open is already on the traded basis: not multiplied again.
     assert.equal(closeOnSplitBasis(1200, "2024-06-07", early, "2024-06-07", splits), 1200);
     const late = splitBasisDay(new Date("2024-06-10T15:00:00Z"), splits, "America/New_York");
     assert.equal(late, "2024-06-10");
     assert.equal(closeOnSplitBasis(120, "2024-06-07", late, "2024-06-07", splits), 1200);
-    // The basis day is exchange-local: 02:00 UTC on 11 June is still 10 June in New York.
     assert.equal(splitBasisDay(new Date("2024-06-11T02:00:00Z"), [], "America/New_York"), "2024-06-10");
   });
 

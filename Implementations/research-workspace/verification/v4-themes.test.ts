@@ -1,4 +1,3 @@
-// Independent checks for P4 (T-1 to T-6).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ThemeRequest, countAgreement, excludeCandidates, rankCandidates, scorecardRow, validateTickers } from "../../../src/lib/research/themes";

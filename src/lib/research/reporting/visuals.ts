@@ -7,7 +7,6 @@ import { columnKind } from '../history/column-kind';
 
 const text = z.string().min(1).max(240);
 const observed = { artifact_id:z.string().min(1), path:z.string(), unit:z.string().min(1), currency:z.string(), reporting_basis:z.string(), periodicity:z.string() };
-// One stored series: a metric_key plus the exact segment and geography (null for consolidated).
 const Line = z.object({ label:z.string().min(1).max(60), metric_key:z.string().min(1), segment:z.string().nullable(), geography:z.string().nullable() }).strict();
 export const ReportVisual = z.discriminatedUnion('kind', [
   z.object({kind:z.literal('organization'),title:text,caption:z.string().max(400),as_of:z.string().min(1),
@@ -27,7 +26,6 @@ export const ReportVisual = z.discriminatedUnion('kind', [
   z.object({ kind:z.literal('ratio'), title:text, caption:z.string().max(400), ...observed, numerator:Line, denominator:Line }).strict(),
   z.object({ kind:z.literal('scenarios'), title:text, caption:z.string().max(400), artifact_id:z.string().min(1), metric:z.string().min(1), unit:z.string() }).strict(),
   z.object({ kind:z.literal('valuation_bridge'), title:text, caption:z.string().max(400), artifact_id:z.string().min(1), scenario:z.enum(['bear','base','bull']) }).strict(),
-  // A trend from a financial_analytics table ({columns, rows}, one row per period): each line names a column, and a segment for the segments tables.
   z.object({ kind:z.literal('analytics'), title:text, caption:z.string().max(400), artifact_id:z.string().min(1), table:z.string().min(1),
     lines:z.array(z.object({ label:z.string().min(1).max(60), column:z.string().min(1), segment:z.string().nullable() }).strict()).min(1).max(6), stacked:z.boolean() }).strict(),
 ]);
@@ -39,7 +37,6 @@ type ObservedSpec = Extract<VisualSpec,{kind:'history'|'series'|'ratio'}>;
 type Dims = { segment:string|null; geography:string|null };
 const dim = (v:unknown) => v == null || v === '' ? null : String(v);
 
-/** Stored rows of one metric at the spec's unit, currency, basis and periodicity; one row per period. */
 function readObservations(spec: ObservedSpec, metricKey: string, artifacts: ReportArtifact[], cutoff?: string, dims?: Dims) {
   const data = resolveTable(spec, artifacts);
   if (!Array.isArray(data)) throw new Error('History visual path must resolve to observations');
@@ -62,7 +59,6 @@ function readObservations(spec: ObservedSpec, metricKey: string, artifacts: Repo
 const currencyUnit = (spec: ObservedSpec) => spec.unit === spec.currency && /^[A-Z]{3}$/.test(spec.currency);
 const exactValue = (raw: number|null, unit: string) => raw == null ? 'Not disclosed' : `${raw.toLocaleString('en-US',{maximumFractionDigits:12})} ${unit}`;
 
-/** Chart numbers are resolved here, never supplied by the model. */
 export function historySeries(spec: HistoryVisual, artifacts: ReportArtifact[], cutoff?:string) {
   const currency = currencyUnit(spec);
   const points = readObservations(spec, spec.metric_key, artifacts, cutoff).map(({key,period,raw}) =>
@@ -71,10 +67,6 @@ export function historySeries(spec: HistoryVisual, artifacts: ReportArtifact[], 
   return {points,unit:currency ? `${spec.currency} millions` : spec.unit};
 }
 
-/**
- * A chart built by code from stored artifacts: one row per period or category, one value per series.
- * exact keeps stored precision for the data table and the Markdown export. A waterfall step is drawn from base to base + |value|.
- */
 export type ChartPoint = { key:string; period:string; values:(number|null)[]; exact:string[]; base?:number; total?:boolean };
 export type BuiltVisual = { display:'lines'|'stacked'|'bars'|'waterfall'; category:string; labels:string[]; columns:string[]; unit:string; points:ChartPoint[]; reference?:{label:string;value:number}; notes:string[] };
 const scenarioTypes = ['bear','base','bull'] as const;
@@ -90,7 +82,6 @@ function lineSeries(spec: Extract<VisualSpec,{kind:'series'}>, artifacts: Report
   const scale = currencyUnit(spec) ? 1e6 : 1;
   if (spec.stacked) {
     if (new Set(spec.lines.map(l => l.metric_key)).size > 1 || spec.lines.some(l => !dim(l.segment) && !dim(l.geography))) throw new Error('A stacked chart shows segments or regions of one metric, without the consolidated total');
-    // Segments stacked on regions would count the same revenue twice.
     if (new Set(spec.lines.map(l => `${dim(l.segment) ? 's' : ''}${dim(l.geography) ? 'g' : ''}`)).size > 1) throw new Error('A stacked chart stacks either segments or regions, not both');
   }
   const lines = spec.lines.map(l => {
@@ -108,14 +99,12 @@ function lineSeries(spec: Extract<VisualSpec,{kind:'series'}>, artifacts: Report
   return { display:spec.stacked ? 'stacked' : 'lines', category:'Period', labels, columns:labels, unit:scale > 1 ? `${spec.currency} millions` : spec.unit, points, notes:[] };
 }
 
-/** A margin or other ratio, divided here from two stored series with the same unit and periods. */
 function ratioSeries(spec: Extract<VisualSpec,{kind:'ratio'}>, artifacts: ReportArtifact[], cutoff?: string): BuiltVisual {
   const read = (l: z.infer<typeof Line>) => new Map(readObservations(spec, l.metric_key, artifacts, cutoff, { segment:dim(l.segment), geography:dim(l.geography) }).map(r => [r.key, r]));
   if (spec.numerator.metric_key === spec.denominator.metric_key && dim(spec.numerator.segment) === dim(spec.denominator.segment) && dim(spec.numerator.geography) === dim(spec.denominator.geography)) throw new Error('Ratio needs two different series');
   const top = read(spec.numerator), bottom = read(spec.denominator);
   const points = [...top.keys()].filter(k => bottom.has(k)).sort().map(key => {
     const n = top.get(key)!.raw, d = bottom.get(key)!.raw;
-    // A zero or negative base has no meaningful ratio; it stays missing.
     const value = n != null && d != null && d > 0 ? n / d : null;
     return { key, period:top.get(key)!.period, values:[value == null ? null : value * 100],
       exact:[value == null ? 'Not available' : percent(value), exactValue(n, spec.unit), exactValue(d, spec.unit)] };
@@ -133,7 +122,6 @@ function storedArtifact(id: string, artifacts: ReportArtifact[], types: string[]
   return artifact;
 }
 
-/** One scenario's valuation, recalculated from its stored inputs; FCFF first, as on the valuation page. */
 function scenarioValuation(c: Record<string,any>, scenario: typeof scenarioTypes[number]) {
   const inputs: any[] = (Array.isArray(c.method_inputs) ? c.method_inputs : []).filter(m => m?.scenario_type === scenario);
   const input = inputs.find(m => m.method === 'fcff') ?? inputs[0];
@@ -141,10 +129,6 @@ function scenarioValuation(c: Record<string,any>, scenario: typeof scenarioTypes
   return calculateValuationSchedule(input);
 }
 
-/**
- * One statement line by fiscal year. The contract leaves the statements free-form, and models write them either by
- * year (`{years: {2026: {metric}}}` or `{2026: {metric}}`) or by metric (`{metric: {2026: value}}`); both are read.
- */
 export function statementSeries(statements: unknown, metric: string): [number, unknown][] {
   const s = (statements ?? {}) as Record<string, any>;
   const byMetric = s[metric];
@@ -153,14 +137,11 @@ export function statementSeries(statements: unknown, metric: string): [number, u
   return Object.entries(rows).map(([year, row]: [string, any]) => [Number(year), row?.[metric]]);
 }
 
-/** Bear, base and bull side by side: value per share from the valuation set, or a yearly driver or statement line from the operating set. */
 function scenarioSeries(spec: Extract<VisualSpec,{kind:'scenarios'}>, artifacts: ReportArtifact[]): BuiltVisual {
   const artifact = storedArtifact(spec.artifact_id, artifacts, ['valuation_scenario_set','operating_scenario_set']);
   const c = artifact.content_json;
   if (artifact.artifact_type === 'valuation_scenario_set') {
     if (spec.metric !== 'value_per_share') throw new Error('Valuation scenario charts show value_per_share');
-    // Today's value per share, recalculated from the stored method inputs like the bridge and the report text.
-    // The terminal_anchor fields are end-of-horizon price targets, not today's value, so they are not charted here.
     const calcs = scenarioTypes.map(t => scenarioValuation(c, t));
     const currency = calcs[0].currency;
     if (calcs.some(x => x.currency !== currency)) throw new Error('Valuation scenarios use different currencies');
@@ -190,7 +171,6 @@ function scenarioSeries(spec: Extract<VisualSpec,{kind:'scenarios'}>, artifacts:
   return { display:'lines', category:'Year', labels:scenarioLabels, columns:scenarioLabels, unit:ratio ? '%' : spec.unit, points, notes:[] };
 }
 
-/** Today's value, recalculated here from the stored valuation inputs: discounted cash flows and terminal value, then the equity bridge. */
 function valuationBridge(spec: Extract<VisualSpec,{kind:'valuation_bridge'}>, artifacts: ReportArtifact[]): BuiltVisual {
   const calc = scenarioValuation(storedArtifact(spec.artifact_id, artifacts, ['valuation_scenario_set']).content_json, spec.scenario);
   const cash = calc.years.reduce((n, y) => n + y.present_value, 0);
@@ -220,11 +200,6 @@ function valuationBridge(spec: Extract<VisualSpec,{kind:'valuation_bridge'}>, ar
 
 const KIND_UNIT: Record<string, string> = { ratio:'%', x:'x', days:'days', shares:'million shares' };
 
-/**
- * A trend read from a financial_analytics table: the code-computed pack's {columns, rows}, one row per period (and per
- * segment in the segments tables). Lines must share a unit; ratios and multiples (capex/D&A, FCF/net income) may share
- * one chart, drawn as multiples. A missing value stays missing.
- */
 function analyticsSeries(spec: Extract<VisualSpec,{kind:'analytics'}>, artifacts: ReportArtifact[]): BuiltVisual {
   const artifact = storedArtifact(spec.artifact_id, artifacts, ['financial_analytics']);
   const table = resolveTable({ title: spec.title, artifact_id: artifact.id, path: spec.table.replace(/^financial_analytics\./, '') }, artifacts) as { columns?: unknown; rows?: unknown };
@@ -272,7 +247,6 @@ function analyticsSeries(spec: Extract<VisualSpec,{kind:'analytics'}>, artifacts
     notes:[`From financial_analytics.${spec.table.replace(/^financial_analytics\./, '')}, computed by code from the captured statements${multiples ? '; ratios are drawn as multiples (0.5x = 50%)' : ''}.`] };
 }
 
-/** Every number of a series, ratio, scenario, bridge or analytics chart comes from here. */
 export function buildVisual(visual: ChartVisual, artifacts: ReportArtifact[], cutoff?: string): BuiltVisual {
   if (visual.kind === 'series') return lineSeries(visual, artifacts, cutoff);
   if (visual.kind === 'ratio') return ratioSeries(visual, artifacts, cutoff);

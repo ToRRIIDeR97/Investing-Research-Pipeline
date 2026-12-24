@@ -1,4 +1,3 @@
-// Minimal inline-XBRL builders for the live-run-repair acceptance tests.
 export const docId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 export const header = (year: number, focus: string, end: string, contexts: string) =>
@@ -27,7 +26,6 @@ export const text = (value: string) => `<div><span>${value}</span></div>`;
 export const source = (id: string, published: string, periodEnd: string, form = "10-Q") =>
   ({ id, url: `https://www.sec.gov/${id}`, published_at: published, period_end: periodEnd, metadata_json: { form } });
 
-/** A quarter filing with all three primary statements tagged with us-gaap concepts. */
 export function standardStatements(prefix: (name: string) => string) {
   return [
     prefix("Balance Sheets"),

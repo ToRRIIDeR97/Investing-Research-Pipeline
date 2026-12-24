@@ -30,7 +30,6 @@ test("the equity bridge uses the latest balance row and names missing items; tax
     obs("meta_NonmarketableEquitySecuritiesCarryingValue", "2026-06-30", 6 * m, "quarterly"),
   ], cutoff: new Date("2026-10-10") });
   const bridge = equityBridge(fi)!;
-  // Cash 50 + securities 4 (carried from FY2025) + investments 6 - debt 30; operating leases are not subtracted.
   assert.equal(bridge.amount, 30);
   assert.equal(bridge.period_end, "2026-06-30");
   assert.deepEqual(bridge.carried_forward, { marketable_securities: "2025-12-31" });

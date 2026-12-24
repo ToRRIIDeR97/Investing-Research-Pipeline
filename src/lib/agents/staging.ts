@@ -1,11 +1,6 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 import { z } from "zod";
 
-// ============================================================
-// Staging service — §9.2
-// Agent outputs flow through staging → validation → accept/reject → final tables.
-// ============================================================
-
 export const evidenceClaimPayloadSchema = z.object({
   claim_text: z.string().min(1),
   claim_type: z.string().min(1),
@@ -75,11 +70,6 @@ const SCHEMA_MAP: Record<string, z.ZodType> = {
 
 export const STAGED_SCHEMA_KEYS = Object.keys(SCHEMA_MAP);
 
-/**
- * Every check a staged output must pass before it can be accepted: the payload schema and, for an
- * evidence claim that isn't an assumption, a source location or a no_source_reason (#122).
- * Returns null for a schema key with no payload schema, which acceptance couldn't promote.
- */
 export function stagedOutputErrors(outputSchemaKey: string, payload: unknown): string[] | null {
   const schema = Object.hasOwn(SCHEMA_MAP, outputSchemaKey) ? SCHEMA_MAP[outputSchemaKey] : undefined;
   if (!schema) return null;
@@ -106,9 +96,6 @@ export class UnknownSchemaKeyError extends Error {
   }
 }
 
-/**
- * Stage an agent output, validated with the same checks validateStagedOutput applies.
- */
 export async function stageOutput(params: {
   runId: string;
   stageId: string;
@@ -119,7 +106,6 @@ export async function stageOutput(params: {
   payload: Record<string, unknown>;
   createdByAgent: string;
 }): Promise<{ stagingId: string; validationStatus: string; errors: string[] }> {
-  // Checked before connecting, so a caller can answer 400 without touching the database.
   const errors = stagedOutputErrors(params.outputSchemaKey, params.payload);
   if (!errors) throw new UnknownSchemaKeyError(params.outputSchemaKey);
   const sql = pipelineSql();
@@ -144,9 +130,6 @@ export async function stageOutput(params: {
   return { stagingId: rows[0].id, validationStatus, errors };
 }
 
-/**
- * Validate a staged output: schema validation + source link check.
- */
 export async function validateStagedOutput(stagingId: string): Promise<{
   valid: boolean;
   errors: string[];
@@ -167,7 +150,6 @@ export async function validateStagedOutput(stagingId: string): Promise<{
 
   const valid = errors.length === 0;
 
-  // Update validation status
   await sql`
     UPDATE agent_output_staging
     SET validation_status = ${valid ? "valid" : "invalid"},
@@ -178,18 +160,12 @@ export async function validateStagedOutput(stagingId: string): Promise<{
   return { valid, errors };
 }
 
-/**
- * Accept a staged output and promote it to the target table. Only an output that passed
- * validation and is not yet accepted or rejected is promoted, and only once: the claim, the
- * insert and the final status share one transaction. Returns null when no such row exists.
- */
 export async function acceptStagedOutput(
   stagingId: string
 ): Promise<{ recordId: string } | null> {
   const sql = pipelineSql();
 
   return await sql.begin(async (tx) => {
-    // The claim locks the row, so a concurrent accept waits and then finds it accepted.
     const [staging] = await tx`
       UPDATE agent_output_staging
       SET review_status = 'accepting'
@@ -283,7 +259,6 @@ export async function acceptStagedOutput(
         break;
       }
       case "metric_observation": {
-        // Look up metric_definition_id from metric_key
         const metricDef = await tx`
           SELECT id FROM metric_definitions WHERE metric_key = ${payload.metric_key}
         `;
@@ -347,7 +322,6 @@ export async function acceptStagedOutput(
         throw new Error(`Unsupported schema key: ${staging.output_schema_key}`);
     }
 
-    // Mark staging as accepted
     await tx`
       UPDATE agent_output_staging
       SET validation_status = 'accepted',
@@ -361,11 +335,6 @@ export async function acceptStagedOutput(
   });
 }
 
-/**
- * Reject a staged output that is not yet accepted or rejected (#122). An accepted row keeps its
- * status, since its promoted record stays. Returns "not_found" for a missing id and
- * "not_rejectable" when the row was already reviewed or is being accepted.
- */
 export async function rejectStagedOutput(
   stagingId: string,
   reason: string

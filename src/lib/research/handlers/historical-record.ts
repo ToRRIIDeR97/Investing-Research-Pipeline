@@ -26,7 +26,6 @@ import { CURRENT_PIPELINE_VERSION } from "../version";
 import { resolve, sep } from "node:path";
 import { readStoredText } from "@/lib/storage/stored-file";
 
-/** persistMetrics keeps at most this many model rows. */
 const MAX_NORMALIZED_OBSERVATIONS = 60;
 
 export const NORMALIZER_RULES = [
@@ -37,11 +36,6 @@ export const NORMALIZER_RULES = [
   "Each normalized observation must include period_end, source_id, and evidence_claim_id from its supporting evidence. Use ISO dates; reporting periods do not establish publication dates.",
 ];
 
-/**
- * Metric keys the filed statements and companyfacts already supply, and the plan's required metric
- * families they leave uncovered. A family is covered by its own key, by a statement category
- * (income_statement, balance_sheet, cash_flow), or, for share_count, by any share-count fact.
- */
 export function normalizerCoverage(required: string[], observations: Record<string, any>[]) {
   const covered = new Set<string>(), families = new Set<string>();
   for (const observation of observations) {
@@ -63,11 +57,6 @@ const NORMALIZER_OUTPUT_KEYS = [
   "source_gaps",
 ];
 
-/**
- * Peer and demand benchmarks beside the subject's own history: peers named in the approved framing through EDGAR,
- * and the home country's demand series. Network failures become gaps in the artifacts and never fail the stage.
- * Mock and test runs make no external fetch.
- */
 async function saveExternalBenchmarks(sql: ReturnType<typeof postgres>, ctx: ResearchRunContext) {
   const offline = process.env.RESEARCH_ACCEPTANCE_PROVIDER === "mock" || process.env.RESEARCH_TEST_MODE === "1";
   const cutoff = ctx.cutoffAt.toISOString().slice(0, 10);
@@ -82,12 +71,6 @@ async function saveExternalBenchmarks(sql: ReturnType<typeof postgres>, ctx: Res
   await saveReportArtifact(sql, ctx, "demand_backdrop", `${ctx.assetSlug}-demand-backdrop`, demand);
 }
 
-/**
- * Whether a captured ratio as of `asOf` may replace the instrument's stored one. An empty ratio is always filled. A
- * ratio this stage wrote carries `contract_specs_json.depositary_ratio_as_of` and yields to one read from filings at
- * the same or a later cutoff, so a newer filing corrects a stale or mis-read ratio and an older-cutoff run never
- * reverts it. A ratio set any other way (no as-of date) is never overwritten.
- */
 export function depositaryRatioReplaces(stored: { depositary_ratio?: unknown; contract_specs_json?: unknown },ratio: number, asOf?: string | null): boolean {
   if (!Number.isFinite(ratio) || ratio <= 0) return false;
   const current = stored.depositary_ratio;
@@ -97,11 +80,6 @@ export function depositaryRatioReplaces(stored: { depositary_ratio?: unknown; co
   return !!asOf && typeof storedAsOf === "string" && storedAsOf <= asOf && currentNumber !== ratio;
 }
 
-/**
- * The ADS ratio belongs to the depositary instrument only: a Hong Kong ordinary listing of the same company is one
- * share per share. The target is the instrument marked ADS/ADR (type or name), else, when none is marked, the one
- * whose currency is the valuation price's. See depositaryRatioReplaces for when a stored ratio is replaced. Returns the instrument written.
- */
 export async function writeDepositaryRatio(sql: ReturnType<typeof postgres>, assetId: string, ratio: number,
   options: { asOf?: string | null; priceCurrency?: string | null } = {}): Promise<string | null> {
   if (!Number.isFinite(ratio) || ratio <= 0) return null;
@@ -130,10 +108,7 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
   stageKey: "historical_record",
   async execute(ctx: ResearchRunContext): Promise<Record<string, unknown>> {
     const db = pipelineDb();
-    // This stage's raw queries have always run on its drizzle client (timestamps read as text, JSON and timestamp
-    // parameters passed through), so they stay on that client's pool rather than the raw pool.
     const sql = db.$client;
-    // 1. Build RunContext
     const v2Ctx = {
       runId: ctx.runId,
       runType: ctx.runType,
@@ -149,10 +124,8 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       pipelineVersion: CURRENT_PIPELINE_VERSION,
     };
 
-    // 2. Load evidence claims
     const evidenceClaims = await loadAcceptedEvidencePacket(sql, v2Ctx);
 
-    // Find primary source to link (fallback)
     const primaryDoc = await sql`
       SELECT d.id, d.storage_path
       FROM source_documents d
@@ -163,8 +136,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
     if (!primaryDoc[0]) throw new Error("Primary source context is missing");
     const primarySourceId = String(primaryDoc[0].id);
 
-    // The stored SEC file carries a full point-in-time series; model-extracted
-    // claims alone usually cover only the latest quarter.
     const sourceRoot = resolve(process.cwd(), "storage", "sources");
     const sourcePath = resolve(process.cwd(), String(primaryDoc[0].storage_path));
     if (!sourcePath.startsWith(sourceRoot + sep)) throw new Error("Invalid primary source path");
@@ -180,14 +151,11 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
     const requiredMetricKeys = [...new Set(plannedMetrics
       .filter((metric: any) => metric.required === true && typeof metric.metric_family === "string")
       .map((metric: any) => metric.metric_family === "deposit_base" ? "deposits" : metric.metric_family))] as string[];
-    // Filed statements come first: incomplete statements stop the stage before any normalizer call.
     const filings = await captureFilingStatements(sql, ctx, { writeModule: repairModuleWriter(sql, ctx) });
     if(filings.failures.length||filings.coverage.some(c=>c.status==='incomplete')||filings.reconciliation.some(c=>c.status==='mismatch'))throw new Error('Primary financial statements are incomplete or do not reconcile. Inspect financial_statement_set coverage before continuing.'+
       (filings.repair?` Repair specialist: ${filings.repair.status} after ${filings.repair.attempts} attempt(s)${filings.repair.last_errors.length?`; last errors: ${filings.repair.last_errors.slice(0,3).join('; ')}`:''}.`:''));
-    // A foreign issuer has no 10-Qs: its quarters come from 6-K results releases, and fewer than 12 is not a history.
     const quarters = (filings as { quarter_coverage?: { quarters: number; first: string | null; last: string | null; minimum: number } }).quarter_coverage;
     if (quarters && quarters.quarters < quarters.minimum) throw new Error(`Foreign-issuer statements cover ${quarters.quarters} quarters (${quarters.first ?? "none"} to ${quarters.last ?? "none"}), below the ${quarters.minimum} needed; the 20-F and the stored 6-K results releases do not give a 20-quarter history.`);
-    // 3. Call metric-normalizer agent, only for metrics the filings and companyfacts do not cover.
     const coverage = normalizerCoverage(requiredMetricKeys, [...filings.observations, ...secFacts]);
     const taskKey = "metric-normalizer:observations";
 
@@ -205,7 +173,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       extraRules: NORMALIZER_RULES,
     });
 
-    // Every required metric already covered: the call would only restate filed numbers.
     const output: Record<string, unknown> = requiredMetricKeys.length && !coverage.uncovered.length && secFacts.length
       ? { ...Object.fromEntries(NORMALIZER_OUTPUT_KEYS.map((key) => [key, []])), skipped: "Filed statements and SEC companyfacts cover every required metric." }
       : await callResearchAgent<Record<string, unknown>>({
@@ -214,7 +181,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
         packet, promptFactory,
       });
 
-    // 4. Persist observations in metric_observations table
     await persistMetrics(sql, v2Ctx, primarySourceId, output, MAX_NORMALIZED_OBSERVATIONS);
 
     if (secFacts.length) {
@@ -234,7 +200,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       }, 500);
     }
 
-    // 5. Fetch all observations from the DB and construct twenty-quarter HistoricalRecord
     const obsRows = await sql`
       SELECT mo.value_numeric, mo.period_start, mo.period_end, mo.unit, mo.currency, mo.confidence,
              mo.source_document_id, mo.evidence_claim_id, mo.available_at, mo.data_provider,
@@ -247,8 +212,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
         AND (mo.available_at IS NULL OR mo.available_at <= ${(ctx.marketDataCutoffAt || ctx.cutoffAt).toISOString()})
     `;
 
-    // Companyfacts and model rows carry dates only; label them on the filings' fiscal calendar so they
-    // merge with filing rows of the same fiscal period (a June fiscal year's Jul-Sep quarter is Q1).
     const fiscalPeriods = fiscalPeriodsFromObservations(filings.observations);
     const place = fiscalCalendar(fiscalPeriods);
     const observations = obsRows.flatMap(row => {
@@ -273,15 +236,9 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       }];
     });
 
-    // Find start/end periods
     let end = latestCompletedQuarter(ctx.marketDataCutoffAt || ctx.cutoffAt);
-    // Period-end closes and market caps; missing prices never block the financial record.
-    // Source discovery's price sync summary says whether the Stooq cross-check ran.
     const marketHistory = await captureMarketHistory(sql, ctx, filings.observations, await latestPriceHistorySync(sql, ctx.runId))
       .catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
-    // The ADS ratio read from the release or 20-F fills the instrument's depositary_ratio, which the valuation needs
-    // to put per-ordinary-share values on the per-ADS price. It is written after the market history so this run's
-    // price currency picks the instrument, and as of this run's cutoff so newer filings correct it.
     const depositary = (filings as { depositary_ratio?: { value: number } | null }).depositary_ratio;
     if (depositary?.value) await writeDepositaryRatio(sql, ctx.assetId, depositary.value, { asOf: ctx.cutoffAt.toISOString(),
       priceCurrency: "error" in marketHistory ? null : (marketHistory.valuation_price as { currency?: string } | null)?.currency });
@@ -299,7 +256,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       endFiscalQuarter: end.quarter,
     });
 
-    // 6. Save artifact using repository
     const repo = createArtifactRepository(db);
     await repo.upsertArtifact({
       research_run_id: ctx.runId,
@@ -315,7 +271,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
       created_by: "system-research-os",
     });
 
-    // The analytics pack and the statement summary are what later stages read instead of raw observations.
     const analytics = FinancialAnalytics.parse(buildFinancialAnalytics({
       observations: mergeObservations(filings.observations, record.observations, "error" in marketHistory ? [] : marketHistory.observations),
       endFiscalYear: end.year, endFiscalQuarter: end.quarter,
@@ -346,7 +301,6 @@ export const historicalRecordHandler: StageHandler<Record<string, unknown>> = {
     if (Number(rows[0].cnt) === 0) {
       errors.push("No metric observations recorded for this run");
     }
-    // Regression guard (RQ-EVAL-3): a record with three years of consolidated revenue must carry its TTM series.
     const [record] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${ctx.runId}
       AND artifact_type = 'historical_record' AND status IN ('validated', 'accepted') ORDER BY created_at DESC LIMIT 1`;
     const content = record?.content_json ?? {};

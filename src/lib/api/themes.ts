@@ -1,7 +1,3 @@
-/**
- * Theme research routes' logic: create (validated request), list, read, and run (claims the row, runs the pipeline,
- * stores the result or a reader-facing error). Global, at most MAX_THEMES rows.
- */
 import type { NextRequest } from "next/server";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { ApiError, requireSameOrigin } from "@/lib/api/errors";
@@ -10,7 +6,6 @@ import { runThemeResearch, themeBudgetUsd, type ThemeBudget, type ThemeDeps } fr
 
 export const MAX_THEMES = 200;
 export const MAX_THEME_BODY_BYTES = 16_384;
-/** A run marked running for longer than this is treated as abandoned and may be started again. */
 const STALE_RUN_MS = 15 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,7 +16,6 @@ export function themeId(id: string) {
   return id;
 }
 
-/** Refuses a write whose Origin names another origin, as the chat does. */
 export const sameOrigin = (request: NextRequest) => requireSameOrigin(request);
 
 export async function readThemeBody(request: NextRequest): Promise<unknown> {
@@ -34,9 +28,7 @@ const iso = (v: unknown) => v instanceof Date ? v.toISOString() : v ? new Date(S
 type Row = Record<string, any>;
 const summary = (r: Row) => ({ id: String(r.id), theme: String(r.theme), request: r.request_json, status: String(r.status),
   error: r.error ?? null, cost_usd: Number(r.cost_usd ?? 0), created_at: iso(r.created_at), started_at: iso(r.started_at), completed_at: iso(r.completed_at) });
-/** A theme with its full result. */
 const toTheme = (r: Row) => ({ ...summary(r), result: r.result_json ?? null });
-/** A theme in the list: its shortlist only. */
 const toListed = (r: Row) => ({ ...summary(r), shortlist: Array.isArray(r.result_json?.shortlist) ? r.result_json.shortlist : [] });
 
 export async function createTheme(body: unknown) {
@@ -49,7 +41,6 @@ export async function createTheme(body: unknown) {
 }
 
 export async function listThemes() {
-  // The list carries each theme's shortlist, not its whole result.
   const rows = await pipelineSql()`SELECT id, theme, request_json, status, error, cost_usd, created_at, started_at, completed_at,
       jsonb_build_object('shortlist', result_json->'shortlist') AS result_json FROM theme_research ORDER BY created_at DESC LIMIT ${MAX_THEMES}`;
   return rows.map(toListed);
@@ -61,15 +52,6 @@ export async function getTheme(id: string) {
   return toTheme(row);
 }
 
-/** Runs the pipeline for one theme: 409 while it is running, a stored result on success, a stored reader-facing error on failure. */
-/**
- * Runs the pipeline for one theme. The theme's model spend is capped cumulatively (`themeBudgetUsd()` across all its
- * runs): a run may spend the cap minus `cost_usd`, and a theme at its cap is refused (409 BUDGET_SPENT). Each run's
- * spend is added to `cost_usd` in the same UPDATE that sets the final status, on success and on failure alike. These
- * calls belong to no research run, so they are outside model_calls and the per-run budget ledger; `cost_usd` and the
- * cap are their accounting. Only the claimant of the run (matched by its `started_at`) writes the status and result;
- * a run overtaken by a stuck-run reclaim still adds its spend.
- */
 export async function runTheme(id: string, deps: ThemeDeps = {}) {
   themeId(id);
   if (!themeModelCallsEnabled()) throw new ApiError("Theme research makes model calls, which are off for this workspace. Enable paid research with a budget, or use the mock provider for testing.", 503);
@@ -101,7 +83,6 @@ export async function runTheme(id: string, deps: ThemeDeps = {}) {
     : await sql`UPDATE theme_research SET status = 'failed', error = ${outcome.error}, cost_usd = cost_usd + ${spent},
         completed_at = NOW(), updated_at = NOW() WHERE id = ${id} AND started_at::text = ${claimed.claim} RETURNING *`;
   if (row) return toTheme(row);
-  // Another run reclaimed the theme meanwhile: keep its status and result, but record this run's spend.
   const [kept] = await sql`UPDATE theme_research SET cost_usd = cost_usd + ${spent}, updated_at = NOW() WHERE id = ${id} RETURNING *`;
   if (!kept) throw new ApiError("Theme not found", 404, "NOT_FOUND");
   return toTheme(kept);

@@ -1,11 +1,3 @@
-/**
- * Model and provider settings chosen in the app (Settings page), kept in the gitignored `.env.settings.local` beside
- * `.env.local`, as KEY=value lines. Only whitelisted keys are accepted: the provider (`RESEARCH_MODEL_*`), saved
- * providers (`PRAGMA_PROVIDER_<n>_*`, one active via `PRAGMA_ACTIVE_PROVIDER`), and models and efforts per tier and
- * agent. API keys are write-only: `publicSettings` reports only whether one is set and its last four characters.
- * The worker applies the file before each job (`applySettingsToEnv`), so a change takes effect on the next run
- * without a restart; a key removed from the file falls back to the value the process started with.
- */
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { RESEARCH_AGENT_NAMES } from "@/lib/agent-harness/registry";
@@ -20,7 +12,6 @@ export const EFFORT_VALUES = ["low", "medium", "high", "xhigh", "max"] as const;
 const agentKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 const TIERS = ["CHEAP", "MID", "PREMIUM"];
 
-/** Keys whose values are secrets. */
 export const SECRET_KEYS = new Set(["RESEARCH_MODEL_API_KEY", "OPENCODE_GO_API_KEY", "ANTHROPIC_API_KEY"]);
 const SAVED = /^PRAGMA_PROVIDER_([1-8])_(LABEL|TYPE|BASE_URL|ALLOWED_HOSTS|API_KEY)$/;
 
@@ -41,7 +32,6 @@ export function isSecretKey(key: string): boolean {
 
 export type Settings = Record<string, string>;
 
-/** Whitelisted keys with single-line values of at most 500 characters; anything else is dropped. Pure. */
 export function sanitizeSettings(input: unknown): Settings {
   const out: Settings = {};
   if (!input || typeof input !== "object") return out;
@@ -55,7 +45,6 @@ export function sanitizeSettings(input: unknown): Settings {
   return out;
 }
 
-/** What the page may see: every non-secret value, and for secrets only whether one is set and its last 4. Pure. */
 export function publicSettings(settings: Settings): { values: Settings; secrets: Record<string, { set: boolean; last4: string | null }> } {
   const values: Settings = {}, secrets: Record<string, { set: boolean; last4: string | null }> = {};
   for (const [key, value] of Object.entries(settings)) {
@@ -65,7 +54,6 @@ export function publicSettings(settings: Settings): { values: Settings; secrets:
   return { values, secrets };
 }
 
-/** Problems with a requested change, as sentences (empty when it is valid). Pure. */
 export function validateSettingChanges(set: unknown, clear: unknown): string[] {
   const problems: string[] = [];
   if (!set || typeof set !== "object" || Array.isArray(set)) return ["`set` must be an object of settings."];
@@ -87,17 +75,14 @@ export function validateSettingChanges(set: unknown, clear: unknown): string[] {
   return problems;
 }
 
-/** process.env as the module first saw it (after env files, before settings), for "from .env" hints. */
 const STARTUP: Record<string, string | undefined> = { ...process.env };
 export const startupEnv = () => STARTUP;
 
-/** KEY=value lines, sorted, with a header. Values are single-line (sanitized), so no quoting is needed. Pure. */
 export function serializeSettings(settings: Settings): string {
   const lines = Object.keys(settings).sort().map((k) => `${k}=${settings[k]}`);
   return `# Written by the Settings page. Gitignored; holds provider keys. Edit in the app or by hand.\n${lines.join("\n")}\n`;
 }
 
-/** Parses the file (KEY=value lines; # comments), keeping only valid settings. Pure. */
 export function parseSettingsFile(text: string): Settings {
   const raw: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {
@@ -110,10 +95,6 @@ export function parseSettingsFile(text: string): Settings {
   return sanitizeSettings(raw);
 }
 
-/**
- * The environment the settings imply: the keys as written, plus the active saved provider's type, base URL, allowed
- * hosts and key as `RESEARCH_MODEL_*` (explicit `RESEARCH_MODEL_*` keys win). Pure.
- */
 export function effectiveEnv(settings: Settings): Settings {
   const env: Settings = {};
   for (const [k, v] of Object.entries(settings)) if (!SAVED.test(k) && k !== "PRAGMA_ACTIVE_PROVIDER") env[k] = v;
@@ -127,13 +108,8 @@ export function effectiveEnv(settings: Settings): Settings {
   return env;
 }
 
-/** The value each touched key had before the settings were first applied (undefined = unset). */
 export type EnvRestore = Map<string, string | undefined>;
 
-/**
- * Applies settings to `env` (process.env by default). Keys the settings set override; keys a previous call set but
- * these settings no longer do go back to their original value. Pass the returned map to the next call.
- */
 export function applySettingsToEnv(settings: Settings, env: Record<string, string | undefined> = process.env, restore: EnvRestore = new Map()): EnvRestore {
   const next = effectiveEnv(settings);
   for (const [key, original] of restore) {
@@ -157,7 +133,6 @@ export async function readSettings(projectRoot = process.cwd()): Promise<Setting
   catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return {}; throw error; }
 }
 
-/** Writes the whole file atomically (temporary file, then rename). */
 export async function writeSettings(settings: Settings, projectRoot = process.cwd()): Promise<void> {
   const path = settingsPath(projectRoot);
   const tmp = `${path}.tmp`;
@@ -165,15 +140,10 @@ export async function writeSettings(settings: Settings, projectRoot = process.cw
   await rename(tmp, path);
 }
 
-/**
- * A process that started on the mock provider (test suites, `npm run test:db`) or with PRAGMA_IGNORE_SETTINGS=1
- * never takes the file's settings, so a saved real provider can't turn a free test run into a paid one.
- */
 const IGNORED = process.env.RESEARCH_MODEL_PROVIDER === "mock" || process.env.PRAGMA_IGNORE_SETTINGS === "1";
 export const settingsIgnored = () => IGNORED;
 
 let workerRestore: EnvRestore = new Map();
-/** Reads the settings file and applies it to process.env (the worker calls this before each job). Never throws. */
 export async function refreshProcessSettings(projectRoot = process.cwd()): Promise<{ applied: number; error?: string }> {
   if (IGNORED) return { applied: 0 };
   try {

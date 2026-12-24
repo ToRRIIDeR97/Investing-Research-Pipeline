@@ -1,5 +1,3 @@
-// AC-2: lookup identity is explicit, and the operator is told once, on the server, when lookups run unidentified.
-// The existing guarantees (sanitised contact in the User-Agent, Retry-After blocking) still hold.
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { MockAgent, getGlobalDispatcher, setGlobalDispatcher } from "undici";
@@ -64,7 +62,6 @@ test("AC-2: the live fetcher logs the notice before its first unidentified reque
     const started = Date.now();
     await assert.rejects(wikimediaFetchJson("https://www.wikidata.org/w/api.php?a=3"), (error: unknown) =>
       error instanceof RateLimitedError && error.until >= started + 119_000);
-    // Blocked: refused without a request (no interceptor is left, and net connect is off).
     await assert.rejects(wikimediaFetchJson("https://www.wikidata.org/w/api.php?a=4"), RateLimitedError);
   } finally {
     if (before === undefined) delete process.env.WIKIMEDIA_CONTACT; else process.env.WIKIMEDIA_CONTACT = before;

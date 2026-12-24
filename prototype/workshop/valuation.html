@@ -6,8 +6,6 @@
 <title>Valuation Variants</title>
 <link rel="stylesheet" href="base.css">
 <style>
-/* Valuation chapter: three design variants on the same META run data. Light theme only
-   (the app has no dark mode). Scenario colour always comes with a text label and a shape. */
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 a { color: var(--ink); text-underline-offset: 2px; }
@@ -25,7 +23,6 @@ section.blk { margin: 36px 0 0; }
 .card { padding: 16px; }
 .hero > *, .build > *, .b-head > *, .b-grid > *, .c-top > *, .c-side > *, .tiles > * { min-width: 0; }
 
-/* scenario identity: colour + glyph + name */
 .sc-bear { --c: var(--bear); } .sc-base { --c: var(--base); } .sc-bull { --c: var(--bull); }
 .scn { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
 .scn i { font-style: normal; color: var(--c); font-size: 11px; line-height: 1; }
@@ -37,7 +34,6 @@ section.blk { margin: 36px 0 0; }
 .callout { border: 1px solid #ecdcb4; background: var(--amber-bg); color: var(--amber-ink); border-radius: 6px; padding: 10px 14px; font-size: 13px; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
 .callout b { color: #6d4b08; }
 
-/* ---------- A: verdict first ---------- */
 .hero { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { .hero { grid-template-columns: 1fr 1fr; } .hero .sc-card { grid-column: span 1; } }
 @media (min-width: 1080px) { .hero { grid-template-columns: 1fr 1.15fr 1.15fr 1.15fr 1fr; } }
@@ -67,7 +63,6 @@ section.blk { margin: 36px 0 0; }
 .build-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 14px 0 10px; }
 .build-h .meta { font-size: 13px; color: var(--muted); }
 
-/* DCF table */
 .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 .tw:focus-visible { outline-offset: 0; }
 table.dcf { min-width: 560px; }
@@ -91,7 +86,6 @@ table.dcf tr.tot th, table.dcf tr.tot td { font-weight: 600; border-top: 1px sol
 .bridge .big dd { font-size: 18px; }
 .bridge-h { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 
-/* disclosure */
 details.disc { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); margin-top: 12px; }
 details.disc > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 details.disc > summary::-webkit-details-marker { display: none; }
@@ -111,7 +105,6 @@ details.sub > summary { cursor: pointer; padding: 8px 0; font-weight: 500; }
 .raw code, .ids code { font: 11.5px var(--mono); color: var(--secondary); }
 .ids { font-size: 11.5px; color: var(--muted); }
 
-/* assumptions */
 table.asm { min-width: 680px; }
 table.asm tbody th { background: none; color: var(--ink); font-weight: 500; text-align: left; border-top: 1px solid var(--line); padding: 10px 12px 2px; white-space: normal; width: 200px; vertical-align: top; }
 table.asm tbody th small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
@@ -123,7 +116,6 @@ table.asm tr.n:hover td, table.asm tr.v:hover td { background: none; }
 .bt.Placeholder { border-style: dashed; color: var(--amber-ink); border-color: #d9be7b; }
 .bt.Run-rate { background: var(--head-bg); }
 
-/* open questions */
 .oq { scroll-margin-top: 110px; border: 1px solid #ecdcb4; background: #fffdf7; border-radius: 6px; padding: 16px 18px; }
 .oq h2 { font: 400 22px/1.25 var(--serif); margin: 0 0 4px; }
 .oq > p { margin: 0 0 10px; color: var(--body); font-size: 13px; }
@@ -131,7 +123,6 @@ table.asm tr.n:hover td, table.asm tr.v:hover td { background: none; }
 .oq li { margin-bottom: 8px; }
 .oq li b { color: var(--ink); }
 
-/* ---------- B: scenario tabs ---------- */
 .strip { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 .strip > div { padding: 10px 16px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; min-width: 120px; flex: 1 1 auto; }
 .strip > div:first-child { border-left: 0; }
@@ -160,7 +151,6 @@ table.asm tr.n:hover td, table.asm tr.v:hover td { background: none; }
 @media (min-width: 1040px) { .b-grid { grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); } }
 .card-h { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 
-/* ---------- C: price path ---------- */
 .c-top { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 1000px) { .c-top { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); } }
 .c-side { display: grid; gap: 16px; }
@@ -233,7 +223,6 @@ table.path-t { min-width: 420px; }
 <script src="meta-data.js"></script>
 <script>
 "use strict";
-/* ================= data + formatting (pure, testable in node) ================= */
 const V = window.META.valuation, SS = V.scenario_set;
 const SC = ["bear", "base", "bull"];
 const NAME = { bear: "Bear", base: "Base", bull: "Bull" };
@@ -245,15 +234,14 @@ const nf1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFr
 const nf2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const sg = (x, s) => (x < 0 ? MINUS : "") + s;
-const fB = m => sg(m, "$" + nf1.format(Math.abs(m) / 1000) + "B");      // USD millions -> $B
-const fPS = x => sg(x, "$" + nf2.format(Math.abs(x)));                   // per share, 2 dp
+const fB = m => sg(m, "$" + nf1.format(Math.abs(m) / 1000) + "B");
+const fPS = x => sg(x, "$" + nf2.format(Math.abs(x)));
 const fPct = (x, d = 1) => sg(x, (Math.abs(x) * 100).toFixed(d) + "%");
 const fRet = x => (x > 0 ? "+" : x < 0 ? MINUS : "") + (Math.abs(x) * 100).toFixed(1) + "%";
 const fPts = x => Math.abs(x) < 1e-9 ? "same as base" : (x > 0 ? "+" : MINUS) + (Math.abs(x) * 100).toFixed(1) + " pts vs base";
 const fDF = x => x.toFixed(3);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-/* Plain-English dictionary for schema names. */
 const LABEL = {
   fcff: "Discounted free cash flow with an exit multiple",
   fcff_dcf_terminal_multiple: "Discounted free cash flow with an exit multiple",
@@ -292,13 +280,11 @@ const DRIVERS = [
   ["eu_dma_regulatory_revenue_haircut", "revenue reduction", v => (v === 0 ? "$0" : fB(v))]
 ];
 
-/* Where an assumption came from, read off the rationale wording. */
 function basis(r) {
   if (/^Zero placeholder/i.test(r)) return "Placeholder";
   if (/^Run-rate anchor|^Derived from|run-rate anchor:/i.test(r)) return "Run-rate";
   return "Analyst";
 }
-/* One readable sentence from an internal rationale. Raw text stays in the Evidence area. */
 function clean(r) {
   let s = String(r || "");
   s = s.replace(/\s*\([^()]*\)/g, m => (/driver[_ ]tree|not verified|request-\d|_|unavailable|[0-9a-f]{8}-/i.test(m) ? "" : m));
@@ -313,7 +299,7 @@ function clean(r) {
     const v = +n.replace(/,/g, "");
     return v >= 1000 && v < 1e7 ? "$" + nf1.format(v / 1000) + "B" : m;
   });
-  s = s.replace(/(?<![\d.,$\w-])(\d{3})(?!\d|%|[.,]\d)/g, "$$$1M");   // bare USD millions, e.g. 833
+  s = s.replace(/(?<![\d.,$\w-])(\d{3})(?!\d|%|[.,]\d)/g, "$$$1M");
   s = s.replace(/^Analyst assumption[,.]\s*/i, "").replace(/^Zero placeholder,[^.]*\.\s*/i, "");
   s = s.replace(/\s{2,}/g, " ").replace(/\s+([.,;:])/g, "$1").trim();
   let first = (s.match(/^.*?[.!?](?=\s+[A-Z(]|$)/) || [s])[0];
@@ -321,14 +307,13 @@ function clean(r) {
   return first.charAt(0).toUpperCase() + first.slice(1);
 }
 
-/* Per-scenario model: the DCF schedule joined to its operating scenario. */
 const M = {};
 for (const k of SC) {
   const s = V.method_schedules.find(x => x.scenario_type === k);
   const op = V.operating_scenarios.find(x => x.scenario_type === k);
   const years = s.years.slice().sort((a, b) => a.fiscal_year - b.fiscal_year).map(y => {
     const r = op.resulting_years[String(y.fiscal_year)];
-    const nopat = y.cash_flow + r.capex;        // cash flow = after-tax operating profit - capex
+    const nopat = y.cash_flow + r.capex;
     return { fy: y.fiscal_year, rev: r.consolidated_revenue, op: r.consolidated_operating_income,
       margin: r.consolidated_operating_margin, tax: r.consolidated_operating_income - nopat, nopat,
       capex: r.capex, fcf: y.cash_flow, df: y.discount_factor, pv: y.present_value };
@@ -359,7 +344,6 @@ const STORY = {
   bull: `AI-driven ad gains keep growth at ${fPct(drv("bull", "foa_advertising_revenue_growth", 2028), 0)} in 2028 while capex rises only to ${fB(drv("bull", "capex_purchases_of_property_and_equipment", 2028))}.`
 };
 
-/* ================= shared HTML builders ================= */
 const scn = k => `<span class="scn sc-${k}"><i aria-hidden="true">${GLYPH[k]}</i>${NAME[k]}</span>`;
 const unv = `<span class="chip unv">not verified</span>`;
 
@@ -486,7 +470,6 @@ function segControl(group, initial, label) {
     `<button type="button" class="sc-${k}" data-seg="${group}" data-k="${k}" aria-pressed="${k === initial}"><i aria-hidden="true">${GLYPH[k]}</i>${NAME[k]}</button>`).join("")}</div>`;
 }
 
-/* ================= variant A: verdict first ================= */
 function variantA() {
   const p = "a";
   const cards = SC.map(k => { const m = M[k]; return `<div class="card sc-card sc-${k}">
@@ -526,7 +509,6 @@ function variantA() {
   <section class="blk" aria-label="Details">${assumptions(p, "base")}${evidence(p)}</section>`;
 }
 
-/* ================= variant B: scenario tabs ================= */
 function variantB() {
   const p = "b";
   const strip = `<div class="strip">
@@ -572,7 +554,6 @@ function variantB() {
   <section class="blk" aria-label="Details">${assumptions(p, "base")}${evidence(p)}</section>`;
 }
 
-/* ================= variant C: price path ================= */
 function variantC() {
   const p = "c";
   const retRows = SC.map(k => `<tr><th scope="row">${scn(k)}</th><td>${fPct(M[k].prob, 0)}</td><td>${fPS(M[k].anchor)}</td><td class="ret">${fRet(M[k].ret)}</td></tr>`).join("");
@@ -618,10 +599,9 @@ function variantC() {
   <section class="blk" aria-label="Details">${assumptions(p, "base")}${evidence(p)}</section>`;
 }
 
-/* ================= SVG charts (sized to their container) ================= */
 const NS = "http://www.w3.org/2000/svg";
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const tw = (s, px) => s.length * px * 0.56;   // rough text width for collision checks
+const tw = (s, px) => s.length * px * 0.56;
 
 function svgWrap(W, H, title, desc, body) {
   const id = "t" + Math.random().toString(36).slice(2, 8);
@@ -734,7 +714,6 @@ function drawWF(el, W, k) {
     `Present value of FY2026 to FY2028 cash flows ${fB(m.pvCF)}, plus present value of end-2028 value ${fB(s.terminal_present_value)}, equals enterprise value ${fB(m.ev)}. Less net debt adjustment ${fB(Math.abs(s.equity_bridge))} gives equity value ${fB(m.equity)}, or ${fPS(m.ps)} per share.`, b);
 }
 
-/* ================= wiring ================= */
 if (typeof document !== "undefined" && document.getElementById) {
   document.getElementById("v-a").innerHTML = variantA();
   document.getElementById("v-b").innerHTML = variantB();

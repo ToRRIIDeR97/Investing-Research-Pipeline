@@ -1,4 +1,3 @@
-// Independent provider checks: fallback boundaries (AC-4), scope (AC-3), the switch (AC-6), Claude-only (AC-1).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ProviderError } from "../../../src/lib/agent-harness/errors";
@@ -17,7 +16,6 @@ const schema = (field: string) => ({
 
 test("AC-4: a rejection naming an unsupported keyword is retried, not reported as a context limit", async () => {
   await scopedEnv(DIRECT_ENV, async () => {
-    // "maxLength" matches the context-limit pattern /context|token|length/ used for other 400s.
     const rejection = apiError("output_config.format.schema: For 'string' type, property 'maxLength' is not supported");
     await queuedFetch([[400, rejection], [200, OK]], async (sent) => {
       const outcome = await drain(getProvider("anthropic-direct").stream(request(CLAUDE, schema("v4_maxlength")), abort())).catch((error) => error);

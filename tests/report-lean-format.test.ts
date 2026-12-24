@@ -19,7 +19,6 @@ test("fitPacket returns a packet that fits unchanged, and shrinks a large one un
   assert.ok(size(big) > REPORT_PACKET_BYTES);
   const fitted = fitPacket(big);
   assert.ok(size(fitted) <= REPORT_PACKET_BYTES, `fitted to ${size(fitted)} bytes`);
-  // The 9 KB field goes first (8 KB cap); the rest of each artifact stays.
   assert.deepEqual((fitted.artifacts[0] as any).omitted_fields, ["schedule"]);
   assert.equal((fitted.artifacts[0] as any).content_json.status, "ok");
 });
@@ -32,7 +31,6 @@ test("fitPacket drops claim quotes, then claims, then the largest artifacts, and
   assert.ok(fitted.evidence_claims.every((claim: any) => !("quote" in claim)));
   assert.deepEqual(fitted.artifacts.map((a: any) => a.id), ["b"]);
   assert.deepEqual(fitted.omitted_artifacts, ["huge"]);
-  // A different claim key (the team-request packet's `evidence`).
   const team = fitPacket({ evidence: Array.from({ length: 400 }, (_, i) => ({ id: `e${i}`, quote: "q".repeat(400) })) }, undefined, "evidence") as any;
   assert.ok(team.evidence.every((claim: any) => !("quote" in claim)));
 });
@@ -45,7 +43,6 @@ test("sectionEvidence keeps claims the chapter's artifacts cite, then the best w
   assert.ok(picked.some(e => e.id === "ev-3"), "the claim an artifact cites");
   assert.ok(picked.some(e => e.id === "ev-59"));
   assert.deepEqual(picked.map(e => e.id), [...picked].sort((a, b) => Number(a.id.slice(3)) - Number(b.id.slice(3))).map(e => e.id));
-  // Fewer claims than the cap: all of them.
   assert.equal(sectionEvidence(evidence.slice(0, 3), section, []).length, 3);
 });
 
@@ -97,8 +94,6 @@ test("valuationCheck flags SoFi 0c9a2731's valuation and passes a plausible one"
   const fine = [{ case: "bear", explicit_cash_flow_sum: 900, tv_share_of_ev: 0.6 }, { case: "base", explicit_cash_flow_sum: 1200, tv_share_of_ev: 0.7 },
     { case: "bull", explicit_cash_flow_sum: 1500, tv_share_of_ev: 0.75 }];
   assert.deepEqual(valuationCheck(fine, 18, 14.28), { status: "pass", reasons: [] });
-  // A bank earning below its cost of equity has negative excess returns in every case; on the excess-return method that
-  // is a finding, not a model error, so it alone does not flag the valuation.
   const bank = ["bear", "base", "bull"].map(c => ({ case: c, method: "residual_income", explicit_cash_flow_sum: -120, tv_share_of_ev: 0.1 }));
   assert.deepEqual(valuationCheck(bank, 6.5, 12.86), { status: "pass", reasons: [] });
 });
@@ -140,9 +135,6 @@ test("while code sends the valuation back, the round asks its owner nothing else
   assert.deepEqual(withoutReworkedOwners(asked, []), asked);
 });
 
-// pipeline-simplification: owner answers never rerun a stage, so limitReruns and rerunRoots are gone (was: an owner's
-// requires_rerun reran its stage once per run, then became "Not rerun: ... was already rerun"). A stored owner flag is
-// dropped with its status and text kept; only code's rework reruns, and a declined one becomes unavailable.
 test("owner answers never rerun a stage; a declined rework becomes an open question (SoFi 7c70364e's loop)", () => {
   const base = { material: true, needs_sources: false, source_role: "regulatory_filing" as const };
   const ref = { evidence_ids: [], artifact_ids: ["a1"] };

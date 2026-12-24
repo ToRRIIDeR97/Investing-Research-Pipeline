@@ -170,7 +170,6 @@ test("Claude requests cache the instructions and the repeatable prompt, with a c
       assert.deepEqual(calls[0].body.system, [{ type: "text", text: "rules", cache_control: marker }]);
       assert.deepEqual(calls[0].body.messages[0].content, [{ type: "text", text: "packet", cache_control: marker }]);
       assert.equal("cache_control" in calls[0].body, false, "no top-level automatic breakpoint");
-      // A repair resends the packet as an identical cached block and appends its instructions uncached.
       await send({ prompt: "packet\n\nREPAIR TASK", cacheablePromptChars: 6 });
       assert.deepEqual(calls[1].body.messages[0].content, [{ type: "text", text: "packet", cache_control: marker }, { type: "text", text: "\n\nREPAIR TASK" }]);
       await send({ prompt: "volatile", cacheablePromptChars: 0 });
@@ -193,7 +192,6 @@ test("Claude requests cache the instructions and the repeatable prompt, with a c
     await withFetch(() => anthropicStream({ input_tokens: 10, cache_creation_input_tokens: 990, cache_creation: { ephemeral_1h_input_tokens: 990 } }), async () => {
       const provider = new AnthropicCompatibleProvider({ baseUrl: "https://api.anthropic.com/v1", apiKey: "k", allowedHosts: ["api.anthropic.com"] });
       const usage = usageOf(await collect(provider.stream({ model: "claude-haiku-5-5", prompt: "packet" }, new AbortController().signal)));
-      // 10 uncached at $0.10/M, 990 written at 2x ($0.20/M), 3 output at $0.50/M.
       assert.ok(Math.abs(usage.costUsd - (10 * 0.1 + 990 * 0.2 + 3 * 0.5) / 1_000_000) <= 1e-6, JSON.stringify(usage));
       assert.ok(usage.costUsd > calculateCost("claude-haiku-5-5", 1_000, 3, { cacheWriteTokens: 990 }));
     });

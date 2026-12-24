@@ -6,11 +6,6 @@ import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 import { valuationFinancialInputs } from "../valuation/financial-inputs";
 import { buildScenarioStatements, forecastHorizon, forecastYears, historyRatios, operatingModelFirstYear, validateScenarioDriverCoverage } from "../valuation/engine";
 
-/**
- * Post-processing text about the copied reinvestment_model. It states the values actually copied;
- * the zero-capex placeholder sentence appears only when there is no capex forecast, and an empty
- * working-capital forecast keeps the model's own text and is recorded as a source gap.
- */
 export function reinvestmentNotes(reinvestment: { capex_forecast?: unknown; working_capital_forecast: number[]; units?: string }) {
   const units = reinvestment.units || "USD millions";
   const capex = (Array.isArray(reinvestment.capex_forecast) ? reinvestment.capex_forecast : []).map(Number);
@@ -44,7 +39,6 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
     const forecastArtifacts = Object.fromEntries(
       upstreamRows.map((row) => [String(row.artifact_type), row.content_json])
     ) as Record<string, any>;
-    // The horizon starts after the latest captured fiscal year; code builds each year's statements from the drivers.
     const [statementSet] = await sql`
       SELECT content_json->'observations' AS observations, content_json ? 'quarter_coverage' AS foreign_issuer FROM research_artifacts
       WHERE research_run_id = ${ctx.runId} AND artifact_type = 'financial_statement_set' AND status IN ('validated', 'accepted')
@@ -179,7 +173,6 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
       ];
     }
 
-    // Persist generated sub-artifacts
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
     const subKeys = OPERATING_SCENARIOS_CONTRACT.requiredKeys;

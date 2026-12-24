@@ -1,7 +1,3 @@
-// Storage compaction. Dry run by default: prints how many source files would be gzipped and the bytes involved.
-//   npx tsx scripts/storage-compact.ts [--storage <dir>] [--min-age-days 7] [--apply]
-// Rows keep their plain storage_path and file_hash; readers fall back to <path>.gz (src/lib/storage/stored-file.ts).
-// See docs/operations.md.
 import { join, resolve } from "path";
 import { applyCompaction, planCompaction } from "../src/lib/maintenance/storage-compact";
 

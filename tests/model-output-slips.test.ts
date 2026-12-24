@@ -6,7 +6,6 @@ import { resolveTable } from "../src/lib/research/reporting/tables";
 test("a single-artifact answer missing its wrapper key is wrapped instead of sent to repair", () => {
   const artifact = { artifact_type: "operating_scenario_set", probability_base: 0.5, scenarios: [] };
   assert.deepEqual(parseStructuredOutput(JSON.stringify(artifact), ["operating_scenario_set"]), { operating_scenario_set: artifact });
-  // Only a matching artifact_type is wrapped; anything else still fails as before.
   assert.throws(() => parseStructuredOutput(JSON.stringify({ artifact_type: "other", x: 1 }), ["operating_scenario_set"]), /missing required keys/);
   assert.throws(() => parseStructuredOutput(JSON.stringify(artifact), ["operating_scenario_set", "notes"]), /missing required keys/);
 });
@@ -14,11 +13,8 @@ test("a single-artifact answer missing its wrapper key is wrapped instead of sen
 test("a fence inside a JSON string is not taken for the answer", () => {
   const report = { report: "Summary\n\n```json\n{\"x\":1}\n```\n\nCode:\n```python\nprint(1)\n```" };
   assert.deepEqual(parseStructuredOutput(JSON.stringify(report), ["report"]), report);
-  // A fence that wraps the whole output is unwrapped, even when the answer holds fences of its own.
   assert.deepEqual(parseStructuredOutput("```json\n" + JSON.stringify(report) + "\n```", ["report"]), report);
-  // Prose around a fenced answer still parses.
   assert.deepEqual(parseStructuredOutput('Here it is:\n```json\n{"report":"ok"}\n```\nDone.', ["report"]), { report: "ok" });
-  // Prose that holds a stray object still falls back to the first fence.
   assert.deepEqual(parseStructuredOutput('Example {"a":1}\n```json\n{"b":2}\n```'), { b: 2 });
 });
 

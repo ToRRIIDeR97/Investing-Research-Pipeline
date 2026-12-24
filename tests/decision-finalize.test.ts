@@ -78,7 +78,6 @@ describe("decision finalize step", () => {
     assert.deepEqual(adjustments, { dropped_citation_ids: [], moved_catalysts: [{ catalyst_name: "Ad demand", reason: "business_driver_only" }], moved_risks: [] });
     assert.deepEqual(output.decision_record.adjustments, adjustments);
 
-    // A malformed pre-filled field is not the model's to get right, so it never fails validation.
     const malformed = { ...raw, decision_record: { ...raw.decision_record, adjustments: "none" } };
     assert.deepEqual(decisionOutputFormat(inputs()).validate!(malformed), []);
   });
@@ -89,7 +88,6 @@ describe("decision finalize step", () => {
     const matrix = output.expected_return_matrix;
     assert.equal(matrix.status, "unavailable");
     assert.deepEqual([matrix.bear_return, matrix.base_return, matrix.bull_return, matrix.probability_weighted_return], [null, null, null, null]);
-    // no_rerating_return is code-owned (valuation cross_checks); the model's 0.03 is replaced by the input, here absent.
     assert.deepEqual([matrix.no_rerating_return, matrix.weak_stock_outcome, matrix.permanent_loss_limit], [null, -0.1, -0.3]);
     const coded = finalizeDecisionOutput(answer(), inputs({ dilutionCovered: false, noReratingReturn: 0.46 })).output.expected_return_matrix;
     assert.equal(coded.no_rerating_return, 0.46);
@@ -100,12 +98,10 @@ describe("decision finalize step", () => {
   });
 
   it("compares listed ADS shares with the ordinary reported count through the depositary ratio (#100)", () => {
-    // 8 ordinary shares per ADS: 125 million ADS cover 1,000 million reported ordinary shares.
     assert.equal(dilutionCovered({ listedSharesMillions: 125, depositaryRatio: 8, reportedDilutedShares: 1e9 }), true);
     assert.equal(dilutionCovered({ listedSharesMillions: 125, depositaryRatio: null, reportedDilutedShares: 1e9 }), false);
     assert.equal(dilutionCovered({ listedSharesMillions: 1000, reportedDilutedShares: 1e9 }), true);
     assert.equal(dilutionCovered({ listedSharesMillions: 999, reportedDilutedShares: 1e9 }), false);
-    // Without a reported count there is nothing to check against: returns stay unavailable.
     assert.equal(dilutionCovered({ listedSharesMillions: 125, depositaryRatio: 8, reportedDilutedShares: Number.NaN }), false);
   });
 

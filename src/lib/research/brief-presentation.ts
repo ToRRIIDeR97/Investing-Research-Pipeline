@@ -6,7 +6,6 @@ interface BriefRun {
   stages?: { stage_key: string; status: string }[];
 }
 
-/** Display the persisted gate, never infer an approval from generated prose. */
 export function researchBriefAction(run: BriefRun | null, assetId: string) {
   const pipelineHref = `/assets/${assetId}/run${run ? `?run=${encodeURIComponent(run.id)}` : ""}`;
   if (!run) return { label: "Not started", tone: "neutral", action: "Start research", href: pipelineHref };
@@ -20,7 +19,6 @@ export function researchBriefAction(run: BriefRun | null, assetId: string) {
     }
     return { label: "Needs your decision", tone: "pending", action: "Run details", href: pipelineHref };
   }
-  // The one status vocabulary (run-status.ts), shared with the asset cards and Home.
   return {
     label: runStatusWord(run.status, run.stages?.find((stage) => stage.status === "waiting_for_human")?.stage_key),
     tone: ["completed", "approved"].includes(run.status) ? "complete" : run.status === "failed" ? "error" : ["needs_more_work", "running", "queued", "pending", "planning"].includes(run.status) ? run.status : "neutral",

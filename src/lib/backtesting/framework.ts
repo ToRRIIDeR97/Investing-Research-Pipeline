@@ -59,7 +59,6 @@ export interface MarketDataset {
   asset: PriceBar[];
   benchmarks: Record<string, PriceBar[]>;
   primaryBenchmark: string;
-  /** null when the asset's sector has no benchmark: the sector-derived indicators are then not usable. */
   sectorBenchmark: string | null;
   broadBenchmark: string;
   source: "yahoo" | "synthetic_fixture";
@@ -132,10 +131,8 @@ export interface FrameworkBacktestResult {
   }>;
 }
 
-/** Indicators computed from the sector benchmark series. */
 export const SECTOR_INDICATOR_KEYS = ["sector_relative_strength", "commodity_or_input_trend"];
 
-/** Below this many aligned trading days the backtest is withheld rather than run. */
 export class InsufficientBacktestHistory extends Error {}
 
 export const INDICATOR_CATALOG: IndicatorDefinition[] = [
@@ -157,7 +154,6 @@ export const INDICATOR_CATALOG: IndicatorDefinition[] = [
   cautiousIndicator("asset_specific_external_signal", "Asset-specific external proxy", "Asset-specific external source indicators", "Volume-confirmed relative strength can proxy for external sponsorship.", "signed 63-session volume balance plus relative strength", "Replace with a real asset-specific point-in-time external dataset."),
 ];
 
-/** The catalog for one asset: without a sector benchmark the sector-derived indicators are marked not usable. */
 export function indicatorCatalog(sectorBenchmark: string | null): IndicatorDefinition[] {
   if (sectorBenchmark) return INDICATOR_CATALOG;
   return INDICATOR_CATALOG.map((item) => SECTOR_INDICATOR_KEYS.includes(item.key) ? {
@@ -332,13 +328,10 @@ export function runFrameworkBacktest(
     const drawdown = drawdownSeries(equity);
     const full = performanceSummary(strategyReturns, positions, normalized.dates);
     const inSample = performanceSummary(strategyReturns.slice(0, splitIndex), positions.slice(0, splitIndex), normalized.dates.slice(0, splitIndex));
-    // A position already open at the split is carried in, not a new out-of-sample trade.
     const outOfSample = performanceSummary(strategyReturns.slice(splitIndex), positions.slice(splitIndex), normalized.dates.slice(splitIndex), positions[splitIndex - 1]);
     const benchmarkOos = performanceSummary(assetReturns.slice(splitIndex), assetReturns.slice(splitIndex).map(() => 1), normalized.dates.slice(splitIndex));
     const benchmarkRelative = full.total_return - buyHold.total_return;
     const oosExcess = outOfSample.total_return - benchmarkOos.total_return;
-    // The score, and so the ranking, uses the in-sample period only; the out-of-sample period stays held
-    // out and is checked after selection in the status rules below.
     const inSampleRelative = inSample.total_return - buyHoldInSample.total_return;
     let penalty = 0;
     if (inSample.max_drawdown < -0.4) penalty += 0.15;
@@ -355,7 +348,6 @@ export function runFrameworkBacktest(
       0.05 -
       penalty;
     const status =
-      // Rejection is part of selection, so it uses in-sample data only, like the score.
       inSample.max_drawdown < -0.5 || inSample.number_of_trades < 2 || finalScore < 0 ? "Rejected" :
       finalScore >= 0.65 && outOfSample.total_return > 0 ? "Robust" :
       finalScore >= 0.35 ? "Promising" :
@@ -460,10 +452,6 @@ type NormalizedDataset = {
   broadBenchmark: string;
 };
 
-/**
- * One price basis per series: adjusted closes when every bar has one, otherwise raw closes. Mixing
- * the two in one series would turn a dividend or split adjustment into a fake return.
- */
 function closeSeries(bars: PriceBar[]): Map<string, number> {
   const adjusted = bars.length > 0 && bars.every((bar) => bar.adjusted_close != null && Number.isFinite(Number(bar.adjusted_close)));
   return new Map(bars.map((bar) => [dateKey(bar.trading_date), Number(adjusted ? bar.adjusted_close : bar.close)]));
@@ -528,7 +516,6 @@ function buildIndicators(dataset: NormalizedDataset): Record<string, Array<numbe
     macro_industry_signal: map3(
       broad.map((value, i) => broadMa[i] == null ? null : value / broadMa[i]! - 1),
       primary63,
-      // Without a sector series this falls back to growth-market leadership, as before.
       map2(sector63 ?? primary63, broad63, (sectorReturn, broadReturn) => sectorReturn - broadReturn),
       (trend, primaryReturn, sectorRelative) => (trend + primaryReturn + sectorRelative) / 3
     ),
@@ -551,7 +538,6 @@ function buildSignal(indicators: Record<string, Array<number | null>>, combinati
   });
 }
 
-/** Exported for tests. */
 export function performanceSummary(stream: number[], positions: number[], dates: string[], priorPosition = 0): PerformanceMetrics {
   if (!stream.length) return emptyMetrics();
   const equity = cumulativeEquity(stream);
@@ -560,7 +546,6 @@ export function performanceSummary(stream: number[], positions: number[], dates:
   const cagr = Math.pow(Math.max(equity[equity.length - 1], 1e-9), 1 / years) - 1;
   const volatility = standardDeviation(stream) * Math.sqrt(252);
   const avg = mean(stream);
-  // Downside deviation: root mean square of min(r, 0) over every observation.
   const downsideVol = Math.sqrt(mean(stream.map((value) => Math.min(value, 0) ** 2))) * Math.sqrt(252);
   const sharpe = volatility ? avg * 252 / volatility : 0;
   const sortino = downsideVol ? avg * 252 / downsideVol : 0;
@@ -687,7 +672,6 @@ function cumulativeEquity(stream: number[]): number[] {
   });
 }
 
-/** Drawdown from the running high, starting at the initial capital (1), so a first-day loss counts. */
 function drawdownSeries(equity: number[]): number[] {
   let high = 1;
   return equity.map((value) => {

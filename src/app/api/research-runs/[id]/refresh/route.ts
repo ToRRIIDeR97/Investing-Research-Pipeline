@@ -14,11 +14,6 @@ const refreshSchema = z.object({
   market_data_cutoff_at: z.string().datetime().optional(),
 });
 
-/**
- * Refresh a run: a new run of the same asset and, by default, the same run type, linked to the original
- * through prior_run_id so it starts from the original's prior_research and reports what changed.
- * It is created pending; queuing it (and spending money) stays a separate, explicit request.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

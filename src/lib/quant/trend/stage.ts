@@ -1,8 +1,3 @@
-/**
- * Weinstein stage analysis, ported from Pragma's `pragtrend.py:compute_stage`: the 30-week (150-day) average, its
- * slope over the last 40 trading days, price against it, and consecutive weeks in the same stage. `stageHistory`
- * (not in Pragma) classifies each of the last 52 weekly closes the same way, for the stage strip.
- */
 export type Bar = { day: string; close: number; volume?: number | null };
 export type StageName = "STAGE_1_BASE" | "STAGE_2_ADVANCE" | "STAGE_3_TOP" | "STAGE_4_DECLINE" | "UNKNOWN";
 export type StageAnalysis = {
@@ -41,7 +36,6 @@ function rollingMean(values: number[], window: number): (number | null)[] {
   return out;
 }
 
-/** pandas resample("W-FRI").last(): the last close of each Monday–Friday week, keyed by that Friday. */
 export function weeklyCloses(bars: Bar[]): { week: string; close: number }[] {
   const byWeek = new Map<string, number>();
   for (const b of bars) {
@@ -89,7 +83,6 @@ export function computeStage(bars: Bar[]): StageAnalysis | null {
   };
 }
 
-/** The stage of each of the last 52 weeks (weekly close, 30-week average, its 8-week slope), oldest first. */
 export function stageHistory(bars: Bar[]): { week: string; stage: StageName; stage_number: number }[] {
   const weekly = weeklyCloses(bars);
   const sma = rollingMean(weekly.map((w) => w.close), 30);

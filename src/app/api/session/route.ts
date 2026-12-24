@@ -3,9 +3,6 @@ import { apiToken, configuredHosts, recordSignIn, SESSION_COOKIE, signInRetryAft
 
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
-// Secure over HTTPS, or behind a TLS proxy that sends `X-Forwarded-Proto: https`. The header is
-// trusted only for a Host listed in RESEARCH_APP_ALLOWED_HOSTS, since a local client can send it.
-// `next start` also derives nextUrl.protocol from that header, so when it is present it decides.
 function servedOverHttps(request: NextRequest): boolean {
   const forwarded = request.headers.get("x-forwarded-proto");
   if (!forwarded) return request.nextUrl.protocol === "https:";
@@ -19,12 +16,9 @@ function servedOverHttps(request: NextRequest): boolean {
   return configuredHosts().includes(hostname);
 }
 
-// Exchanges RESEARCH_OS_API_TOKEN for an HttpOnly session cookie (#8). The request proxy lets this path
-// through without a token but still applies its Host and same-origin checks.
 export async function POST(request: NextRequest) {
   const token = apiToken();
   if (!token) return NextResponse.json({ authenticated: true, required: false });
-  // Checked before the token is compared, so a locked-out guess learns nothing.
   const waitMs = signInRetryAfterMs();
   if (waitMs > 0) {
     const seconds = Math.ceil(waitMs / 1000);

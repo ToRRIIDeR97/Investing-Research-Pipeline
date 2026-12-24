@@ -1,4 +1,3 @@
-// Fixes for issues seen in the paid MELI (d6f3fbee) and SoFi (dd02bb41) runs of 2026-10-02.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -29,7 +28,6 @@ class Scripted implements ModelProvider {
   }
 }
 
-/** A response that spends the whole output limit on reasoning and writes nothing. */
 const reasoningOnly = (request: ModelRequest): ModelEvent[] => [
   { type: "response.started" },
   { type: "reasoning.delta", text: "thinking..." },
@@ -61,7 +59,6 @@ test("output-limit escalation stops at RESEARCH_MAX_OUTPUT_TOKENS_CEILING", asyn
     const provider = new Scripted(request => reasoningOnly(request));
     await assert.rejects(() => runResearchAgent({ agentName: "asset-classifier", title: "ceiling", taskPacket: {}, provider,
       policy: { maxAttempts: 3, maxOutputTokens: 1_000, retryBaseDelayMs: 1 } }));
-    // A third attempt at 1,500 would repeat the second request, so escalation stops there.
     assert.deepEqual(provider.requests.map(r => r.maxTokens), [1_000, 1_500]);
   } finally {
     if (prior === undefined) delete process.env.RESEARCH_MAX_OUTPUT_TOKENS_CEILING;

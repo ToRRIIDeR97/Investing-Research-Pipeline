@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
+import { plainLabel } from "@/lib/research/reporting/plain-english";
+import { plainProse, stopReason, testName } from "@/lib/research/reporting/display";
 import { AssetHero } from "@/components/company/company";
 import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
@@ -153,11 +155,10 @@ interface TimelineEvent {
   status: string;
 }
 
-// The run page lists at most this many agent traces and model calls, newest first (#130).
 const THEATER_ROW_LIMIT = 200;
 
 function humanize(value: string | null | undefined) {
-  return value ? value.replace(/_/g, " ") : "unknown";
+  return value ? plainLabel(value) : "Not known";
 }
 
 function formatMoney(value: string | number | null | undefined) {
@@ -186,7 +187,7 @@ function buildTimeline(
       time: stage.completed_at || stage.started_at || progress?.createdAt || new Date().toISOString(),
       type: "stage",
       title: stageLabel(stage.key),
-      detail: stage.failure_reason || `Stage is ${stage.status}`,
+      detail: stage.failure_reason ? plainProse(stage.failure_reason) : humanize(stage.status),
       status: stage.status,
     });
   }
@@ -197,7 +198,7 @@ function buildTimeline(
       time: task.completed_at || task.started_at || progress?.createdAt || new Date().toISOString(),
       type: "task",
       title: task.agent_name || humanize(task.task_type),
-      detail: task.failure_reason || humanize(task.task_key),
+      detail: task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key),
       status: task.status,
     });
   }
@@ -240,8 +241,8 @@ function buildTimeline(
       id: `backtest-${backtest.id}`,
       time: backtest.created_at,
       type: "backtest",
-      title: backtest.strategy_name || `${backtest.symbol} backtest`,
-      detail: backtest.error_message || backtest.strategy_prompt,
+      title: testName(backtest.strategy_name),
+      detail: plainProse(backtest.error_message || backtest.strategy_prompt),
       status: backtest.status,
     });
   }
@@ -263,24 +264,20 @@ function buildTimeline(
     .slice(0, 36);
 }
 
-/** Readable stage name, e.g. "Asset identity". */
 function stageLabel(key: string) {
   const name = STAGE_CONFIG_MAP[key]?.name ?? humanize(key);
   return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 }
 
-/** The run's state in the one status vocabulary (run-status.ts). */
 function RunStatusTag({ status, waiting }: { status: string; waiting?: string | null }) {
   const word = runStatusWord(status, waiting);
   return <Tag tone={statusTone(word)}>{word}</Tag>;
 }
 
-/** A stage, task, job or check state as a neutral pill; colour only on its dot. */
 function StatusBadge({ status }: { status: string }) {
   return <Tag tone={stateTone(status)}>{humanize(status).replace(/^./, (letter) => letter.toUpperCase())}</Tag>;
 }
 
-/** Forecast horizon set at the plan gate (3-10 years); sent with the approval. */
 function ForecastYearsField({ value, onChange, disabled }: { value: number; onChange: (years: number) => void; disabled: boolean }) {
   return <label className={ui.field}>Forecast years<input type="number" min={3} max={10} step={1} value={value} disabled={disabled}
     onChange={(event) => onChange(Math.max(3, Math.min(10, Math.round(Number(event.target.value) || 5))))} /></label>;
@@ -292,18 +289,18 @@ function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
   return <>
     <div className={ui.tileBody}><p className={ui.lead}>{plan.research_question || "No research question recorded."}</p></div>
     <dl className={`${ui.metadata} px-[22px]`}>
-      <div><dt>Budget</dt><dd>{plan.budget?.limit_usd != null ? `$${plan.budget.limit_usd}` : "Not set"}</dd></div>
+      <div><dt>Spending cap</dt><dd>{plan.budget?.limit_usd != null ? `$${plan.budget.limit_usd}` : "Not set"}</dd></div>
       <div><dt>Forecast years</dt><dd>{plan.forecast_years ?? "Not set"}</dd></div>
-      <div><dt>Profile</dt><dd>{[...list(plan.composed_archetypes), ...list(plan.overlays)].map(humanize).join(" · ") || "Not set"}</dd></div>
-      <div><dt>Source cutoff</dt><dd>{plan.cutoffs?.source_cutoff_at ? new Date(plan.cutoffs.source_cutoff_at).toLocaleString() : "Not set"}</dd></div>
-      <div><dt>Market cutoff</dt><dd>{plan.cutoffs?.market_data_cutoff_at ? new Date(plan.cutoffs.market_data_cutoff_at).toLocaleString() : "Not set"}</dd></div>
+      <div><dt>Kind of business</dt><dd>{[...list(plan.composed_archetypes), ...list(plan.overlays)].map(humanize).join(" · ") || "Not set"}</dd></div>
+      <div><dt>Sources up to</dt><dd>{plan.cutoffs?.source_cutoff_at ? new Date(plan.cutoffs.source_cutoff_at).toLocaleString() : "Not set"}</dd></div>
+      <div><dt>Prices up to</dt><dd>{plan.cutoffs?.market_data_cutoff_at ? new Date(plan.cutoffs.market_data_cutoff_at).toLocaleString() : "Not set"}</dd></div>
     </dl>
     <div className="mt-3">
     {[
       ["Valuation methods", list(plan.valuation_methods).map((item) => `${humanize(item.method || item.method_key)}: ${item.allowed === false ? "excluded" : "included"}`)],
-      ["Source requirements", list(plan.required_source_roles).map((item) => `${humanize(item.role)}: ${item.required === false ? "optional" : "required"}`)],
-      ["Analysis modules", list(plan.required_analysis_modules).map((item) => `${humanize(item.artifact_type)}: ${item.required === false ? "optional" : "required"}`)],
-      ["Planned stages", list(plan.applicable_stages).map((item) => `${item.order}. ${item.name || humanize(item.key)}`)],
+      ["Sources needed", list(plan.required_source_roles).map((item) => `${humanize(item.role)}: ${item.required === false ? "optional" : "required"}`)],
+      ["What gets analysed", list(plan.required_analysis_modules).map((item) => `${humanize(item.artifact_type)}: ${item.required === false ? "optional" : "required"}`)],
+      ["Steps", list(plan.applicable_stages).map((item) => `${item.order}. ${item.name || humanize(item.key)}`)],
     ].map(([title, values]) => <details key={String(title)} className={styles.fold}><summary>{title}<span className={ui.muted}>{(values as string[]).length}</span></summary><ul>{(values as string[]).map((value, index) => <li key={index}>{value}</li>)}</ul></details>)}
     </div>
   </>;
@@ -327,11 +324,11 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
   const blockers = quality?.missingCoverage.filter((item) => item.requiredForCompletion) || [];
   const events = buildTimeline(progress, theater, messages);
   return <>
-    <Card flush className={ui.s8} title="Pipeline" action={<span className={styles.count}>{completed} of {progress.stages.length}</span>}>
+    <Card flush className={ui.s8} title="Steps" action={<span className={styles.count}>{completed} of {progress.stages.length}</span>}>
       <div className={styles.inset}>
         <progress className={ui.progress} max={progress.stages.length || 1} value={completed} aria-label="Research progress" />
         {running.length > 0 && <p className={ui.muted}>Now: {running.map((stage) => `${stageLabel(stage.key)} (${humanize(stage.status)})`).join(" · ")}</p>}
-        {progress.latestJob?.failure_reason && <p className={ui.error} role="alert">{progress.latestJob.failure_reason}</p>}
+        {progress.latestJob?.failure_reason && <p className={ui.error} role="alert">{plainProse(progress.latestJob.failure_reason)}</p>}
         {!progress.workerHealthy && progress.latestJob?.status === "queued" && <p className={ui.notice}>Waiting for an available worker.</p>}
       </div>
       <ol className={styles.stages}>
@@ -346,7 +343,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
         <dt>Run</dt><dd className={ui.mono}>{progress.runId.slice(0, 8)}</dd>
         <dt>Created</dt><dd>{progress.createdAt ? new Date(progress.createdAt).toLocaleString() : "Not set"}</dd>
         <dt>Job</dt><dd>{humanize(progress.latestJob?.status)}</dd>
-        <dt>Market data cutoff</dt><dd>{progress.marketDataCutoffAt ? new Date(progress.marketDataCutoffAt).toLocaleDateString() : "Not set"}</dd>
+        <dt>Use prices up to</dt><dd>{progress.marketDataCutoffAt ? new Date(progress.marketDataCutoffAt).toLocaleDateString() : "Not set"}</dd>
         <dt>Cost</dt><dd>{formatMoney(progress.totalCost)}{progress.budgetLimit != null ? ` of $${progress.budgetLimit}` : ""}</dd>
         <dt>Model calls</dt><dd>{theater.modelCalls.length}</dd>
         <dt>Sources</dt><dd>{progress.sourceCount}</dd>
@@ -366,7 +363,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       <div className={styles.scroll}>
         {events.length ? events.map((event) => <div key={event.id} className={ui.row}><div><div className={ui.rowTitle}>{event.title}</div><p className={ui.rowMeta}>{event.detail} · {formatTime(event.time)}</p></div><StatusBadge status={event.status} /></div>) : <p className={ui.empty}>No activity yet.</p>}
       </div>
-      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason || humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
+      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
     </Card>
     {progress.sourceCoverage && <SourceCoverageCard coverage={progress.sourceCoverage} />}
     <Card flush className={ui.s12} title="Model calls" action={<span className={styles.count}>{theater.modelCalls.length}</span>}>
@@ -396,7 +393,6 @@ export default function RunResearchPage() {
   const [runId, setRunId] = useState<string | null>(null);
   const activeRunRef = useRef<string | null>(null);
   const progressRequest = useRef(0);
-  // The run and key the quality gates on screen were evaluated for (qualityNeedsRefresh).
   const qualityShown = useRef<{ runId: string; key: string; at: number } | null>(null);
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const [quality, setQuality] = useState<ResearchQuality | null>(null);
@@ -420,7 +416,6 @@ export default function RunResearchPage() {
   const [feedAll, setFeedAll] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Typical cost and time of past runs by run type, for the start form and the plan decision. Read-only.
   useEffect(() => {
     fetch("/api/research-runs/estimates").then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((data) => setEstimates(data && typeof data === "object" ? data : {})).catch(() => setEstimatesFailed(true));
@@ -477,8 +472,6 @@ export default function RunResearchPage() {
     loadAssetContext();
   }, [assetId]);
 
-  // Poll only while the run or its job is active, one request at a time and not while the tab is hidden.
-  // Approving the plan, a re-run decision and a run start all refresh progress, which re-arms polling for the queued job.
   const runLive = runProgressIsLive(progress?.status, progress?.latestJob?.status);
   useEffect(() => {
     if (!runId || phase !== "pipeline" || !runLive) return;
@@ -507,7 +500,6 @@ export default function RunResearchPage() {
     ]);
 
     try {
-      // Create the research run
       const res = await fetch(`/api/assets/${assetId}/research-runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -543,7 +535,6 @@ export default function RunResearchPage() {
         },
       ]);
 
-      // Fetch initial progress
       fetchProgress(run.id);
     } catch (error) {
       setMessages((prev) => [
@@ -639,11 +630,9 @@ export default function RunResearchPage() {
   }
 
   async function fetchProgress(id: string) {
-    // A slower, older response must not overwrite a newer one (for example a poll that started before an approval).
     const request = ++progressRequest.current;
     const current = () => activeRunRef.current === id && progressRequest.current === request;
     try {
-      // The run route also returns the latest job and worker health, so /jobs is not polled.
       const [runRes, sourcesRes, tracesRes, modelCallsRes, backtestsRes] =
         await Promise.all([
           fetch(`/api/research-runs/${id}`),
@@ -659,14 +648,12 @@ export default function RunResearchPage() {
       const traceRows = listRows<AgentTrace>(tracesRes.ok ? await tracesRes.json() : []);
       const modelCallRows = listRows<ModelCall>(modelCallsRes.ok ? await modelCallsRes.json() : []);
       const backtestRows = listRows<BacktestRun>(backtestsRes.ok ? await backtestsRes.json() : []);
-      // The gates are about twenty queries; they are re-evaluated only when the run has moved (or every 30 s).
       const qualityKey = qualityRefreshKey(data, { sources: sourceRows.length,
         modelCalls: modelCallRows.length, backtests: backtestRows.length });
       const lastQuality = qualityShown.current?.runId === id ? qualityShown.current : null;
       const qualityRes = qualityNeedsRefresh(lastQuality, qualityKey) ? await fetch(`/api/research-runs/${id}/quality`) : null;
       const qualityData = qualityRes?.ok ? await qualityRes.json() : undefined;
       const planWaiting = data.stages?.some((stage: any) => stage.stage_key === "research_plan" && stage.status === "waiting_for_human");
-      // The page shows only the research plan, and only while it waits for approval.
       const planRes = planWaiting ? await fetch(`/api/research-runs/${id}/artifacts?type=research_plan`) : null;
       const artifactsData = planRes?.ok ? await planRes.json() : { artifacts: [] };
       if (!current()) return;
@@ -726,7 +713,6 @@ export default function RunResearchPage() {
         backtests: backtestRows,
       });
       if (qualityRes) {
-        // A failed evaluation clears the panel and is retried on the next poll.
         setQuality(qualityData ?? null);
         qualityShown.current = qualityData ? { runId: id, key: qualityKey, at: Date.now() } : null;
       }
@@ -770,7 +756,6 @@ export default function RunResearchPage() {
           content: `File uploaded successfully: ${doc.title || file.name} (${doc.id})`,
         },
       ]);
-      // Refresh progress to pick up updated source count
       fetchProgress(runId);
     } catch (error: any) {
       setMessages((prev) => [
@@ -871,25 +856,24 @@ export default function RunResearchPage() {
   const finalReviewWaiting = progress?.stages.some((stage) => stage.key === "human_review" && stage.status === "waiting_for_human");
   const lastMessage = messages[messages.length - 1];
   const startNew = () => { activeRunRef.current = null; window.history.replaceState(null, "", `/assets/${assetId}/run?new=1`); setRunId(null); setProgress(null); setQuality(null); qualityShown.current = null; setResearchPlan(null); setPhase("intake"); setMessages([]); setTheater({ sources: [], traces: [], modelCalls: [], backtests: [] }); setLoadError(""); };
-  // Where the person is in the guided flow (Company, Question, Plan, Research, Review).
   const step = phase === "intake" ? 1 : phase === "plan" ? 2 : flowStep({ hasRun: !!runId, status: progress?.status, stages: progress?.stages ?? [] }).index;
   const stagesDone = progress?.stages.filter((stage) => stage.status === "completed" || stage.status === "skipped").length ?? 0;
   const stopped = !!progress && ["failed", "cancelled", "needs_more_work"].includes(progress.status);
   const decided = !!progress && ["completed", "approved"].includes(progress.status);
   const now = progress ? runNow(progress.stages) : null;
   const feed = progress ? runFeed(progress.stages) : [];
-  const advancedSummary = [budgetLimitUsd ? `Cap $${budgetLimitUsd}` : "No cost cap", sourceCutoffAt || marketDataCutoffAt ? "custom cutoffs" : "sources and prices up to now"].join(" · ");
+  const advancedSummary = [budgetLimitUsd ? `Cap $${budgetLimitUsd}` : "No spending cap", sourceCutoffAt || marketDataCutoffAt ? "custom dates" : "sources and prices up to now"].join(" · ");
   const planRunType = String(researchPlan?.run_type || runType);
 
   return <div className={`${ui.page} ${ui.withBack}`}>
-    <Link href={`/assets/${assetId}/view${runId ? `?run=${runId}` : ""}`} className={ui.back}><ArrowLeft size={14} />Research brief</Link>
+    <Link href={`/assets/${assetId}/view${runId ? `?run=${runId}` : ""}`} className={ui.back}><ArrowLeft size={14} />{assetName || "Back"}</Link>
     <AssetHero assetId={assetId} name={assetName || "Research"}
-      meta={[phase === "intake" ? "New research run" : progress ? `Run ${progress.runId.slice(0, 8)}` : null]}
+      meta={[phase === "intake" ? "New research" : progress?.createdAt ? `Started ${new Date(progress.createdAt).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" })}` : null]}
       status={phase !== "intake" && progress ? <RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} /> : undefined}
       actions={runId && progress && phase === "pipeline" ? <>
         <Link href={`/assets/${assetId}/view?view=memo&run=${runId}`} className={ui.secondary}>Read research</Link>
-        {!["completed", "cancelled"].includes(progress.status) && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Cancel run</button>}
-        <button className={ui.primary} onClick={startNew}>New research</button>
+        {!stopped && !decided && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Stop research</button>}
+        <button className={ui.primary} onClick={startNew}>Refresh research</button>
       </> : undefined} />
     <FlowStepper current={step} />
     {loadError && <p className={ui.error} role="alert">{loadError}{runId && <button onClick={() => fetchProgress(runId)}>Try again</button>}</p>}
@@ -906,9 +890,9 @@ export default function RunResearchPage() {
         <details className={styles.fold}>
           <summary>Advanced<span className={ui.muted}>{advancedSummary}</span></summary>
           <div className={`${ui.form} ${ui.tileBody}`}>
-            <label className={ui.field}>Cost cap (USD)<input type="number" min="0" step="0.01" value={budgetLimitUsd} onChange={(event) => setBudgetLimitUsd(event.target.value)} disabled={isProcessing} placeholder="No cap" /></label>
-            <label className={ui.field}>Source cutoff<input type="datetime-local" value={sourceCutoffAt} onChange={(event) => setSourceCutoffAt(event.target.value)} disabled={isProcessing} /></label>
-            <label className={ui.field}>Market data cutoff<input type="datetime-local" value={marketDataCutoffAt} onChange={(event) => setMarketDataCutoffAt(event.target.value)} disabled={isProcessing} /></label>
+            <label className={ui.field}>Spending cap (USD)<input type="number" min="0" step="0.01" value={budgetLimitUsd} onChange={(event) => setBudgetLimitUsd(event.target.value)} disabled={isProcessing} placeholder="No cap" /></label>
+            <label className={ui.field}>Use sources up to<input type="datetime-local" value={sourceCutoffAt} onChange={(event) => setSourceCutoffAt(event.target.value)} disabled={isProcessing} /></label>
+            <label className={ui.field}>Use prices up to<input type="datetime-local" value={marketDataCutoffAt} onChange={(event) => setMarketDataCutoffAt(event.target.value)} disabled={isProcessing} /></label>
           </div>
         </details>
         <div className={ui.actions}><span className={ui.muted}>Next we draft a plan. The run stops there for your approval.</span><button className={ui.primary} disabled={isProcessing || !input.trim()}>{isProcessing ? "Creating…" : "Draft the plan"}</button></div>
@@ -921,7 +905,7 @@ export default function RunResearchPage() {
       <Card flush className={ui.s4} title="Your decision">
         <dl className={ui.kv}>
           <dt>Past runs like this</dt><dd>{formatEstimate(estimates[planRunType])}</dd>
-          <dt>Stops again at</dt><dd>Final review</dd>
+          <dt>Stops again</dt><dd>When the report is ready</dd>
         </dl>
         <div className={`${ui.form} ${ui.tileBody}`}>
           <ForecastYearsField value={planForecastYears} onChange={setPlanForecastYears} disabled={isProcessing} />
@@ -935,47 +919,47 @@ export default function RunResearchPage() {
     </div> : progress ? <div className={styles.flow}>
       {finalReviewWaiting && <Card flush title="Ready for your review" action={<Tag tone="waiting">Needs your decision</Tag>}>
         <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}>
-          <p className={ui.muted}>The report and its AI review are ready{quality ? `; readiness: ${humanize(quality.actionReadiness)}` : ""}. Your verdict exports the report and schedules its refresh.</p>
+          <p className={ui.muted}>The report and its AI review are ready{quality ? `; readiness: ${humanize(quality.actionReadiness)}` : ""}. Your decision saves the report and sets when to check it again.</p>
           <span className="flex gap-2"><Link className={ui.secondary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read the report</Link><Link className={ui.primary} href={`/review?run=${runId}`}>Review research</Link></span>
         </div>
       </Card>}
-      {decided && <Card flush title="Research is decided" action={<Tag tone="good">Decided</Tag>}>
-        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>This run is finished. Read the research or start a new run.</p><Link className={ui.primary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read research</Link></div>
+      {decided && <Card flush title="Finished">
+        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>The report is written and your decision is saved.</p><Link className={ui.primary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read research</Link></div>
       </Card>}
-      {progress.requestReset && <Card flush aria-label="Re-run approval" title="Approve a re-run?" action={<Tag tone="waiting">Needs your decision</Tag>}>
+      {progress.requestReset && <Card flush aria-label="Re-run approval" title="Redo part of the analysis?" action={<Tag tone="waiting">Needs your decision</Tag>}>
         <div className={ui.tileBody}>
-          <p className={ui.muted}>A specialist asked to recompute its analysis to answer {progress.requestReset.request_ids.length === 1 ? "one report question" : `${progress.requestReset.request_ids.length} report questions`}. Re-running reopens {progress.requestReset.stages.length} stages; their earlier model calls cost {formatMoney(progress.requestReset.estimated_cost_usd)}. Skipping keeps the current analysis and lists the requests as open questions.</p>
+          <p className={ui.muted}>The team wants to redo part of the analysis to answer {progress.requestReset.request_ids.length === 1 ? "one report question" : `${progress.requestReset.request_ids.length} report questions`}. That repeats {progress.requestReset.stages.length} steps, which cost {formatMoney(progress.requestReset.estimated_cost_usd)}. Skipping keeps the current analysis and lists the requests as open questions.</p>
           <ul className="mt-2">{progress.requestReset.stages.map((stage) => <li key={stage}>{stageLabel(stage)}</li>)}</ul>
         </div>
         <div className={ui.actions}>
-          <button className={ui.secondary} onClick={() => handleRequestReset("skip")} disabled={isProcessing}>Skip re-run</button>
-          <button className={ui.primary} onClick={() => handleRequestReset("rerun")} disabled={isProcessing}>{isProcessing ? "Saving…" : "Re-run stages"}</button>
+          <button className={ui.secondary} onClick={() => handleRequestReset("skip")} disabled={isProcessing}>Keep it as it is</button>
+          <button className={ui.primary} onClick={() => handleRequestReset("rerun")} disabled={isProcessing}>{isProcessing ? "Saving…" : "Redo those steps"}</button>
         </div>
       </Card>}
-      <Card flush title="Progress" action={<RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} />}>
+      <Card flush title="Progress">
         <div className={styles.progress}>
-          <div className={styles.bigCount}><strong>{stagesDone}</strong><span>of {progress.stages.length} stages</span></div>
+          <div className={styles.bigCount}><strong>{stagesDone}</strong><span>of {progress.stages.length} steps</span></div>
           <progress className={ui.progress} max={progress.stages.length || 1} value={stagesDone} aria-label="Research progress" />
-          {stopped ? <p className={ui.error} role="alert">{progress.latestJob?.failure_reason || progress.stages.find((s) => s.status === "failed")?.failure_reason || "The run stopped before the report was ready."}</p>
+          {stopped ? <p className={ui.error} role="alert">{stopReason(progress.latestJob?.failure_reason || progress.stages.find((s) => s.status === "failed")?.failure_reason)} The full message is under Behind the scenes.</p>
             : now ? <p className={ui.lead}>Now: {now.charAt(0).toLowerCase() + now.slice(1)}.</p>
             : !progress.workerHealthy && progress.latestJob?.status === "queued" ? <p className={ui.notice}>Waiting for an available worker.</p> : null}
+          <PhaseTrack phases={phaseProgress(progress.stages)} />
           <dl className={styles.facts}>
             <div><dt>Sources read</dt><dd>{progress.sourceCount}</dd></div>
-            <div><dt>Facts pulled</dt><dd>{quality?.counts.evidence ?? "—"}</dd></div>
+            <div><dt>Facts found</dt><dd>{quality?.counts.evidence ?? "—"}</dd></div>
             <div><dt>Spent</dt><dd>${progress.totalCost.toFixed(2)}{progress.budgetLimit != null ? ` of $${progress.budgetLimit}` : ""}</dd></div>
           </dl>
         </div>
         <div className={ui.actions}>
-          <span className={ui.muted}>You can leave this page. Plans and reviews that need you show on Home under Waiting on you.</span>
+          <span className={ui.muted}>{decided || stopped ? "Found something new? Add it and it’s used next time." : "You can leave this page. Home shows it when it needs you."}</span>
           <button className={ui.secondary} onClick={() => { setDetailsOpen(true); setShowLinkInput(true); }} disabled={isUploading}>Add a source</button>
         </div>
       </Card>
-      <Card title="Phases"><PhaseTrack phases={phaseProgress(progress.stages)} /></Card>
       <Card title="What's happening" action={feed.length > 8 ? <button className={ui.textLink} onClick={() => setFeedAll(!feedAll)}>{feedAll ? "Show latest" : `Show all ${feed.length}`}</button> : undefined}>
         <RunFeed items={feedAll ? feed : feed.slice(0, 8)} />
       </Card>
       <details className={styles.details} open={detailsOpen} onToggle={(event) => { if (event.target === event.currentTarget) setDetailsOpen(event.currentTarget.open); }}>
-        <summary>Details<span className={ui.muted}>Stages, quality checks, model calls, sources and backtests</span></summary>
+        <summary>Behind the scenes<span className={ui.muted}>every step, check, source and cost</span></summary>
         <div className={ui.grid}>
           <RunDetails progress={progress} theater={theater} quality={quality} messages={messages} />
           <Card flush className={ui.s6} title="Sources" action={<span className={styles.count}>{theater.sources.length}</span>}>
@@ -984,8 +968,8 @@ export default function RunResearchPage() {
             {showLinkInput && <form className={`${ui.form} ${ui.tileBody}`} onSubmit={(event) => { event.preventDefault(); handleLinkAttach(); }}><label className={ui.field}>Source URL<input type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} required disabled={isUploading} /></label><div className="flex gap-3"><button className={ui.primary} disabled={isUploading || !linkUrl.trim()}>Attach source</button><button type="button" className={ui.secondary} onClick={() => { setShowLinkInput(false); setLinkUrl(""); }}>Cancel</button></div></form>}
             <div className={ui.actions}><button className={ui.textLink} onClick={() => setShowLinkInput(!showLinkInput)} disabled={isUploading}>Attach link</button><button className={ui.secondary} onClick={() => fileInputRef.current?.click()} disabled={isUploading}>{isUploading ? "Attaching…" : "Attach file"}</button></div>
           </Card>
-          <Card flush className={ui.s6} title="Backtests" action={<span className={styles.count}>{theater.backtests.length}</span>}>
-            {theater.backtests.length ? theater.backtests.map((test) => <div key={test.id} className={ui.row}><div><div className={ui.rowTitle}>{test.strategy_name || `${test.symbol} backtest`}</div><p className={ui.rowMeta}>{test.error_message || test.strategy_prompt}</p></div><StatusBadge status={test.status} /></div>) : <p className={ui.empty}>No backtests for this run.</p>}
+          <Card flush className={ui.s6} title="Trading-rule tests" action={<span className={styles.count}>{theater.backtests.length}</span>}>
+            {theater.backtests.length ? theater.backtests.map((test) => <div key={test.id} className={ui.row}><div><div className={ui.rowTitle}>{testName(test.strategy_name)}</div><p className={ui.rowMeta}>{plainProse(test.error_message || test.strategy_prompt)}</p></div><StatusBadge status={test.status} /></div>) : <p className={ui.empty}>No trading rules were tested.</p>}
             <form className={`${ui.form} ${ui.tileBody}`} onSubmit={(event) => { event.preventDefault(); handleBacktestRequest(); }}><label className={ui.field}>Strategy<textarea rows={3} value={backtestPrompt} onChange={(event) => setBacktestPrompt(event.target.value)} disabled={isBacktestSubmitting} placeholder="Describe the strategy to test" required /></label><div><button className={ui.primary} disabled={isBacktestSubmitting || !backtestPrompt.trim()}>{isBacktestSubmitting ? "Queueing…" : "Queue backtest"}</button></div></form>
           </Card>
         </div>

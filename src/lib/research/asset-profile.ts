@@ -1,13 +1,7 @@
-/**
- * The research profile a new asset starts with. Profiles are seeded (`research_profiles.profile_key`); an asset
- * added from Start research has no explicit choice, so its kind (and, for equities, its sector) picks one.
- * Without a profile the `asset_identity` stage cannot run.
- */
 import type postgres from "postgres";
 
 type Sql = ReturnType<typeof postgres>;
 
-/** The seeded profile key for an asset kind, or null when no seeded profile fits (a crypto asset other than bitcoin). */
 export function defaultProfileKeyFor(kind: string | null | undefined, sector: string | null | undefined, slug?: string | null): string | null {
   switch ((kind ?? "").toLowerCase()) {
     case "equity":
@@ -24,7 +18,6 @@ export function defaultProfileKeyFor(kind: string | null | undefined, sector: st
   }
 }
 
-/** The newest active profile with this key, or null. */
 export async function profileIdForKey(sql: Sql, key: string | null): Promise<string | null> {
   if (!key) return null;
   const [row] = await sql`

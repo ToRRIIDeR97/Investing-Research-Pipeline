@@ -145,11 +145,11 @@ describe("diagnosis series from the historical record", () => {
   it("keeps one currency and basis per metric and one value per fiscal quarter", () => {
     const series = diagnosisObservations([
       row({ period_start: "2026-01-01" }),
-      row({ value_numeric: 400 }), // an undated row on the same quarter (possibly an annual total) loses to the dated one
+      row({ value_numeric: 400 }),
       row({ fiscal_quarter: 2, value_numeric: 110 }),
-      row({ fiscal_quarter: 3, value_numeric: 15, currency: "USD" }), // a minority currency is left out
+      row({ fiscal_quarter: 3, value_numeric: 15, currency: "USD" }),
       row({ fiscal_quarter: 4, value_numeric: 120, segment: "Cloud" }),
-      row({ fiscal_quarter: 4, value_numeric: 130, available_at: "2027-02-01" }), // not public by the cutoff
+      row({ fiscal_quarter: 4, value_numeric: 130, available_at: "2027-02-01" }),
       row({ periodicity: "annual", fiscal_quarter: null, value_numeric: 500 }),
     ], "2026-12-31");
     assert.deepEqual(series.map((o) => [o.fiscal_quarter, o.value_numeric, o.currency]), [[1, 100, "CNY"], [2, 110, "CNY"]]);

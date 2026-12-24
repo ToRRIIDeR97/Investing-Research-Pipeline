@@ -12,7 +12,6 @@ export interface ReportArtifact {
 }
 export interface ReportEvidence {
   id: string; claim_text: string; source_title: string; url: string;
-  /** null for an undated document; loadReportInputs keeps those only outside point-in-time runs. */
   published_at: string | null; location: string; quote: string;
 }
 export interface ReportInput {
@@ -25,7 +24,6 @@ export interface ReportDocument extends ReportInput {
   conclusion_status: "ready_for_review" | "qualified" | "withheld"; markdown: string;
 }
 
-/** The review packet supplies the corpus once, alongside this lossless report body. */
 export function reviewDocument(document: ReportDocument) {
   const { markdown, artifacts, evidence, ...body } = document;
   return body;
@@ -39,7 +37,6 @@ export function fingerprint(value: unknown): string {
   }
   return createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
 }
-/** Fingerprint content as jsonb will store it (a Date becomes its ISO string), so a re-save compares like with like. */
 export function storedFingerprint(value: unknown): string {
   return fingerprint(value === undefined ? value : JSON.parse(JSON.stringify(value)));
 }
@@ -47,13 +44,11 @@ export function inputFingerprint(artifacts: ReportArtifact[], evidence: ReportEv
   return fingerprint({ artifacts: [...artifacts].sort((a,b) => a.id.localeCompare(b.id)), evidence: [...evidence].sort((a,b) => a.id.localeCompare(b.id)) });
 }
 
-// Render plain model text; links and tables are generated from verified records.
 export function plainMarkdown(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/([\\`*_[\]#|])/g, "\\$1").replace(/\r?\n/g, " ");
 }
 function cell(value: unknown): string { return plainMarkdown(value == null ? "Not disclosed" : typeof value === "object" ? JSON.stringify(value) : String(value)); }
-/** Report tables of STANDARD_VERSION: flat rows, a missing value as an em dash (not computed is not undisclosed). */
 function flatTableMarkdown(table: FlatTable): string {
   if (!table.rows.length) return "No observations available.";
   const blank = (value: unknown) => plainMarkdown(value == null ? "—" : String(value));
@@ -61,15 +56,12 @@ function flatTableMarkdown(table: FlatTable): string {
   return [`| ${keys.map(blank).join(" | ")} |`, `| ${keys.map(() => "---").join(" | ")} |`,
     ...table.rows.map(row => `| ${keys.map(k => blank(row[k])).join(" | ")} |`), ...table.notes.flatMap(note => ["", plainMarkdown(note)])].join("\n");
 }
-/** A code-built exhibit's formatted cells (exhibits.ts) as a Markdown table; numeric columns align right. */
 function exhibitMarkdown(table: BuiltExhibit["table"]): string {
   if (!table.rows.length) return "No observations available.";
   return [`| ${table.columns.map(c => plainMarkdown(c.label)).join(" | ")} |`, `| ${table.columns.map(c => c.numeric ? "---:" : "---").join(" | ")} |`,
     ...table.rows.map(row => `| ${table.columns.map((_, i) => plainMarkdown(row[i] ?? "—")).join(" | ")} |`)].join("\n");
 }
-/** The renderer of reports stored before adaptive-2; kept so their content hash still verifies. */
 function tableMarkdown(value: unknown): string {
-  // Columnar tables (financial_analytics, report_facts) render as their rows.
   const columnar = value as { columns?: unknown; rows?: unknown };
   if (columnar && Array.isArray(columnar.columns) && Array.isArray(columnar.rows) && columnar.rows.every(Array.isArray)) {
     const columns = columnar.columns as string[];
@@ -87,10 +79,8 @@ function tableMarkdown(value: unknown): string {
 
 export function createReport(input: ReportInput): ReportDocument {
   const errors: string[] = [];
-  // A stored report keeps the standard it was written under, so re-rendering it reproduces its hash.
   const stored = (input as Partial<ReportDocument>).standard_version;
   const legacy = Boolean(stored) && stored !== STANDARD_VERSION;
-  // adaptive-3 and -4 render the exhibits code placed; adaptive-2 the model's tables as flat rows; earlier standards as raw tables.
   const codeExhibits = !legacy || stored === ADAPTIVE_3_STANDARD;
   const renderTable = (table: ReportSection["tables"][number]) => stored === ADAPTIVE_2_STANDARD
     ? flatTableMarkdown(flatTable(table, input.artifacts)) : tableMarkdown(resolveTable(table, input.artifacts));
@@ -153,13 +143,10 @@ export function createReport(input: ReportInput): ReportDocument {
   const withheld = coverage.some(c => c.status === "blocked") || questions.some(q => q.status === "blocked" && q.materiality !== "supporting");
   const qualified = coverage.some(c => c.status === "qualified") || questions.some(q => q.status !== "answered");
   const usedIds = [...new Set([...sections.flatMap(s => s.paragraphs.flatMap(p => p.evidence_ids)), ...questions.flatMap(q => q.evidence_ids), ...sections.flatMap(s=>(s.visuals??[]).flatMap(v=>v.kind==='process'?v.lanes.flatMap(l=>l.evidence_ids):v.kind==='organization'?v.people.flatMap(p=>p.evidence_ids):[])),
-    // A conclusion's key reasons are not rendered, but their evidence joins Sources (after everything else cited, so
-    // a report without key reasons numbers and hashes as before) and report_document.evidence keeps their quotes.
     ...sections.flatMap(s => (s.key_reasons ?? []).flatMap(r => r.evidence_ids))])];
   const citation = (id: string) => `[${usedIds.indexOf(id) + 1}]`;
   const lines = [`# ${plainMarkdown(input.asset_name)}: investment research`, "", `Research cutoff: ${input.cutoff}`, ""];
   if (input.is_test) lines.push("> TEST WATERMARK: Synthetic research. Not for investment decisions.", "");
-  // adaptive-4 states a provisional view; the status stays withheld, so a position still can't be approved on it.
   if (withheld) lines.push(legacy ? "> Conclusion withheld - research incomplete. Material questions remain unresolved."
     : "> Provisional view - material questions remain open, so no position decision yet. The verdict gives its confidence and what would settle it.", "");
   else if (qualified) lines.push("> Qualified research: read the evidence limitations before relying on the conclusion.", "");
@@ -167,17 +154,15 @@ export function createReport(input: ReportInput): ReportDocument {
     lines.push(`## ${plainMarkdown(s.title)}`, "");
     for (const p of s.paragraphs) lines.push(`${p.kind === "assumption" ? "Analyst assumption. " : p.kind === "speculation" ? "Speculative option. " : ""}${plainMarkdown(p.text)} ${p.evidence_ids.map(citation).join(" ")}`.trim(), "");
     for (const table of modelTables(s)) lines.push(`### ${plainMarkdown(table.title)}`, "", renderTable(table), "");
-    // Code-built exhibits (adaptive-3) export as their formatted table, charts included; unknown or unavailable keys are skipped.
     for (const exhibit of placed(s)) lines.push(`### ${plainMarkdown(exhibit.title)}`, "",
       ...(exhibit.caption ? [plainMarkdown(exhibit.caption), ""] : []), exhibitMarkdown(exhibit.table), "", ...exhibit.notes.flatMap(note => [plainMarkdown(note), ""]));
-    // Visual specifications and provenance are part of the approved/exported content.
     for (const visual of s.visuals ?? []) {
       lines.push(`### ${plainMarkdown(visual.title)}`, '', plainMarkdown(visual.caption), '');
       if (visual.kind === 'process') for (const lane of visual.lanes) {
         lines.push(`${lane.nodes.map(n => plainMarkdown(n.label)).join(' → ')}. ${plainMarkdown(lane.note)} (${lane.relationship}) ${lane.evidence_ids.map(citation).join(' ')}`, '');
       } else if(visual.kind==='organization')lines.push(tableMarkdown(visual.people.map(p=>({Name:p.name,Role:p.role,'Reports to':visual.people.find(parent=>parent.id===p.reports_to)?.name??'Not disclosed',Sources:p.evidence_ids.map(citation).join(' ')}))),'');
       else if(visual.kind==='history')lines.push(tableMarkdown(historySeries(visual,input.artifacts).points.map(p=>({Period:p.period,Value:p.exact}))), '');
-      else { // Charts export as their data table.
+      else {
         const chart=buildVisual(visual,input.artifacts);
         lines.push(tableMarkdown(chart.points.map(p=>({[chart.category]:p.period,...Object.fromEntries(chart.columns.map((c,i)=>[c,p.exact[i]]))}))), '', ...chart.notes.map(plainMarkdown).flatMap(n=>[n,'']));
       }
@@ -187,7 +172,6 @@ export function createReport(input: ReportInput): ReportDocument {
   }
   lines.push("## Research completeness", "", "| Area | Outcome | Reason |", "| --- | --- | --- |",
     ...coverage.map(c => `| ${cell(c.key)} | ${cell(c.status)} | ${cell(c.rationale)} |`), "");
-  // Code-computed comparison with the prior run; absent (and the report unchanged) for a run with no prior.
   const changeLog = input.artifacts.find(a => a.artifact_type === "version_change_log");
   if (changeLog) lines.push(...changeLogMarkdown(changeLog.content_json as VersionChangeLog));
   if (questions.length) lines.push("## Research questions and follow-up", "", ...questions.flatMap(q => [

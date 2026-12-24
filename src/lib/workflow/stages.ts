@@ -1,9 +1,3 @@
-// ============================================================
-// Stage definitions — deterministic FSM for research runs.
-// Each stage has entry criteria, completion criteria, and
-// validation rules. This is application logic, not an AI agent.
-// ============================================================
-
 export interface StageConfig {
   key: string;
   order: number;
@@ -425,7 +419,6 @@ export const STAGE_CONFIGS: StageConfig[] = [
   },
 ];
 
-/** Map from stage key to config for O(1) lookups. */
 export const STAGE_CONFIG_MAP: Record<string, StageConfig> = Object.fromEntries(
   STAGE_CONFIGS.map((s) => [s.key, s])
 );
@@ -434,10 +427,6 @@ export function getStageConfig(key: string): StageConfig | undefined {
   return STAGE_CONFIG_MAP[key];
 }
 
-/**
- * Return all stages for a run type, including those that should be skipped.
- * §25.2: Skipped stages must be explicitly marked skipped with a reason.
- */
 export function getAllStagesForRun(runType: string): {
   applicable: StageConfig[];
   skipped: StageConfig[];
@@ -456,9 +445,6 @@ export function getAllStagesForRun(runType: string): {
   return { applicable, skipped };
 }
 
-/**
- * Return only applicable (non-skipped) stages for a run type.
- */
 export function getApplicableStages(runType: string): StageConfig[] {
   return STAGE_CONFIGS.filter(
     (stage) => !(stage.skippable && stage.skipForRunTypes.includes(runType))

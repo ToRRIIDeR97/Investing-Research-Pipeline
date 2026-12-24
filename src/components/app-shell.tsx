@@ -12,13 +12,11 @@ import styles from "./app-shell.module.css";
 import { InlineLoading } from "@/components/ui/loading";
 import { assetSearchLabel, isSearchShortcut, matchAssets, type SearchableAsset as Asset } from "@/lib/ui/asset-search";
 
-/** Pragma Research chrome: wordmark, the main links as one pill group (current one a white pill), a pill asset search with logos, a navy pill Start research. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  // The nav scrolls sideways on phones, so touch swipes scroll it rather than drag the pill.
   const nav = useSlidingIndicator<HTMLElement>({ dragTouch: false });
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [searchError, setSearchError] = useState(false);
@@ -29,10 +27,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { setOpen(false); setQuery(""); }, [pathname]);
   useEffect(() => {
+    const strip = document.querySelector<HTMLElement>('nav[aria-label="Main"]'), link = strip?.querySelector<HTMLElement>("[aria-current]");
+    if (strip && link) strip.scrollLeft = link.offsetLeft - (strip.clientWidth - link.offsetWidth) / 2;
+  }, [pathname, pendingReviews]);
+  useEffect(() => {
     const pointer = () => { document.documentElement.dataset.input = "pointer"; };
     const keyboard = () => { document.documentElement.dataset.input = "keyboard"; };
     const outside = (event: PointerEvent) => { if (box.current && !box.current.contains(event.target as Node)) setOpen(false); };
-    // "/" or Ctrl/Cmd+K jumps to the asset search from anywhere except a text field ("/" is typed there).
     const shortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
@@ -45,7 +46,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", shortcut);
     return () => { window.removeEventListener("pointerdown", pointer); window.removeEventListener("keydown", keyboard); window.removeEventListener("pointerdown", outside); window.removeEventListener("keydown", shortcut); };
   }, []);
-  // The review count beside Reviews; refreshed on navigation so a submitted decision lowers it.
   useEffect(() => {
     if (pathname === "/login") return;
     let cancelled = false;
@@ -87,7 +87,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={styles.tools}>
             <div className={styles.search} ref={box}>
               <Search size={14} aria-hidden="true" />
-              <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search assets" placeholder="Search assets"
+              <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search companies" placeholder="Search"
                 aria-autocomplete="list" aria-keyshortcuts="/ Control+K Meta+K"
                 aria-activedescendant={open && matches[active] ? `asset-search-${matches[active].id}` : undefined}
                 value={query}

@@ -25,12 +25,6 @@ import {
   ValidationResult,
 } from "./validators";
 
-// ============================================================
-// Orchestrator — drives research runs through the stage FSM.
-// This is deterministic application logic, not an AI agent.
-// §26.1: read state → select stage → create tasks → validate → advance/fail
-// ============================================================
-
 export interface RunProgress {
   runId: string;
   status: string;
@@ -57,10 +51,6 @@ export function isApprovedHumanDecision(status: unknown) {
   return HUMAN_APPROVAL_STATUSES.has(String(status || "").toLowerCase());
 }
 
-/**
- * Create research_stages records for all stages including explicitly skipped ones.
- * §25.2: Skipped stages must be explicitly marked skipped with a reason.
- */
 export async function createStagesForRun(runId: string): Promise<void> {
   const sql = pipelineSql();
 
@@ -74,7 +64,6 @@ export async function createStagesForRun(runId: string): Promise<void> {
   const runType = runs[0].run_type;
   const { applicable, skipped } = getAllStagesForRun(runType);
 
-  // Insert applicable stages as pending
   for (const stage of applicable) {
     await sql`
       INSERT INTO research_stages (
@@ -102,7 +91,6 @@ export async function createStagesForRun(runId: string): Promise<void> {
     `;
   }
 
-  // Insert skipped stages with explicit reason — §25.2
   for (const stage of skipped) {
     await sql`
       INSERT INTO research_stages (
@@ -129,9 +117,6 @@ export async function createStagesForRun(runId: string): Promise<void> {
   }
 }
 
-/**
- * Set a run to 'running' status and start the first applicable stage.
- */
 export async function startRun(runId: string): Promise<void> {
   const sql = pipelineSql();
 
@@ -156,7 +141,6 @@ export async function startRun(runId: string): Promise<void> {
     WHERE id = ${runId}
   `;
 
-  // Start the first pending stage
   const firstStage = await sql`
     SELECT id, stage_key FROM research_stages
     WHERE research_run_id = ${runId}
@@ -176,11 +160,6 @@ export async function startRun(runId: string): Promise<void> {
   }
 }
 
-/**
- * Validate the current stage's completion, handle retries if validation fails,
- * check budget, mark it complete, and start the next pending stage.
- * §26.1: orchestrator should decide to continue, retry, escalate, pause, or fail.
- */
 export async function advanceStage(
   runId: string,
   handlerValidation?: ValidationResult,
@@ -188,7 +167,6 @@ export async function advanceStage(
 ): Promise<{ success: boolean; nextStage?: string; action?: string; error?: string }> {
   const sql = pipelineSql();
 
-  // Find the current running stage
   const runningStages = await sql`
     SELECT id, stage_key, stage_order, max_retries, budget_limit_usd, validation_result_json
     FROM research_stages
@@ -206,7 +184,6 @@ export async function advanceStage(
   const currentStage = runningStages[0];
   const config = getStageConfig(currentStage.stage_key);
 
-  // Check budget — §26.1 cost tracking
   if (currentStage.budget_limit_usd) {
     const stageCost = await sql`
       SELECT COALESCE(SUM(cost_usd::numeric), 0) as total
@@ -216,13 +193,11 @@ export async function advanceStage(
     const spent = Number(stageCost[0].total);
     const limit = Number(currentStage.budget_limit_usd);
     if (spent > limit) {
-      // Budget exceeded — fail based on failure_state
       const failureState = config?.failureState || "skip_and_continue";
       if (failureState === "fail_run") {
         await failRun(runId, `Stage "${currentStage.stage_key}" exceeded budget: $${spent.toFixed(2)} > $${limit.toFixed(2)}`);
         return { success: false, action: "fail_run", error: "Budget exceeded" };
       } else {
-        // Skip and continue: the stage is skipped (reason kept) so its dependents and the human gate can proceed.
         await sql`
           UPDATE research_stages
           SET status = 'skipped',
@@ -237,14 +212,11 @@ export async function advanceStage(
     }
   }
 
-  // Validate stage completion
-
   let validation: ValidationResult = handlerValidation || { valid: true, errors: [], warnings: [], checkedAt: new Date().toISOString() };
   if (validation.valid) {
     validation = await validateStageCompletion(runId, currentStage.stage_key);
   }
   if (validation.valid && config?.validationRules && config.validationRules.length > 0) {
-    // The quality data is loaded at most once per stage validation, however many rules read it.
     let loadedQuality: Promise<ResearchQualityGateResult> | undefined;
     const quality = () => (loadedQuality ??= evaluateResearchQuality(runId));
     for (const rule of config.validationRules) {
@@ -290,15 +262,13 @@ export async function advanceStage(
           warnings: [...validation.warnings, ...ruleResult.warnings],
           checkedAt: new Date().toISOString(),
         };
-        break; // First failing rule stops the stage
+        break;
       }
-      // Merge warnings even if passing
       validation.warnings.push(...ruleResult.warnings);
     }
   }
 
   if (!validation.valid) {
-    // Handle retry — §26.1 retry logic
     const previousValidation =
       typeof currentStage.validation_result_json === "string"
         ? JSON.parse(currentStage.validation_result_json)
@@ -306,8 +276,6 @@ export async function advanceStage(
     const retryCount = Number(previousValidation?.retryCount ?? 0);
     const maxRetries = currentStage.max_retries ?? 2;
 
-    // Completed requests from an invalid stage must not bypass its next attempt. A founder-gap-only failure
-    // reruns just the founder pass this attempt ran; the source-reader batches replay.
     const founderPassTaskKey = handlerValidation?.founderPassTaskKey;
     const founderGapOnly = currentStage.stage_key === "evidence_extraction" && !!founderPassTaskKey &&
       validation.errors.length > 0 && validation.errors.every((error) => error === FOUNDER_GAP_ERROR);
@@ -328,7 +296,6 @@ export async function advanceStage(
         retryCount: retryCount + 1,
       };
 
-      // Persist retry count in the validation payload; stage schema has no retry_count column.
       await sql`
         UPDATE research_stages
         SET validation_result_json = ${sql.json(retryValidation)}, transient_failures = 0, last_transient_error = NULL,
@@ -342,7 +309,6 @@ export async function advanceStage(
       };
     }
 
-    // Retries exhausted — handle based on failure_state
     const failureState = config?.failureState || "skip_and_continue";
 
     if (failureState === "fail_run") {
@@ -352,7 +318,6 @@ export async function advanceStage(
       await pauseForHumanReview(runId, `Stage "${currentStage.stage_key}" needs human input: ${validation.errors.join("; ")}`);
       return { success: true, action: "pause_for_human" };
     } else {
-      // skip_and_continue: skipped, not failed, so dependents and the human gate are not blocked.
       await sql`
         UPDATE research_stages
         SET status = 'skipped',
@@ -372,7 +337,6 @@ export async function advanceStage(
     return { success: true, action: "pause_for_human" };
   }
 
-  // Validation passed — mark stage completed
   await sql`
     UPDATE research_stages
     SET status = 'completed',
@@ -382,14 +346,10 @@ export async function advanceStage(
     WHERE id = ${currentStage.id}
   `;
 
-  // Start next stage
   const next = options.deferNext ? undefined : await startNextStage(runId);
   return { success: true, nextStage: next, action: "continue" };
 }
 
-/**
- * Approve the research plan human gate and resume the run.
- */
 export async function approveResearchPlan(
   runId: string,
   approvedBy: string = "user",
@@ -416,7 +376,6 @@ export async function approveResearchPlan(
     `;
     if (!stages[0]) return { success: false as const, error: "Research plan stage not found" } as PlanApproval;
     if (stages[0].status !== "waiting_for_human") {
-      // A repeated plain approval is idempotent; edits sent after approval would be silently dropped, so they are refused.
       if (stages[0].status === "completed") return hasEdits
         ? { success: false as const, alreadyApproved: true, error: "The research plan was already approved; edits can no longer be applied." }
         : { success: true as const };
@@ -427,9 +386,7 @@ export async function approveResearchPlan(
         AND artifact_type = 'research_plan' AND status IN ('validated', 'accepted') LIMIT 1
     `;
     if (!plan) return { success: false as const, error: "A persisted research plan is required before approval" };
-    // The reviewer's horizon is written first, so the plan version applyPlanGateEdits rebuilds carries it.
     if (years !== undefined) await tx`UPDATE research_runs SET forecast_years = ${years}, updated_at = NOW() WHERE id = ${runId}`;
-    // Invalid edits throw, which rolls back the horizon write too.
     const framing = await applyPlanGateEdits(tx as unknown as Sql, runId, edits).catch((error) => {
       throw new PlanEditError(`Invalid plan edits: ${error instanceof Error ? error.message : String(error)}`);
     });
@@ -447,7 +404,6 @@ export async function approveResearchPlan(
           metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object' THEN metadata_json ELSE '{}'::jsonb END) || ${tx.json({
             research_plan_approved_by: approvedBy,
             research_plan_approved_at: new Date().toISOString(),
-            // What the human approved; every later analysis packet carries it (run-context researchFraming).
             ...(framing ? { research_framing: framing as any } : {}),
           })},
           updated_at = NOW()
@@ -464,9 +420,6 @@ export async function approveResearchPlan(
   return { success: true, nextStage };
 }
 
-/**
- * Approve the final human review gate and resume the run.
- */
 export async function approveHumanReview(
   runId: string,
   reviewedBy: string = "user"
@@ -505,7 +458,6 @@ export async function approveHumanReview(
       try { assertReportApproval(report.document, report.approval, inputs.input_hash); }
       catch (error) { return { success: false as const, error: String(error) }; }
     }
-    // The approved report snapshot and every input it was built from become accepted.
     await acceptCurrentArtifacts(tx as unknown as Sql, runId);
     await tx`
       UPDATE research_stages
@@ -532,15 +484,8 @@ export async function approveHumanReview(
   return { success: true, nextStage };
 }
 
-/** The run is not paused on a request reset, or the decision is unknown. Nothing was changed. */
 export class RequestResetError extends Error {}
 
-/**
- * A reviewer's decision on a legacy pending team-request re-run (a `research_run_resets` approval row from before
- * pipeline-simplification; no new rows are created, since requests never pause the run now). `rerun` reopens the recorded
- * stages; `skip` leaves them and turns the requests into open report questions. Neither touches the
- * research-plan or final-review gate, and an approved re-run does not use up the run's automatic one.
- */
 export async function approveRequestReset(
   runId: string,
   input: { decision: "rerun" | "skip"; actor: string }
@@ -563,7 +508,6 @@ export async function approveRequestReset(
         `Superseded: its owning stage was reopened by a re-run approved for team request round ${batch.round}.`);
     } else {
       await skipRequestRerun(tx as unknown as Sql, runId, batch, reset.request_ids);
-      // The report stage the round paused (report_draft or ai_reviewer) resumes.
       await tx`UPDATE research_stages SET status = 'running', updated_at = NOW()
         WHERE research_run_id = ${runId} AND stage_key IN ('report_draft', 'ai_reviewer') AND status = 'waiting_for_human'`;
     }
@@ -578,16 +522,10 @@ export interface PlanGateEdits { framing?: unknown; archetypes?: unknown; overla
 type PlanApproval = { success: boolean; error?: string; alreadyApproved?: boolean };
 class PlanEditError extends Error {}
 
-/**
- * Reviewer edits made at the plan gate, inside the approval transaction: changed archetypes recompose the profile,
- * and any edit saves the next research_plan version (framing_source "reviewer"), so no model call is needed. Returns
- * the framing to approve, in packet form, or null when the plan has none.
- */
 async function applyPlanGateEdits(tx: Sql, runId: string, edits: PlanGateEdits) {
   const [current] = await tx`SELECT id, asset_id, artifact_version, scope_key, content_json FROM research_artifacts WHERE research_run_id = ${runId}
     AND artifact_type = 'research_plan' AND status IN ('validated', 'accepted') ORDER BY artifact_version DESC LIMIT 1`;
   const plan = current.content_json as Record<string, any>;
-  // A new horizon also gets a new plan version, so the approved plan shows the forecast_years the stages will use.
   const changed = edits.framing !== undefined || edits.archetypes !== undefined || edits.overlays !== undefined
     || (edits.forecastYears !== undefined && edits.forecastYears !== plan.forecast_years);
   const checked = checkGateEdits(edits, String(current.asset_id));
@@ -610,10 +548,6 @@ async function applyPlanGateEdits(tx: Sql, runId: string, edits: PlanGateEdits) 
   return framing ? packetFraming(framing, String(plan.research_question || "")) : null;
 }
 
-/**
- * Plan feedback redrafts the plan: the notes are saved as a research_plan_feedback row, the plan stage reopens
- * and the run resumes, so the next job reruns the framing call with every note and the gate opens on the next version.
- */
 export async function requestResearchPlanChanges(
   runId: string,
   notes: string,
@@ -641,9 +575,6 @@ export async function requestResearchPlanChanges(
   });
 }
 
-/**
- * Helper: start the next pending stage. Returns the stage key or undefined.
- */
 export async function startNextStage(
   runId: string
 ): Promise<string | undefined> {
@@ -685,7 +616,6 @@ export async function startNextStage(
   const ledger = await sql`SELECT stage_key, status FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`;
   const ready = readyStages(ledger.map(s => ({ stage_key: String(s.stage_key), status: String(s.status) })));
   if (!ready.length) {
-    // Name the failed stage that blocks the remaining work instead of a generic dependency error.
     const pending = new Set(ledger.filter(s => s.status === "pending").map(s => String(s.stage_key)));
     const blocker = failures.find(f => dependentStages([String(f.stage_key)]).some(key => pending.has(key)));
     if (!blocker) throw new Error("Pending research stages have unsatisfied dependencies");
@@ -704,9 +634,7 @@ export async function startNextStage(
   const run = runRows[0];
   const runType = run?.run_type;
 
-  // Enforce entry criteria (stage dependencies are defined in the stage config)
   if (nextStage.stage_key === "asset_valuation") {
-    // Valuation requires preceding operating_scenarios to be completed.
     const depStage = await sql`
       SELECT status FROM research_stages
       WHERE research_run_id = ${runId} AND stage_key = 'operating_scenarios'
@@ -765,7 +693,6 @@ export async function startNextStage(
   return nextStage.stage_key;
 }
 
-/** Claim every independent stage under the same run lock used by approvals. */
 export async function startReadyStages(runId: string): Promise<string[]> {
   await startNextStage(runId);
   const sql = pipelineSql();
@@ -782,9 +709,6 @@ export async function startReadyStages(runId: string): Promise<string[]> {
   });
 }
 
-/**
- * Get comprehensive progress for a research run.
- */
 export async function getRunProgress(runId: string): Promise<RunProgress> {
   const sql = pipelineSql();
 
@@ -819,7 +743,7 @@ export async function getRunProgress(runId: string): Promise<RunProgress> {
       completedStages.push(stage.stage_key);
     } else if (status === "skipped") {
       skippedStages.push(stage.stage_key);
-      completedStages.push(stage.stage_key); // count as done for progress
+      completedStages.push(stage.stage_key);
     } else if (status === "failed") {
       failedStages.push(stage.stage_key);
     } else if (status === "pending") {
@@ -856,9 +780,6 @@ export async function getRunProgress(runId: string): Promise<RunProgress> {
   };
 }
 
-/**
- * Pause a run for human review.
- */
 export async function pauseForHumanReview(
   runId: string,
   reason: string
@@ -887,9 +808,6 @@ export async function pauseForHumanReview(
   });
 }
 
-/**
- * Mark a run as failed. Fails current stage and cancels pending.
- */
 export async function failRun(
   runId: string,
   reason: string,
@@ -897,9 +815,7 @@ export async function failRun(
 ): Promise<void> {
   const sql = pipelineSql();
 
-  // One transaction: a run marked failed with a stage still running cannot be resumed or re-queued.
   await sql.begin(async (tx) => {
-    // A handler that ignores the abort signal may fail after its run was cancelled; cancelled stays final.
     const [updated] = await tx`
       UPDATE research_runs
       SET status = ${status},
@@ -942,10 +858,6 @@ export async function failRun(
   });
 }
 
-/**
- * Cancel a run. Cancelled is terminal: the run cannot be queued again. Its active job is closed, so a worker
- * executing it loses its lease at the next renewal and aborts the in-flight model call.
- */
 export async function cancelRun(runId: string, actor = "user"): Promise<{ cancelled: boolean; status: string } | null> {
   const sql = pipelineSql();
   return await sql.begin(async (tx) => {
@@ -967,16 +879,12 @@ export async function cancelRun(runId: string, actor = "user"): Promise<{ cancel
   });
 }
 
-/**
- * Mark a run as completed after running final validation.
- */
 export async function completeRun(runId: string): Promise<void> {
   const sql = pipelineSql();
 
   const validation = await validateCompletionCriteria(runId);
   const quality = await evaluateResearchQuality(runId);
 
-  // A skipped export or refresh schedule (skip_and_continue) leaves the criteria unmet: the run stops for more work.
   if (!validation.valid || quality.status !== "pass") {
     await sql`
       UPDATE research_runs
@@ -1018,7 +926,6 @@ export async function resumeResearchRun(runId: string) {
       WHERE research_run_id = ${runId}
       ORDER BY stage_order
     `;
-    // A delivery stage skipped after failing counts like a failed one; a run-type skip carries its own reason.
     const failedDelivery = (stage: (typeof allStages)[number]) => {
       const reason = String(stage.failure_reason || "");
       return stage.status === "skipped" && (stage.stage_key === "export" || stage.stage_key === "refresh_schedule")
@@ -1027,9 +934,7 @@ export async function resumeResearchRun(runId: string) {
     const stages = allStages.filter((stage) =>
       ["failed", "running", "waiting_for_human"].includes(String(stage.status)) || failedDelivery(stage));
     if (!stages.length) throw new Error("Cannot resume: expected failed stages and no active stage");
-    // A gate left open waits for its reviewer again; no handler can run human_review, so it is never restarted.
     const gate = stages[0].status === "waiting_for_human" || stages[0].stage_key === "human_review";
-    // A stopped run cannot have active stages; these were left by an interrupted transition.
     const leftActive = stages
       .filter((stage, i) => stage.status !== "failed" && !failedDelivery(stage) && !(gate && i === 0))
       .map((stage) => String(stage.id));
@@ -1050,7 +955,6 @@ export async function resumeResearchRun(runId: string) {
           started_at = NOW(), completed_at = NULL, updated_at = NOW()
       WHERE id = ${stages[0].id}
     `;
-    // A reopened export invalidates its follow-on schedule even when that stage was marked completed.
     const reopened = allStages
       .filter((stage) => stage.stage_order > stages[0].stage_order && (
         stage.status === "failed" || stage.status === "cancelled" || failedDelivery(stage)

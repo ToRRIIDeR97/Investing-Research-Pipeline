@@ -1,13 +1,7 @@
 "use client";
-/**
- * Loading states (workshop prototype/workshop/quant-intl-round, variant L1): a skeleton shaped like the page being
- * loaded, and for slow work a step card floating over it. Skeletons appear only after 300 ms, so fast loads don't
- * flash. Every state is a live region with a plain sentence for screen readers; the shimmer is decoration.
- */
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import styles from "./loading.module.css";
 
-/** True once `ms` have passed since mount. */
 function useDelay(ms: number): boolean {
   const [shown, setShown] = useState(ms <= 0);
   useEffect(() => {
@@ -18,7 +12,6 @@ function useDelay(ms: number): boolean {
   return shown;
 }
 
-/** One shimmering block. */
 export function Skeleton({ w, h = 14, r, className, style }: { w?: number | string; h?: number | string; r?: number; className?: string; style?: CSSProperties }) {
   return <span aria-hidden="true" className={`${styles.sk}${className ? ` ${className}` : ""}`} style={{ width: w ?? "100%", height: h, borderRadius: r, ...style }} />;
 }
@@ -58,10 +51,6 @@ function Shape({ shape }: { shape: SkeletonShape }) {
   }
 }
 
-/**
- * A page or section loading: the skeleton of `shape`, after 300 ms. `label` is the sentence screen readers hear
- * ("Loading your research"). Children (a step card) float over the skeleton.
- */
 export function PageLoading({ shape = "panel", label, delayMs = 300, children }: { shape?: SkeletonShape; label: string; delayMs?: number; children?: ReactNode }) {
   const shown = useDelay(delayMs);
   return <div className={styles.loading} role="status" aria-live="polite" aria-busy="true">
@@ -70,7 +59,6 @@ export function PageLoading({ shape = "panel", label, delayMs = 300, children }:
   </div>;
 }
 
-/** A one-line loading state inside a card ("Loading prices"), as a skeleton line with the sentence for readers. */
 export function InlineLoading({ label, lines = 2 }: { label: string; lines?: number }) {
   return <div className={styles.inline} role="status" aria-live="polite" aria-busy="true">
     <span className={styles.srOnly}>{label}</span>
@@ -78,12 +66,8 @@ export function InlineLoading({ label, lines = 2 }: { label: string; lines?: num
   </div>;
 }
 
-export type LoadingStep = { label: string; /** Typical seconds this step takes. */ seconds: number };
+export type LoadingStep = { label: string; seconds: number };
 
-/**
- * Steps for slow work. One request does all of it, so the steps advance on typical timings, and the last step stays
- * current until the work is done: the card never claims to be finished early.
- */
 export function StepProgress({ title, subtitle, steps, badge, startedAt }: { title: ReactNode; subtitle?: ReactNode; steps: LoadingStep[]; badge?: ReactNode; startedAt?: number }) {
   const [start] = useState(() => startedAt ?? Date.now());
   const [now, setNow] = useState(start);

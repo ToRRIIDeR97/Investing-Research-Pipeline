@@ -7,7 +7,6 @@ import {
 import { REPORT_TABS, tabOf, viewFromQuery, viewQuery } from '../src/lib/research/report-tabs';
 import { columnTable, gridCell } from '../src/lib/research/reporting/grid-table';
 
-// SoFi run 0c9a2731 (18 Nov 2026): the memo inputs, trimmed from the stored run (public filing data only).
 const fixture = JSON.parse(readFileSync('Implementations/research-memo/fixtures/sofi-0c9a2731.json', 'utf8'));
 const memo = () => buildResearchMemo(fixture.artifacts, fixture.report_document, { runStatus: 'needs_more_work' })!;
 const withArtifact = (type: string, change: (content: any) => any) =>
@@ -25,7 +24,6 @@ test('the memo verdict shows value today from report_facts, not the 2030 targets
   assert.equal(buildResearchMemo(fixture.artifacts, fixture.report_document, { runStatus: 'waiting_for_human', humanReviewStatus: 'waiting_for_human' })!.reviewOpen, true);
   assert.equal(m.verdict.confidence.level, 'low');
   assert.ok(m.verdict.confidence.openQuestions > 0);
-  // The 2030 targets appear only as labelled targets in the case table.
   const base = m.valuation!.cases.find((c) => c.type === 'base')!;
   assert.equal(base.valueToday, 1.13);
   assert.equal(base.target, 9.36);
@@ -60,14 +58,11 @@ test('the discount rate keeps the beta verification flag', () => {
 });
 
 test('signals run from bear (0) to bull (1) whichever way the metric improves', () => {
-  // Higher is better: bear 10, bull 16.9.
   assert.equal(signalPosition(10, 10, 16.9), 0);
   assert.equal(signalPosition(16.9, 10, 16.9), 1);
-  // Lower is better: credit losses bear 2.5, bull 1.5. A lower level sits further right.
   assert.equal(signalPosition(2.5, 2.5, 1.5), 0);
   assert.equal(signalPosition(1.5, 2.5, 1.5), 1);
   assert.ok(signalPosition(1.62, 2.5, 1.5) > signalPosition(2.0, 2.5, 1.5));
-  // Past either threshold is clamped.
   assert.equal(signalPosition(0.5, 2.5, 1.5), 1);
 
   const signals = memo().signals;
@@ -88,7 +83,6 @@ test('base ranges parse in the KPI unit', () => {
   assert.deepEqual(parseBaseRange('14.5% to 17%', 'percent'), [14.5, 17]);
   assert.deepEqual(parseBaseRange('0% to 8%', 'ratio (decimal)'), [0, 0.08]);
   assert.deepEqual(parseBaseRange('-9000 to 0', 'USD millions'), [-9000, 0]);
-  // Scaled units: a thousands KPI gets its range in thousands; a percent mixed with an amount is not a range.
   assert.deepEqual(parseBaseRange('9 to 10 billion dollars', 'USD thousands'), [9e6, 1e7]);
   assert.equal(parseBaseRange('Above 9.5 billion dollars with CET1 ratio above 12%', 'USD thousands'), null);
   assert.deepEqual(parseBaseRange('2.0% to 2.5%', 'percent, annualized'), [2, 2.5]);
@@ -165,13 +159,11 @@ test('a run status maps to one vocabulary', () => {
   assert.equal(memoStatus({ runStatus: 'waiting_for_human' })!.label, 'Needs your decision');
   assert.equal(memoStatus({ runStatus: 'waiting_for_human', humanReviewStatus: 'waiting_for_human' })!.label, 'Needs your decision');
   assert.equal(memoStatus({ runStatus: 'waiting_for_human', humanReviewStatus: 'pending' })!.label, 'Needs plan approval');
-  // One status vocabulary: a needs_more_work run is one the pipeline stopped (failed stage, quality gate or budget), so it reads Stopped.
   assert.equal(memoStatus({ runStatus: 'needs_more_work' })!.label, 'Stopped');
   assert.equal(memoStatus({ runStatus: 'running' })!.label, 'Researching');
   assert.equal(memoStatus({ runStatus: 'completed' })!.label, 'Decided');
   assert.equal(memoStatus({ runStatus: 'waiting_for_human', latestDecision: 'watchlist' })!.label, 'Decided');
   assert.equal(memoStatus({ runStatus: 'failed' })!.label, 'Stopped');
-  // A reviewer's send-back (a needs_more_work decision) is neither Stopped nor Decided: the run and the gate decide.
   assert.equal(memoStatus({ runStatus: 'running', latestDecision: 'needs_more_work' })!.label, 'Researching');
   assert.equal(memoStatus({ runStatus: 'waiting_for_human', humanReviewStatus: 'waiting_for_human', latestDecision: 'needs_more_work' })!.label, 'Needs your decision');
   assert.equal(memoStatus({}), null);
@@ -198,7 +190,6 @@ test('a { columns, rows } exhibit becomes reader records', () => {
   assert.equal(rows[1]['Return to price target'], '−34.5%');
   assert.equal(gridCell('explicit_cash_flow_sum', -6966.2), '−6,966.2');
   assert.equal(gridCell('tv_share_of_ev', null), '—');
-  // A metric-per-row table formats each row by what its metric measures.
   const ranges = columnTable({ columns: ['metric', 'n', 'median', 'latest', 'percentile'], rows: [['revenue_yoy', 19, 0.3963, 0.4404, 0.79], ['capex_to_da', 19, 0.64, 1.11, 1], ['fcf_ttm', 19, -3984.9, -8793, 0.16]] })!;
   assert.deepEqual(ranges[0], { Metric: 'Revenue YoY', Periods: '19', Median: '39.6%', Latest: '44.0%', Percentile: '79.0%' });
   assert.equal(ranges[1]['Latest'], '1.11x');
@@ -219,26 +210,19 @@ test('the verdict sentence is built from the numbers', () => {
 });
 
 test('report tabs group the earlier views and keep their links', () => {
-  assert.equal(viewFromQuery(null), 'overview');
+  assert.equal(viewFromQuery(null), 'memo');
   assert.equal(viewFromQuery('report'), 'thesis');
   assert.equal(viewFromQuery('memo'), 'memo');
-  assert.equal(viewFromQuery('nonsense'), 'overview');
+  assert.equal(viewFromQuery('nonsense'), 'memo');
   assert.equal(viewQuery('thesis'), 'report');
-  // The company overview is the first tab and the page opens on it (viewFromQuery(null) above).
-  assert.deepEqual(REPORT_TABS.map((t) => t.label), ['Overview', 'Memo', 'Model', 'Financials', 'Audit']);
+  assert.deepEqual(REPORT_TABS.map((t) => t.label), ['Research', 'Financials', 'Valuation', 'Sources']);
   for (const view of ['valuation', 'workbench', 'financials', 'kpis', 'metrics', 'thesis', 'evidence', 'sources', 'backtests', 'runs'] as const)
     assert.ok(tabOf(view), `${view} sits under a tab`);
-  assert.equal(tabOf('workbench')!.key, 'model');
+  assert.equal(tabOf('workbench')!.key, 'valuation');
   assert.equal(tabOf('kpis')!.key, 'financials');
-  assert.equal(tabOf('runs')!.key, 'audit');
+  assert.equal(tabOf('runs')!.key, 'sources');
   assert.equal(tabOf('notebook'), null);
-  assert.equal(tabOf('overview')!.key, 'overview');
-});
-
-test('the Model tab renders its views on one page', () => {
-  const model = REPORT_TABS.find((t) => t.key === 'model')!;
-  assert.equal(model.onePage, true);
-  assert.ok(REPORT_TABS.filter((t) => t.key !== 'model').every((t) => !t.onePage));
+  assert.equal(tabOf('overview')!.key, 'research');
 });
 
 test('the memo carries a valuation stored after the report without using it', () => {

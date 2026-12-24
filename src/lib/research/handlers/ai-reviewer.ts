@@ -9,10 +9,6 @@ import { reviewReport } from "../reporting/runtime";
 import { modelVisibleArtifacts } from "../reporting/store";
 import { DEPTH_CHECKS, DEPTH_CHECK_RULE } from "../reporting/depth";
 
-/**
- * Save each review sub-artifact. A quality_score of 0 or an empty findings list is a real answer, so only absent keys
- * are skipped. The repository writes through the drizzle pool; `_sql` is kept for callers and never wrapped.
- */
 export async function persistReviewArtifacts(_sql: ReturnType<typeof postgres>,
   ctx: Pick<ResearchRunContext, "runId" | "assetId" | "assetSlug" | "profileId">, output: Record<string, unknown>) {
   const repo = createArtifactRepository(pipelineDb());
@@ -34,7 +30,6 @@ export async function persistReviewArtifacts(_sql: ReturnType<typeof postgres>,
   }
 }
 
-/** The pre-report review: one model call over every validated artifact. */
 async function legacyReview(sql: ReturnType<typeof postgres>, ctx: ResearchRunContext): Promise<Record<string, unknown>> {
   const artifacts = await sql`
     SELECT artifact_type, content_json
@@ -83,8 +78,6 @@ export const aiReviewerHandler: StageHandler<Record<string, unknown>> = {
   stageKey: "ai_reviewer",
   async execute(ctx: ResearchRunContext): Promise<Record<string, unknown>> {
     const sql = pipelineSql();
-    // report_draft saved the version change log and, for an adaptive plan, the draft this stage reviews.
-    // An adaptive plan reviews through the report runtime, which loads its own inputs; only the legacy path needs every body.
     const plans = await sql`
       SELECT content_json->'report_standard' AS standard
       FROM research_artifacts

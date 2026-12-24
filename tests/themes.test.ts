@@ -1,5 +1,3 @@
-// Theme research beyond the acceptance set: SEC's SIC page parsing, ranking ties and nulls, ownership text, request
-// cleaning, and the mock model's outputs passing the pipeline's contracts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ThemeRequest, ownershipOptions, parseSicCompanies, rankCandidates, scorecardRow } from "../src/lib/research/themes";

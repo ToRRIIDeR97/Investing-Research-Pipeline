@@ -1,15 +1,3 @@
-/**
- * Valuation engine v2 (pure). The operating cases (bear, base, bull) come from the scenario drivers; the valuation
- * assumptions come as three separate sets (conservative, base, aggressive), so every case can be valued under every
- * set. After the explicit forecast, code appends fade years in which growth moves to the terminal rate and
- * reinvestment follows growth / RONIC, and the terminal value is the value-driver formula
- * TV = NOPAT x (1 + g) x (1 - g / RONIC) / (r - g). Anchors and probability weighting use the base set.
- * Everything else here is a cross-check computed from the same inputs: the 3x3 case x set matrix, an r x g grid,
- * reverse valuation in multiple and FCF-growth terms, market multiples against their own history, the no-rerating
- * return, lens values, sanity flags with a per-share attribution, stress cases below bear and a loss-segment split.
- * Amounts are currency millions, shares millions, rates decimals.
- */
-
 import { calculateValuationSchedule, yearTimes, type ValuationMethodInput } from "./schedules";
 import { SCENARIOS, assembleValuation, buildScenarioStatements, solve, type Scenario, type StatementYear, type YearlyDriver } from "./engine";
 import { z } from "zod/v4";
@@ -39,12 +27,8 @@ const median = (values: number[]) => {
   return sorted.length ? (sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) : null;
 };
 export const DEFAULT_FADE_YEARS = 5;
-/** Minimum discount rate minus terminal growth: near zero, the terminal value (divided by r - g) explodes. */
 export const MIN_TERMINAL_SPREAD = 0.01;
 
-// ---------------------------------------------------------------- schedules
-
-/** Fade years after the last explicit year: growth moves linearly to g, the margin is held, reinvestment = g_t / RONIC x NOPAT_t. */
 export function fadeYears(last: StatementYear, set: Pick<ValuationSet, "terminal_growth" | "ronic" | "fade_years">) {
   const rows: { fiscal_year: number; growth: number; nopat: number; reinvestment: number; fcff: number }[] = [];
   let nopat = last.nopat;
@@ -57,7 +41,6 @@ export function fadeYears(last: StatementYear, set: Pick<ValuationSet, "terminal
   return rows;
 }
 
-/** An FCFF schedule for one operating case under one valuation set: explicit years, fade years, value-driver terminal. */
 export function driverSchedule(statements: StatementYear[], scenario: Scenario, set: ValuationSet, common: ScheduleCommon): ValuationMethodInput {
   const fade = fadeYears(statements.at(-1)!, set);
   const finalNopat = fade.at(-1)?.nopat ?? statements.at(-1)!.nopat;
@@ -86,10 +69,6 @@ export function driverSchedule(statements: StatementYear[], scenario: Scenario, 
 const valueToday = (schedule: ValuationMethodInput) => calculateValuationSchedule(schedule).value_per_share;
 const explicitCount = (schedule: ValuationMethodInput) => schedule.years.filter((year) => !year.fade).length;
 
-/**
- * Value at the end of the explicit forecast of everything after it (fade years and terminal value), as a multiple of
- * that year's NOPAT: the EV/NOPAT the valuation assumes then, comparable with today's and the stock's own history.
- */
 export function terminalEquivalentMultiple(schedule: ValuationMethodInput): Num {
   const calc = calculateValuationSchedule(schedule);
   const times = yearTimes(calc), r = calc.discount_rate, t = explicitCount(schedule) - 1, last = calc.years.length - 1;
@@ -99,20 +78,12 @@ export function terminalEquivalentMultiple(schedule: ValuationMethodInput): Num 
   return nopat !== null && nopat > 0 ? value / nopat : null;
 }
 
-/** Share of enterprise value from beyond the explicit forecast (fade years and terminal value). */
 export function valueBeyondExplicitShare(schedule: ValuationMethodInput): Num {
   const calc = calculateValuationSchedule(schedule);
   const explicit = calc.years.slice(0, explicitCount(schedule)).reduce((sum, year) => sum + year.present_value, 0);
   return calc.enterprise_value > 0 ? (calc.enterprise_value - explicit) / calc.enterprise_value : null;
 }
 
-// ---------------------------------------------------------------- defaults
-
-/**
- * The RONIC default: the mean of the history ROIC median and the base case's explicit incremental ROIC (change in NOPAT
- * over the net reinvestment of the years before), where each is positive. Without either it is the discount rate, at
- * which growth adds no value.
- */
 export function ronicDefault(input: { historyRoic: Num; baseStatements: StatementYear[] | null; discountRate: number }) {
   const s = input.baseStatements ?? [];
   const reinvested = s.slice(0, -1).reduce((sum, year) => sum + (year.net_reinvestment ?? year.capital_expenditures - year.depreciation_amortization + year.change_in_net_working_capital), 0);
@@ -128,17 +99,11 @@ export function ronicDefault(input: { historyRoic: Num; baseStatements: Statemen
   };
 }
 
-/**
- * Code-prepared sets: the base discount rate is the CAPM cost of equity (used as the FCFF rate; label it when debt is
- * material), conservative +1pt and aggressive -1pt. Terminal growth is 2.5% capped at the risk-free rate, +/-0.5pt
- * (aggressive also capped at the risk-free rate). RONIC is the default for all three.
- */
 export function defaultValuationSets(input: { capm: Num; riskFree: Num; ronic: number; fadeYears?: number }): ValuationSet[] {
   const rf = finite(input.riskFree) ? input.riskFree : null;
   const base = finite(input.capm) ? input.capm : rf !== null ? rf + 0.05 : 0.09;
   const g = Math.min(0.025, rf ?? 0.025);
   const fade = input.fadeYears ?? DEFAULT_FADE_YEARS;
-  // The rate floor also keeps the highest set growth at least MIN_TERMINAL_SPREAD below it.
   const growth = (value: number) => Number(Math.min(value, rf ?? value).toFixed(4));
   const floor = Math.max((rf ?? 0) + 0.005, growth(g + 0.005) + MIN_TERMINAL_SPREAD);
   const rate = (value: number) => Number(Math.max(value, floor).toFixed(4));
@@ -153,7 +118,6 @@ export function defaultValuationSets(input: { capm: Num; riskFree: Num; ronic: n
   ];
 }
 
-/** Problems with model-adjusted sets, one per message. */
 export function validateValuationSets(sets: ValuationSet[], defaults: ValuationSet[], riskFree: Num): { path: string; message: string }[] {
   const errors: { path: string; message: string }[] = [];
   const keys = sets.map((set) => set.set);
@@ -182,14 +146,6 @@ export function validateValuationSets(sets: ValuationSet[], defaults: ValuationS
   return errors;
 }
 
-// ---------------------------------------------------------------- timing
-
-/**
- * Discount timing from the valuation date: the fraction of the first forecast year still ahead, and the FCFF that year
- * already reported in its quarters up to the valuation date (NOPAT at the forecast tax rate + D&A - capex). The equity
- * bridge is at the latest reported quarter, so first-year cash after that quarter is what still counts. When a reported
- * quarter lacks a component, the reported part is pro-rated (a quarter of the case's first-year FCFF per quarter).
- */
 export function valuationTiming(input: {
   valuationDate: string; firstYearEnd: string; taxRate: number;
   reportedQuarters: { period_end: string; operating_income: Num; depreciation_amortization: Num; capital_expenditures: Num }[];
@@ -208,7 +164,6 @@ export function valuationTiming(input: {
   };
 }
 
-/** A case's timing: pro-rata timing takes the reported part from the case's own first-year FCFF. */
 export function caseTiming(timing: ReturnType<typeof valuationTiming>, statements: StatementYear[]): Timing | null {
   if (!timing) return null;
   const { first_year_reported_quarters: quarters, ...rest } = timing;
@@ -216,9 +171,6 @@ export function caseTiming(timing: ReturnType<typeof valuationTiming>, statement
     ? { ...rest, first_year_reported_cash_flow: Number((statements[0].fcff * quarters.length / 4).toFixed(3)) } : rest;
 }
 
-// ---------------------------------------------------------------- currency
-
-/** FRED daily rates against the US dollar; `perUsd` series quote foreign units per dollar. */
 const FX_SERIES: Record<string, { series: string; perUsd: boolean }> = {
   CNY: { series: "DEXCHUS", perUsd: true }, JPY: { series: "DEXJPUS", perUsd: true }, EUR: { series: "DEXUSEU", perUsd: false },
   GBP: { series: "DEXUSUK", perUsd: false }, CAD: { series: "DEXCAUS", perUsd: true }, HKD: { series: "DEXHKUS", perUsd: true },
@@ -227,12 +179,10 @@ const FX_SERIES: Record<string, { series: string; perUsd: boolean }> = {
   TWD: { series: "DEXTAUS", perUsd: true },
 };
 
-/** The FRED series that converts statement currency into a USD price currency, or null. */
 export function fxSeriesFor(statementCurrency: string, priceCurrency: string) {
   return priceCurrency === "USD" ? FX_SERIES[statementCurrency] ?? null : null;
 }
 
-/** Last numeric FRED value on or before the cutoff, as quoted. */
 export function latestFredValue(csv: string, cutoffDate: string): { value: number; observation_date: string } | null {
   let found: { value: number; observation_date: string } | null = null;
   for (const line of csv.trim().split(/\r?\n/)) {
@@ -243,19 +193,12 @@ export function latestFredValue(csv: string, cutoffDate: string): { value: numbe
   return found;
 }
 
-/**
- * Price-currency units per statement-currency unit and ordinary shares per listed share. When the statement currency
- * differs from the price currency, both an FX rate and the depositary ratio must be known, or the valuation is withheld
- * rather than comparing, say, RMB per ordinary share with a USD price per ADS.
- */
 export function currencyConversion(input: {
   statementCurrency: string | null; priceCurrency: string | null; depositaryRatio: Num;
   fx: { series: string; value: number; observation_date: string; perUsd: boolean } | null;
-  /** The listing is a depositary share (ADS/ADR) or the issuer files as a foreign private issuer. */
   depositaryListing?: boolean;
 }) {
   const foreign = Boolean(input.statementCurrency && input.priceCurrency && input.statementCurrency !== input.priceCurrency);
-  // A depositary share needs its ratio even when statements and price share a currency.
   const needsRatio = foreign || Boolean(input.depositaryListing);
   const missing = [
     ...(!input.statementCurrency ? ["the statement currency (financial_inputs.currency was not captured)"] : []),
@@ -273,11 +216,6 @@ export function currencyConversion(input: {
   };
 }
 
-/**
- * A model-built schedule (equity methods) in the statement currency per ordinary share, converted like the FCFF path:
- * cash flows, their builds and a multiple terminal's metric are amounts (x fx_rate); diluted shares are ordinary shares
- * (/ depositary_ratio), so the value is per listed share in the price currency.
- */
 export function convertMethodInput(model: ValuationMethodInput, conversion: { fx_rate: number; depositary_ratio: number; price_currency: string | null }): ValuationMethodInput {
   const fx = conversion.fx_rate, ratio = conversion.depositary_ratio > 0 ? conversion.depositary_ratio : 1;
   if (fx === 1 && ratio === 1 && (!conversion.price_currency || conversion.price_currency === model.currency)) return model;
@@ -291,11 +229,8 @@ export function convertMethodInput(model: ValuationMethodInput, conversion: { fx
   };
 }
 
-// ---------------------------------------------------------------- reverse valuation
-
 type ReverseContext = { statements: StatementYear[]; set: ValuationSet; common: ScheduleCommon; price: number };
 
-/** The FCFF base a reverse growth solve starts from, as of the latest reported TTM. */
 export type GrowthBase = { basis: "nopat" | "normalized_fcf" | "ocf_minus_capex"; label: string; amount: number };
 
 export function growthBases(pack: FinancialAnalytics | null, fx = 1): GrowthBase[] {
@@ -311,13 +246,6 @@ export function growthBases(pack: FinancialAnalytics | null, fx = 1): GrowthBase
   ];
 }
 
-/**
- * Reverse valuation in interpretable terms, under the base set:
- * - implied_terminal_multiple: the EV/NOPAT at the end of the explicit forecast that the price needs (closed form);
- * - implied_perpetual_growth: the terminal growth at the set's RONIC (fade included) that reproduces the price;
- * - implied FCF growth for 10 years, then terminal growth, from each growth base, and the value of flat FCF;
- * - implied_margin and implied_growth: the uniform explicit-year driver, kept as secondary measures.
- */
 export function reverseValuationV2(ctx: ReverseContext, bases: GrowthBase[]) {
   const { statements, set, common, price } = ctx;
   const schedule = driverSchedule(statements, "base", set, common);
@@ -328,16 +256,12 @@ export function reverseValuationV2(ctx: ReverseContext, bases: GrowthBase[]) {
   const lastNopat = statements.at(-1)!.nopat;
   const value = (s: ValuationSet, st = statements) => valueToday(driverSchedule(st, "base", s, common));
   const r = set.discount_rate, times = yearTimes(schedule);
-  // The first year counts only the part still ahead of the valuation date (times[0] of a year), as the equity bridge
-  // already holds the cash reported to date; later years count in full.
   const tenYear = (base: number, x: number) => {
     let pv = 0, flow = base;
     for (let t = 0; t < 10; t += 1) { flow *= 1 + x; pv += (t === 0 ? flow * Math.min(1, times[0]) : flow) / (1 + r) ** (times[0] + t); }
     const tv = (flow * (1 + set.terminal_growth)) / (r - set.terminal_growth);
     return (pv + tv / (1 + r) ** (times[0] + 9) + common.bridge) / common.shares;
   };
-  // Each year keeps its own capex, D&A and working-capital ratios (ΔNWC per unit of revenue change), so only the
-  // solved driver moves.
   const baseRevenue = statements[0].revenue / (1 + statements[0].revenue_growth);
   const uniform = (override: Partial<YearlyDriver>) => (x: number) => {
     const drivers = statements.map((year, i) => {
@@ -366,8 +290,6 @@ export function reverseValuationV2(ctx: ReverseContext, bases: GrowthBase[]) {
   };
 }
 
-// ---------------------------------------------------------------- market cross-checks
-
 type Range = { min: Num; median: Num; max: Num; n: number; first_period: string | null; last_period: string | null };
 const range = (points: { period: string; value: number }[]): Range => {
   const values = points.map((p) => p.value).sort((a, b) => a - b);
@@ -375,11 +297,6 @@ const range = (points: { period: string; value: number }[]): Range => {
     first_period: points[0]?.period ?? null, last_period: points.at(-1)?.period ?? null };
 };
 
-/**
- * Today's EV/NOPAT, EV/EBIT, P/FCF and FCF yields at the market price, the stock's own quarterly EV/NOPAT and FCF-yield
- * history from the analytics pack, and per case the no-rerating value: today's EV/NOPAT held on terminal-year NOPAT, plus
- * the bridge and the cash flows retained to then. Own history needs statements and prices in one currency.
- */
 export function marketCrossChecks(input: {
   price: number; shares: number; bridge: number; pack: FinancialAnalytics | null; fx: number;
   schedules: Record<Scenario, ValuationMethodInput>;
@@ -431,19 +348,15 @@ export function marketCrossChecks(input: {
   };
 }
 
-// ---------------------------------------------------------------- lenses
-
 export type LensValue = { lens: string; value_per_share: Num; value_to_price: Num; signal: string; cheapness_score: Num; basis: string; reason?: string };
 
 const lensSignal = (value: Num, price: number) => {
   if (value === null || !(price > 0)) return { value_to_price: null, signal: "not_applicable", cheapness_score: null };
   const ratio = value / price;
-  // The signal vocabulary the valuation-signal views draw.
   const signal = ratio >= 1.5 ? "very_cheap" : ratio >= 1.15 ? "cheap" : ratio > 0.85 ? "neutral" : ratio > 0.6 ? "expensive" : "very_expensive";
   return { value_to_price: r4(ratio), signal, cheapness_score: r4(Math.max(0, Math.min(1, ratio / 2))) };
 };
 
-/** The required lenses with real values: DCF today, own-history EV/NOPAT on next-year NOPAT, and own-history FCF yield on TTM FCF. */
 export function lensValues(input: {
   price: number; shares: number; bridge: number; dcfToday: number; nextNopat: Num; fcfTtm: Num;
   checks: ReturnType<typeof marketCrossChecks>;
@@ -463,19 +376,11 @@ export function lensValues(input: {
   ];
 }
 
-// ---------------------------------------------------------------- sanity flags and stress
-
-/**
- * Flags: value beyond the explicit forecast above 85% of EV, weighted value today / price outside 0.6-1.6, the assumed
- * terminal EV/NOPAT outside the stock's own range, and terminal-year capex above 1.5x D&A. When value/price or the
- * terminal share fires, one-at-a-time per-share deltas on the base case attribute the gap.
- */
 export function sanityFlags(input: {
   schedules: Record<Scenario, ValuationMethodInput>; statements: Record<Scenario, StatementYear[]>; set: ValuationSet; common: ScheduleCommon;
   price: number; weightedToday: Num; capm: Num; riskFree: Num; historyRoic: Num; checks: ReturnType<typeof marketCrossChecks>;
 }) {
   const flags: { flag: string; value: Num; threshold: string; message: string }[] = [];
-  // The 0.85 gate is the terminal value alone, after the fade years (the same measure as report_facts' tv_share_of_ev).
   for (const scenario of SCENARIOS) {
     const share = calculateValuationSchedule(input.schedules[scenario]).tv_share_of_ev;
     if (share !== null && share > 0.85) flags.push({ flag: `terminal_share_${scenario}`, value: r4(share), threshold: "> 0.85",
@@ -494,7 +399,6 @@ export function sanityFlags(input: {
     message: `Base FY${last.fiscal_year} capex is ${capexToDa.toFixed(2)}x D&A; the fade years bring reinvestment to g / RONIC, so check the explicit forecast does not end mid-cycle.` });
   const fires = flags.some((flag) => flag.flag === "value_to_price" || flag.flag.startsWith("terminal_share"));
   const base = valueToday(input.schedules.base);
-  // A change the schedule rejects (g at or above r, RONIC at or below g) gives no delta rather than failing the stage.
   const alt = (set: ValuationSet): number | null => {
     try { return valueToday(driverSchedule(input.statements.base, "base", set, input.common)) - base; } catch { return null; }
   };
@@ -513,11 +417,6 @@ export function sanityFlags(input: {
   return { flags, attribution, base_value_today: r2(base) };
 }
 
-/**
- * Stress cases below bear, mechanical rather than forecasts: impairment = bear operations, conservative set and RONIC
- * equal to the discount rate (growth creates no value); tail = impairment with zero terminal growth and the final
- * explicit year's NOPAT cut by 30% before the fade (lasting moat decay).
- */
 export function stressCases(input: { bear: StatementYear[]; conservative: ValuationSet; common: ScheduleCommon; price: number }) {
   const impairmentSet = { ...input.conservative, ronic: input.conservative.discount_rate };
   const impaired = valueToday(driverSchedule(input.bear, "bear", impairmentSet, input.common));
@@ -531,14 +430,6 @@ export function stressCases(input: { bear: StatementYear[]; conservative: Valuat
   ];
 }
 
-// ---------------------------------------------------------------- loss-making segments
-
-/**
- * Loss-making segments as an explicit after-tax loss stream on the base case. The consolidated terminal carries the
- * final-year loss forward, so core value adds back the persistent stream (final loss as a zero-growth perpetuity);
- * value_if_losses_fade then subtracts a stream that fades linearly to zero over the fade years. Segment operating
- * income must reconcile to consolidated within 0.5% for every year it is given.
- */
 export function lossSegments(input: { drivers: SegmentDriver[] | null | undefined; statements: StatementYear[]; schedule: ValuationMethodInput; set: ValuationSet }) {
   const byYear = new Map((input.drivers ?? []).filter((d) => Array.isArray(d.segment_operating_income) && d.segment_operating_income.length)
     .map((d) => [d.fiscal_year, d.segment_operating_income!]));
@@ -581,15 +472,12 @@ export function lossSegments(input: { drivers: SegmentDriver[] | null | undefine
   };
 }
 
-/** Segment operating income converted into the price currency at the statements' FX rate. */
 export function convertSegmentDrivers(drivers: SegmentDriver[] | null | undefined, fx: number): SegmentDriver[] | null | undefined {
   if (!drivers || fx === 1) return drivers;
   return drivers.map((driver) => Array.isArray(driver.segment_operating_income)
     ? { ...driver, segment_operating_income: driver.segment_operating_income.map((part) => ({ ...part, operating_income: part.operating_income * fx })) }
     : driver);
 }
-
-// ---------------------------------------------------------------- assembly
 
 export type FcffValuationInput = {
   statements: Record<Scenario, StatementYear[]>;
@@ -603,7 +491,6 @@ export type FcffValuationInput = {
   segmentDrivers?: SegmentDriver[] | null;
 };
 
-/** The whole FCFF valuation from statements and sets: anchors on the base set plus every cross-check above. */
 export function buildFcffValuation(input: FcffValuationInput) {
   const set = (key: ValuationSetKey) => input.sets.find((s) => s.set === key)!;
   const common = (scenario: Scenario): ScheduleCommon => ({ ...input.common, timing: caseTiming(input.timing, input.statements[scenario]) });
@@ -630,7 +517,6 @@ export function buildFcffValuation(input: FcffValuationInput) {
   const sanity = sanityFlags({ schedules, statements: input.statements, set: b, common: common("base"), price: input.price, weightedToday,
     capm: input.capm, riskFree: input.riskFree, historyRoic: input.historyRoic, checks });
   const stress = stressCases({ bear: input.statements.bear, conservative: set("conservative"), common: common("bear"), price: input.price });
-  // Segment drivers are in the statement currency, like the pack: convert them before reconciling with the converted statements.
   const segments = lossSegments({ drivers: convertSegmentDrivers(input.segmentDrivers, input.fx), statements: input.statements.base, schedule: schedules.base, set: b });
   const reverse = reverseValuationV2({ statements: input.statements.base, set: b, common: common("base"), price: input.price }, growthBases(input.pack, input.fx));
   return {
@@ -642,7 +528,6 @@ export function buildFcffValuation(input: FcffValuationInput) {
         note: "Value per share today for every operating case under every valuation set; anchors and weights use the base set." },
       sensitivity_grid: { columns: ["discount_rate", "terminal_growth", "value_per_share"], rows: grid, case: "base",
         note: `Base operating case, base RONIC ${b.ronic} and ${b.fade_years} fade years; null where g is not below r.` },
-      // tv_share_of_ev is the terminal value alone (the gated measure); value_beyond_explicit_share adds the fade years (information).
       terminal_value_share: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, r4(calculateValuationSchedule(schedules[scenario]).tv_share_of_ev)])),
       value_beyond_explicit_share: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, r4(valueBeyondExplicitShare(schedules[scenario]))])),
       cross_checks: checks,
@@ -656,8 +541,6 @@ export function buildFcffValuation(input: FcffValuationInput) {
   };
 }
 
-// ---------------------------------------------------------------- model contract
-
 const ValuationSetsOutput = z.object({ valuation_assumptions: z.object({
   artifact_type: z.literal("valuation_assumptions"),
   sets: z.array(z.object({
@@ -670,7 +553,6 @@ const ValuationSetsOutput = z.object({ valuation_assumptions: z.object({
 }) });
 export type ValuationSetsOutput = z.infer<typeof ValuationSetsOutput>["valuation_assumptions"];
 
-/** The model-facing format: three valuation sets, checked against the risk-free rate and the code defaults. */
 export function valuationSetsFormat(riskFree: Num, defaults: ValuationSet[]): AgentOutputFormat {
   return {
     requiredKeys: ["valuation_assumptions"],
@@ -683,7 +565,6 @@ export function valuationSetsFormat(riskFree: Num, defaults: ValuationSet[]): Ag
   };
 }
 
-/** Warnings when D&A/revenue rises more than 3pt over the forecast while the margin driver also rises: confirm the margin includes the depreciation. */
 export function depreciationWarnings(statements: Record<Scenario, StatementYear[]>): string[] {
   return SCENARIOS.flatMap((scenario) => {
     const s = statements[scenario], first = s[0], last = s.at(-1)!;

@@ -1,12 +1,3 @@
-/**
- * Output schemas for Anthropic structured outputs (`output_config.format`,
- * https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
- *
- * The API accepts a subset of JSON Schema: every object is closed, numeric and string bounds,
- * maxItems, minItems above 1 and recursion are rejected, and a request holds at most 24 optional
- * properties and 16 union-typed schemas. The contract's zod validation still enforces every
- * constraint dropped here.
- */
 import { createHash } from "node:crypto";
 
 type Schema = Record<string, unknown>;
@@ -18,7 +9,6 @@ const MAX_UNIONS = 16;
 
 const isRecord = (value: unknown): value is Schema => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-/** Sub-schemas of a schema node. Other keywords hold data: property names, enum values, defaults. */
 function children(node: Schema): Schema[] {
   const found: unknown[] = [];
   for (const key of ["properties", "definitions", "$defs", "patternProperties"]) if (isRecord(node[key])) found.push(...Object.values(node[key]));
@@ -37,7 +27,6 @@ function resolveRef(root: Schema, ref: string): Schema | undefined {
   return isRecord(node) ? node : undefined;
 }
 
-/** A $ref is recursive when following it reaches the same reference again; "#" always is. */
 function refProblem(root: Schema, start: Schema, seen: string[]): string | undefined {
   const nodes = [start];
   for (let index = 0; index < nodes.length; index += 1) {
@@ -83,7 +72,6 @@ function close(node: Schema) {
   children(node).forEach(close);
 }
 
-/** The schema as the Anthropic API accepts it, or why it cannot be expressed. Pure; never mutates its input. */
 export function anthropicWireSchema(schema: Schema): { schema: Schema } | { unsupported: string } {
   const problem = unsupported(schema);
   if (problem) return { unsupported: problem };
@@ -92,7 +80,6 @@ export function anthropicWireSchema(schema: Schema): { schema: Schema } | { unsu
   return { schema: wire };
 }
 
-// Wire schemas the API rejected, by content, for the process lifetime.
 const rejected = new Set<string>();
 const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).join(",")}]`
   : isRecord(value) ? `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`

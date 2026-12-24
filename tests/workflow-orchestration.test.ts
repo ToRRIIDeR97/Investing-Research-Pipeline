@@ -27,7 +27,7 @@ describe("workflow orchestration and quality gates (Component 13)", () => {
       research_run_id: uuid1,
       artifact_type: "operating_model",
       scope_key: "meli-operating-model",
-      status: "evidence_only", // evidence_only status
+      status: "evidence_only",
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     } as any as ResearchArtifact;
@@ -39,13 +39,11 @@ describe("workflow orchestration and quality gates (Component 13)", () => {
   it("C13-T2: Entry criteria dependency chain exists for historical record", () => {
     const modelConfig = getStageConfig("operating_model");
     assert.ok(modelConfig);
-    // Operating model requires moat assessment and historical diagnosis
     assert.ok(modelConfig.entryCriteria.includes("historical_diagnosis_exists"));
     assert.ok(modelConfig.entryCriteria.includes("moat_assessment_exists"));
 
     const diagConfig = getStageConfig("historical_diagnosis");
     assert.ok(diagConfig);
-    // Historical diagnosis requires metric observations
     assert.ok(diagConfig.entryCriteria.includes("metric_observations_exist"));
   });
 
@@ -77,7 +75,7 @@ describe("workflow orchestration and quality gates (Component 13)", () => {
       asset: { slug: "meli" },
       profile: { profile_key: "marketplace_lender" },
       stages: [],
-      tasks: [], // no completed tasks!
+      tasks: [],
       sources: [
         { id: uuid1, source_type: "sec_filing", source_quality_score: 0.9, metadata_json: {} },
         { id: "s2", source_type: "sec_filing", source_quality_score: 0.9, metadata_json: {} },
@@ -101,7 +99,6 @@ describe("workflow orchestration and quality gates (Component 13)", () => {
     };
     const result = evaluateLoadedResearchQuality(qualityData);
     assert.equal(result.status, "needs_more_work");
-    // Verify errors mention missing v3 artifacts
     const errStr = result.errors.join(" ");
     assert.ok(errStr.includes("Company Genesis"));
     assert.ok(errStr.includes("Historical Diagnosis"));

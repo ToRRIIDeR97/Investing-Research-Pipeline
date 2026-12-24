@@ -4,14 +4,12 @@ import type { Notebook, NotebookKind } from "@/lib/research/notebook/contracts";
 
 const EMPTY: Notebook = { pins: [], kpis: [], annotations: [], journal: [] };
 
-/** Error text from a failed notebook request: the route's message, or its first validation problem. */
 async function failure(response: Response): Promise<string> {
   const body = await response.json().catch(() => null) as { error?: string; details?: { formErrors?: string[]; fieldErrors?: Record<string, string[]> } } | null;
   const field = body?.details?.fieldErrors ? Object.values(body.details.fieldErrors).flat()[0] : undefined;
   return body?.details?.formErrors?.[0] ?? field ?? body?.error ?? `Request failed (${response.status})`;
 }
 
-/** The asset's notebook, with create, update and delete helpers that reload it afterwards. */
 export function useNotebook(assetId: string | null) {
   const [notebook, setNotebook] = useState<Notebook>(EMPTY);
   const [loaded, setLoaded] = useState(false);

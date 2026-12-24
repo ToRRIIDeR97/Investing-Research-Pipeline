@@ -1,21 +1,14 @@
-/**
- * Depth review: a fixed list of analytical checks the reviewer must answer (framework §8/§11 and the JD
- * example's traits), and the code that turns its answers and findings into verdicts. The reviewer proposes
- * statuses; code overrides them where the stored data says otherwise, and derives every verdict.
- */
 import { z } from "zod/v4";
 import { calculateValuationSchedule, type ValuationMethodInput } from "../valuation/schedules";
 
 type Row = Record<string, any>;
 
-/** Analysis stages a review finding may send back. Deterministic and tail stages are not reworkable. */
 export const REWORK_STAGES = ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis",
   "operating_model", "operating_scenarios", "asset_valuation", "decision_synthesis"] as const;
 export type ReworkStage = typeof REWORK_STAGES[number];
 
 export interface DepthCheckDefinition {
   id: string; label: string; ask: string;
-  /** A missing decision-critical check sends the report back; others cap the verdict at conditional_pass. */
   critical: boolean; owner_stage: ReworkStage;
 }
 
@@ -70,7 +63,6 @@ export const DepthCheck = z.object({
 });
 export type DepthCheck = z.infer<typeof DepthCheck>;
 
-/** Every check answered exactly once, so a reviewer can't skip the ones it would fail. */
 export function depthCheckErrors(checks: { id: string }[]): string[] {
   const seen = new Map<string, number>();
   for (const check of checks) seen.set(check.id, (seen.get(check.id) ?? 0) + 1);
@@ -78,7 +70,6 @@ export function depthCheckErrors(checks: { id: string }[]): string[] {
     .map((check) => `depth_checks must answer "${check.id}" exactly once (got ${seen.get(check.id) ?? 0})`)];
 }
 
-/** Reviewer-facing description of the checks, for the review prompt. */
 export const DEPTH_CHECK_RULE = "Answer depth_checks with one entry per check in packet.depth_checks: status met (the report carries the analysis), partial, missing (the stored data supports it but the report lacks it), data_unavailable (the stored data cannot support it; say what is absent), or not_applicable (explain why for this asset). Give the section_id that holds it, or an empty string, and a one-sentence why. Code checks your statuses against the stored data and derives the verdict: a missing decision-critical check sends the report back.";
 
 const latest = (artifacts: Row[], type: string) => artifacts.filter((a) => a.artifact_type === type)
@@ -87,10 +78,6 @@ const columnRows = (table: any): Row[] => Array.isArray(table?.columns) && Array
   ? table.rows.map((row: unknown[]) => Object.fromEntries(table.columns.map((c: string, i: number) => [c, row[i]]))) : [];
 const anyNumber = (rows: Row[], keys: string[]) => rows.some((row) => keys.some((key) => typeof row[key] === "number"));
 
-/**
- * Whether the stored, code-computed artifacts can support a check: true or false where code can tell,
- * undefined where only the reviewer can judge.
- */
 export function depthDataSupport(artifacts: Row[]): Record<string, boolean> {
   const pack = latest(artifacts, "financial_analytics");
   const facts = latest(artifacts, "report_facts");
@@ -114,10 +101,6 @@ export function depthDataSupport(artifacts: Row[]): Record<string, boolean> {
 export type ResolvedDepthCheck = DepthCheck & { label: string; critical: boolean; owner_stage: ReworkStage;
   reviewer_status?: DepthCheck["status"]; code_note?: string };
 
-/**
- * Code's correction of the reviewer's statuses: data the stored pack holds can't be "data_unavailable",
- * and data it lacks can't be "missing". Checks the reviewer left out count as missing.
- */
 export function resolveDepthChecks(checks: DepthCheck[] | undefined, artifacts: Row[]): ResolvedDepthCheck[] {
   const support = depthDataSupport(artifacts);
   return DEPTH_CHECKS.map((definition) => {
@@ -138,7 +121,6 @@ export type ReviewVerdict = keyof typeof RANK;
 const worst = (...verdicts: ReviewVerdict[]) => verdicts.reduce((a, b) => RANK[b] > RANK[a] ? b : a, "pass");
 const asVerdict = (value: unknown): ReviewVerdict => (typeof value === "string" && value in RANK ? value : "needs_more_work") as ReviewVerdict;
 
-/** Missing decision-critical analysis sends the report back; unavailable data or partial work allows at most conditional_pass. */
 export function depthVerdict(checks: ResolvedDepthCheck[]): ReviewVerdict {
   if (checks.some((check) => check.critical && check.status === "missing")) return "needs_more_work";
   if (checks.some((check) => (check.critical && ["partial", "data_unavailable"].includes(check.status)) || (!check.critical && check.status === "missing"))) return "conditional_pass";
@@ -147,15 +129,12 @@ export function depthVerdict(checks: ResolvedDepthCheck[]): ReviewVerdict {
 
 export interface CodeFlag { id: string; message: string; topic: RegExp }
 
-/** Valuation consistency checks code can run on the stored artifacts. Each flag names the finding text it confirms. */
 export function valuationFlags(artifacts: Row[]): CodeFlag[] {
   const flags: CodeFlag[] = [];
   const facts = latest(artifacts, "report_facts");
   const matrix = latest(artifacts, "expected_return_matrix");
   const valuation = latest(artifacts, "valuation_scenario_set");
   const cases = columnRows(facts?.cases);
-  // tv_share_of_ev is the terminal value alone, after any fade years; the share beyond the explicit forecast
-  // (value_beyond_explicit_share) is information and is not gated.
   const highTv = cases.filter((row) => typeof row.tv_share_of_ev === "number" && row.tv_share_of_ev > 0.85);
   if (highTv.length) flags.push({ id: "terminal_share_high", topic: /terminal/i,
     message: `Terminal value is ${highTv.map((row) => `${Math.round(row.tv_share_of_ev * 100)}% (${row.case})`).join(", ")} of enterprise value.` });
@@ -178,10 +157,6 @@ export function valuationFlags(artifacts: Row[]): CodeFlag[] {
 
 const findingText = (finding: Row) => Object.values(finding).filter((v) => typeof v === "string").join(" ");
 
-/**
- * Findings that block position approval: any critical finding left in the final review, and any high
- * calculation finding a code flag confirms. Model severity labels are noisy, so unconfirmed highs don't block.
- */
 export function blockingFindings(findings: Row[], flags: CodeFlag[]) {
   return findings.flatMap((finding) => {
     const severity = String(finding.severity ?? "").toLowerCase();
@@ -201,11 +176,6 @@ export interface DerivedReview {
   blocking: { reason: string; section_id?: string; issue?: string }[];
 }
 
-/**
- * review_verdict is the worse of the model's verdict and the depth verdict; it is advisory and reaches the human reviewer.
- * effective_verdict adds blocking findings and gates position approval. The model's own verdict is kept.
- * A review stored before depth checks existed has none, and only its findings count.
- */
 export function deriveReview(review: { review_verdict: unknown; findings?: Row[]; depth_checks?: DepthCheck[] }, artifacts: Row[]): DerivedReview {
   const model = asVerdict(review.review_verdict);
   const checks = review.depth_checks ? resolveDepthChecks(review.depth_checks, artifacts) : [];
@@ -219,15 +189,9 @@ export function deriveReview(review: { review_verdict: unknown; findings?: Row[]
 
 export const isPassing = (verdict: unknown) => verdict === "pass" || verdict === "conditional_pass";
 
-/**
- * What a stored final review allows at the human gate. The verdict is advisory (pipeline-simplification), so tracking
- * needs only a completed review, whatever its verdict; a position also needs the effective verdict to pass, which
- * missing decision-critical depth and blocking findings lower. Reviews stored before depth checks have only review_verdict.
- */
 export function reviewGate(review: Row | null | undefined) {
   const findings: Row[] = Array.isArray(review?.findings) ? review!.findings : [];
   const checks: Row[] = Array.isArray(review?.depth_checks) ? review!.depth_checks : [];
-  // A review stored before this gate has no effective_verdict: any open critical finding still blocks a position.
   const legacyCritical = review && review.effective_verdict === undefined
     ? findings.filter((f) => String(f.severity ?? "").toLowerCase() === "critical") : [];
   const effective = review?.effective_verdict ?? (legacyCritical.length ? "needs_more_work" : review?.review_verdict);

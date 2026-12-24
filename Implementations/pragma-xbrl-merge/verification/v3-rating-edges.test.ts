@@ -1,4 +1,3 @@
-// V3: AC-10..AC-12 rating edges: band edges, asymmetry caps, clamps, splits in trend data, flat lines.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,13 +21,9 @@ test("AC-10: every cutoff is exclusive and ordered", async () => {
 
 test("AC-10: asymmetry is capped both ways, and a zero bear return counts as symmetric", async () => {
   const { compositeDeviation } = await grade();
-  // bull/|bear| = 10 → clamped to 5 → −min(0.8, 0.3) = −0.3
   close(compositeDeviation({ adjustedDeviation: 0, price: 100, bear: 99, bull: 110, creditZ: null }), -0.075);
-  // bull below zero → ratio 0 → +0.3
   close(compositeDeviation({ adjustedDeviation: 0, price: 100, bear: 50, bull: 90, creditZ: null }), 0.075);
-  // bear return 0 → ratio 1 → 0
   close(compositeDeviation({ adjustedDeviation: 0.1, price: 100, bear: 100, bull: 130, creditZ: null }), 0.055);
-  // negative credit z (loose credit) raises the deviation
   close(compositeDeviation({ adjustedDeviation: 0, price: 100, bear: 100, bull: 100, creditZ: -3 }), 0.04);
 });
 
@@ -64,7 +59,6 @@ test("AC-12: the 200-day slope needs 241 bars and two rising months", async () =
   const status = (closes: number[]) => trendRules(series(closes), null).rules.find((x) => x.key === "sma_200_trending_up")!.status;
   assert.equal(status(ramp(240, 50, 100)), "unavailable");
   assert.equal(status(ramp(241, 50, 100)), "pass");
-  // Rising for most of the series, then a crash: the last month of the 200-day average falls.
   assert.equal(status([...ramp(260, 50, 150), ...Array(40).fill(1)]), "fail");
 });
 

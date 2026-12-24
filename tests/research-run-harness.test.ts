@@ -20,21 +20,18 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
   const sql = postgres(process.env.DATABASE_URL!);
   const assetId = crypto.randomUUID();
   const instrumentId = crypto.randomUUID();
-  // Unique slug and symbol: the shared database may already hold the real SoFi asset ('sofi').
   const slug = `sofi-wp0-${assetId.slice(0, 8)}`;
   const symbol = `SOFIWP0${assetId.slice(0, 4).toUpperCase()}`;
   const runIds: string[] = [];
   let financialsProfileId: string;
 
   before(async () => {
-    // 1. Get seeded profile
     const profileRows = await sql`
       SELECT id FROM research_profiles WHERE profile_key = 'financials' LIMIT 1
     `;
     assert.ok(profileRows.length > 0, "financials profile must be seeded");
     financialsProfileId = profileRows[0].id;
 
-    // 2. Insert mock SOFI asset, instrument, listing
     await sql`
       INSERT INTO assets (id, canonical_name, slug, primary_profile_id, status, asset_kind, base_currency)
       VALUES (${assetId}, 'SoFi Technologies, Inc. (WP0 test)', ${slug}, ${financialsProfileId}, 'active', 'equity', 'USD')
@@ -52,7 +49,6 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
   });
 
   after(async () => {
-    // Runs leave rows in many tables; delete them in several passes so foreign keys resolve.
     if (runIds.length) {
       const tables = (await sql`SELECT table_name FROM information_schema.columns
         WHERE table_schema = 'public' AND column_name = 'research_run_id'`).map(r => String(r.table_name));
@@ -100,7 +96,6 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
     runIds.push(runId);
     const cutoffAt = new Date().toISOString();
 
-    // Initialize v3 run in DB
     await sql`
       INSERT INTO research_runs (
         id, asset_id, run_type, status, research_question, requested_by,
@@ -125,7 +120,6 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
 
     await createStagesForRun(runId);
 
-    // Verify run status starts running when calling dispatch
     const result = await runSystemResearchPipeline(runId);
     assert.ok(result);
 
@@ -136,7 +130,6 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
     runIds.push(runId);
     const cutoffAt = new Date().toISOString();
 
-    // Create v3 run
     await sql`
       INSERT INTO research_runs (
         id, asset_id, run_type, status, research_question, requested_by,
@@ -161,7 +154,6 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
 
     await createStagesForRun(runId);
 
-    // 1. Run the pipeline - it should stop at research_plan gate (requiresHumanApproval = true)
     const state = await runSystemResearchPipeline(runId);
     assert.equal(state.status, "waiting_for_human");
 
@@ -170,7 +162,6 @@ describe("research run harness v3 integration (Component WP0)", { skip: process.
     `;
     assert.equal(planStage?.status, "waiting_for_human");
 
-    // 2. Approve research plan
     await approveResearchPlan(runId, "system-test-harness");
     const [planStageAfter] = await sql`
       SELECT status, validation_result_json FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'research_plan'

@@ -12,7 +12,6 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 }
 
-/** Saves `{ name, rationale?, source?, change }`; the stored summary is recomputed by the server. Duplicate name: 409. */
 export async function POST(request: NextRequest, { params }: Params) {
   try {
     const runId = await requireRun((await params).id);

@@ -4,7 +4,6 @@ import { ComputeRequest, compute, loadRunWhatIfData, loadWorkbench, readWorkbenc
 
 type Params = { params: Promise<{ id: string }> };
 
-/** The workbench for a run: whether it can recompute, the editable inputs, the stored valuation and saved scenarios. */
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
     const runId = await requireRun((await params).id);
@@ -14,7 +13,6 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 }
 
-/** Recomputes the stored valuation with `{ change }` applied, in code; a change that breaks a rule is a 422. No write. */
 export async function POST(request: NextRequest, { params }: Params) {
   try {
     const runId = await requireRun((await params).id);

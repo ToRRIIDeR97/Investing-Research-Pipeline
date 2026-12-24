@@ -1,7 +1,3 @@
-/**
- * Market-data schema for Research OS v3.
- */
-
 import {
   pgTable,
   uuid,
@@ -36,7 +32,6 @@ export const market_price_bars = pgTable(
     exchange_timezone: text("exchange_timezone"),
     available_at: timestamp("available_at", { withTimezone: true }).notNull(),
     retrieved_at: timestamp("retrieved_at", { withTimezone: true }).notNull().defaultNow(),
-    // Cross-check against a second free source: unverified, verified (within tolerance) or mismatch.
     verification_status: text("verification_status").notNull().default("unverified"),
     verification_json: jsonb("verification_json").notNull().default({}),
     verified_at: timestamp("verified_at", { withTimezone: true }),
@@ -59,7 +54,7 @@ export const corporate_actions = pgTable(
       .references(() => instruments.id),
     provider: text("provider").notNull(),
     provider_symbol: text("provider_symbol").notNull(),
-    action_type: text("action_type").notNull(), // dividend, split, spinoff, symbol_change
+    action_type: text("action_type").notNull(),
     ex_date: timestamp("ex_date", { withTimezone: true }),
     record_date: timestamp("record_date", { withTimezone: true }),
     pay_date: timestamp("pay_date", { withTimezone: true }),
@@ -89,9 +84,9 @@ export const market_data_fetches = pgTable(
     instrument_id: uuid("instrument_id").references(() => instruments.id),
     provider: text("provider").notNull(),
     provider_symbol: text("provider_symbol").notNull(),
-    request_type: text("request_type").notNull(), // quote, history, corporate_actions, metadata
+    request_type: text("request_type").notNull(),
     request_params_json: jsonb("request_params_json").notNull().default({}),
-    status: text("status").notNull().default("pending"), // pending, success, failed
+    status: text("status").notNull().default("pending"),
     error_message: text("error_message"),
     raw_response_excerpt: text("raw_response_excerpt"),
     response_size_bytes: integer("response_size_bytes"),

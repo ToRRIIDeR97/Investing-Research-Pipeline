@@ -1,11 +1,3 @@
-/**
- * Paid smoke test for provider prompt caching. Sends a few small research-agent calls
- * through the configured provider and reports what the provider served from cache:
- *   1. two calls in one run with the same instructions and a shared evidence prefix,
- *   2. a forced schema repair, which repeats its generation request,
- *   3. a control: the same prompt sent from two different runs (different sessions).
- * Every scenario starts with a fresh nonce, so earlier smoke runs cannot warm the cache.
- */
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { runResearchAgent } from "../src/lib/agent-harness/runner";
@@ -22,7 +14,6 @@ function loadEnv() {
   }
 }
 
-// Records what the provider actually received and reported, without printing credentials or content.
 const wire: Array<{ session: string | null; usage: unknown }> = [];
 function observeProviderTraffic() {
   const original = globalThis.fetch;
@@ -80,7 +71,6 @@ const short = (value?: string | null) => value ? createHash("sha256").update(val
 
 function report(label: string, result: AgentResult<Record<string, unknown>>, firstWire: number) {
   const attempt = result.attempts.at(-1)!;
-  // Requests from earlier failed attempts precede this attempt's requests.
   const offset = result.attempts.slice(0, -1).reduce((count, earlier) => count + (earlier.passes?.length || 0), 0);
   return (attempt.passes || []).map((pass, index) => {
     const traffic = wire[firstWire + offset + index];
@@ -109,7 +99,7 @@ async function main() {
   const run = async (label: string, work: () => Promise<AgentResult<Record<string, unknown>>>) => {
     const firstWire = wire.length;
     const result = await work();
-    await new Promise((resolve) => setTimeout(resolve, 200)); // let the usage tee finish
+    await new Promise((resolve) => setTimeout(resolve, 200));
     rows.push(...report(label, result, firstWire));
   };
 

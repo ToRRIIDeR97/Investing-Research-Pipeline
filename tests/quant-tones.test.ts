@@ -1,4 +1,3 @@
-// Quant colour tones (src/components/quant/tones.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gradeTone } from "../src/components/quant/tones";

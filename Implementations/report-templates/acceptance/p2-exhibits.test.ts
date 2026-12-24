@@ -1,4 +1,3 @@
-// AC-4, AC-5: code builds the report's tables and charts from stored artifacts and places them by coverage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXHIBITS, buildExhibits, placeExhibits, isAvailable, type BuiltExhibit } from "../../../src/lib/research/reporting/exhibits";
@@ -42,7 +41,6 @@ test("AC-4: missing values print as an em dash", () => {
   const yoy = e.table.columns.findIndex(c => /yoy/i.test(c.label));
   const full = buildExhibits(artifacts).find(x => x.key === "quarterly_results") as BuiltExhibit;
   assert.ok(yoy >= 0);
-  // The fixture's first four quarters have no year-ago revenue; the last eight include two of them.
   assert.equal(full.table.rows[0][yoy], "—");
 });
 

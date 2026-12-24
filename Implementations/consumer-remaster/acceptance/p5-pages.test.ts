@@ -1,4 +1,3 @@
-// P5: AC-16 Home, Research list, Themes and Start research are built from the primitives.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

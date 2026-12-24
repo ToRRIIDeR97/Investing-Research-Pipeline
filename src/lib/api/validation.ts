@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-// Asset schemas
 export const createAssetSchema = z.object({
   canonical_name: z.string().min(1).max(500),
   slug: z
@@ -24,9 +23,6 @@ export const createAssetSchema = z.object({
   description: z.string().max(5000).optional(),
 });
 
-// valuation_refresh and source_update are no longer created: they ran every stage on lower evidence targets.
-// A refresh is a new run of the original type linked through prior_run_id. Historical rows stay readable.
-// backtest_only is no longer created either: it skipped both human gates and could never meet the completion criteria.
 export const createResearchRunSchema = z.object({
   run_type: z.enum([
     "quick_scan",
@@ -34,7 +30,6 @@ export const createResearchRunSchema = z.object({
     "thesis_investigation",
     "full_initiation_report",
   ]),
-  // Omitted: link the asset's latest completed or approved run. null: start fresh. An id: that run of the same asset.
   prior_run_id: z.string().guid().nullable().optional(),
   research_question: z.string().max(5000).optional(),
   requested_by: z.string().max(200).optional(),

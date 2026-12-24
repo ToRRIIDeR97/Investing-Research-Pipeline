@@ -1,4 +1,3 @@
-// Independent fixtures: a bank-like asset with different names, IDs and orderings.
 import assert from "node:assert/strict";
 
 export const EV1 = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -7,7 +6,7 @@ export const FAKE1 = "bbbbbbbb-0000-4000-8000-00000000dead";
 export const FAKE2 = "bbbbbbbb-0000-4000-8000-00000000beef";
 
 export async function finalizeModule() {
-  const modulePath = "../../../src/lib/research/decision/finalize";   // variable: not resolved by tsc before implementation
+  const modulePath = "../../../src/lib/research/decision/finalize";
   const mod: Record<string, any> = await import(modulePath).catch(() => ({}));
   assert.equal(typeof mod.finalizeDecisionOutput, "function", "finalizeDecisionOutput export is missing");
   assert.equal(typeof mod.decisionOutputFormat, "function", "decisionOutputFormat export is missing");

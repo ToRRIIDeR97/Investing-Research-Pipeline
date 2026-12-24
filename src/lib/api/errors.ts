@@ -7,7 +7,6 @@ export class ApiError extends Error {
     public message: string,
     public statusCode: number = 500,
     public code?: string,
-    /** Extra fields returned beside `error` and `code` (for example the existing record's id on a conflict). */
     public details?: Record<string, unknown>
   ) {
     super(message);
@@ -37,8 +36,6 @@ export function handleApiError(error: unknown) {
     );
   }
 
-  // A malformed id in the path or query (Postgres invalid_text_representation, e.g. "abc" for a uuid) is the
-  // caller's mistake, not a server fault.
   if (isPostgresError(error, "22P02")) {
     console.warn("Invalid identifier:", (error as Error).message);
     return NextResponse.json({ error: "Invalid identifier", code: "INVALID_ID" }, { status: 400 });
@@ -52,7 +49,6 @@ export function handleApiError(error: unknown) {
 }
 
 function isPostgresError(error: unknown, code: string): boolean {
-  // postgres.js raises PostgresError; drizzle wraps it with the original as `cause`.
   for (let current = error, depth = 0; current && typeof current === "object" && depth < 3; depth++) {
     if ((current as { code?: unknown }).code === code && "severity" in current) return true;
     current = (current as { cause?: unknown }).cause;
@@ -60,10 +56,6 @@ function isPostgresError(error: unknown, code: string): boolean {
   return false;
 }
 
-/**
- * Refuses a write whose Origin names another origin. Compared with the Host header, as src/proxy.ts does: NextURL
- * rewrites 127.0.0.1 to localhost, so `nextUrl.origin` would refuse the app's own http://127.0.0.1 origin (#123).
- */
 export function requireSameOrigin(request: Request & { nextUrl: URL }) {
   const origin = request.headers.get("origin");
   if (origin && origin !== `${request.nextUrl.protocol}//${request.headers.get("host")}`) {
@@ -71,7 +63,6 @@ export function requireSameOrigin(request: Request & { nextUrl: URL }) {
   }
 }
 
-/** The request body as JSON; a body that isn't JSON is the caller's mistake (400), not a server fault. */
 export async function readJson(request: Request): Promise<any> {
   try {
     return await request.json();

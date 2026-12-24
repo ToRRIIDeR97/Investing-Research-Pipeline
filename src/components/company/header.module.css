@@ -1,0 +1,26 @@
+.header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 18px; }
+.text { flex: 1 1 260px; min-width: 0; }
+.text h1 { font-family: var(--font-display); font-size: 27px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.text p { margin-top: 4px; font-size: 13.5px; line-height: 1.6; color: var(--ink-3); }
+.text b { font-weight: 600; color: var(--ink); }
+.text em { font-style: normal; }
+.text [data-tone="good"] { color: var(--positive); }
+.text [data-tone="bad"] { color: var(--critical); }
+.text p > span { margin-left: 10px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.round { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--tile); color: var(--ink); }
+.round:hover { background: var(--hover); }
+.menu { position: relative; }
+.items { position: absolute; z-index: 30; top: 46px; right: 0; min-width: 210px; display: grid; padding: 8px; border-radius: 18px; background: var(--tile); box-shadow: var(--shadow-pop); }
+.items > * { padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 500; text-align: left; color: var(--ink); }
+.items > :is(:hover, :focus-visible) { background: var(--hover); }
+.tabs { max-width: 100%; margin-bottom: 20px; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs a { flex: none; display: inline-grid; place-items: center; white-space: nowrap; }
+@media (max-width: 600px) { .text h1 { font-size: 22px; } .actions { width: 100%; } .actions > :last-child:not(.menu) { margin-left: auto; } .items { right: auto; left: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .round { transition: transform var(--dur-base) var(--ease-spring), background var(--dur-fast); }
+  .round:active { transform: scale(var(--press-scale)); }
+  .items { transform-origin: top right; animation: menu-in var(--dur-base) var(--ease-out); }
+}
+@keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(.97); } }

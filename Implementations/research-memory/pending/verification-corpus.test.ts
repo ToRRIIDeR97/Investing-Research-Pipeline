@@ -7,7 +7,6 @@ import type { AgentOutputFormat, ModelEvent, ModelProvider, ModelRequest } from 
 import { corpusContext, handlerContext, loadEnv, newRun, removeRuns, sections, skipDb as skip, source, type Run } from "../verification/fixtures";
 
 loadEnv();
-// Never fall through to a paid provider if the scripted provider option is ignored.
 process.env.RESEARCH_MODEL_PROVIDER = "mock";
 delete process.env.RESEARCH_EMBEDDING_PROVIDER;
 

@@ -1,10 +1,3 @@
-/**
- * npm run monitor:check [-- asset-slug ...]
- *
- * For each asset with a completed run: new 10-Q/10-K filings on EDGAR after the run's source cutoff, their
- * statements, the monitoring dashboard scored on them, and whether a refresh is due. The result is stored in
- * asset_monitor_checks and shown on the asset page. Free: no model call, and no run is queued or started.
- */
 import postgres from "postgres";
 import { existsSync, readFileSync } from "node:fs";
 import { runMonitorCheck } from "../src/lib/research/monitoring/monitor-check";

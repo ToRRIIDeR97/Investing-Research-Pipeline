@@ -1,4 +1,3 @@
-// AC-5 and AC-7 through runResearchAgent, with a scripted provider or anthropic-direct over a stubbed fetch.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod/v4";
@@ -9,13 +8,11 @@ import { outputContract } from "../../../src/lib/research/reporting/contracts";
 import { researchTaskKey } from "../../../src/lib/research/run-context";
 import { ANTHROPIC_ENV, anthropicSse, withEnv, withFetch } from "./fixtures";
 
-/** The same zod definition as BRIEF_CONTRACT in src/lib/research/team.ts. */
 const BRIEF = outputContract({
   approach: z.string().min(1),
   checks: z.array(z.string().min(1)).min(1),
   information_needed: z.array(z.string().min(1)),
 });
-// Conforms to the wire schema (strings are strings) but breaks the stripped minLength of 1.
 const EMPTY_APPROACH = JSON.stringify({ approach: "", checks: ["Check segment margins"], information_needed: [] });
 const VALID = JSON.stringify({ approach: "Trace margins by segment", checks: ["Check segment margins"], information_needed: [] });
 const RUN_ENV = { ...ANTHROPIC_ENV, RESEARCH_ALL_AGENTS_MODEL: "claude-haiku-5-5" };
@@ -80,7 +77,6 @@ test("AC-7: generation and repair send the same output_config; the contract, tas
   assert.equal(researchTaskKey("team:brief:business", keyRequest), keyBefore, "task reuse keys are unchanged");
 });
 
-// AC-8: each pass records whether output_config was sent and whether the schema fallback fired.
 const TELEMETRY = outputContract({ telemetry_note: z.string().min(1) });
 const TELEMETRY_FALLBACK = outputContract({ telemetry_fallback_note: z.string().min(1) });
 const structuredOf = (result: any) => result.attempts[0].passes?.[0]?.structuredOutput;

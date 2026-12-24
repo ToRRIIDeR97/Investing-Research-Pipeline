@@ -1,7 +1,3 @@
-/**
- * Yahoo Finance market-data provider adapter for Research OS v3.
- */
-
 import type {
   MarketDataProvider,
   MarketQuote,
@@ -58,7 +54,6 @@ export type YahooChartResult = {
   };
 };
 
-/** The default fetch times out; a chart response is read up to 20 MB (#23). */
 const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) });
 const YAHOO_MAX_BYTES = 20_000_000;
 const DAY_MS = 86_400_000;
@@ -68,8 +63,6 @@ export function createYahooMarketDataProvider(fetchImpl: typeof fetch = timedFet
     getName: () => "yahoo",
     async getQuote(symbol: string, asOf?: Date): Promise<MarketQuote> {
       if (asOf) {
-        // Point in time: the last close public by asOf (from the next UTC midnight after its
-        // exchange-local trading day), never the live price (#135).
         const period1 = Math.floor((asOf.getTime() - 14 * DAY_MS) / 1000);
         const url = `${YAHOO_BASE_URL}/${encodeURIComponent(symbol)}?period1=${period1}&period2=${Math.ceil(asOf.getTime() / 1000)}&interval=1d&includeAdjustedClose=true`;
         const result = await fetchYahoo(url, fetchImpl);
@@ -89,7 +82,7 @@ export function createYahooMarketDataProvider(fetchImpl: typeof fetch = timedFet
         symbol: meta.symbol,
         price,
         currency: meta.currency,
-        marketCap: undefined, // Yahoo meta does not provide market cap directly; caller should compute
+        marketCap: undefined,
         volume: meta.regularMarketVolume,
         week52High: meta.fiftyTwoWeekHigh,
         week52Low: meta.fiftyTwoWeekLow,
@@ -164,13 +157,10 @@ function buildChartUrl(symbol: string, range: string, interval: string): string 
   return `${YAHOO_BASE_URL}/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&includeAdjustedClose=true`;
 }
 
-/** Exchange-local calendar day (YYYY-MM-DD), as in price-history's `exchangeDay` (not imported: that module imports this one). */
 function exchangeDay(date: Date, timeZone?: string): string {
   try {
     if (timeZone) return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
-  } catch {
-    // Unknown zone: fall back to UTC.
-  }
+  } catch {}
   return date.toISOString().slice(0, 10);
 }
 

@@ -19,9 +19,7 @@ export type RoleDiscoveryContext = {
   seedUrls?: string[];
   roleSeedUrls?: Partial<Record<SourceRole, string[]>>;
   roleQueries?: Partial<Record<SourceRole, string[]>>;
-  /** Search only roleQueries: skip seed sites and the generic per-role queries. */
   requestedOnly?: boolean;
-  /** Searches that failed (timeout, reset, unreadable answer). Discovery records them here and goes on. */
   searchFailures?: SearchFailure[];
 };
 
@@ -97,8 +95,6 @@ const SEARCH_HOSTS = [
   "search.yahoo.com",
 ];
 
-// Pages linked from an issuer's IR site are useful company evidence, but they
-// cannot establish independent peer, industry, macro, or regulatory coverage.
 const ISSUER_SITE_ROLES: SourceRole[] = [
   "company_investor_relations",
   "earnings_release",
@@ -123,7 +119,6 @@ export function isSafePublicUrl(value: string): boolean {
     const url = new URL(value);
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return false;
     const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
-    // Literal check only; publicFetch validates the resolved address of every connection it opens.
     if (isPrivateHostname(hostname)) return false;
     return !BLOCKED_HOSTS.some((blocked) => hostname === blocked || hostname.endsWith(`.${blocked}`));
   } catch {
@@ -156,8 +151,6 @@ export function isPlausibleSourceRole(urlValue: string, role: SourceRole): boole
   }
 }
 
-// Fetched pages are scanned with the linear helpers in html-scan.ts. Backtracking patterns over a
-// hostile 1 MB page blocked the worker's event loop, and with it the job lease renewal, for hours.
 export function extractPublicLinks(baseUrl: string, html: string): { url: string; text: string }[] {
   const links: { url: string; text: string }[] = [];
   for (const anchor of anchors(html)) {
@@ -173,7 +166,6 @@ export function extractPublicLinks(baseUrl: string, html: string): { url: string
   return links;
 }
 
-/** Anchors with an href. Like a browser, an anchor ends at </a> or at the next <a>; one never closed is dropped. */
 function anchors(html: string): { href: string; text: string }[] {
   const found: { href: string; text: string }[] = [];
   let open: { href: string; from: number } | null = null;
@@ -206,7 +198,6 @@ export async function discoverRoleSources(
     return [];
   }
   if (process.env.RESEARCH_WEB_DISCOVERY_ENABLED === "0") return [];
-  // A misconfigured endpoint fails the stage; a failed search below only loses that query.
   searchEndpoint();
 
   const maxPerRole = positiveInteger(process.env.RESEARCH_WEB_DISCOVERY_MAX_PER_ROLE, 2);
@@ -228,8 +219,6 @@ export async function discoverRoleSources(
         title: new URL(url).hostname,
         query: `"${context.assetName}" explicit-role-seed:${role}`,
       }));
-    // A role seed is an operator assertion about both the URL and its intended
-    // evidentiary purpose, so it must be attempted before heuristic candidates.
     seedCandidates.set(role, [...explicitCandidates, ...(seedCandidates.get(role) || [])]);
   }
   const discovered: DiscoveredRoleSource[] = [];
@@ -238,9 +227,7 @@ export async function discoverRoleSources(
     const candidates = seedCandidates.get(role) || [];
     const requested = context.roleQueries?.[role] || [];
     const queries = [...requested, ...(context.requestedOnly ? [] : buildRoleSearchQueries(context.assetName, context.symbol, role))];
-    // Each targeted query names a distinct document, so each may contribute one.
     const roleLimit = context.requestedOnly ? Math.min(4, Math.max(maxPerRole, requested.length)) : maxPerRole;
-    // Requested queries go first, in the order they were asked.
     let requestedEnd = 0;
     for (const query of queries) {
       if (!requested.includes(query) && candidates.length >= maxPerRole * 3) break;
@@ -260,7 +247,6 @@ export async function discoverRoleSources(
     for (const candidate of dedupeCandidates(candidates)) {
       if (discovered.filter((source) => source.metadata.source_role === role).length >= roleLimit) break;
       if (context.requestedOnly && discovered.some((source) => source.metadata.discovery_query === candidate.query)) continue;
-      // A named peer's own filing need not mention the researched company.
       const identity = role === "peer_company_primary" && requested.includes(candidate.query) ? "" : context.assetName;
       const source = await fetchCandidate(candidate, role, context.cutoffAt, identity, fetchImpl);
       if (!source) continue;
@@ -340,7 +326,6 @@ function isIssuerSeedSite(sourceUrl: string, seedUrls: string[]): boolean {
   }
 }
 
-/** The configured search API, or null for DuckDuckGo. The key travels in headers, so never in cleartext (#22). */
 function searchEndpoint(): URL | null {
   const endpoint = process.env.RESEARCH_WEB_SEARCH_ENDPOINT;
   if (!endpoint) return null;
@@ -386,7 +371,6 @@ async function searchWeb(query: string, fetchImpl: typeof fetch): Promise<Search
   return parseBingHtml(await boundedText(bingResponse), query);
 }
 
-/** The first linked heading of each `li.b_algo` result. */
 export function parseBingHtml(html: string, query: string): SearchCandidate[] {
   const candidates: SearchCandidate[] = [];
   let state: "outside" | "result" | "heading" = "outside";
@@ -452,7 +436,6 @@ async function fetchCandidate(
       content = await boundedText(response);
     }
     const title = extractTitle(content) || candidate.title;
-    // Strip once; the substance and relevance checks share the text.
     const text = stripHtml(content);
     if (!isSubstantiveText(text, title)) return null;
     const explicitRoleSeed = candidate.query.includes(`explicit-role-seed:${role}`);
@@ -466,15 +449,11 @@ async function fetchCandidate(
       return null;
     }
     const metaPublishedAt = extractPublishedAt(content);
-    // SEC filing documents carry no date tags; the EDGAR filing index states the filing date.
     const publishedAt = metaPublishedAt ?? await secFilingDate(response.url || candidate.url, fetchImpl);
     if (publishedAt && cutoffAt && new Date(publishedAt) > new Date(cutoffAt)) return null;
-    // XML too: research memory parses stored html and xml types with the DOM parser, which only
-    // the rebuild in htmlToStructuredText keeps linear on a hostile page.
     if (/html|xml/i.test(contentType)) {
       const article = firstElementBody(content, "article");
       const html = article && isSubstantiveFetchedContent(article, title) ? article : content;
-      // Keep headings and paragraphs so stored pages can be split into sections later.
       content = htmlToStructuredText(html);
       storedMimeType = "text/plain";
       extractionMethod = "html_structured_text";
@@ -508,7 +487,6 @@ async function fetchCandidate(
   }
 }
 
-/** Follows up to 3 redirects, checking each hop. `credentials` go to the first hop only. */
 async function safeFetch(
   value: string,
   fetchImpl: typeof fetch,
@@ -534,7 +512,6 @@ async function safeFetch(
   throw new Error("Too many redirects");
 }
 
-/** The first 1 MB of a decoded body. */
 async function boundedText(response: Response): Promise<string> {
   return new TextDecoder().decode(await readCapped(response, 1_000_000, true));
 }
@@ -558,7 +535,6 @@ async function extractPdfText(bytes: Uint8Array): Promise<string> {
   }
 }
 
-/** The EDGAR filing index page for a document under /Archives/edgar/data/<cik>/<accession>/. */
 export function secFilingIndexUrl(url: string): string | null {
   const match = url.match(/^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/(\d+)\/(\d{18})\//i);
   if (!match) return null;
@@ -583,7 +559,6 @@ export async function secFilingDate(url: string, fetchImpl: typeof fetch): Promi
   }
 }
 
-/** A date meta tag, then JSON-LD datePublished, then the first <time datetime>. */
 function extractPublishedAt(content: string): string | null {
   const dateMeta = /^(?:article:published_time|date|datePublished)$/i;
   let meta: string | undefined;
@@ -635,7 +610,6 @@ function isAcceptableSourceUrl(value: string): boolean {
   return !SEARCH_HOSTS.some((searchHost) => hostname === searchHost || hostname.endsWith(`.${searchHost}`));
 }
 
-/** searchParams already decodes uddg; decoding twice would turn a target's own %2F or %26 into / or &. */
 export function unwrapDuckDuckGoUrl(value: string): string {
   try {
     const url = new URL(value);
@@ -658,7 +632,6 @@ function unwrapBingUrl(value: string): string {
   }
 }
 
-/** `text` is the page's already-extracted text; only its first 20,000 characters are searched. */
 function isRelevantForRole(
   text: string,
   title: string,

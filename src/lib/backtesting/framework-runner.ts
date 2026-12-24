@@ -22,7 +22,6 @@ export interface FrameworkBenchmarkConfig {
   broadBenchmark: string;
 }
 
-/** SPDR sector ETFs by sector name, in GICS and common data-provider spellings. */
 const SECTOR_ETFS: Record<string, string> = {
   "information technology": "XLK", technology: "XLK", "communication services": "XLC",
   "consumer discretionary": "XLY", "consumer cyclical": "XLY", "consumer staples": "XLP", "consumer defensive": "XLP",
@@ -30,10 +29,6 @@ const SECTOR_ETFS: Record<string, string> = {
   utilities: "XLU", "real estate": "XLRE", financials: "XLF", "financial services": "XLF",
 };
 
-/**
- * Benchmarks for one asset: QQQ (growth market), SPY (broad market) and the ETF of the asset's
- * sector. Banks add the regional-bank ETF. An unknown sector gets no sector benchmark.
- */
 export function frameworkBenchmarks(sector: string | null | undefined, bank = false): FrameworkBenchmarkConfig {
   const sectorBenchmark = SECTOR_ETFS[String(sector ?? "").trim().toLowerCase()] ?? (bank ? "XLF" : null);
   return {
@@ -75,7 +70,6 @@ export async function loadFrameworkMarketDataset(
     };
   }
 
-  // Each series gets a 20 s timeout and one retry: one throttled benchmark should not end the run.
   const yahoo = createYahooMarketDataProvider(fetchImpl);
   const history = (symbol: string) => yahoo.getPriceHistory(symbol, start, end, "1d")
     .catch(() => yahoo.getPriceHistory(symbol, start, end, "1d"))

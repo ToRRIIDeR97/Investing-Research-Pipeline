@@ -1,4 +1,3 @@
-// Groups blocks into retrieval passages that never cross a section or page boundary.
 import { contentBlocks, type Block, type BlockType } from "./blocks";
 
 export interface Passage {
@@ -12,7 +11,6 @@ export interface Passage {
 }
 
 export interface ParsedDocument {
-  /** Blocks joined by blank lines; passage offsets point into this text. */
   text: string;
   passages: Passage[];
 }
@@ -37,7 +35,6 @@ function hardSplit(piece: Piece, limit: number): Piece[] {
   return out;
 }
 
-/** Split an oversized block at sentence or line boundaries, never wider than limit. */
 function splitBlock(text: string, start: number, splitBy: Block["splitBy"], limit: number): Piece[] {
   const separator = splitBy === "line" ? "\n" : " ";
   const units: Piece[] = [];
@@ -65,8 +62,6 @@ export function parseDocument(content: string, mimeType: string, options: { maxC
   const passages: Passage[] = [];
   const headings: Array<{ level: number; text: string }> = [];
   let text = "";
-  // The open passage and the heading waiting to start the next one; held in an object because
-  // the helpers below replace them.
   const state: { pending: { text: string; start: number } | null; current: Draft | null } = { pending: null, current: null };
 
   const flush = () => {
@@ -79,7 +74,6 @@ export function parseDocument(content: string, mimeType: string, options: { maxC
   };
   const open = (sectionPath: string[], page: number | null, start: number): Draft => {
     const draft: Draft = { parts: [], sectionPath, page, blockTypes: new Set(), start, end: start };
-    // The first passage of a section starts with its heading.
     if (state.pending) {
       draft.parts.push(state.pending.text);
       draft.blockTypes.add("heading");
@@ -114,7 +108,6 @@ export function parseDocument(content: string, mimeType: string, options: { maxC
     }
     flush();
     const limit = Math.max(100, room(true));
-    // Later pieces of a split table start with its first row (the column headers), so their cells keep a label.
     const newline = block.text.indexOf("\n");
     const header = block.type === "table" && newline > 0 && newline < limit / 2 ? block.text.slice(0, newline) : "";
     const pieces = block.text.length <= limit ? [{ text: block.text, start, end: start + block.text.length }]

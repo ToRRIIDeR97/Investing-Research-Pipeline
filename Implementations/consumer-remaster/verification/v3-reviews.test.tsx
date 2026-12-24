@@ -1,4 +1,3 @@
-// V3 (P3/P4): decision rules and run bars from other angles.
 import "./v-support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

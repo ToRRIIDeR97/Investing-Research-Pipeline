@@ -23,7 +23,6 @@ test("chunk, claim, link and location lookups by their foreign keys have indexes
       assert.equal(row.tablename, table);
       assert.ok(String(row.indexdef).endsWith(`USING btree ${columns}`), String(row.indexdef));
     }
-    // The valuation share-count lookup and the source view filter chunks by document.
     const plan = await sql.begin(async tx => {
       await tx`SET LOCAL enable_seqscan = off`;
       return tx`EXPLAIN SELECT id FROM document_chunks WHERE source_document_id = ${"00000000-0000-0000-0000-000000000000"}::uuid AND text LIKE '%diluted%'`;
@@ -32,13 +31,11 @@ test("chunk, claim, link and location lookups by their foreign keys have indexes
   } finally { await sql.end(); }
 });
 
-// Small reference tables that are never deleted from; a foreign key to one of them needs no index.
 const REFERENCE_TABLES = ["research_profiles", "metric_definitions", "valuation_methods", "legal_entities", "investment_checklists"];
 
 test("every foreign key outside the reference tables leads an index (drizzle/0027)", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   try {
-    // An unindexed foreign key makes run- and asset-scoped reads, and the FK check on each parent delete, scan the table.
     const rows = await sql`
       SELECT c.conrelid::regclass::text AS tbl, a.attname AS col
       FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]

@@ -1,12 +1,3 @@
-/**
- * Research OS v3 run context and stage-handler shared services.
- *
- * The research runtime is deliberately separate from the legacy monolith:
- * each stage handler receives a ResearchRunContext and produces one bounded
- * artifact family. Model access goes through callResearchAgent, which enforces
- * budget preflight and per-attempt ledger recording identically to v2.
- */
-
 import { jsonbText } from "@/db/pipeline-sql";
 import postgres from "postgres";
 import { createHash } from "node:crypto";
@@ -39,8 +30,6 @@ export type Sql = ReturnType<typeof postgres>;
 export const HANDLER_VERSION = "3.0.0";
 export const SCHEMA_VERSION = "3.0.0";
 export const VALIDATOR_VERSION = "1.0.0";
-// v2: instructions sent as a system message and run-wide packet context first, for provider prompt caching.
-// v3: the untrusted-data rule, and per-call packet keys last, after the shared context and its cache breakpoint.
 export const PROMPT_VERSION = "v3-runtime-v3";
 
 export interface ResearchRunContext {
@@ -57,7 +46,6 @@ export interface ResearchRunContext {
   profileKey: string | null;
   researchQuestion: string;
   budgetLimitUsd: number;
-  /** The run's forecast years from the plan gate; null uses the environment default. */
   forecastYears?: number | null;
   budgetSpentUsd: number;
   budgetRemainingUsd: number;
@@ -66,7 +54,6 @@ export interface ResearchRunContext {
   composedProfile: ComposedProfile | null;
   archetypeKeys: string[];
   overlayKeys: string[];
-  /** The framing the human approved at the plan gate (metadata.research_framing); null before approval or for older runs. */
   researchFraming?: Record<string, unknown> | null;
   timingHypothesis: {
     hypothesis_text: string;
@@ -74,7 +61,6 @@ export interface ResearchRunContext {
     accepted_at?: string;
     accepted_by?: string;
   } | null;
-  /** Aborts in-flight model calls when the worker stops, loses its lease or the run is cancelled. */
   signal?: AbortSignal;
 }
 
@@ -112,12 +98,6 @@ function asObject(value: unknown): Record<string, unknown> {
   return {};
 }
 
-/**
- * Load the run-scoped context for a execution. The composed profile is
- * rebuilt from run metadata when an archetype composition has already been
- * accepted; otherwise it is composed on demand from the requested archetypes
- * so later handlers can rely on it without re-deriving asset identity.
- */
 export async function loadRunContext(sql: Sql, runId: string): Promise<ResearchRunContext> {
   const rows = await sql<RunRow[]>`
     SELECT
@@ -168,8 +148,6 @@ export async function loadRunContext(sql: Sql, runId: string): Promise<ResearchR
     }
   }
 
-  // Runs store their cutoff at creation; older rows without one fall back to the
-  // creation time so every stage, retry and resume sees the same point in time.
   const cutoffAt = new Date(row.source_cutoff_at ?? row.created_at ?? Date.now());
   const budgetLimit = Number(row.budget_limit_usd || 0);
   const budgetSpent = Number(row.actual_cost_usd || 0);
@@ -204,10 +182,6 @@ export async function loadRunContext(sql: Sql, runId: string): Promise<ResearchR
   };
 }
 
-/**
- * Persist the accepted archetype composition on the run so every later
- * handler and resume shares the same composed profile.
- */
 export async function persistV3Composition(
   sql: Sql,
   runId: string,
@@ -241,7 +215,6 @@ export async function createV3Task(
   if (existing[0] && existing[0].status === "completed") {
     return { id: existing[0].id, stage_id: existing[0].stage_id };
   }
-  // Find the stage_id first (avoid INSERT...SELECT which breaks sql.json in postgres.js v3.4.5)
   const stage = await sql`
     SELECT id FROM research_stages
     WHERE research_run_id = ${runId} AND stage_key = ${stageKey}
@@ -316,13 +289,9 @@ export async function failV3Task(sql: Sql, taskId: string, error: unknown): Prom
   `;
 }
 
-// Run-wide context leads the packet, so calls with the same instructions (report sections, extraction
-// batches, retries) also share the packet's leading bytes and the provider can reuse them from cache.
-// prior_research is present only when the run builds on a prior run; without it the packet is unchanged.
 const RUN_CONTEXT_KEYS = ["asset", "research_question", "research_framing", "prior_research", "source_cutoff", "profile", "coverage_requirements", "evidence_claims", "filing_passages",
   "financial_analytics", "financial_statement_summary", "report_facts", "peer_benchmark", "demand_backdrop"];
 
-/** Stages whose calls get the financial_analytics digest in their shared packet prefix. */
 export const ANALYTICS_DIGEST_STAGES = new Set(["company_genesis", "business_process_analysis", "moat_analysis", "operating_model",
   "operating_scenarios", "asset_valuation", "decision_synthesis"]);
 export const FINANCIAL_ANALYTICS_RULE = "financial_analytics is computed by code from the filed statements: 20-quarter statistics (median, min, max, latest, percentile of the latest), segment economics (who earns, who burns), cash conversion, working-capital days and capital allocation. Tables are { columns, rows }; amounts are currency millions and ratios are decimals. Use its figures instead of recomputing them, compare current values with their history, and cite its artifact_id for them. A null value means the input was not captured: say so rather than estimating it.";
@@ -341,7 +310,6 @@ export function runContextFirst(packet: Record<string, unknown>): Record<string,
   return { ...Object.fromEntries(leading.map(key => [key, packet[key]])), ...packet };
 }
 
-/** Moves the keys that differ between sibling calls to the end, after everything they share. */
 export function perCallKeysLast(packet: Record<string, unknown>, perCallKeys: string[] = []): Record<string, unknown> {
   const last = perCallKeys.filter(key => key in packet);
   if (!last.length) return packet;
@@ -373,11 +341,6 @@ export function exactJsonPrompt(params: {
 
 const PACKET_HEADING = "Task packet:\n";
 
-/**
- * The task row keeps the packet once. A prompt that ends with exactly that packet (the exactJsonPrompt layout)
- * is stored as the instructions before it, with the prompt's SHA-256 and byte length; any other prompt is
- * stored whole. jsonb reorders object keys, so the hash, not a rebuild from the stored packet, names the bytes sent.
- */
 export function storedTaskRequest<T extends { packet: Record<string, unknown>; prompt: string }>(request: T) {
   const { prompt, ...rest } = request;
   const at = prompt.lastIndexOf(PACKET_HEADING);
@@ -386,7 +349,6 @@ export function storedTaskRequest<T extends { packet: Record<string, unknown>; p
     prompt_bytes: Buffer.byteLength(prompt) };
 }
 
-/** A completed model task is reusable only for the same request and contract. */
 export function researchTaskKey(taskKey: string, request: Record<string, unknown>): string {
   return `${taskKey}:${createHash("sha256").update(JSON.stringify(request)).digest("hex").slice(0, 24)}`;
 }
@@ -398,26 +360,15 @@ export type ResearchCallParams = {
   taskKey: string;
   taskType: string;
   agentName: Parameters<typeof runResearchAgent>[0]["agentName"];
-  /** "premium", "mid" or "cheap" picks the task's model, effort and limits (model-tiering.ts); other values keep the agent's. */
   modelTier: string;
   packet: Record<string, unknown>;
   prompt?: string;
   promptFactory?: (packet: Record<string, unknown>) => string;
   outputFormat?: Parameters<typeof runResearchAgent>[0]["outputFormat"];
-  /** Packet keys that differ between sibling calls; they follow the shared context and its cache breakpoint. */
   perCallKeys?: string[];
-  /**
-   * Applied to the finished packet, after every block above is added (filing passages, prior research, benchmarks).
-   * The report runtime passes its citation tokenizer here, so blocks added late carry tokens too and are matched to
-   * claims by their stored ids first.
-   */
   packetTransform?: (packet: Record<string, unknown>) => Record<string, unknown>;
 };
 
-/**
- * The packet a call sends: per-call keys last, the model view of large artifacts, fitted to `budget` bytes when one
- * is given (analysis stages, fitCallPacket), then the caller's transform.
- */
 export function finishCallPacket(packet: Record<string, unknown>, perCallKeys?: string[], transform?: ResearchCallParams["packetTransform"],
   budget?: number) {
   const view = researchPacketForModel(perCallKeysLast(packet, perCallKeys));
@@ -425,23 +376,15 @@ export function finishCallPacket(packet: Record<string, unknown>, perCallKeys?: 
   return transform ? transform(fitted) : fitted;
 }
 
-/**
- * The packet and rules a stage call sends: team context, source-request state, the analytics digest and filing
- * passages are added here. It only reads the database, so scripts can rebuild a call's exact prompt.
- */
 export async function prepareResearchCall(params: ResearchCallParams) {
   const role = STAGE_OWNERS[params.stageKey];
-  // Only the stage owner's own analysis may ask the collector for documents; helpers such as the
-  // repair agent and team coordination calls cannot.
   const asksForSources = Boolean(role && SOURCE_REQUEST_ROLES.includes(role) && !params.taskType.startsWith("team_")
     && params.agentName === TEAM_ROLES[role].agent);
   const sourceLedger = asksForSources ? await getStageSourceRequests(params.sql, params.ctx.runId, params.stageKey) : null;
   const sourceRequests = asksForSources ? sourceRequestContext(sourceLedger) : null;
-  // Rules precede the task packet, which stays the last part of the prompt.
   const addRule = (rule: string, unlessPresent = false) => {
     const withRule = (text: string) => {
       const at = text.lastIndexOf("\n\nTask packet:");
-      // Only the instructions count: packet text could quote the rule.
       if (unlessPresent && text.slice(0, at >= 0 ? at : undefined).includes(rule)) return text;
       return at >= 0 ? `${text.slice(0, at)}\n${rule}${text.slice(at)}` : `${rule}\n${text}`;
     };
@@ -449,10 +392,8 @@ export async function prepareResearchCall(params: ResearchCallParams) {
     if (factory) params = { ...params, promptFactory: packet => withRule(factory(packet)) };
     else if (params.prompt) params = { ...params, prompt: withRule(params.prompt) };
   };
-  // exactJsonPrompt states the untrusted-data rule; a hand-written prompt gets it here, so no stage call lacks it (#27).
   addRule(UNTRUSTED_DATA_RULE, true);
   if (sourceRequests) addRule(sourceRequestRule(sourceRequests.allowed));
-  // The approved framing is the same for every call of a run, so it leads the shared, cached part of the packet.
   if (params.ctx.researchFraming && !FRAMING_EXCLUDED_TASKS.has(params.taskType) && !("research_framing" in params.packet)) {
     params = { ...params, packet: { ...params.packet, research_framing: params.ctx.researchFraming } };
     addRule(FRAMING_RULE);
@@ -462,12 +403,8 @@ export async function prepareResearchCall(params: ResearchCallParams) {
       WHERE research_run_id = ${params.ctx.runId} AND status IN ('validated', 'accepted')
         AND (artifact_type = 'team_requests' OR (artifact_type = 'agent_brief' AND scope_key = ${role}))`;
     const requests = rows.find(r => r.artifact_type === "team_requests")?.content_json?.requests || [];
-    // Handlers supply tailored views of older inputs; do not copy the whole archive into every successor.
     const dependencies = STAGE_DEPENDENCIES[params.stageKey] || [];
-    // Stages after historical_record read its economics from the financial_analytics digest, not raw observations.
     const types = new Set(dependencies.flatMap(key => getStageOutputContract(key)?.requiredKeys || []));
-    // Only the dependency types and, when the packet has none, the evidence are read; no input hash is needed.
-    // Report packets carry their own artifact selection, which upstream_artifacts would only repeat.
     const ownArtifacts = "artifacts" in params.packet;
     const inputs = role === "data" || (ownArtifacts && params.packet.evidence_claims) ? { artifacts: [], evidence: [] } :
       await loadReportInputs(params.sql, params.ctx.runId, params.ctx.cutoffAt.toISOString(),
@@ -476,12 +413,10 @@ export async function prepareResearchCall(params: ResearchCallParams) {
       ...(!params.packet.evidence_claims && role !== "data" ? { evidence_claims: inputs.evidence } : {}),
       team_context: { role, purpose: TEAM_ROLES[role].purpose,
         brief: rows.find(r => r.artifact_type === "agent_brief")?.content_json || null,
-        // The report packet already carries the same requests as specialist_requests.
         ...("specialist_requests" in params.packet ? {} : { requests }), ...(ownArtifacts ? {} : { upstream_artifacts: inputs.artifacts }),
         ...(sourceRequests ? { source_requests: { ...sourceRequests, instructions: sourceRequestRule(sourceRequests.allowed) } } : {}) },
     } };
   }
-  // What the asset's previous run found, saved once at run creation; it sits in the shared, cached part of the packet.
   if (PRIOR_RESEARCH_STAGES.has(params.stageKey) && !params.taskType.startsWith("team_") && !("prior_research" in params.packet)) {
     const prior = await loadPriorResearch(params.sql, params.ctx.runId);
     if (prior) {
@@ -498,8 +433,6 @@ export async function prepareResearchCall(params: ResearchCallParams) {
       addRule(FINANCIAL_ANALYTICS_RULE);
     }
   }
-  // Peer and demand benchmarks are code-built from SEC companyfacts, FRED and the World Bank; stages that test the
-  // moat, the forecast or the valuation against them get them in the shared prefix, with their artifact_id.
   if (!params.taskType.startsWith("team_")) {
     for (const [type, stages, rule] of BENCHMARK_INJECTIONS) {
       if (!stages.has(params.stageKey) || type in params.packet) continue;
@@ -510,8 +443,6 @@ export async function prepareResearchCall(params: ResearchCallParams) {
       addRule(rule);
     }
   }
-  // Filing text (MD&A, segment notes, results discussion) for stages that explain drivers. It is the same for
-  // every call of a run, so it sits in the shared, cached part of the packet after evidence_claims.
   if (FILING_PASSAGE_TASKS.has(params.taskType) && !("filing_passages" in params.packet)) {
     const evidence = Array.isArray(params.packet.evidence_claims) ? params.packet.evidence_claims as Array<{ id?: unknown }> : [];
     const passages = await loadFilingPassages(params.sql, params.ctx.runId,
@@ -521,18 +452,12 @@ export async function prepareResearchCall(params: ResearchCallParams) {
       addRule(FILING_PASSAGE_RULE);
     }
   }
-  // Analysis calls stay under the model's long-prompt rate: the packet is fitted to ANALYSIS_PACKET_BYTES, and a
-  // capped packet carries packet_cap and a rule naming what was left out.
   const budget = ANALYSIS_PACKET_STAGES.has(params.stageKey) ? ANALYSIS_PACKET_BYTES : undefined;
   params = { ...params, packet: finishCallPacket(params.packet, params.perCallKeys, params.packetTransform, budget) };
   if ("packet_cap" in params.packet) addRule(CAPPED_PACKET_RULE);
   return { params, sourceLedger, sourceRequests };
 }
 
-/**
- * Bounded agent call for v3 handlers. Mirrors the v2 callAgent behavior:
- * budget preflight before every attempt and a per-attempt model-call ledger.
- */
 export async function callResearchAgent<T extends Record<string, unknown>>(input: ResearchCallParams): Promise<T> {
   const { params, sourceLedger, sourceRequests } = await prepareResearchCall(input);
   const role = STAGE_OWNERS[params.stageKey];
@@ -544,7 +469,6 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
     prompt: buildTaskPrompt({ agentName: params.agentName, taskPacket: params.packet, prompt: params.prompt, promptFactory: params.promptFactory }, config),
     output_format: outputFormat,
     agent: params.agentName,
-    // The model and effort are part of the task key, so an output from another model or effort is never reused.
     model: execution.model,
     ...(execution.effort ? { effort: execution.effort } : {}),
     provider: process.env.RESEARCH_MODEL_PROVIDER || "direct-openai-compatible",
@@ -554,7 +478,6 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
     validator_version: VALIDATOR_VERSION,
   };
   const taskKey = researchTaskKey(params.taskKey, request);
-  // A specialist that asks for documents pauses its stage; the runner fetches them and reruns the stage.
   const finish = async (output: Record<string, unknown>): Promise<T> => {
     if (!sourceRequests) return output as T;
     const { source_requests: asked, ...rest } = output;
@@ -568,8 +491,6 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
   };
   const prior = await latestV3TaskOutput(params.sql, params.ctx.runId, taskKey);
   if (prior && validateSchema(prior, outputFormat).length === 0) return finish(prior);
-  // A previously generated output can become invalid after a validator change.
-  // Preserve its audit record, but do not replay it through the same failed stage.
   await params.sql`
     UPDATE research_tasks SET status = 'failed', validation_status = 'invalid', updated_at = NOW()
     WHERE research_run_id = ${params.ctx.runId} AND task_key = ${taskKey}
@@ -577,7 +498,6 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
   `;
   const task = await createV3Task(params.sql, params.ctx.runId, params.stageKey, taskKey, params.taskType, params.agentName,
     storedTaskRequest(request));
-  // The run records what each task type ran with (AR-QOL-3). A failed write never blocks the call.
   await recordEffectiveTaskConfig(params.sql, params.ctx.runId, params.taskType, { ...execution, agentName: params.agentName })
     .catch((error) => console.warn(`effective_config write failed for run ${params.ctx.runId}:`, error));
 
@@ -635,7 +555,6 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
               compaction_occurred: attempt.compactionOccurred,
               input_bytes: attempt.inputBytes,
               max_output_tokens: attempt.maxOutputTokens,
-              // input_tokens sums the attempt's passes (a generation and its repair); Haiku's long-prompt rate is per request.
               largest_request_input_tokens: Math.max(0, ...(attempt.passes || []).map((pass) => pass.inputTokens)) || attempt.inputTokens,
               original_input_bytes: attempt.originalInputBytes,
               effort: execution.effort ?? null,
@@ -661,7 +580,6 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
             },
             escalationReason,
           }).then(() => { recordedAttempts += 1; }, (error) => {
-            // recordModelCall already retried without metadata. A paid, valid output is kept rather than lost.
             if (attempt.status !== "success") throw error;
             console.error(`model call ledger write failed for task ${task.id} ($${attempt.costUsd} unrecorded):`, error);
           });

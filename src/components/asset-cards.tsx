@@ -1,5 +1,4 @@
 "use client";
-// Asset cards and rows for the home feed, the Research list and the review queue: logo, name, stage, key numbers.
 import Link from "next/link";
 import type { AssetOverview } from "@/lib/research/asset-overview";
 import { CompanyLogo } from "@/components/company/company";
@@ -15,18 +14,12 @@ export type { AssetOverview };
 export const words = (value?: string | null) => value ? value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "";
 export const kindLabel = (kind: string) => kind.replace(/_asset/g, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** Where "Run research" goes for an asset: the new-research form, prefilled. */
 export function researchHrefFor(asset: Pick<AssetOverview, "canonical_name" | "ticker">) {
   const q = new URLSearchParams({ name: asset.canonical_name });
   if (asset.ticker) q.set("ticker", asset.ticker);
   return `/research/new?${q}`;
 }
 
-/**
- * An asset as a card. An asset lands here from a run, a search or a Quant look-up, so it may have no valuation yet:
- * then the card offers to open its page and, unless a run is already under way, to run research. The whole card is a
- * link (a stretched title link), with the buttons layered above it, since a link can't contain buttons.
- */
 export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewing?: ReadonlySet<string> }) {
   const stage = stageOf(asset, reviewing);
   const s = asset.snapshot;
@@ -39,24 +32,23 @@ export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewin
         <Link href={page} className={styles.stretch}><strong>{asset.canonical_name}</strong></Link>
         <span>{[asset.ticker, kindLabel(asset.asset_kind), asset.sector].filter(Boolean).join(" · ")}</span>
       </div>
-      <Tag tone={stage.tone}>{stage.label}</Tag>
     </div>
+    <div><Tag tone={stage.tone}>{stage.label}</Tag></div>
     {s && s.values.base != null ? <>
       <dl className={styles.numbers}>
         <div><dt>Price</dt><dd>{money(s.price, s.currency)}</dd></div>
-        <div><dt>Base</dt><dd>{money(s.values.base, s.currency)}</dd></div>
-        <div><dt>Bull</dt><dd>{money(s.values.bull, s.currency)}</dd></div>
-        <div><dt>Gap</dt><dd data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</dd></div>
+        <div><dt>Worth</dt><dd>{money(s.values.base, s.currency)}</dd></div>
+        <div><dt>Best case</dt><dd>{money(s.values.bull, s.currency)}</dd></div>
+        <div><dt>Difference</dt><dd data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</dd></div>
       </dl>
       <MiniRuler snapshot={s} />
     </> : <div className={styles.cardActions}>
       <Link href={page} className={ui.secondary}>Open page</Link>
-      {canRun && <Link href={researchHrefFor(asset)} className={ui.primary}>Run research</Link>}
+      {canRun && <Link href={researchHrefFor(asset)} className={ui.primary}>{stage.key === "idea" ? "Start research" : "Refresh research"}</Link>}
     </div>}
   </article>;
 }
 
-/** A one-line row: logo, name and ticker, stage, base value and gap. */
 export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; href?: string; reviewing?: ReadonlySet<string> }) {
   const stage = stageOf(asset, reviewing);
   const s = asset.snapshot;
@@ -64,6 +56,6 @@ export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; hre
     <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} ticker={asset.ticker} size={36} />
     <span className={styles.rowName}><strong>{asset.canonical_name}</strong><span>{[asset.ticker, kindLabel(asset.asset_kind)].filter(Boolean).join(" · ")}</span></span>
     <Tag tone={stage.tone}>{stage.label}</Tag>
-    <span className={styles.rowValue}>{s?.values.base != null ? <>{money(s.values.base, s.currency)}<em data-tone={s.gap.base != null && s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</em></> : <em>—</em>}</span>
+    <span className={styles.rowValue}>{s?.values.base != null ? <>{money(s.values.base, s.currency)}<em data-tone={s.gap.base != null && s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</em></> : null}</span>
   </Link>;
 }

@@ -1,5 +1,3 @@
-// Report packets are tokenized as finished packets, so blocks prepareResearchCall adds late (filing passages, prior
-// research) carry tokens too, and are matched to claims by their stored ids before tokenizing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finishCallPacket } from "../src/lib/research/run-context";

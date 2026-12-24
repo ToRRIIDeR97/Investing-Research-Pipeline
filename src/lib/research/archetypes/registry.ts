@@ -1,7 +1,3 @@
-/**
- * Archetype registry for Research OS v3.
- */
-
 import type {
   BusinessArchetype,
   ArchetypeOverlay,
@@ -71,7 +67,6 @@ const commonArtifacts = (overrides: Partial<Record<string, { required?: boolean;
   }));
 };
 
-/** The default method rules every archetype starts from; an archetype's rule that differs from these is an explicit choice. */
 export const isDefaultValuationRule = (rule: { method: string; allowed: boolean; required: boolean }) =>
   commonValuationMethods().some((m) => m.method === rule.method && m.allowed === rule.allowed && m.required === rule.required);
 

@@ -1,4 +1,3 @@
-// Independent checks for AC-1..AC-3 (plan author). Different boundaries from the acceptance set.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { citationRefs } from "../../../src/lib/research/reporting/refs";

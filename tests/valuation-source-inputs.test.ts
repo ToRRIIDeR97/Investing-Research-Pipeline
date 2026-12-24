@@ -34,11 +34,9 @@ test("the diluted-share fact is located by its offset even when it straddles a c
   const text = JSON.stringify({ companyFacts }, null, 2);
   const fact = latestSecQuarterlyFact(companyFacts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares", new Date("2026-10-01"))!;
   const span = secFactSpan(text, "WeightedAverageNumberOfDilutedSharesOutstanding", fact)!;
-  // The located object is the diluted-share fact, not the identical basic-and-diluted fact before it.
   assert.ok(span.start > text.indexOf('"WeightedAverageNumberOfDilutedSharesOutstanding":'));
   assert.deepEqual(JSON.parse(text.slice(span.start, span.end)), companyFacts.facts["us-gaap"].WeightedAverageNumberOfDilutedSharesOutstanding.units.shares[1]);
 
-  // Fixed slices with a boundary inside the fact: no single chunk holds start, end, val and accn.
   const size = 60, boundary = span.start + 40;
   const chunks: { char_start: number; char_end: number; text: string }[] = [];
   for (let start = boundary % size; start < text.length; start += size) {

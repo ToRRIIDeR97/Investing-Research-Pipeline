@@ -1,5 +1,3 @@
-// Database-backed request processing: system answers (AC-1, AC-2), research memory (AC-3), collector (AC-4),
-// bounded re-runs (AC-6) and the reset approval (AC-7). Skipped unless RUN_DB_INTEGRATION=1.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -125,10 +123,6 @@ test("AC-4: when the search finds nothing the single answer attempt ends unavail
   } finally { model.restore(); web.restore(); await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-/**
- * A financials answer that asks for a re-run: 9 analysis stages, above the default limit of 6. Since
- * pipeline-simplification an owner's answer never reruns or pauses anything, so this no longer pauses the run.
- */
 async function pauseOnFinancialsRerun(sql: postgres.Sql, run: Run) {
   const record = await saveReportArtifact(sql, run, "historical_record", `${run.assetSlug}-historical-record`,
     { artifact_type: "historical_record", summary: `Capex series with year-to-date derived quarters. Fixture ${run.runId}.` });
@@ -146,11 +140,6 @@ async function pauseOnFinancialsRerun(sql: postgres.Sql, run: Run) {
   return String(record.id);
 }
 
-/**
- * A run paused the way the code before pipeline-simplification paused it: a pending approval row for a financials
- * re-run, the batch processing, and the run and its report stage waiting. New code never creates this state; legacy
- * rows must still be decidable through approveRequestReset and the request-reset route.
- */
 async function legacyFinancialsPause(sql: postgres.Sql, run: Run) {
   const record = await saveReportArtifact(sql, run, "historical_record", `${run.assetSlug}-historical-record`,
     { artifact_type: "historical_record", summary: `Capex series with year-to-date derived quarters. Fixture ${run.runId}.` });
@@ -163,8 +152,6 @@ async function legacyFinancialsPause(sql: postgres.Sql, run: Run) {
   return String(record.id);
 }
 
-// pipeline-simplification: an owner's re-run request above the limit no longer pauses the run (was: waiting_for_human with
-// a pending row holding the stages, request ids and estimated cost). It reruns nothing, and its flag is not stored.
 test("AC-6: an owner's re-run request above the automatic limit pauses nothing and reruns nothing", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
@@ -183,8 +170,6 @@ test("AC-6: an owner's re-run request above the automatic limit pauses nothing a
   } finally { await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-// pipeline-simplification: the automatic re-run now comes only from code's rework request (the valuation check), answered
-// without an owner call (was: the owner's requires_rerun answer, after one owner call).
 test("AC-6: the first re-run within the limit resets the owner stage and its dependents automatically", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
@@ -210,7 +195,7 @@ test("AC-7: approving the re-run performs the reset and resumes the run", { skip
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
   try {
-    const recordId = await legacyFinancialsPause(sql, run); // pipeline-simplification: a legacy pending row (new code creates none)
+    const recordId = await legacyFinancialsPause(sql, run);
     assert.equal((await runState(sql, run.runId)).status, "waiting_for_human", "fixture: the run is paused on the request reset");
     await approveRequestReset(run.runId, { decision: "rerun", actor: "qa-reviewer" });
     const state = await runState(sql, run.runId);
@@ -230,7 +215,7 @@ test("AC-7: skipping the re-run marks the request unavailable and lets the repor
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
   try {
-    await legacyFinancialsPause(sql, run); // pipeline-simplification: a legacy pending row (new code creates none)
+    await legacyFinancialsPause(sql, run);
     assert.equal((await runState(sql, run.runId)).status, "waiting_for_human", "fixture: the run is paused on the request reset");
     await approveRequestReset(run.runId, { decision: "skip", actor: "qa-reviewer" });
     const state = await runState(sql, run.runId);
@@ -251,8 +236,7 @@ test("AC-7: the route rejects an unknown decision with 400 and queues nothing", 
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
   try {
-    await legacyFinancialsPause(sql, run); // pipeline-simplification: a legacy pending row (new code creates none)
-    // The 200 path queues a real job, which a worker polling this database would run; it is a manual check.
+    await legacyFinancialsPause(sql, run);
     const response = await POST(new NextRequest(`http://localhost/api/research-runs/${run.runId}/request-reset`, { method: "POST",
       body: JSON.stringify({ decision: "approve", actor: "qa-reviewer" }), headers: { "content-type": "application/json" } }),
       { params: Promise.resolve({ id: run.runId }) });

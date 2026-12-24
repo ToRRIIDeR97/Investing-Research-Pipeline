@@ -4,7 +4,6 @@ import { saveReportArtifact } from "../reporting/store";
 import { MAX_STAGE_SOURCE_REQUEST_ROUNDS, type TeamRole } from "../team-plan";
 import { SOURCE_ROLES, type SourceRole } from "./roles";
 
-/** A document search one agent asks the collector to run. Queries name the document, not the topic. */
 export const SourceSearch = z.object({
   source_role: z.enum(SOURCE_ROLES),
   query: z.string().trim().min(5).max(300),
@@ -14,52 +13,34 @@ export type SourceSearch = z.infer<typeof SourceSearch>;
 export const MAX_SEARCHES_PER_REQUEST = 3;
 
 export type FetchedDocument = { source_id: string; title: string; url: string | null };
-/** in_corpus: the run already holds a document of the requested role that covers the query, so nothing was fetched. */
 export type StageSourceRequest = SourceSearch & { id: string; status?: "fetched" | "unavailable" | "in_corpus"; documents?: FetchedDocument[] };
 
 const STOP_WORDS = new Set(["the", "and", "for", "from", "with", "into", "onto", "its", "their", "our", "this", "that", "these", "those",
   "are", "was", "were", "has", "have", "had", "not", "but", "all", "any", "per", "via", "about", "over", "under", "than", "then", "also"]);
-/** Lower-cased runs of letters and digits, keeping inner hyphens ("10-K" is 10-k). */
 const terms = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu) || [];
 
-/**
- * Share of the query's significant terms (distinct, at least three characters, not stop words) that occur
- * in the text, by exact token match. 0 when the query has no significant term.
- */
 export function queryTermCoverage(query: string, text: string): number {
   const significant = [...new Set(terms(query))].filter(term => term.length >= 3 && !STOP_WORDS.has(term));
   if (!significant.length) return 0;
   const words = new Set(terms(text));
   return significant.filter(term => words.has(term)).length / significant.length;
 }
-/** Longest query, in characters, sent to a search engine. */
 export const MAX_QUERY_CHARS = 200;
-/** Roles whose documents come from other organisations, so a query names them rather than the researched company. */
 const EXTERNAL_ROLES = new Set<SourceRole>(["peer_company_primary", "industry_primary", "regulatory_or_government", "macro_dataset"]);
-/** Words that name a kind of document; a query that does not name the researched company must contain one. */
 const DOCUMENT_TERMS = new Set(["annual", "quarterly", "report", "reports", "filing", "filings", "10-k", "10-q", "20-f", "40-f", "6-k",
   "8-k", "prospectus", "statement", "statements", "results", "earnings", "presentation", "transcript", "statistics", "data", "dataset",
   "survey", "census", "bulletin", "publication", "release", "study", "outlook", "review", "index"]);
-/** Words in a company name that do not identify it: articles and legal suffixes. */
 const NAME_STOP_WORDS = new Set([...STOP_WORDS, "company", "companies", "inc", "incorporated", "corp", "corporation", "holding",
   "holdings", "group", "plc", "ltd", "limited", "llc", "co", "sa", "ag", "nv", "se", "com"]);
-/** Words that do not name an organisation, so a peer or industry query of only these and document words is generic. */
 const GENERIC_TERMS = new Set([...STOP_WORDS, "latest", "recent", "current", "fiscal", "year", "years", "official", "full", "company",
   "companies", "peer", "peers", "competitor", "competitors"]);
-/** Tokens a search engine could treat as a URL, address or operator (site:, inurl:, -term, OR, AND, NOT); they are dropped. */
 const OPERATOR_TOKEN = /:\/\/|^www\.|@|^[-+]|^[\p{L}_]+:|^(?:OR|AND|NOT)$/u;
 const DOMAIN_TOKEN = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:\p{L}{2,}|xn--[\p{L}\p{N}-]+)(?:\/\S*)?$/u;
-/** A word without the quotes, brackets and trailing punctuation around it, so "evil.com", (evil.com) and evil.com" read as evil.com. */
 const unwrap = (word: string) => word.replace(/^["'()[\]{}<>]+|["'()[\]{}<>.,;:!?]+$/gu, "");
 const balanceQuotes = (text: string) => (text.split('"').length - 1) % 2 ? text.replace(/"/g, "") : text;
 type SearchAsset = { name: string; symbol: string };
-/** Terms of a company name that identify it, in order ("The Walt Disney Company" gives walt, disney). */
 const nameTerms = (name: string) => terms(name).filter(term => term.length >= 3 && !NAME_STOP_WORDS.has(term));
 
-/**
- * Plain search words from model text: no URLs, domains, addresses or operators, only letters, digits and name punctuation.
- * The researched company's symbol is kept, and a domain that is its name (Amazon.com) is reduced to the name.
- */
 function cleanQueryText(text: string, asset: SearchAsset): string {
   const symbol = asset.symbol.toLowerCase();
   const names = new Set(nameTerms(asset.name));
@@ -74,7 +55,6 @@ function cleanQueryText(text: string, asset: SearchAsset): string {
   }).join(" "));
 }
 
-/** At most limit characters, cut at a word boundary when there is one. */
 function truncateWords(text: string, limit: number) {
   if (text.length <= limit) return text;
   const cut = text.slice(0, limit + 1);
@@ -82,13 +62,6 @@ function truncateWords(text: string, limit: number) {
   return (atWord.length <= limit ? atWord : cut.slice(0, limit)).trim();
 }
 
-/**
- * The query the collector may send for a model-chosen search, or null when none is safe (issue #27). Model text is
- * reduced to plain words and capped at MAX_QUERY_CHARS. A search for the company's own documents is anchored to it:
- * "Name" SYMBOL is put first unless the query already names it (its symbol or first distinctive name term). A search
- * for another organisation's documents must name the company, or name a kind of document and an organisation-like term
- * beyond document words, years and generic words. Idempotent, so a stored query passes through unchanged.
- */
 export function constrainSearch<T extends SourceSearch>(search: T, asset: SearchAsset): T | null {
   const text = cleanQueryText(search.query, asset);
   const words = new Set(terms(text));
@@ -105,7 +78,6 @@ export function constrainSearch<T extends SourceSearch>(search: T, asset: Search
   return query.length >= 5 ? { ...search, query } : null;
 }
 export interface SourceRequestRound { round: number; task_key: string; state: "queued" | "fetched"; requests: StageSourceRequest[] }
-/** One ledger per stage, so parallel specialists never rewrite each other's requests. */
 export interface StageSourceRequests { stage_key: string; role: TeamRole; rounds: SourceRequestRound[] }
 
 export class SourceRequestsPending extends Error {
@@ -130,7 +102,6 @@ export function saveStageSourceRequests(sql: Sql, ctx: Pick<ResearchRunContext, 
   return saveReportArtifact(sql, ctx, "source_requests", ledger.stage_key, ledger);
 }
 
-/** What a specialist sees about its own requests: whether it may ask again and what earlier asks found. */
 export function sourceRequestContext(ledger: StageSourceRequests | null) {
   const rounds = ledger?.rounds || [];
   const allowed = rounds.length < MAX_STAGE_SOURCE_REQUEST_ROUNDS;
@@ -145,7 +116,6 @@ export function sourceRequestContext(ledger: StageSourceRequests | null) {
   };
 }
 
-/** How model-chosen queries are written; constrainSearch enforces it. */
 export const SEARCH_QUERY_RULE = `Write each query as plain words of at most ${MAX_QUERY_CHARS} characters: no URLs, domains, email addresses or search operators (site:, inurl:, a leading minus, OR). Queries for the company's own documents are searched with its name; a query for another organisation names it and the document type.`;
 
 export function sourceRequestRule(allowed: boolean): string {
@@ -154,7 +124,6 @@ export function sourceRequestRule(allowed: boolean): string {
     : "Do not return source_requests: this stage has used its collector rounds. Work with the supplied corpus and record remaining gaps in the output.";
 }
 
-/** Valid, constrained requests from a specialist output, excluding queries this stage already asked. */
 export function parseSourceRequests(value: unknown, ledger: StageSourceRequests | null,
   asset: { name: string; symbol: string }): SourceSearch[] {
   if (!Array.isArray(value)) return [];
@@ -173,7 +142,6 @@ export function parseSourceRequests(value: unknown, ledger: StageSourceRequests 
   return searches;
 }
 
-/** Idempotent per model task: a replayed output never queues the same round twice. */
 export async function queueSourceRequests(sql: Sql, ctx: Pick<ResearchRunContext, "runId" | "assetId" | "assetSlug">,
   stageKey: string, role: TeamRole, taskKey: string, searches: SourceSearch[]) {
   const ledger = await getStageSourceRequests(sql, ctx.runId, stageKey) || { stage_key: stageKey, role, rounds: [] };

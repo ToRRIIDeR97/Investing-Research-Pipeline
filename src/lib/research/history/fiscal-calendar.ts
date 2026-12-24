@@ -1,18 +1,11 @@
-/**
- * The issuer's fiscal calendar, as the filed statements label it. Companyfacts and model rows carry
- * only dates, so they are labelled here rather than by calendar month: a June fiscal year's
- * Jul-Sep quarter is fiscal Q1, and 52/53-week quarters end on dates such as 2024-09-28.
- */
 export type FiscalPeriod = { end: string; fiscal_year: number; fiscal_quarter: number };
 
 const DAY = 86_400_000;
 const QUARTER_DAYS = 91.3125;
 
-/** Fiscal quarter ends from filed statement observations, one label per date (the first seen wins). */
 export function fiscalPeriodsFromObservations(rows: Record<string, any>[]): FiscalPeriod[] {
   const periods = new Map<string, FiscalPeriod>();
   for (const row of rows) {
-    // Headcount rows are themselves placed on this calendar and may carry off-grid as-of dates.
     if (row.metric_key === "employees" || row.periodicity !== "quarterly") continue;
     const end = typeof row.period_end === "string" ? row.period_end.slice(0, 10) : null;
     if (!end || periods.has(end) || !Number.isInteger(row.fiscal_year) || !Number.isInteger(row.fiscal_quarter)) continue;
@@ -21,10 +14,6 @@ export function fiscalPeriodsFromObservations(rows: Record<string, any>[]): Fisc
   return [...periods.values()];
 }
 
-/**
- * Place a date on the fiscal calendar: a known period end, or a date on the quarter grid from the
- * nearest known end (within 10 days). Null when the date is off the grid or no period is known.
- */
 export function fiscalCalendar(periods: FiscalPeriod[]) {
   const known = new Map(periods.map((p) => [p.end, p]));
   return (date: string): FiscalPeriod | null => {
@@ -40,11 +29,6 @@ export function fiscalCalendar(periods: FiscalPeriod[]) {
   };
 }
 
-/**
- * Fiscal label for a dated row. A duration over six months is annual and must end a fiscal Q4.
- * With no known fiscal periods the row keeps its calendar label; with known periods a row off the
- * fiscal grid is unlabelled (null), so it cannot fill another period's slot.
- */
 export function fiscalLabel(periodStart: string | null, periodEnd: string, periods: FiscalPeriod[], place = fiscalCalendar(periods)):
   { fiscal_year: number; fiscal_quarter: number | null; periodicity: "annual" | "quarterly" } | null {
   const end = new Date(periodEnd);

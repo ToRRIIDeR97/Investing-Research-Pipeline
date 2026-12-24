@@ -1,8 +1,4 @@
 "use client";
-/**
- * Money on the Quant page, in the listing's currency: "$212.40" for USD, "Rp6,000" for IDR, "£4.12" for GBP.
- * The view provides the snapshot's currency through `QuantCurrency`; charts and cards read it with `useMoney`.
- */
 import { createContext, useContext } from "react";
 
 export const QuantCurrency = createContext<string>("USD");
@@ -19,10 +15,6 @@ function formatter(currency: string, digits: number): Intl.NumberFormat {
   return f;
 }
 
-/**
- * A money value with a leading − for negatives. Text keeps two decimals (none from 1,000 up outside USD, where IDR,
- * JPY and KRW prices run to thousands); `compact` (chart labels) drops decimals from 100 up. Pure.
- */
 export function formatMoney(v: number | null | undefined, currency = "USD", compact = false): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const a = Math.abs(v);
@@ -30,7 +22,6 @@ export function formatMoney(v: number | null | undefined, currency = "USD", comp
   return `${v < 0 ? "−" : ""}${formatter(currency || "USD", digits).format(a)}`;
 }
 
-/** `money(v)` in the current snapshot's currency (text style, or chart style with `compact`). */
 export function useMoney(compact = false): (v: number | null | undefined) => string {
   const currency = useContext(QuantCurrency);
   return (v) => formatMoney(v, currency, compact);

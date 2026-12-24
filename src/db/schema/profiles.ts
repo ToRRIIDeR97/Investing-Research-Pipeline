@@ -13,11 +13,6 @@ import { relations } from "drizzle-orm";
 import { assets } from "./core";
 import { research_runs } from "./workflow";
 
-// ============================================================
-// research_profiles — §27.5
-// Asset-specific research profiles define required modules,
-// allowed methods, forbidden methods, and completion criteria.
-// ============================================================
 export const research_profiles = pgTable(
   "research_profiles",
   {
@@ -47,10 +42,6 @@ export const research_profiles = pgTable(
   ]
 );
 
-// ============================================================
-// profile_module_schemas — §27.5
-// JSON schema for individual profile modules.
-// ============================================================
 export const profile_module_schemas = pgTable(
   "profile_module_schemas",
   {
@@ -70,10 +61,6 @@ export const profile_module_schemas = pgTable(
   ]
 );
 
-// ============================================================
-// asset_profile_assignments — §27.5
-// Links assets (or research runs) to their selected profile.
-// ============================================================
 export const asset_profile_assignments = pgTable("asset_profile_assignments", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -89,9 +76,6 @@ export const asset_profile_assignments = pgTable("asset_profile_assignments", {
   index("asset_profile_assignments_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const researchProfilesRelations = relations(research_profiles, ({ many }) => ({
   module_schemas: many(profile_module_schemas),
   assignments: many(asset_profile_assignments),

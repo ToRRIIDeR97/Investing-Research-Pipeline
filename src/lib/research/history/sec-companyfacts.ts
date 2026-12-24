@@ -1,5 +1,3 @@
-/** Quarterly US-GAAP facts from the SEC companyfacts file already stored for a run. */
-
 type SecFact = {
   start?: string;
   end?: string;
@@ -66,10 +64,6 @@ const DAY = 86_400_000;
 const days = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / DAY;
 const nextDay = (date: string) => new Date(Date.parse(date) + DAY).toISOString().slice(0, 10);
 
-/**
- * A duration fact covers one fiscal quarter when it runs 80-100 days (13- and 14-week quarters
- * included) or SEC framed it as a quarter. Fiscal quarters need not end on calendar quarter-ends.
- */
 function isQuarterDuration(row: SecFact): boolean {
   if (!row.start || !row.end) return false;
   if (/^CY\d{4}Q[1-4]$/.test(row.frame || "")) return true;
@@ -77,7 +71,6 @@ function isQuarterDuration(row: SecFact): boolean {
   return length >= 80 && length <= 100;
 }
 
-/** A balance at a fiscal period end: a date some duration fact ends on, a calendar quarter-end, or an instant SEC framed. */
 function isQuarterInstant(row: SecFact, periodEnds: Set<string>): boolean {
   if (row.start || !row.end) return false;
   if (/^CY\d{4}Q[1-4]I$/.test(row.frame || "") || periodEnds.has(row.end)) return true;
@@ -85,10 +78,6 @@ function isQuarterInstant(row: SecFact, periodEnds: Set<string>): boolean {
   return !!match && Number(match[2]) % 3 === 0 && new Date(Date.UTC(Number(match[1]), Number(match[2]), 0)).toISOString().slice(0, 10) === row.end;
 }
 
-/**
- * Character span [start, end) of one companyfacts fact object in the stored file text, searched from
- * the concept's key. Facts are flat objects, so the braces around a matching accession number bound it.
- */
 export function secFactSpan(
   text: string, concept: string, fact: { value: number; start: string; end: string; accession_number: string }
 ): { start: number; end: number } | null {
@@ -128,10 +117,8 @@ function latest(rows: SecFact[]): SecFact | null {
   return rows.sort((a, b) => (b.filed || "").localeCompare(a.filed || "") || (b.accn || "").localeCompare(a.accn || ""))[0] || null;
 }
 
-/** Annual and quarterly report forms, domestic and foreign; a foreign issuer's 20-F or 40-F is its annual report. */
 const PERIODIC_FORMS = new Set(["10-K", "10-Q", "20-F", "40-F"]);
 
-/** The ISO currency most us-gaap money facts use (CNY for JD), instead of assuming USD; USD when none is present. */
 export function dominantCurrency(companyFacts: unknown): string {
   const counts = new Map<string, number>();
   for (const taxonomy of ["us-gaap", "ifrs-full"]) {
@@ -142,7 +129,6 @@ export function dominantCurrency(companyFacts: unknown): string {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
 }
 
-/** The reporting taxonomy: "ifrs-full" when IFRS facts outnumber US-GAAP ones (most 20-F filers), else "us-gaap". */
 export function reportingTaxonomy(companyFacts: unknown): "us-gaap" | "ifrs-full" {
   const count = (t: string) => Object.keys(((companyFacts as any)?.facts?.[t] ?? {}) as object).length;
   return count("ifrs-full") > count("us-gaap") ? "ifrs-full" : "us-gaap";
@@ -157,7 +143,6 @@ export function secQuarterlyObservations(companyFacts: unknown, cutoff: Date): S
     typeof row.val === "number" && Number.isFinite(row.val) &&
     !!row.end && !!row.filed && !!row.accn &&
     row.end <= cutoffDate && row.filed <= cutoffDate;
-  // Fiscal period ends are where some metric reports a quarter or a year; balances at those dates are quarter-ends.
   const periodEnds = new Set<string>();
   for (const metric of METRICS) {
     if (metric.instant) continue;
@@ -170,7 +155,6 @@ export function secQuarterlyObservations(companyFacts: unknown, cutoff: Date): S
   const observations: SecQuarterlyObservation[] = [];
   for (const metric of METRICS) {
     const isBankContractRevenue = metric.key === "revenue" && !!facts.RevenuesNetOfInterestExpense;
-    // A fallback concept is used only when the preferred concept is absent.
     const rows: SecFact[] = metric.concepts.map((concept) => facts[concept]?.units?.[currency] as SecFact[] | undefined)
       .find((items) => Array.isArray(items) && items.length > 0) || [];
     const valid = rows.filter(usable);
@@ -187,8 +171,6 @@ export function secQuarterlyObservations(companyFacts: unknown, cutoff: Date): S
         quarters.set(end, { fact: direct, value: direct.val!, start: direct.start! });
         continue;
       }
-      // A quarter not reported on its own is a year-to-date fact less the year-to-date fact with the
-      // same start that ends one quarter earlier (a fiscal year need not start on 1 January).
       const ytds = matching.filter((row) => row.start && days(row.start, end) > 100)
         .sort((a, b) => b.filed!.localeCompare(a.filed!) || b.accn!.localeCompare(a.accn!));
       for (const ytd of ytds) {

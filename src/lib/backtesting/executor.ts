@@ -37,8 +37,6 @@ function relativeStoragePath(absolutePath: string) {
   return relative(process.cwd(), absolutePath).replace(/\\/g, "/");
 }
 
-// The backtest children get only what Python, yfinance and a proxy need: no provider keys and no
-// DATABASE_URL (#11). The child that runs model-written code also runs in an OS sandbox.
 const BACKTEST_ENV = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "SYSTEMROOT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
   "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"];
 
@@ -48,7 +46,6 @@ export function backtestEnv(env: Record<string, string | undefined> = process.en
   return kept as NodeJS.ProcessEnv;
 }
 
-/** Whether `path` lies inside `directory` (not equal to it). */
 export function isInside(directory: string, path: string) {
   const rel = relative(resolve(directory), resolve(path));
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
@@ -153,7 +150,6 @@ async function markBacktestFailed(backtestRunId: string, message: string) {
 export async function executeBacktestTask(task: ResearchTask): Promise<void> {
   const backtest = await getBacktestForTask(task.id);
   if (!backtest) {
-    // Closed here, or the claimed task would stay 'running' for ever: nothing else fails a task without a backtest.
     const message = `No backtest_run found for task ${task.id}`;
     await failTask(task.id, message);
     throw new Error(message);
@@ -276,8 +272,6 @@ export async function executeBacktestTask(task: ResearchTask): Promise<void> {
       throw new Error("OpenCode output must include strategy.py");
     }
 
-    // Real paths throughout: the sandbox can't follow a symlink inside a hidden directory (a
-    // symlinked ./storage), and the runner never uses its cwd, which the sandbox can't read.
     const workDir = await realpath(artifactDir);
     const timeout = Number(process.env.BACKTEST_TIMEOUT_MS || 120000);
     await writeFile(
@@ -288,7 +282,6 @@ export async function executeBacktestTask(task: ResearchTask): Promise<void> {
           benchmark_symbol: backtest.benchmark_symbol,
           start_date: dateOnly(backtest.start_date),
           end_date: dateOnly(backtest.end_date),
-          // The instant, not its date: the runner keeps only closes public by then (#101).
           market_data_cutoff_at: cutoffInstant(backtest.market_data_cutoff_at),
           initial_capital: Number(backtest.initial_capital || 100000),
           params: paramsObject(backtest.params_json),
@@ -308,14 +301,9 @@ export async function executeBacktestTask(task: ResearchTask): Promise<void> {
     const runner = join(runnerDir, "run_backtest.py");
     let stdout: string | Buffer;
     try {
-      // Phase 1, trusted: download prices to CSV. No model-written code runs here.
       await execFileAsync("python3", [runner, "fetch", runnerInputPath],
         { cwd: process.cwd(), timeout, env: backtestEnv(), maxBuffer: 1024 * 1024 });
 
-      // Phase 2: the strategy runs in the OS sandbox (#11): no network (and no fork on macOS), writes
-      // only to this backtest's directory, no reads of the home, repository or temp directories except
-      // the runner and Python packages. No PYTHONPATH, which would make the repository root readable. The cwd is
-      // the backtest's own directory, since the sandbox can't read the repository.
       const { PYTHONPATH: _repoRoot, ...sandboxEnv } = backtestEnv();
       const scratch = join(workDir, "tmp");
       await mkdir(scratch, { recursive: true });
@@ -341,7 +329,6 @@ export async function executeBacktestTask(task: ResearchTask): Promise<void> {
     }
 
     const result = pythonResultSchema.parse(JSON.parse(stdout.toString()));
-    // The child's stdout is untrusted: an artifact path outside this backtest's directory is dropped (S6).
     const artifacts = [...writtenArtifacts, ...result.artifacts.filter((artifact) => isInside(artifactDir, artifact.storage_path))];
 
     await sql.begin(async (tx) => {

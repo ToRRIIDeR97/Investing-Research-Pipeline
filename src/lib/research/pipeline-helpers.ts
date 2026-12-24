@@ -10,7 +10,6 @@ function durationDays(row: SecFactRow) {
   return Math.round((dateValue(row.end) - dateValue(row.start)) / 86_400_000);
 }
 
-/** Selects an instant fact, or a genuine annual duration fact when requested. */
 export function selectLatestFact(rows: SecFactRow[], preferAnnual = false) {
   const annualForms = new Set(["10-K", "20-F", "40-F"]);
   const candidates = rows.filter((row) => {
@@ -39,7 +38,6 @@ export interface RetrievalChunk {
   sourceType: string;
 }
 
-/** Deterministic bounded retrieval: source openings plus the most relevant middle/closing chunks. */
 export function selectRelevantChunks(chunks: RetrievalChunk[], terms: string[], maxChunks = 18, excerptChars = 5000) {
   const normalizedTerms = [...new Set(terms.flatMap((term) => term.toLowerCase().split(/[^a-z0-9]+/)).filter((term) => term.length >= 3))];
   const bySource = new Map<string, RetrievalChunk[]>();
@@ -56,9 +54,6 @@ export function selectRelevantChunks(chunks: RetrievalChunk[], terms: string[], 
     const middleBonus = chunk.chunkIndex > 0 && chunk.chunkIndex < sourceLength - 1 ? 0.5 : 0;
     return matches + middleBonus;
   };
-  // Openings provide document identity and filing context, but must never
-  // consume the whole packet when a run has many sources. Reserve at most a
-  // quarter of the packet for them and spend the rest on substantive chunks.
   const openingBudget = Math.min(openings.length, Math.max(1, Math.floor(maxChunks / 4)));
   const selected = openings
     .sort((a, b) => score(b) - score(a) || a.sourceId.localeCompare(b.sourceId))
@@ -73,7 +68,6 @@ export function selectRelevantChunks(chunks: RetrievalChunk[], terms: string[], 
     .sort((a, b) => a.sourceId.localeCompare(b.sourceId) || a.chunkIndex - b.chunkIndex);
 }
 
-/** Ensures primary annual and quarterly filing families survive relevance ranking. */
 export function ensureFilingFamilyCoverage(
   selected: RetrievalChunk[],
   allChunks: RetrievalChunk[],
@@ -166,10 +160,9 @@ function getPeriodDays(start: unknown, end: unknown): number {
 
 function checkQuartersCoverage(annual: Record<string, unknown>, quarters: Record<string, unknown>[]): boolean {
   if (quarters.length !== 4) return false;
-  // Sort quarters by start date
   quarters.sort((a, b) => Date.parse(String(a.period_start)) - Date.parse(String(b.period_start)));
   
-  const toleranceMs = 7 * 24 * 60 * 60 * 1000; // 7 days tolerance
+  const toleranceMs = 7 * 24 * 60 * 60 * 1000;
   
   const annualStart = Date.parse(String(annual.period_start));
   const annualEnd = Date.parse(String(annual.period_end));
@@ -209,7 +202,6 @@ export function reconcileMetricObservations(deterministic: Record<string, unknow
     }
   }
 
-  // Quarterly and annual reconciliation checks
   const list = [...accepted.values()];
   const annuals = list.filter(obs => {
     const days = getPeriodDays(obs.period_start, obs.period_end);
@@ -269,16 +261,11 @@ export function moduleCompletion(section: Record<string, unknown> | undefined) {
   return { status: "completed", reason: null };
 }
 
-/** Model calls a stage runs at once for independent work (report sections, source-reader batches). 1 runs them one at a time. */
 export function agentConcurrency(env: Record<string, string | undefined> = process.env) {
   const value = Number(env.RESEARCH_AGENT_CONCURRENCY);
   return Number.isInteger(value) && value >= 1 ? value : 4;
 }
 
-/**
- * Runs `fn` over `items` with at most `limit` calls in flight. Results keep the input order. Like
- * Promise.allSettled, every item finishes (and saves its work) before the first failure is rethrown.
- */
 export async function mapWithConcurrency<T, R>(items: T[], fn: (item: T, index: number) => Promise<R>, limit = agentConcurrency()) {
   const results: PromiseSettledResult<R>[] = new Array(items.length);
   let next = 0;

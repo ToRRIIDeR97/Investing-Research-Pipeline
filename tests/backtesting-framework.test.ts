@@ -134,7 +134,6 @@ describe("framework metrics (#119)", () => {
 
   it("uses one price basis per series instead of mixing adjusted and raw closes", () => {
     const base = dataset();
-    // Adjusted closes are half the raw close except on the last bar, which has none.
     const asset = base.asset.map((bar, i, all) => ({ ...bar, adjusted_close: i === all.length - 1 ? undefined : bar.close / 2 }));
     const result = runFrameworkBacktest({ ...base, asset }, generateStrategyCombinations("SOFI thesis"), 10);
     const expected = asset.at(-1)!.close / asset[0].close - 1;

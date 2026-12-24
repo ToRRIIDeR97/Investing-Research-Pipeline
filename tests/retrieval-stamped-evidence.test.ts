@@ -1,5 +1,3 @@
-// A document whose published_at only repeats its retrieval stamp (Yahoo snapshot, FRED series, World Bank context)
-// is undated: kept for a normal run, excluded for a point-in-time run, never counted as after the cutoff.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";

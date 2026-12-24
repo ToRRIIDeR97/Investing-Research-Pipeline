@@ -1,36 +1,42 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	d6d9b3ed925e
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	54d2a9942256
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
-AGENTS.md	eslint.config.mjs	6c7f3c5976ae
+AGENTS.md	eslint.config.mjs	199d602eb58f
 
 AGENTS.md	package.json	fe5514483561
 
-AGENTS.md	scripts/test-db.cjs	2a818ba6ffc1
+AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
-AGENTS.md	tools/docs_sync.py	3aab70487852
+AGENTS.md	tools/docs_sync.py	c56f957428c0
 
 AGENTS.md	tsconfig.json	e5e7b035732c
 
-DESIGN.md	src/app/globals.css	1d990ae98c9f
+DESIGN.md	src/app/globals.css	ff84bab499c7
 
-DESIGN.md	src/components/research-ui.module.css	05c95db27a2e
+DESIGN.md	src/components/research-ui.module.css	747012063e0c
 
-DESIGN.md	src/components/ui/loading.module.css	f096c8a86935
+DESIGN.md	src/components/ui/fold.module.css	098bc69cb2c4
 
-DESIGN.md	src/components/ui/loading.tsx	7ee1ab9cb78f
+DESIGN.md	src/components/ui/fold.tsx	2686e95e547c
 
-DESIGN.md	src/components/ui/palette.ts	ac8785638429
+DESIGN.md	src/components/ui/loading.module.css	032ae0bb5875
 
-DESIGN.md	src/components/ui/primitives.module.css	babec4012b78
+DESIGN.md	src/components/ui/loading.tsx	10a998b4ad71
 
-DESIGN.md	src/components/ui/primitives.tsx	dc03112dbd6e
+DESIGN.md	src/components/ui/palette.ts	1ba120b0c7c3
 
-DESIGN.md	src/components/ui/sliding.tsx	c60580f81860
+DESIGN.md	src/components/ui/primitives.module.css	a29fd2b17eda
+
+DESIGN.md	src/components/ui/primitives.tsx	1e4c23f1376c
+
+DESIGN.md	src/components/ui/sliding.tsx	955b83039342
+
+DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	d6d9b3ed925e
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	54d2a9942256
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -84,216 +90,216 @@ docs/architecture.md	drizzle/0026_watchlist.sql	92157212821e
 
 docs/architecture.md	drizzle/0027_foreign_key_indexes.sql	77446580feee
 
-docs/architecture.md	src/db/schema/ai.ts	cc77e71c59bf
+docs/architecture.md	src/db/schema/ai.ts	eafa8c6d4c83
 
 docs/architecture.md	src/db/schema/backtesting.ts	0b5297d7cc8e
 
-docs/architecture.md	src/db/schema/checklists.ts	2fca753166a4
+docs/architecture.md	src/db/schema/checklists.ts	473ca9862340
 
-docs/architecture.md	src/db/schema/company-profiles.ts	4933d032c337
+docs/architecture.md	src/db/schema/company-profiles.ts	7d29f8af5ae9
 
-docs/architecture.md	src/db/schema/core.ts	852dcb4cd730
+docs/architecture.md	src/db/schema/core.ts	e17c09b88b3f
 
-docs/architecture.md	src/db/schema/corpus.ts	88e528aae2e4
+docs/architecture.md	src/db/schema/corpus.ts	7c3108c5b7bd
 
-docs/architecture.md	src/db/schema/evidence.ts	fd38785de1c2
+docs/architecture.md	src/db/schema/evidence.ts	957cba34a8f1
 
-docs/architecture.md	src/db/schema/market-data.ts	6fa2ce8d9f75
+docs/architecture.md	src/db/schema/market-data.ts	a534c7adb75d
 
-docs/architecture.md	src/db/schema/metrics.ts	e77871adac9e
+docs/architecture.md	src/db/schema/metrics.ts	96082e27800c
 
-docs/architecture.md	src/db/schema/monitoring.ts	f71eb5311e49
+docs/architecture.md	src/db/schema/monitoring.ts	a13a835c0309
 
-docs/architecture.md	src/db/schema/notebook.ts	1b26eb5d1795
+docs/architecture.md	src/db/schema/notebook.ts	6cfa181feec9
 
-docs/architecture.md	src/db/schema/profiles.ts	283ea724c11c
+docs/architecture.md	src/db/schema/profiles.ts	cb8fceb9a5f6
 
-docs/architecture.md	src/db/schema/quant.ts	e72b70e8b9e8
+docs/architecture.md	src/db/schema/quant.ts	cd9a86006a6d
 
-docs/architecture.md	src/db/schema/research-artifacts.ts	3f6d10b2441e
+docs/architecture.md	src/db/schema/research-artifacts.ts	0d6645d50a7d
 
 docs/architecture.md	src/db/schema/research-run-jobs.ts	47a3f5b6aea6
 
-docs/architecture.md	src/db/schema/research-v2.ts	47161943b197
+docs/architecture.md	src/db/schema/research-v2.ts	2501cebf1103
 
-docs/architecture.md	src/db/schema/saved-charts.ts	6f53f77a576b
+docs/architecture.md	src/db/schema/saved-charts.ts	138cff05a247
 
-docs/architecture.md	src/db/schema/source-intelligence.ts	d03d14af70d3
+docs/architecture.md	src/db/schema/source-intelligence.ts	52d9b906ca95
 
-docs/architecture.md	src/db/schema/themes.ts	b2783b048069
+docs/architecture.md	src/db/schema/themes.ts	263ac1a3f20f
 
-docs/architecture.md	src/db/schema/thesis.ts	a8375fb81aa1
+docs/architecture.md	src/db/schema/thesis.ts	c96f0966d8a4
 
-docs/architecture.md	src/db/schema/valuation.ts	e38b38f6815c
+docs/architecture.md	src/db/schema/valuation.ts	478702ac48e8
 
-docs/architecture.md	src/db/schema/workbench.ts	2050236a11b3
+docs/architecture.md	src/db/schema/workbench.ts	037184a41514
 
-docs/architecture.md	src/db/schema/workflow.ts	d6e3958aa7ca
+docs/architecture.md	src/db/schema/workflow.ts	9cc8bdd871a3
 
-docs/architecture.md	src/lib/research/run-queue.ts	efe9dfc3f162
+docs/architecture.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/architecture.md	src/lib/research/team-plan.ts	0fca3dbde963
+docs/architecture.md	src/lib/research/team-plan.ts	a7c1adb6905b
 
-docs/architecture.md	src/lib/workflow/orchestrator.ts	aeada49a9ce3
+docs/architecture.md	src/lib/workflow/orchestrator.ts	05d98c6d75aa
 
-docs/architecture.md	src/lib/workflow/stages.ts	d7820b9f0dc2
+docs/architecture.md	src/lib/workflow/stages.ts	f13aff6314d5
 
-docs/architecture.md	tools/gen_routes.py	d1075262e83d
+docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
-docs/architecture.md	tools/gen_stages.py	41f42ecb38bb
+docs/architecture.md	tools/gen_stages.py	737455645240
 
 docs/local-agent-harness.md	.env.example	8d2f26bc56cd
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	5dfffef8481b
+docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	dc8e3327145e
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible.ts	d4cb6962056b
+docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible.ts	2d1ac6f6a336
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-schema.ts	e8bbe2b5d644
+docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-schema.ts	1cbb9b540f5a
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	dbb904ed8c84
+docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	3d66ed568d9a
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	efbe9e59799d
+docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	a520055181ef
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	440c917d10dc
+docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	56e68bd54027
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	242b5ab09ea7
+docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	62203d7acc99
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/provider.ts	23df3bedee3e
 
-docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	54ff156c3856
+docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	0a73fed6c2ea
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
 docs/local-development.md	package.json	fe5514483561
 
-docs/local-development.md	scripts/dev-with-db.cjs	7ea83c0b857c
+docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
 
-docs/local-development.md	scripts/test-db.cjs	2a818ba6ffc1
+docs/local-development.md	scripts/test-db.cjs	13b7e0739bd4
 
-docs/local-development.md	scripts/worker-with-db.cjs	11980d77975a
+docs/local-development.md	scripts/worker-with-db.cjs	9e8cf1de89c6
 
 docs/local-development.md	src/db/migrate.ts	6d96ed068348
 
-docs/operations.md	scripts/monitor-check.ts	bba043ca4851
+docs/operations.md	scripts/monitor-check.ts	adc82e6d1248
 
-docs/operations.md	scripts/research-store.ts	63043281b507
+docs/operations.md	scripts/research-store.ts	607410dacc4a
 
-docs/operations.md	scripts/storage-gc.ts	2b57a48132a8
+docs/operations.md	scripts/storage-gc.ts	3035e81cccc5
 
-docs/operations.md	src/lib/maintenance/research-store.ts	b0b98fccd766
+docs/operations.md	src/lib/maintenance/research-store.ts	5fb5973bf8ba
 
-docs/operations.md	src/lib/maintenance/storage-compact.ts	b468be3ede86
+docs/operations.md	src/lib/maintenance/storage-compact.ts	bcfcab489ce9
 
-docs/operations.md	src/lib/maintenance/storage-gc.ts	50bd5e80dd1f
+docs/operations.md	src/lib/maintenance/storage-gc.ts	e177c0947195
 
-docs/operations.md	src/lib/research/monitoring/monitor-check.ts	914c1a4ccac4
+docs/operations.md	src/lib/research/monitoring/monitor-check.ts	0fce88e34173
 
-docs/operations.md	src/lib/research/monitoring/monitor-score.ts	dc07c7b71f38
+docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
 
-docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	224873a4e179
+docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	bab46a9dc87a
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	59a29650f952
+docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c638bf
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	325fdbdb6bf3
+docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
 
 docs/security.md	.env.example	8d2f26bc56cd
 
 docs/security.md	.gitignore	8ba09d1efc94
 
-docs/security.md	next.config.ts	64ec745f62d3
+docs/security.md	next.config.ts	d52f926527e3
 
-docs/security.md	src/app/api/session/route.ts	11af4af99d19
+docs/security.md	src/app/api/session/route.ts	c25e232e49a3
 
-docs/security.md	src/lib/api/auth.ts	5e872c46feef
+docs/security.md	src/lib/api/auth.ts	8a49fccad0c8
 
-docs/security.md	src/lib/html-scan.ts	d594627bc88c
+docs/security.md	src/lib/html-scan.ts	582c4615cd3c
 
-docs/security.md	src/lib/maintenance/research-store.ts	b0b98fccd766
+docs/security.md	src/lib/maintenance/research-store.ts	5fb5973bf8ba
 
-docs/security.md	src/lib/net.ts	710e42b13599
+docs/security.md	src/lib/net.ts	248f3994affa
 
-docs/security.md	src/lib/research/repair/sandbox.ts	95a517bbb6d8
+docs/security.md	src/lib/research/repair/sandbox.ts	7673dabef7cc
 
-docs/security.md	src/proxy.ts	5a8d6ad013bb
+docs/security.md	src/proxy.ts	46170ac6e1ee
 
-docs/system.md	src/lib/research/asset-overview.ts	a636f3c65b7d
+docs/system.md	src/lib/research/asset-overview.ts	e14ace8ca247
 
-docs/system.md	src/lib/research/asset-profile.ts	f684146883c5
+docs/system.md	src/lib/research/asset-profile.ts	913a8e7e0b11
 
-docs/system.md	src/lib/research/asset-snapshot.ts	e1bb4e2dcc18
+docs/system.md	src/lib/research/asset-snapshot.ts	69e594f4b110
 
-docs/system.md	src/lib/research/brief-presentation.ts	79034042e95b
+docs/system.md	src/lib/research/brief-presentation.ts	bbb9aa125379
 
-docs/system.md	src/lib/research/call-packet.ts	04bced474f5f
+docs/system.md	src/lib/research/call-packet.ts	12d126646d6c
 
-docs/system.md	src/lib/research/contract-json-schema.ts	c9cdad44a68c
+docs/system.md	src/lib/research/contract-json-schema.ts	60472872e596
 
-docs/system.md	src/lib/research/framing.ts	0f25ee7a3454
+docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
 docs/system.md	src/lib/research/handlers/index.ts	8198b46f77c3
 
-docs/system.md	src/lib/research/model-tiering.ts	0fb6f5ddebb2
+docs/system.md	src/lib/research/model-tiering.ts	40fdd3f525a4
 
-docs/system.md	src/lib/research/pipeline-contracts.ts	ab95a56dbefa
+docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
 
-docs/system.md	src/lib/research/pipeline-helpers.ts	39aa8b57770f
+docs/system.md	src/lib/research/pipeline-helpers.ts	5705a6bee1c8
 
-docs/system.md	src/lib/research/pipeline-runner.ts	737a0d8029da
+docs/system.md	src/lib/research/pipeline-runner.ts	1033bff0987a
 
-docs/system.md	src/lib/research/primary-run.ts	4331d3dacc88
+docs/system.md	src/lib/research/primary-run.ts	ef2fa7ebcf95
 
-docs/system.md	src/lib/research/rating/build.ts	2755288ae8ab
+docs/system.md	src/lib/research/rating/build.ts	5bce694a00ab
 
-docs/system.md	src/lib/research/rating/confidence.ts	0806f30f3d65
+docs/system.md	src/lib/research/rating/confidence.ts	0ff59c10a714
 
-docs/system.md	src/lib/research/rating/grade.ts	7c51f8a656b3
+docs/system.md	src/lib/research/rating/grade.ts	a3cc24a5406a
 
-docs/system.md	src/lib/research/rating/trend.ts	01d970eedd32
+docs/system.md	src/lib/research/rating/trend.ts	f58e917e1b34
 
-docs/system.md	src/lib/research/report-tabs.ts	2a4f3ec06df8
+docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
-docs/system.md	src/lib/research/run-bars.ts	0983b246a650
+docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	bd999062e814
+docs/system.md	src/lib/research/run-context.ts	353b690032ab
 
-docs/system.md	src/lib/research/run-flow.ts	2352348d3a0c
+docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 
-docs/system.md	src/lib/research/run-polling.ts	ee9ab82e6081
+docs/system.md	src/lib/research/run-polling.ts	a09145382f8d
 
-docs/system.md	src/lib/research/run-queue-error.ts	08aa739b6465
+docs/system.md	src/lib/research/run-queue-error.ts	2d16949823a1
 
-docs/system.md	src/lib/research/run-queue.ts	efe9dfc3f162
+docs/system.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/system.md	src/lib/research/run-service.ts	ac8e294ab24c
+docs/system.md	src/lib/research/run-service.ts	7b70413eb0a5
 
-docs/system.md	src/lib/research/run-status.ts	089467e1c966
+docs/system.md	src/lib/research/run-status.ts	79ec4119142f
 
-docs/system.md	src/lib/research/source-reader-batching.ts	d88dea3136af
+docs/system.md	src/lib/research/source-reader-batching.ts	316715f07ef9
 
-docs/system.md	src/lib/research/stage-contracts.ts	6e6b34f59b11
+docs/system.md	src/lib/research/stage-contracts.ts	b86c658719d9
 
 docs/system.md	src/lib/research/system-pipeline.ts	15c66f3a9c1d
 
-docs/system.md	src/lib/research/team-plan.ts	0fca3dbde963
+docs/system.md	src/lib/research/team-plan.ts	a7c1adb6905b
 
-docs/system.md	src/lib/research/team.ts	ba84ca933f34
+docs/system.md	src/lib/research/team.ts	ed9715f38da7
 
-docs/system.md	src/lib/research/test-assets.ts	68655a67cb06
+docs/system.md	src/lib/research/test-assets.ts	654a782e0731
 
-docs/system.md	src/lib/research/v2-contracts.ts	8f921f701cd8
+docs/system.md	src/lib/research/v2-contracts.ts	ba5335e734fd
 
-docs/system.md	src/lib/research/version.ts	ed689b6d979d
+docs/system.md	src/lib/research/version.ts	e118cfb628e4
 
-docs/system.md	src/lib/workflow/orchestrator.ts	aeada49a9ce3
+docs/system.md	src/lib/workflow/orchestrator.ts	05d98c6d75aa
 
-docs/system.md	src/lib/workflow/quality-gates.ts	82ca0b67a9f3
+docs/system.md	src/lib/workflow/quality-gates.ts	4b0fc416fc37
 
-docs/system.md	src/lib/workflow/stages.ts	d7820b9f0dc2
+docs/system.md	src/lib/workflow/stages.ts	f13aff6314d5
 
-docs/system.md	src/lib/workflow/task-queue.ts	a26ed17b62ce
+docs/system.md	src/lib/workflow/task-queue.ts	11f3bb94148b
 
-docs/system.md	src/lib/workflow/validators.ts	b224839121b8
+docs/system.md	src/lib/workflow/validators.ts	b97d78cf4f2b
 
-docs/system.md	src/workers/poll-loop.ts	f97c656085f5
+docs/system.md	src/workers/poll-loop.ts	16fcd9849a21
 
-docs/system.md	src/workers/research-worker.ts	b74265c9afd1
+docs/system.md	src/workers/research-worker.ts	65465b6a6633

@@ -1,4 +1,3 @@
-# Generates the documentation SVGs. Usage: python3 docs/diagrams/_source/make_diagrams.py docs/diagrams
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from svgkit import Svg
@@ -7,13 +6,12 @@ OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
 P = lambda n: os.path.join(OUT, n)
 
-# ---------------------------------------------------------------- component
 s = Svg(1100, 700, "Pragma Research — UML component view (current)",
         "Browser UI calls Next.js API routes (optional operator token; a middleware refuses foreign hosts and cross-site writes); the API writes Postgres and enqueues jobs; "
         "a separate worker claims jobs and runs the 25-stage pipeline, which calls the agent harness, "
         "source discovery and ingestion, backtesting (Python), and export; all state lives in Postgres and ./storage.")
 s.box(30, 60, 220, 70, "Analyst browser", ["src/app/** client pages"], "ui", stereo="actor/UI")
-s.box(310, 50, 260, 90, "Next.js API routes", ["src/app/api/** (74 route files)", "optional token · Host/Origin middleware", "/api/quant → src/lib/quant (code only)"], "api", stereo="component")
+s.box(310, 50, 260, 90, "Next.js API routes", ["src/app/api/** (80 route files)", "optional token · Host/Origin middleware", "quant and company financials: code only"], "api", stereo="component")
 s.box(640, 50, 200, 90, "Run queue", ["src/lib/research/run-queue.ts", "enqueue / claim / lease"], "lib", stereo="component")
 s.box(880, 170, 200, 110, "Research worker", ["src/workers/research-worker.ts", "poll 5s · heartbeat 10s", "lease 5 min, renewed 10s · run lock"], "worker", stereo="process")
 s.box(310, 200, 260, 110, "Workflow orchestrator", ["src/lib/workflow/orchestrator.ts", "advanceStage · gates · resume", "stages.ts · team-plan.ts (DAG)"], "lib", stereo="component")
@@ -26,7 +24,6 @@ s.box(260, 560, 300, 100, "PostgreSQL 16 + pgvector", ["src/db/schema/** · driz
 s.box(600, 560, 220, 100, "./storage", ["sources/<sha256>.<ext>", "backtests/<run>/ · exports/"], "store", stereo="filesystem")
 s.box(860, 540, 220, 140, "External services", ["LLM + embedding endpoints", "(OpenAI/Anthropic-compatible)", "search endpoint · DuckDuckGo · Bing", "SEC · FRED · Yahoo · Stooq · World Bank", "EIA · FDIC · Coinbase · Wikimedia · …"], "ext", stereo="external")
 s.box(30, 560, 190, 100, "Child processes", ["run_backtest.py (sandboxed)", "python3 docling_parser.py", "node --permission (repair)"], "worker", stereo="process")
-# arrows
 s.line([(250, 95), (310, 95)], "fetch JSON")
 s.line([(570, 95), (640, 95)], "enqueue")
 s.line([(840, 95), (980, 95), (980, 170)], "claim job", lx=920, ly=88)
@@ -49,7 +46,6 @@ s.line([(300, 370), (240, 300)], "companyfacts\n(else SEC)", lx=205, ly=325, das
 s.text(16, 690, "Solid: call/dependency · Dashed: network or DB access. All library components also read/write Postgres (omitted for clarity).", 11, fill="#555")
 s.save(P("component.svg"))
 
-# ---------------------------------------------------------------- deployment
 s = Svg(1060, 640, "Pragma Research — UML deployment view (local only)",
         "All runtime nodes run on one developer machine: Next.js server, research worker, python3 child processes, "
         "./storage, and a Docker Postgres container. Outbound HTTPS to LLM and data providers. No hosted deployment exists. "
@@ -81,7 +77,6 @@ s.box(380, 495, 320, 50, "XBRL warehouse (optional)", ["npm run xbrl:compose · 
 s.line([(700, 180), (712, 180), (712, 520), (700, 520)], "HTTP", lx=716, ly=500, dashed=True, lanchor="start")
 s.save(P("deployment.svg"))
 
-# ---------------------------------------------------------------- class
 s = Svg(1100, 640, "Pragma Research — UML class view (core domain, from src/db/schema)",
         "Core persisted domain types and multiplicities: Asset has many ResearchRuns; a run has 25 stages, tasks, jobs, artifacts, "
         "model call logs, backtests and review decisions; artifacts link to evidence claims, which link to source locations in parsed documents.")
@@ -116,13 +111,11 @@ ln([(230, 85), (300, 85)]); m(236, 79, "1"); m(294, 79, "*", "end")
 ln([(500, 85), (570, 85)]); m(506, 79, "1"); m(564, 79, "1..25", "end")
 ln([(770, 85), (840, 85)]); m(776, 79, "1"); m(834, 79, "*", "end")
 ln([(130, 128), (130, 200)]); m(136, 142, "1"); m(136, 194, "*")
-# bus from ResearchRun to row 2
 ln([(440, 143), (440, 180)]); m(446, 158, "1")
 ln([(400, 180), (940, 180)])
 ln([(400, 180), (400, 220)]); m(406, 214, "0..1 active")
 ln([(670, 180), (670, 220)]); m(676, 214, "*")
 ln([(940, 180), (940, 220)]); m(946, 214, "*")
-# spine from ResearchRun down the left
 ln([(300, 120), (280, 120), (280, 525)]); m(294, 114, "1", "end")
 ln([(280, 410), (230, 410)]); m(236, 404, "*")
 ln([(280, 525), (230, 525)]); m(236, 519, "*")
@@ -137,7 +130,6 @@ s.text(16, 628, "Associations follow FK columns in src/db/schema/*.ts. Attribute
        "Stage count is fixed by STAGE_CONFIGS (25).", 11, fill="#555")
 s.save(P("class.svg"))
 
-# ---------------------------------------------------------------- activity
 s = Svg(1100, 800, "Research run — UML activity view",
         "Run creation with run-type skips, enqueue, worker claim with per-run advisory lock, scheduling pass over the stage dependency graph, "
         "team briefs, source and research request loops, parallel handlers, validation, per-stage retries and failureState, human gates, final quality gate.")
@@ -192,10 +184,9 @@ s.line([(cx, 688), (cx, 710)], "no", lx=345, ly=702, lanchor="start")
 s.box(cx - 220, 710, 440, 60, "Apply stage failureState", ["fail_run → run failed, pending stages cancelled", "pause_for_human → waiting · skip_and_continue → stage skipped, continue"], "warn", title_size=12)
 s.box(860, 620, 220, 110, "Exception anywhere", ["transient model error: stage", "rerun ≤ max_retries; other throw:", "stage's tasks invalid, unless a", "provider or budget stop; run", "needs_more_work; abort: requeued"], "warn", title_size=12)
 s.line([(900, 620), (900, 600), (840, 600), (840, 574)], None, dashed=True)
-s.text(16, 790, "Source: pipeline-runner.ts:runResearchPipeline, orchestrator.ts:188-1040, team-plan.ts:41-75, team.ts, sources/collector.ts, run-queue.ts, stages.ts.", 11, fill="#555")
+s.text(16, 790, "Source: pipeline-runner.ts:runResearchPipeline, orchestrator.ts:advanceStage, team-plan.ts:STAGE_DEPENDENCIES, team.ts, sources/collector.ts, run-queue.ts, stages.ts.", 11, fill="#555")
 s.save(P("activity-research-run.svg"))
 
-# ---------------------------------------------------------------- activity: valuation
 s = Svg(1320, 730, "Asset valuation — UML activity view",
         "The valuation stage loads code-built inputs, separates FCFF assets, deposit-funded banks and other financials, withholds before any model call when inputs are missing, "
         "asks the model only for assumptions (FCFF and banks) or equity schedules (other financials), and assembles the path, anchors, returns and reverse valuation in code.")
@@ -266,7 +257,6 @@ s.final(910, 625)
 s.text(16, 722, "Source: handlers/asset-valuation.ts, valuation/engine.ts, valuation/v2.ts, valuation/bank.ts, handlers/operating-scenarios.ts. Blue: model call; purple: code.", 11, fill="#555")
 s.save(P("activity-valuation.svg"))
 
-# ---------------------------------------------------------------- state machines
 s = Svg(1100, 960, "Run, stage, job and artifact lifecycles — UML state machine view",
         "State machines for research_run_jobs, research_runs, research_stages and research_artifacts with transition guards from run-queue.ts, orchestrator.ts, pipeline-runner.ts, "
         "team.ts and the artifact writers. A team request never pauses the run; only a legacy re-run approval row can still be decided.")
@@ -285,7 +275,6 @@ s.text(800, 100, "Note: 'completed' also when the run ends", 11, fill="#555")
 s.text(800, 115, "waiting_for_human or needs_more_work.", 11, fill="#555")
 s.text(800, 140, "Reconcile: a running run with no job", 11, fill="#555")
 s.text(800, 155, "activity for 60 s gets a new queued job.", 11, fill="#555")
-# Run
 s.zone(20, 220, 1060, 235, "research_runs", "#4a8a3f")
 s.initial(55, 317)
 s.state(90, 300, 110, 34, "pending", "api")
@@ -306,7 +295,6 @@ s.line([(410, 324), (840, 324), (840, 347), (860, 347)], "failRun", lx=760, ly=3
 s.text(40, 445, "failed → running (waiting_for_human at an open gate): resume on enqueue", 11, fill="#555")
 s.line([(710, 410), (860, 412)], "cancelRun", lx=785, ly=404)
 s.text(560, 448, "cancelRun from any state but completed; enqueue refuses cancelled", 11, fill="#555")
-# Stage
 s.zone(20, 470, 1060, 255, "research_stages", "#6f4fa3")
 s.initial(55, 560)
 s.state(90, 543, 110, 34, "pending", "lib")
@@ -338,7 +326,6 @@ s.text(760, 670, "max_retries per stage: 0–3 (stages.ts)", 11, fill="#555")
 s.text(760, 685, "valuation-check rework: stage + dependents → pending", 11, fill="#555")
 s.text(760, 700, "(auto once ≤ 6 analysis stages, else not rerun);", 11, fill="#555")
 s.text(760, 715, "owner answers never rerun a stage", 11, fill="#555")
-# Artifact
 s.zone(20, 740, 1060, 205, "research_artifacts (artifacts/repository.ts upsertArtifact, reporting/store.ts saveReportArtifact)", "#2f6f9f")
 s.initial(55, 800)
 s.state(250, 783, 130, 34, "validated", "lib")
@@ -356,7 +343,6 @@ s.text(40, 918, "One current version per run, type and scope: a save with change
 s.text(40, 933, "an unchanged save keeps the row. Artifacts saved after stage 23 (export, refresh schedule, chat) stay validated.", 11, fill="#555")
 s.save(P("state-machines.svg"))
 
-# ---------------------------------------------------------------- sequence
 s = Svg(1120, 1380, "Research run — UML sequence view",
         "Ordered messages from run creation through enqueue, worker claim, advisory lock, parallel stage execution with model calls, report requests "
         "answered without stage resets and the one automatic re-run, plan gate pause, approval and re-enqueue, the lease-expiry retry path, and cancel or shutdown.")
@@ -434,7 +420,6 @@ assert y[0] < 1350, y[0]
 s.text(16, 1370, "Stage 23 human_review repeats this: POST …/review writes review_decisions; the AI verdict is advisory; a position needs the effective verdict; then completeRun or needs_more_work.", 11, fill="#555")
 s.save(P("sequence-research-run.svg"))
 
-# ---------------------------------------------------------------- trust boundaries
 s = Svg(1100, 640, "Trust boundaries and sensitive-data flow",
         "Zones: local clients reaching the Next.js API (optional RESEARCH_OS_API_TOKEN; loopback bind, Host and Origin checks); the app/worker zone holding secrets from .env.local; "
         "Postgres and ./storage; python3 executing model-generated code; external LLM, search, and data hosts returning untrusted content.")
@@ -467,7 +452,6 @@ s.text(16, 595, "Red = control gap or high-sensitivity item. Arrows show data di
 s.text(16, 610, "structured-output validation and zod staging. Details and line references: docs/security.md.", 11, fill="#555")
 s.save(P("trust-boundaries.svg"))
 
-# ---------------------------------------------------------------- dev workflow
 s = Svg(1100, 200, "Development workflow",
         "Feature branch, implement, local checks (lint, type-check, unit tests, build), update owning docs when boundaries change, PR, user approval, merge to main, delete branch.")
 steps = [("Feature branch", "off main"), ("Implement", "+ tests"), ("Local checks", "lint · tsc · unit · build"),
@@ -482,7 +466,6 @@ for i, (a, b) in enumerate(steps):
 s.line([(411, 134), (411, 165), (255, 165), (255, 134)], "fail → fix", lx=333, ly=160)
 s.save(P("dev-workflow.svg"))
 
-# ---------------------------------------------------------------- research across runs
 s = Svg(1100, 560, "Research across runs: lineage, change log and monitoring",
         "A new run links to the asset's latest completed or approved run (prior_run_id) and saves a code-built prior_research block that "
         "analysis and report packets carry (report packets with its ids as id<n> tokens). Before the report, code diffs the run against the prior into "

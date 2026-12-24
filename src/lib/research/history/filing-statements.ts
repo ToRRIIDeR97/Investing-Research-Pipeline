@@ -3,16 +3,12 @@ import { METRICS } from './sec-companyfacts';
 
 export type FilingSource = { id:string; url:string; published_at:string; period_end:string; metadata_json:Record<string,any> };
 export type FilingFact = { concept:string; value:number|null; text:string; unit:string; start:string|null; end:string; dimensions:string; locator:string; scale:number; fiscal_year:number|null; fiscal_quarter:number|null; periodicity:'quarterly'|'annual'|'ytd'|'instant' };
-/** 'segment' tables hold only facts for one reportable segment (the segment note); they never count toward statement coverage. */
 export type StatementKind = 'income'|'balance'|'cashflow'|'equity'|'segment';
 export type FilingTable = { statement:StatementKind; identified_by:'heading'|'xbrl_tags'|'repair'; title:string; source_document_id:string; source_url:string; accession:string; filed:string; form:string; period_end:string; fiscal_year:number; fiscal_quarter:number; table_index:number; rows:{cells:{text:string; colspan:number; rowspan:number; facts:FilingFact[]}[]}[]; warnings:string[] };
-/** A table summary given to the repair specialist's module; it never contains values. */
 export type StatementCandidate = { table_index:number; preceding_text:string[]; concepts:string[]; fact_count:number; row_labels:string[]; identified_as:StatementKind|null };
 const clean=(s:string)=>s.replace(/\s+/g,' ').trim();
-// Issuer prefixes may use a dash ("Inc. - Interim Condensed Consolidated ...").
 const STATEMENT_HEADING=/^(?:.{0,150}?(?:Inc\.?|TABLE OF CONTENTS)\s*(?:[-–—:]\s*)?)?(?:(?:Interim|Unaudited|Condensed)\s+){0,3}Consolidated\s+(?:Interim\s+)?(balance sheets|statements? of)/i;
 const STATEMENT_TYPE=/consolidated\s+(?:interim\s+)?(?:balance sheets|statements? of\s+(?:operations|income|earnings|financial condition|financial position|cash flows|changes in.{0,25}equity|stockholders.{0,10}equity|shareholders.{0,10}equity|comprehensive income))/i;
-// Non-dimensional us-gaap tags that together identify a primary statement without its heading.
 const FINGERPRINTS:Record<'balance'|'income'|'cashflow',string[][]>={
   balance:[['Assets'],['Liabilities','LiabilitiesAndStockholdersEquity'],['StockholdersEquity','StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest']],
   income:[['Revenues','RevenueFromContractWithCustomerExcludingAssessedTax','RevenueFromContractWithCustomerIncludingAssessedTax','RevenuesNetOfInterestExpense','SalesRevenueNet'],['NetIncomeLoss'],['EarningsPerShareBasic','EarningsPerShareBasicAndDiluted']],
@@ -20,11 +16,9 @@ const FINGERPRINTS:Record<'balance'|'income'|'cashflow',string[][]>={
 };
 
 const ZERO_FORMATS=['zerodash','zero-dash','fixed-zero'];
-// ixt-sec:numwordsen values seen on statement faces: 'no' or 'none' shares, small counts spelled out.
 const NUMBER_WORDS:Record<string,number>=Object.fromEntries([['no',0],['none',0],['nil',0],['zero',0],
   ...['one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'].map((word,i)=>[word,i+1])]);
 
-// Segment-note facts kept as segment observations: revenue and operating income per reportable segment.
 const SEGMENT_CONCEPTS=new Set([...METRICS.filter(m=>m.key==='revenue'||m.key==='net_revenue').flatMap(m=>m.concepts),'OperatingIncomeLoss'].map(c=>`us-gaap:${c}`));
 type Contexts=Map<string,{start:string|null;end:string;dimensions:string;segmentMember:string|null;operatingSegments:boolean}>;
 function parseFiling(html:string){
@@ -38,11 +32,9 @@ function parseFiling(html:string){
   return {$,contexts,tables:$('table').toArray()};
 }
 
-/** Nearest non-blank sibling texts, in document order, stopping at a table that holds text. */
 function precedingText($:ReturnType<typeof load>, el:any):string[] {
   const texts:string[]=[];let node=$(el);
   for(let depth=0;depth<3;depth++,node=node.parent()) {
-    // Blank paragraphs and empty layout spacer tables sit between some issuers' headings and statements.
     let seen=0;
     for(const prev of node.prevAll().toArray()){const text=clean($(prev).text());if(!text)continue;if(++seen>6)return texts.reverse();
       if(($(prev).is('table')?[prev]:$(prev).find('table').toArray()).some(t=>clean($(t).text())))return texts.reverse();
@@ -63,11 +55,6 @@ function fingerprint($:ReturnType<typeof load>, el:any, contexts:Contexts):'bala
   return (Object.keys(FINGERPRINTS) as ('balance'|'income'|'cashflow')[]).find(k=>FINGERPRINTS[k].every(group=>group.some(n=>names.has(n))))||null;
 }
 
-/**
- * Extract the actual primary tables, including custom tags, headings and comparative columns.
- * Headings identify statements first; tags fill statements still missing; overrides come
- * only from a validated repair module.
- */
 export function extractFilingStatements(html:string, source:FilingSource, overrides:Record<number,StatementKind>={}):FilingTable[] {
   const {$,contexts,tables:elements}=parseFiling(html);
   const units=new Map<string,string>();
@@ -85,7 +72,6 @@ export function extractFilingStatements(html:string, source:FilingSource, overri
       facts:$(cell).find('ix\\:nonfraction').toArray().filter(keep).map(f=>{
         const fact=$(f),context=contexts.get(fact.attr('contextref')||'');const text=clean(fact.text());const format=(fact.attr('format')||'').split(':').pop()?.toLowerCase();
         const supported=!format||['num-dot-decimal','numdotdecimal','zerodash','zero-dash','numdash','fixed-zero','numwordsen'].includes(format);
-        // Zero formats mean 0 whatever the text ('no', 'none', '—'); numwordsen spells small counts as words.
         const zero=!!format&&ZERO_FORMATS.includes(format);
         const raw=zero?0:format==='numwordsen'?NUMBER_WORDS[text.toLowerCase()]??NaN:/^[—–-]$/.test(text)?0:Number(text.replace(/[,\s()$%−]/g,'').replace(/^\+/,''));
         const scale=Number(fact.attr('scale')||0);const sign=fact.attr('sign')==='-'||/^\(/.test(text)||text.startsWith('−')?-1:1;
@@ -116,7 +102,6 @@ export function extractFilingStatements(html:string, source:FilingSource, overri
     const hit=unlabelled.find(i=>fingerprint($,elements[i],contexts)===statement);
     if(hit!==undefined)tables.push(build(hit,statement,`Identified by XBRL tags as ${statement}`,'xbrl_tags'));
   }
-  // Segment revenue and operating income live in the segment note, not the primary statements.
   const contextOf=(f:any)=>contexts.get($(f).attr('contextref')||'');
   const segmentKey=(f:any)=>{const c=contextOf(f)!;return JSON.stringify([$(f).attr('name'),c.segmentMember,c.start,c.end]);};
   const segmentFacts=$('ix\\:nonfraction').toArray().filter(f=>SEGMENT_CONCEPTS.has(String($(f).attr('name')||''))&&!!contextOf(f)?.segmentMember);
@@ -130,7 +115,6 @@ export function extractFilingStatements(html:string, source:FilingSource, overri
   return tables.sort((a,b)=>a.table_index-b.table_index);
 }
 
-/** Describe every fact-bearing table so a repair module can locate statements without values. */
 export function statementCandidates(html:string, identified:FilingTable[]):StatementCandidate[] {
   const {$,tables:elements}=parseFiling(html);
   return elements.flatMap((el,table_index)=>{
@@ -160,7 +144,6 @@ export function reconcileFiledBalances(tables:FilingTable[]) {
   });
 }
 
-/** Keep reported values separate; derive additive standalone quarters only from compatible YTD facts. */
 export function statementObservations(tables:FilingTable[]) {
   const observations:Record<string,any>[]=[];const openingBalances=new Set<Record<string,any>>();
   const candidates=tables.flatMap(table=>table.rows.flatMap((row,order)=>row.cells.flatMap(cell=>cell.facts.map(fact=>({fact,table,order:table.table_index*1000+order,label:row.cells.find(c=>c.text&&!c.facts.length)?.text||fact.concept})))));
@@ -169,8 +152,6 @@ export function statementObservations(tables:FilingTable[]) {
     const f=c.fact;if(c.table.statement==='equity'||!f.end||f.fiscal_year===null)continue;
     const identity=JSON.stringify([f.concept,f.unit,f.dimensions,f.start,f.end]);
     const prior=selected.get(identity);
-    // A fact repeated in the cash-flow reconciliation is the same observation.
-    // Prefer its primary statement when both copies come from the same filing.
     const category=METRICS.find(m=>(m.concepts as readonly string[]).includes(f.concept.split(':')[1]))?.category;
     if(prior?.table.filed===c.table.filed&&((category==='income_statement'&&prior.table.statement==='income')||(category==='balance_sheet'&&prior.table.statement==='balance')))continue;
     selected.set(identity,{...c,revision:(prior?.revision??0)+(prior&&f.value!==prior.fact.value?1:0)});
@@ -192,14 +173,11 @@ export function statementObservations(tables:FilingTable[]) {
       if(prior&&!direct)observations.push({...base,periodicity:'quarterly',period_start:new Date(Date.parse(prior.fact.end)+86400000).toISOString().slice(0,10),value_numeric:f.value-prior.fact.value!,metric_type:'calculated',formula_or_adjustment:`Standalone quarter = ${f.value} − ${prior.fact.value}; reported cumulative periods ending ${f.end} and ${prior.fact.end}.`,metadata_json:{...base.metadata_json,prior_source_document_id:prior.table.source_document_id,prior_source_url:prior.table.source_url,prior_source_locator:prior.fact.locator}});
     }
   }
-  // An opening balance (the instant before a cash-flow statement's earliest period) is kept only
-  // for a period other observations already populate; on its own it would add an empty column.
   const periodKey=(o:Record<string,any>)=>JSON.stringify([o.periodicity,o.fiscal_year,o.fiscal_quarter]);
   const covered=new Set(observations.filter(o=>!openingBalances.has(o)).map(periodKey));
   return latestFiledObservations(observations.filter(o=>!openingBalances.has(o)||covered.has(periodKey(o))));
 }
 
-/** A cash-flow instant that ends no period in its table and falls the day before one starts. */
 function isOpeningBalance(f:FilingFact, table:FilingTable) {
   if(table.statement!=='cashflow')return false;
   const durations=table.rows.flatMap(r=>r.cells.flatMap(c=>c.facts)).filter(x=>x.start);
@@ -207,11 +185,6 @@ function isOpeningBalance(f:FilingFact, table:FilingTable) {
   return Number.isFinite(next)&&!durations.some(x=>x.end===f.end)&&durations.some(x=>x.start===new Date(next).toISOString().slice(0,10));
 }
 
-/**
- * Issuers recast earlier periods, sometimes under a different tag that maps to the same metric.
- * Keep one observation per metric and period: the latest filing wins; within one filing a
- * reported value beats a derived one and the metric's documented concept order breaks ties.
- */
 function latestFiledObservations(observations:Record<string,any>[]) {
   const conceptRank=(o:Record<string,any>)=>{const short=String(o.metadata_json.concept).split(':')[1];const rank=METRICS.find(m=>(m.concepts as readonly string[]).includes(short))?.concepts.indexOf(short as never);return rank===undefined||rank<0?99:rank;};
   const preferred=(a:Record<string,any>,b:Record<string,any>)=>a.available_at!==b.available_at?a.available_at>b.available_at:

@@ -1,8 +1,5 @@
 "use client";
 
-/**
- * Custom layout for Run Research — no sidebar per §24.2.
- */
 export default function RunLayout({
   children,
 }: {

@@ -1,0 +1,39 @@
+export type SectionKey = "income" | "balance" | "cash" | "segments";
+export type RowUnit = "money" | "perShare" | "shares" | "count";
+export type Series = (number | null)[];
+
+export type StatementRow = {
+  key: string;
+  label: string;
+  total: boolean;
+  unit: RowUnit;
+  flow: boolean;
+  heading?: string;
+};
+
+export type FinancialsData = {
+  ticker: string;
+  name: string;
+  currency: string;
+  template: "company" | "bank";
+  annual: string[];
+  quarters: string[];
+  annualEnds: string[];
+  quarterEnds: string[];
+  sections: Record<SectionKey, StatementRow[]>;
+  a: Record<string, Series>;
+  q: Record<string, Series>;
+  priceA: Series;
+  priceQ: Series;
+  price: { value: number; day: string } | null;
+  priceNote: string | null;
+  notes: string[];
+  filingsUrl: string | null;
+};
+
+export type SegmentsData = {
+  rows: StatementRow[];
+  a: Record<string, Record<string, number>>;
+  q: Record<string, Record<string, number>>;
+  note: string | null;
+};

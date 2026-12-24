@@ -1,4 +1,3 @@
-// Stores a document's passages as a `research-memory` parse next to its raw chunks.
 import type postgres from "postgres";
 import { resolve, sep } from "node:path";
 import { parseDocument } from "./passages";
@@ -8,7 +7,6 @@ import { readStoredText } from "@/lib/storage/stored-file";
 type Sql = postgres.Sql | postgres.TransactionSql;
 
 export const MEMORY_PARSER = "research-memory";
-/** Version 2 keeps text-table rows and repeats a split table's header; older parses re-index on first use. */
 export const MEMORY_PARSER_VERSION = "2";
 
 export interface IndexResult {
@@ -26,16 +24,9 @@ async function currentParse(sql: Sql, sourceId: string) {
   return row ? { parseId: String(row.id), passages: Number(row.passages) } : null;
 }
 
-/**
- * Index one document's content. Concurrent callers for the same document serialize on an
- * advisory lock, so a document is indexed once and later calls report it as current.
- */
 export async function indexDocumentContent(sql: postgres.Sql, input: { sourceId: string; content: string; mimeType: string; title: string }): Promise<IndexResult> {
-  // A document stored again (same hash) is usually indexed already: skip the parse and file write.
-  // The locked check below still settles concurrent first indexing.
   const indexed = await currentParse(sql, input.sourceId);
   if (indexed) return { ...indexed, status: "current", warnings: [] };
-  // Passages and their offsets live in document_chunks; nothing reads a normalized-text copy, so none is written.
   const parsed = parseDocument(input.content, input.mimeType);
   return sql.begin(async tx => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`research-memory:${input.sourceId}`}))`;
@@ -66,7 +57,6 @@ export async function indexDocumentContent(sql: postgres.Sql, input: { sourceId:
       await tx`INSERT INTO document_chunks ${tx(rows.slice(start, start + 200), "source_document_id", "document_parse_id", "chunk_index",
         "section_title", "page_start", "page_end", "char_start", "char_end", "text", "token_count", "metadata_json")}`;
     }
-    // Stored once so retrieval reads the GIN index instead of parsing every passage per query.
     await tx`UPDATE document_chunks SET search_tsv = setweight(to_tsvector('english', COALESCE(metadata_json->'section_path', '[]'::jsonb)), 'A')
       || setweight(to_tsvector('english', text), 'B') WHERE document_parse_id = ${parseId}`;
     await tx`UPDATE document_parses SET status = 'completed', completed_at = NOW() WHERE id = ${parseId}`;
@@ -84,11 +74,6 @@ async function recordUnreadable(sql: postgres.Sql, sourceId: string, warning: st
   return { parseId: String(parse.id), passages: 0, status: "unreadable", warnings: [warning] };
 }
 
-/**
- * Store a vector for every passage of a parse that has none for the provider's model. A refused
- * budget or a failed call stops embedding for this document; the parse keeps its keyword index
- * and records the failure in its warnings.
- */
 export async function embedParse(sql: postgres.Sql, input: { parseId: string; sourceId: string; runId?: string; embeddings: EmbeddingProvider }): Promise<string[]> {
   const { embeddings } = input;
   const missing = await sql`SELECT dc.id, dc.text, dc.metadata_json->'section_path' AS section_path FROM document_chunks dc
@@ -115,11 +100,6 @@ export async function embedParse(sql: postgres.Sql, input: { parseId: string; so
   return [];
 }
 
-/**
- * Index a stored document from its file when it has no current `research-memory` parse. With an
- * embedding provider, passages that lack a vector for its model get one, also on a document that
- * was indexed earlier without embeddings.
- */
 export async function ensureDocumentIndexed(sql: postgres.Sql, input: { sourceId: string; runId?: string; embeddings?: EmbeddingProvider | null }): Promise<IndexResult> {
   const result = await indexStoredDocument(sql, input.sourceId);
   if (!input.embeddings || result.status === "unreadable" || !result.passages) return result;

@@ -1,12 +1,7 @@
-/**
- * Stooq daily CSV, used only to cross-check closes from the primary provider.
- * The CSV is untrusted: anything that is not a dated close table is treated as unavailable.
- */
 import { readCapped } from "@/lib/net";
 
 export const STOOQ_BASE_URL = "https://stooq.com/q/d/l/";
 
-/** Stooq lists US shares as `<ticker>.us` and the S&P 500 index as `^spx`. Other listings are not mapped yet. */
 export function stooqSymbol(symbol: string): string | null {
   if (symbol.toUpperCase() === "^GSPC") return "^spx";
   return /^[A-Za-z]{1,6}(-[A-Za-z])?$/.test(symbol) ? `${symbol.toLowerCase()}.us` : null;
@@ -17,7 +12,6 @@ export function stooqUrl(stooqSymbolValue: string, start: Date, end: Date): stri
   return `${STOOQ_BASE_URL}?s=${encodeURIComponent(stooqSymbolValue)}&d1=${day(start)}&d2=${day(end)}&i=d`;
 }
 
-/** Parse `Date,Open,High,Low,Close[,Volume]` rows into trading day → close. Returns null when the body is not that CSV. */
 export function parseStooqCsv(body: string): Map<string, number> | null {
   const lines = body.trim().split(/\r?\n/);
   const header = lines[0]?.split(",").map((cell) => cell.trim().toLowerCase()) ?? [];

@@ -1,4 +1,3 @@
-// AC-4: the operator can find out why logos are slow and how to fix it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

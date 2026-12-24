@@ -69,7 +69,6 @@ test("AC-4: documents linked in an earlier discovery pass count with newly fetch
   } finally { await cleanup(sql, [run.runId, other.runId], [run.assetId, other.assetId], documents); await sql.end(); }
 });
 
-/** Script the mock provider's team answers; nothing reaches a paid provider. */
 function scriptTeamAnswers(answer: (packet: any) => Record<string, unknown>) {
   const provider = process.env.RESEARCH_MODEL_PROVIDER;
   process.env.RESEARCH_MODEL_PROVIDER = "mock";
@@ -88,9 +87,6 @@ function scriptTeamAnswers(answer: (packet: any) => Record<string, unknown>) {
   };
 }
 
-// Updated for research-request-routing AC-5 to AC-7: an arriving request no longer reopens stages or
-// supersedes gaps. pipeline-simplification: an owner's answer never pauses or reruns, so the approved financials
-// re-run is a legacy pending row (was: the owner's requires_rerun answer paused the run through processResearchRequests).
 test("AC-5: reopening a stage supersedes its open gaps, and a re-emitted gap opens again", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
@@ -124,7 +120,6 @@ test("AC-5: reopening a stage supersedes its open gaps, and a re-emitted gap ope
 
 test("AC-6: a run blocked by a failed stage names that stage and its reason", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
-  // The backtest branch depends only on the plan (architecture-9 P1), so it is done here for the run to be blocked.
   const done = ["intake", "asset_identity", "archetype_composition", "research_plan",
     "indicator_design", "strategy_design", "backtest_execution", "backtest_review"];
   const run = await createRun(sql, { ...Object.fromEntries(done.map(k => [k, "completed"])), source_discovery: "failed" }, "pending");

@@ -1,5 +1,3 @@
-// Resuming a stopped run reopens a delivery stage skipped after failing, while analysis skips stay skipped.
-// Skipped unless RUN_DB_INTEGRATION=1.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";

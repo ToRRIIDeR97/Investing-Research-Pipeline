@@ -1,4 +1,3 @@
-// Guards the report's reader-facing label and number rules (Implementations/report-remaster).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { label, readerText, railName, compactNumber } from "../src/lib/research/reporting/presentation.mjs";

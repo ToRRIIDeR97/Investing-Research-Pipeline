@@ -6,11 +6,6 @@ type Row=Record<string,any>;
 export type KpiStatus='healthy'|'caution'|'danger';
 export const statusLabels:Record<KpiStatus,string>={healthy:'Healthy',caution:'Caution',danger:'In danger'};
 
-/**
- * Health of the latest reading against the bear-case (danger) line.
- * Lower is better when the bear threshold sits above the bull threshold.
- * In danger: at or past the bear line. Caution: within 5% of it (5% of the bear–bull gap when the bear line is 0).
- */
 export function kpiStatus(value:unknown,bear:unknown,bull:unknown):KpiStatus|null {
   const v=Number(value),b=Number(bear),u=bull==null?NaN:Number(bull);
   if(value==null||bear==null||!Number.isFinite(v)||!Number.isFinite(b))return null;
@@ -22,7 +17,6 @@ export function kpiStatus(value:unknown,bear:unknown,bull:unknown):KpiStatus|nul
 
 const quarterIndex=(period:string)=>Number(period.slice(0,4))*4+Number(period.at(-1))-1;
 const quarterName=(index:number)=>`${Math.floor(index/4)}-Q${index%4+1}`;
-/** "2026-Q2" → "Q2 ’26". */
 export const quarterLabel=(period:string)=>/^\d{4}-Q[1-4]$/.test(period)?`${period.slice(5)} ’${period.slice(2,4)}`:period;
 
 export type KpiHealthRow={name:string;group:string;definition:string;unit:string;history:(string|null)[];latest:string;latestPeriod:string|null;
@@ -38,7 +32,6 @@ function changeText(latest:number|null,prior:number|null,unit:string):string {
   const c=(latest-prior)/Math.abs(prior)*100;return `${sign(c)}${Math.abs(c).toFixed(1)}%`;
 }
 
-/** KPI health table model from the run's monitoring dashboard and captured quarterly observations. */
 export function kpiHealth(artifacts:Row[],historyQuarters=4):KpiHealth {
   const items:Row[]=artifactContent(artifacts,'monitoring_dashboard').items??[];
   const observations=researchObservations(artifacts);
@@ -56,7 +49,6 @@ export function kpiHealth(artifacts:Row[],historyQuarters=4):KpiHealth {
     const unit=series.points.length?series.unit:String(item.unit??'');
     const valueAt=(period:string)=>series.points.find(p=>p.period===period)?.value??null;
     const current=item.current_level==null||!Number.isFinite(Number(item.current_level))?null:Number(item.current_level);
-    // Latest reading: the newest captured quarter; the analyst's current level when the series is missing or older.
     let value:number|null=null,period:string|null=null;
     if(last&&(last.period===latestPeriod||current==null)){value=last.value;period=last.period;}
     else if(current!=null){value=current;period=latestPeriod;}

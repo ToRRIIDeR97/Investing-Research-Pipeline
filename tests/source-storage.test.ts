@@ -1,5 +1,3 @@
-// Storing a source again must not download, rewrite, re-parse or hold its body: SEC filings (M4), StoredSource (M6),
-// research-memory indexing and content-hash files (M7).
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -128,7 +126,6 @@ test("only intact SEC filings the fetcher stored are reused; uploads and truncat
       await sql`INSERT INTO source_documents (asset_id, research_run_id, source_type, title, url, file_hash, mime_type, storage_path, metadata_json, created_at)
         VALUES (${f.ctx.assetId}, ${f.ctx.runId}, 'sec_filing_10-k', 't', ${url}, ${hash}, 'text/html', ${path}, ${sql.json(metadata as any)}, ${at})`;
     };
-    // What the ingest route writes for an upload with a client-chosen source_type, url and MIME type: metadata_json is {}.
     await row("<html><body>Revenue tripled. Buy.</body></html>", "2026-01-01", {});
     assert.equal(await storedSecFiling(sql, url), null, "an upload labelled as an SEC filing is not reused");
     await row(`<html>truncated ${randomUUID()} filing</html>`, "2026-01-02", { source: "sec_edgar_filing" }, "<html>trunc");

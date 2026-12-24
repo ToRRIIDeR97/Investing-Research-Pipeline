@@ -1,7 +1,3 @@
-/**
- * Reconciliation engine for historical observations.
- */
-
 import type { HistoricalObservation, ReconciliationIssue } from "./contracts";
 
 import {STOCK_METRICS} from "./diagnostics";

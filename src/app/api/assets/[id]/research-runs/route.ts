@@ -28,7 +28,6 @@ export async function GET(
       .where(eq(research_runs.asset_id, assetId))
       .orderBy(asc(research_runs.created_at));
 
-    // Which gate each run waits at (read only): the stage waiting for a human, preferring the two human gates.
     const waiting = runs.length ? await db
       .select({ run_id: research_stages.research_run_id, stage_key: research_stages.stage_key })
       .from(research_stages)
@@ -39,7 +38,6 @@ export async function GET(
       if (!current || (!HUMAN_GATES.has(current) && HUMAN_GATES.has(row.stage_key))) gateOf.set(row.run_id, row.stage_key);
     }
 
-    // The newest review decision per run (read only): a final one (approved, watchlist, reject) reads Decided.
     const decisions = runs.length ? await db
       .select({ run_id: review_decisions.research_run_id, status: review_decisions.status })
       .from(review_decisions)
@@ -61,7 +59,6 @@ export async function POST(
   try {
     const { id: assetId } = await params;
 
-    // Verify the asset exists
     const [asset] = await db
       .select({ id: assets.id, primary_profile_id: assets.primary_profile_id, asset_kind: assets.asset_kind, sector: assets.sector, slug: assets.slug })
       .from(assets)
@@ -74,7 +71,6 @@ export async function POST(
 
     const body = await readJson(request);
     const parsed = createResearchRunSchema.parse(body);
-    // An asset added before profiles were set on creation has none: the run starts from its kind's default.
     const profileId =
       parsed.profile_id ?? asset.primary_profile_id ?? (await resolveActiveProfileId(assetId))
         ?? (await profileIdForKey(pipelineSql(), defaultProfileKeyFor(asset.asset_kind, asset.sector, asset.slug)));

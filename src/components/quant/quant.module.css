@@ -8,11 +8,8 @@
 
 .viewBar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 
-/* Context strip: the first card of each tab (engine, or price data), so it lines up with the rail. */
 .context { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 16px 22px; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: 20px; box-shadow: var(--shadow-card); }
 .contextBadge { position: relative; z-index: 1; display: inline-grid; place-items: center; min-width: 96px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--navy); color: var(--tile); font-size: 12px; font-weight: 700; white-space: nowrap; }
-/* Click reveal: clicking the badge grows its navy across the card, flips the badge to white, and one plain sentence
-   replaces the line and figures. The fill is a clip-path circle centred on the badge. */
 .context { position: relative; overflow: hidden; isolation: isolate; }
 button.contextBadge { cursor: pointer; }
 button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
@@ -44,7 +41,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .pulse { font-weight: 700; color: var(--ink); }
 .pulse[data-tone="good"] { color: var(--positive); }
 .pulse[data-tone="bad"] { color: var(--critical); }
-/* PulseScore: red (overvalued) through a neutral middle to green (undervalued). */
 .gauge { position: relative; height: 10px; border-radius: 999px; margin: 8px 0 4px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--critical) 75%, var(--tile)), var(--line) 50%, color-mix(in srgb, var(--positive) 75%, var(--tile))); }
 .gaugeMid { position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 2px solid var(--tile); }
@@ -67,15 +63,12 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .table th { text-align: left; font-size: 13px; font-weight: 600; color: var(--navy-3); padding: 10px 12px; background: var(--navy-soft); }
 .table td { padding: 10px 12px; border-top: 1px solid var(--line-soft); }
-/* Scenario rows: a case-coloured dot before the name, the picked case tinted, returns in green or red. */
 .table tr[data-case] th { padding: 10px 12px; border-top: 1px solid var(--line-soft); font-weight: 600; white-space: nowrap; text-align: left; }
 .table tr[data-case] th::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--case-color); }
 .table tr[aria-current] { background: var(--case-tint); }
 .table td[data-tone="good"] { color: var(--positive); font-weight: 600; }
 .table td[data-tone="bad"] { color: var(--critical); font-weight: 600; }
 
-/* Scenario tiles (workshop V6 + door D3): no dots, the case name carries the colour; the upside leads; a meter from
-   today's price to the case value; growth and exit multiple on a case-tinted pocket door that slides in from the left. */
 .cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .caseTile { position: relative; overflow: hidden; display: grid; gap: 10px; padding: 18px 20px; text-align: left; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: 20px; box-shadow: var(--shadow-card); color: var(--ink); }
 .caseTile[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--case-color), var(--shadow-card); }
@@ -94,7 +87,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .pocket > span { display: grid; font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--case-color); }
 .pocket small { font: 500 11px var(--font-sans); color: var(--ink-3); }
 .caseTile:is(:hover, :focus-visible) .pocket { transform: none; }
-/* No hover on touch screens: the picked tile keeps its door open instead. */
 @media (hover: none) { .caseTile[aria-pressed="true"] .pocket { transform: none; } }
 .caseKey { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--case-tint); color: var(--case-color); font-size: 12.5px; font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) {
@@ -114,14 +106,12 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .strip span { height: 34px; border-radius: 3px; position: relative; }
 .strip span { overflow: hidden; }
 .strip b { position: absolute; left: 2px; top: 2px; font-size: 10px; line-height: 1; }
-/* At phone width a cell is narrower than a digit; the legend, dates and text alternative carry the stages there. */
 @media (max-width: 640px) { .strip b { display: none; } }
 .stripAxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-3); margin-top: 4px; }
 .alertRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .state { padding: 40px 0; color: var(--ink-2); }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* How it was built (workshop H3): metric weights as one bar, then drawers with counts. */
 .weights { display: flex; gap: 2px; height: 30px; border-radius: 10px; overflow: hidden; }
 .weights span { display: grid; place-items: center; min-width: 6px; color: var(--tile); font-size: 11.5px; font-weight: 700; }
 .weights span[data-light] { color: var(--ink); }
@@ -152,7 +142,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 }
 .drawer[data-open] > button svg { transform: rotate(90deg); }
 
-/* Value path footer: how to read the chart, then the DCF settings as small stats. */
 .chartFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .chartFoot > p:first-child { flex: 1 1 280px; margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
 .footStats { display: flex; gap: 8px; margin: 0; }
@@ -160,7 +149,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .footStats dt { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .footStats dd { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 700; }
 
-/* Exit multiples: three case-coloured columns with a bar each, the multiple history below when there is one. */
 .exits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
 .exits > div { display: grid; gap: 4px; }
 .exitName { font-size: 12.5px; font-weight: 700; color: var(--case-color); }
@@ -171,13 +159,10 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .exitHistory h3 { margin-bottom: 6px; font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
 .exitNote { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--ink-3); }
 
-/* A card whose chart grows to fill the height its grid row gives it (the value build beside the exit multiples). */
 .fillCard { display: flex; flex-direction: column; }
 .fillChart { position: relative; flex: 1 1 auto; min-height: 210px; }
 .fillChart > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* Trend tab: signal tiles reuse the scenario tile styles; these add the segment meter, tinted condition rows and the
-   52-week range bar. */
 .caseTile[data-signal] { cursor: default; }
 .caseTile[data-signal]:focus-visible { outline: 2px solid var(--navy); outline-offset: 3px; }
 .caseTile[data-signal] .caseValue { font-size: 16px; }
@@ -198,7 +183,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .range52Body { display: flex; flex: 1; flex-direction: column; justify-content: center; }
 
 
-/* Summary rail, layout R1 (prototype/workshop/quant-rail.html). One left edge, 16px between groups, 6px inside. */
 .rail { gap: 16px; }
 .rHead { display: grid; justify-items: start; gap: 10px; }
 .rWho { display: grid; gap: 2px; min-width: 0; }
@@ -232,7 +216,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .rResearchRow { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--ink-3); }
 .rResearchRow b { font-weight: 600; color: var(--ink); text-align: right; }
 
-/* Tab bar with the compact search (workshop quant-intl-round S1); the rail's watchlist star. */
 .viewBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .rHead { position: relative; padding-right: 40px; }
 .rStar { position: absolute; top: 0; right: 0; }
@@ -240,7 +223,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .aboutLink:hover { text-decoration: underline; }
 .context[data-open] .aboutLink { opacity: 0; }
 
-/* Adjust growth (workshop quant-intl-round G1). */
 .growth { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: 20px; box-shadow: var(--shadow-card); padding: 10px 18px; }
 .growthHead { display: flex; align-items: center; gap: 12px; min-height: 36px; }
 .growthToggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink); }
@@ -261,7 +243,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
   .growthToggle svg { transition: transform var(--dur-base) var(--ease-spring); }
 }
 
-/* "Did you mean" under a ticker that didn't resolve. */
 .suggest { display: grid; gap: 8px; width: min(520px, 100%); text-align: left; }
 .suggest p { margin: 0; font-size: 13px; color: var(--ink-3); }
 .suggest ul { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; background: var(--tile); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-card); }

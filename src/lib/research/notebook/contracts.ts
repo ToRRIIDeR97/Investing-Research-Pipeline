@@ -1,25 +1,16 @@
-/**
- * Request contracts for the investing notebook. Everything the operator types is untrusted text: control
- * characters are removed and the UI renders it as plain text only. References are checked against the code's
- * own catalogues (report exhibits, Financials metrics), so a pin or KPI can only name something code can draw.
- */
 import { z } from "zod";
 import { EXHIBITS } from "../reporting/exhibits";
 import { metricDef } from "../reporting/metric-catalogue";
 
 export const NOTEBOOK_KINDS = ["pins", "kpis", "annotations", "journal"] as const;
 export type NotebookKind = typeof NOTEBOOK_KINDS[number];
-/** Upper bound on rows of each kind per asset; there is no authentication, so writes are bounded. */
 export const MAX_NOTEBOOK_ROWS = 200;
-/** Largest request body the notebook routes read. */
 export const MAX_NOTEBOOK_BODY_BYTES = 65_536;
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/g;
-/** One line of text: control characters and line breaks become spaces, whitespace collapses. */
 const line = (max: number, empty = false) => z.string()
   .transform((s) => s.replace(CONTROL, " ").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim())
   .pipe(empty ? z.string().max(max) : z.string().min(1, "Required").max(max));
-/** Free text: line breaks kept (normalised to \n), other control characters removed. */
 const prose = (max: number, empty = true) => z.string()
   .transform((s) => s.replace(/\r\n?/g, "\n").replace(CONTROL, "").replace(/\n{3,}/g, "\n\n").trim())
   .pipe(empty ? z.string().max(max) : z.string().min(1, "Write something first").max(max));
@@ -27,7 +18,6 @@ const prose = (max: number, empty = true) => z.string()
 const finite = z.number().finite();
 const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "Not an id");
 const exhibitKey = z.string().refine((key) => EXHIBITS.some((e) => e.key === key), "Unknown report exhibit");
-/** A catalogue metric ("metric:operating_margin") or a captured observation key ("revenue"). */
 export const kpiMetricKey = z.string().max(200).regex(/^(metric:)?[A-Za-z][A-Za-z0-9_]*$/, "Unknown metric key")
   .refine((key) => !key.startsWith("metric:") || Boolean(metricDef(key.slice(7))), "Unknown Financials metric");
 
@@ -56,12 +46,10 @@ export const reportAnnotationCreate = z.object({
   exhibit_key: exhibitKey.nullable().optional(), paragraph_index: z.number().int().min(0).max(500).nullable().optional(),
   quote: line(300, true).optional(), body: prose(4000, false),
 }).strict().refine((v) => v.exhibit_key == null || v.paragraph_index == null, "Anchor a note to an exhibit or a paragraph, not both");
-/** A note on a passage of a stored filing (the panel's Filings tab): the filing, its section and the passage. */
 export const filingAnnotationCreate = z.object({
   anchor_kind: z.literal("filing"), source_document_id: uuid, section_index: z.number().int().min(0).max(5000),
   section_title: line(300), quote: line(300, true).optional(), research_run_id: uuid.nullable().optional(), body: prose(4000, false),
 }).strict();
-/** A report note (anchor_kind omitted or "report") or a filing note (anchor_kind "filing"). */
 export const annotationCreate = z.union([filingAnnotationCreate, reportAnnotationCreate]);
 export const annotationUpdate = z.object({ body: prose(4000, false) }).strict();
 
@@ -87,7 +75,6 @@ export type FilingAnnotationCreate = z.infer<typeof filingAnnotationCreate>;
 export type JournalCreate = z.infer<typeof journalCreate>;
 export type KpiSnapshotRow = z.infer<typeof snapshotRow>;
 
-/** The create and update contract for each kind, as the routes use them. */
 export const NOTEBOOK_CONTRACTS = {
   pins: { create: pinCreate, update: pinUpdate },
   kpis: { create: kpiCreate, update: kpiUpdate },
@@ -97,11 +84,6 @@ export const NOTEBOOK_CONTRACTS = {
 
 export interface NotebookPin { id: string; kind: "exhibit" | "metric"; ref_key: string; frequency: "" | "quarterly" | "annual"; note: string; position: number; created_at: string; updated_at: string }
 export interface NotebookKpi { id: string; label: string; metric_key: string; segment: string | null; bear_line: number | null; bull_line: number | null; note: string; position: number; created_at: string; updated_at: string }
-/**
- * A report note (anchor_kind "report": chapter, exhibit or paragraph) or a filing note (anchor_kind "filing": the
- * filing in source_document_id, null once that document is deleted, and its section in section_id "filing-<n>"). The API
- * always sets both; an annotation without anchor_kind is a report note.
- */
 export interface NotebookAnnotation { id: string; anchor_kind?: "report" | "filing"; source_document_id?: string | null; research_run_id: string | null;
   section_id: string; section_title: string; section_coverage: string[];
   exhibit_key: string | null; paragraph_index: number | null; quote: string; body: string; created_at: string; updated_at: string }

@@ -31,7 +31,6 @@ export const MODULE_CONTRACT = [
 export const runRepairModule = (source: string, input: unknown, options?: { timeoutMs?: number }): Promise<SandboxResult> =>
   runSandboxedModule(source, input, options);
 
-/** Repair only helps readable filings whose primary statements were not all located. */
 export function needsStatementRepair(content: { failures: unknown[]; coverage: { status: string }[] }) {
   return content.failures.length === 0 && content.coverage.some(c => c.status === "incomplete");
 }
@@ -48,7 +47,6 @@ function validateLocations(output: unknown, entries: RepairFilingEntry[], headin
     const candidate = entry.candidates.find(c => c.table_index === index);
     if (!candidate) { errors.push(`Location ${i}: document ${id} has no candidate table ${String(index)}`); continue; }
     if (headingTables.has(`${id}:${index}`)) {
-      // A matching label adds nothing; a different one would override the filing's own heading.
       if (candidate.identified_as !== statement) errors.push(`Location ${i}: table ${index} in ${id} was identified by its heading as ${candidate.identified_as}; repair cannot relabel it`);
       continue;
     }
@@ -57,10 +55,6 @@ function validateLocations(output: unknown, entries: RepairFilingEntry[], headin
   return { overrides, errors };
 }
 
-/**
- * Deterministic extraction first; when statements are still missing, ask the repair specialist
- * for a run-scoped module that only locates tables. Values always come from the extractor.
- */
 export async function repairStatements(params: { filings: RepairFiling[]; writeModule: ModuleWriter; maxAttempts?: number; timeoutMs?: number }): Promise<RepairResult> {
   const { filings, writeModule, maxAttempts = 3, timeoutMs = 5000 } = params;
   const sources = filings.map(f => f.source);
@@ -79,7 +73,6 @@ export async function repairStatements(params: { filings: RepairFiling[]; writeM
   const headingTables = new Set(tables.filter(t => t.identified_by === "heading").map(t => `${t.source_document_id}:${t.table_index}`));
   const attempts: RepairAttempt[] = [];
   for (let n = 1; n <= maxAttempts; n++) {
-    // Model-call failures (budget, authentication, provider) propagate like any agent call.
     const written = await writeModule({ contract: MODULE_CONTRACT, filings: entries,
       previous_attempts: attempts.map(a => ({ attempt: a.attempt, errors: a.errors })) });
     const source = String(written?.module_source ?? "");

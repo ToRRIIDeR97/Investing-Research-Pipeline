@@ -40,7 +40,6 @@ test("saved charts API creates, lists, updates and deletes definitions", { skip:
     assert.equal(updated.definition.chart_type, "lines");
     assert.ok(Date.parse(updated.updated_at) >= Date.parse(chart.updated_at));
 
-    // Values, unknown fields, bad keys and empty updates are refused.
     assert.equal((await list.POST(request("/api/saved-charts", "POST", { name: "x", definition: { ...definition, values: [1] } }))).status, 400);
     assert.equal((await list.POST(request("/api/saved-charts", "POST", { name: "x", definition: { ...definition, series: [{ key: "a b", as: "bar", axis: "left" }] } }))).status, 400);
     assert.equal((await list.POST(request("/api/saved-charts", "POST", "{not json"))).status, 400);

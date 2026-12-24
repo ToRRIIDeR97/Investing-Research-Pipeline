@@ -1,4 +1,3 @@
-// Independent checks for AC-4..AC-8 (plan author): empty, partial, withheld and malformed inputs, placement fallbacks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EXHIBITS, buildExhibits, placeExhibits, isAvailable, chapterExhibits, type BuiltExhibit } from "../../../src/lib/research/reporting/exhibits";
@@ -79,7 +78,6 @@ test("V-AC-6: storedSection drops quantitative visuals of every kind and keeps a
 
 test("V-AC-7: a new report whose exhibits have no data renders without them and without throwing", () => {
   const doc = createReport({ asset_name: "Example Corp", cutoff: "2025-08-01T00:00:00.000Z", is_test: false, required_coverage: ["valuation"],
-    // The section cites no artifact: with none stored, a citation would rightly fail the reference check (AC-7 keeps it).
     sections: [{ ...bodySection("val", ["valuation"], ["valuation_matrix", "scenario_values"]), artifact_ids: [] }], questions: [],
     coverage: [{ key: "valuation", status: "qualified", rationale: "Limited.", section_ids: ["val"] }], evidence, artifacts: [] } as any);
   assert.doesNotMatch(doc.markdown, /###/);

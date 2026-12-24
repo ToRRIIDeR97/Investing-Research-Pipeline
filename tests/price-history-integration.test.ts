@@ -17,7 +17,6 @@ function loadLocalEnv() {
 const DAY = 86_400_000;
 const closeFor = (day: string) => 100 + (Date.parse(day) / DAY) % 50;
 
-/** Mocked Yahoo chart and Stooq CSV over weekdays. Stooq disagrees by 1% on 2026-06-30 and lacks 2026-06-29. */
 function mockFetch(calls: string[], stooq: "csv" | "html") {
   return (async (input: string | URL | Request) => {
     const url = new URL(String(input));
@@ -60,7 +59,6 @@ test("price history sync backfills, updates incrementally, cross-checks and resp
   const asset = { assetId, assetName: "Price History Fixture", symbol: "TESTPX" };
   try {
     await sql`INSERT INTO assets (id, canonical_name, slug, asset_kind) VALUES (${assetId}, 'Price History Fixture', ${`px-${assetId.slice(0, 8)}`}, 'equity')`;
-    // First run: market data cut off on 2 July 2026, Stooq blocked by a browser check.
     const calls: string[] = [];
     const first = await syncAssetPriceHistory(sql, { ...asset, cutoffAt: new Date("2026-07-02T15:00:00Z") },
       { fetchImpl: mockFetch(calls, "html"), now: new Date("2026-10-10T12:00:00Z"), years: 1 });
@@ -69,19 +67,15 @@ test("price history sync backfills, updates incrementally, cross-checks and resp
     assert.equal(first.cross_check?.verified, 0);
     assert.ok(first.cross_check!.unverified > 250);
     const [latest] = await sql`SELECT max(trading_date) AS last FROM market_price_bars b JOIN instruments i ON i.id = b.instrument_id WHERE i.asset_id = ${assetId}`;
-    // Yahoo's 2 July bar opened before the cutoff, but nothing later was requested.
     assert.equal(new Date(latest.last).toISOString().slice(0, 10), "2026-07-02");
     const [fetchLog] = await sql`SELECT status, error_message FROM market_data_fetches WHERE instrument_id = ${first.instrument_id!} AND provider = 'stooq'`;
     assert.equal(fetchLog.status, "failed");
     const [dividend] = await sql`SELECT dividend_per_share FROM corporate_actions WHERE instrument_id = ${first.instrument_id!} AND action_type = 'dividend'`;
     assert.equal(Number(dividend.dividend_per_share), 0.5);
 
-    // Valuation as of the cutoff uses the 1 July close: 2 July's close was not public at 15:00 UTC.
     const price = await valuationDatePrice(sql, assetId, "TESTPX", new Date("2026-07-02T15:00:00Z"));
     assert.deepEqual([price?.trading_date, price?.price, price?.verified], ["2026-07-01", Number(closeFor("2026-07-01").toFixed(4)), false]);
 
-    // A gap inside the window (left by runs with other cutoffs) is fetched again, and Stooq,
-    // which failed an hour ago, is not asked again.
     await sql`DELETE FROM market_price_bars WHERE instrument_id = ${first.instrument_id!} AND trading_date BETWEEN '2025-12-01T00:00:00Z' AND '2025-12-31T00:00:00Z'`;
     const refill: string[] = [];
     const repeat = await syncAssetPriceHistory(sql, { ...asset, cutoffAt: new Date("2026-07-02T15:00:00Z") },
@@ -95,7 +89,6 @@ test("price history sync backfills, updates incrementally, cross-checks and resp
     assert.equal(repeat.cross_check?.status, "unavailable");
     assert.match(repeat.cross_check?.reason || "", /Not retried within a day/);
 
-    // Second run, live and a day later: only the new days are fetched, and Stooq verifies what it can.
     const later: string[] = [];
     const second = await syncAssetPriceHistory(sql, { ...asset, cutoffAt: null },
       { fetchImpl: mockFetch(later, "csv"), now: new Date("2026-10-11T13:00:00Z"), years: 1 });
@@ -115,7 +108,6 @@ test("price history sync backfills, updates incrementally, cross-checks and resp
     const [{ dividends }] = await sql`SELECT count(*)::int AS dividends FROM corporate_actions WHERE instrument_id = ${second.instrument_id!}`;
     assert.equal(dividends, 1);
 
-    // Period-end observations for a run cut off on 2 July read only bars public by then.
     await sql`INSERT INTO research_runs (id, asset_id, run_type, status, pipeline_version, market_data_cutoff_at)
       VALUES (${runId}, ${assetId}, 'deep_dive', 'running', 3, '2026-07-02T15:00:00Z')`;
     const statements = [
@@ -154,7 +146,6 @@ test("the S&P 500 benchmark syncs under a reference asset and gives the run a re
   const cutoffAt = new Date("2026-07-02T15:00:00Z");
   const options = { now: new Date("2026-10-10T12:00:00Z"), years: 3 };
   const [existing] = await sql`SELECT id FROM assets WHERE slug = 'benchmark-gspc'`;
-  // Never write mock bars into a database that already holds the real benchmark.
   if (existing) { await sql.end(); t.skip("benchmark asset already exists in this database"); return; }
   try {
     await sql`INSERT INTO assets (id, canonical_name, slug, asset_kind) VALUES (${assetId}, 'Beta Fixture', ${`beta-${assetId.slice(0, 8)}`}, 'equity')`;
@@ -171,7 +162,6 @@ test("the S&P 500 benchmark syncs under a reference asset and gives the run a re
     await sql`INSERT INTO research_runs (id, asset_id, run_type, status, pipeline_version, market_data_cutoff_at)
       VALUES (${runId}, ${assetId}, 'deep_dive', 'running', 3, ${cutoffAt.toISOString()})`;
     const content = await captureMarketHistory(sql, { runId, assetId, assetSlug: "beta", symbol: "TESTPX", cutoffAt, marketDataCutoffAt: cutoffAt }, []);
-    // The fixture's stock and index closes are the same series, so the regression is exact.
     assert.equal(content.beta.status, "computed", content.beta.reason);
     assert.deepEqual([content.beta.raw_beta, content.beta.adjusted_beta, content.beta.r_squared], [1, 1, 1]);
     assert.equal(content.beta.window_end, "2026-06-29");

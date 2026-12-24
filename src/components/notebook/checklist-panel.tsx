@@ -23,11 +23,6 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-/**
- * Investment checklists for one stock: pick a checklist, evaluate it on the run on screen (measures by code,
- * judgements by one model call when model calls are on), read the score and each item's result, and edit checklists.
- * Every text is rendered as plain text.
- */
 export function ChecklistPanel({ assetId, runId, compact = false }: { assetId: string; runId: string | null; compact?: boolean }) {
   const [checklists, setChecklists] = useState<Stored[] | null>(null);
   const [evaluations, setEvaluations] = useState<Evaluation[]>([]);

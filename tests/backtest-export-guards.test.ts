@@ -14,7 +14,6 @@ test("model-written backtest code gets an allowlisted environment without keys o
   assert.deepEqual(Object.keys(env).sort(), ["HOME", "LANG", "PATH", "PYTHONPATH"]);
   assert.equal(env.PYTHONPATH, process.cwd());
 
-  // What the python3 child actually sees.
   const saved = { DATABASE_URL: process.env.DATABASE_URL, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
   process.env.DATABASE_URL = "postgres://secret";
   process.env.ANTHROPIC_API_KEY = "fixture-key";

@@ -1,4 +1,3 @@
-// P3: AC-10..AC-12 Pragma's grade bands, confidence and trend rules, ported.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

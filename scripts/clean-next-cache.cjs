@@ -1,7 +1,3 @@
-// Deletes Next.js's regenerable caches: .next/cache (build and image cache) and .next/dev (Turbopack's dev cache,
-// which grows with every edit). Dry run by default; pass --apply to delete. Stop `npm run dev` first; the next start
-// rebuilds what it needs.
-//   node scripts/clean-next-cache.cjs [--apply]
 const { existsSync, readdirSync, rmSync, statSync } = require("fs");
 const { join, resolve } = require("path");
 

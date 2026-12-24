@@ -12,8 +12,6 @@ export const archetypeCompositionHandler: StageHandler<Record<string, unknown>> 
     let archetypes: string[] = [];
     let overlays: string[] = [];
 
-    // Archetypes named at run creation win. Otherwise the asset's stored sector and industry pick them
-    // (classificationArchetypes); the framing call may add more, and the reviewer can change them at the plan gate.
     const [run] = await sql`SELECT metadata_json->>'v3_archetypes_source' AS source FROM research_runs WHERE id = ${ctx.runId}`;
     let source = String(run?.source || "request");
     if (ctx.archetypeKeys && ctx.archetypeKeys.length > 0) {
@@ -43,7 +41,6 @@ export const archetypeCompositionHandler: StageHandler<Record<string, unknown>> 
       if (!Array.isArray(archetypes) || archetypes.length === 0) {
         errors.push("No archetypes composed/persisted for this run");
       } else {
-        // A set that does not compose leaves every later stage without a profile; fail here instead.
         for (const error of validateCompositionForRun(archetypes.map(String), overlays.map(String))) errors.push(error.message);
       }
       return makeValidationResult(errors);

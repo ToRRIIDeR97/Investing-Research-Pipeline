@@ -2,20 +2,6 @@ import { NextRequest } from "next/server";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 
-/**
- * GET /api/search
- * Hybrid search across the research corpus.
- * §12: Full-text search + metadata filters.
- *
- * Query params:
- *   q — search text (full-text search against document_chunks)
- *   asset_id — filter by asset
- *   source_type — filter by source type
- *   research_run_id — filter by research run
- *   claim_category — filter evidence claims by category (fact/estimate/assumption/opinion)
- *   confidence_min — minimum confidence threshold
- *   limit — max results (default 20)
- */
 export async function GET(request: NextRequest) {
   try {
     const url = new URL(request.url);
@@ -25,7 +11,6 @@ export async function GET(request: NextRequest) {
     const sourceType = url.searchParams.get("source_type");
     const researchRunId = url.searchParams.get("research_run_id");
     const claimCategory = url.searchParams.get("claim_category");
-    // Checked here, so a bad value is a 400 rather than a database error (#135).
     const confidenceText = url.searchParams.get("confidence_min");
     const confidenceMin = confidenceText ? Number(confidenceText) : null;
     if (confidenceMin !== null && !(confidenceMin >= 0 && confidenceMin <= 1)) {
@@ -37,7 +22,6 @@ export async function GET(request: NextRequest) {
     const cappedLimit = Math.min(limit, 100);
     const sql = pipelineSql();
 
-    // If we have a text query, search document_chunks using FTS
     if (query) {
       const chunks = await sql`
         SELECT
@@ -69,7 +53,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // If filtering by claim_category, search evidence claims
     if (claimCategory) {
       const claims = await sql`
         SELECT
@@ -100,7 +83,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Default: search across evidence claims by text
     if (!query && !claimCategory) {
       return successResponse({
         type: "empty",

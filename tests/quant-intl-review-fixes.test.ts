@@ -1,4 +1,3 @@
-// Review-panel round 1 fixes for Implementations/quant-intl-watchlist-settings (R2 deductions 2 and 3).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { listingUnit } from "../src/lib/quant/benchmarks";
@@ -17,7 +16,6 @@ test("minor-unit quotes convert to the major currency (London pence, Johannesbur
   assert.equal(listingUnit(undefined), null);
 });
 
-/** A two-metric company priced in thousands (like IDR), where rounded rates would move values by more than 0.01. */
 function bigFixture(): { data: PragmaData; er: EngineResult; price: number } {
   const k = 1_000_000;
   const periods = ["2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31", "2021-12-31"];
@@ -51,7 +49,6 @@ test("rescaleDcf at the model's growth reproduces the model exactly, even at lar
   assert.equal(same.intrinsic_value_base, dcf.intrinsic_value_base);
   assert.equal(same.intrinsic_value_bull, dcf.intrinsic_value_bull);
   assert.deepEqual(same.price_targets, dcf.price_targets);
-  // Moving one case leaves the others exactly as the model had them.
   const moved = rescaleDcf(dcf, { bear: dcf.growth_rate_bear, base: dcf.growth_rate_base + 0.03, bull: dcf.growth_rate_bull }, price);
   assert.equal(moved.intrinsic_value_bear, dcf.intrinsic_value_bear);
   assert.ok(moved.intrinsic_value_base > dcf.intrinsic_value_base);

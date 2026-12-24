@@ -1,9 +1,3 @@
-// Runs every test file one at a time against the database. The suites share one database, so
-// running them in parallel lets their runs, jobs and cleanup interfere with each other.
-// Only DATABASE_URL is taken from .env.local: provider and retry settings there would change
-// test behaviour, and tests must never reach a paid provider.
-// The suites refuse a database a research worker is polling: the worker would claim test jobs
-// and run them on its own provider, and the tests' cleanup would delete its runs.
 const { spawnSync } = require('child_process');
 const { existsSync, readFileSync } = require('fs');
 const postgres = require('postgres');
@@ -15,7 +9,7 @@ async function liveWorkers(url) {
       WHERE status = 'healthy' AND last_seen_at > NOW() - INTERVAL '30 seconds'`;
     return rows.map(row => row.worker_id);
   } catch (error) {
-    if (error.code === '42P01') return []; // Not migrated yet: no worker can be using it.
+    if (error.code === '42P01') return [];
     throw error;
   } finally {
     await sql.end({ timeout: 5 });

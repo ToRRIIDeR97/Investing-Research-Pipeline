@@ -1,4 +1,3 @@
-// npm run eval:score argument rules and the trend formatting (architecture-9 P5). No database.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseScoreArgs } from "../src/lib/research/scoring/command";

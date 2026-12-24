@@ -1,9 +1,3 @@
-/**
- * version_change_log: what changed since the asset's prior run (framework section 14), computed by code with
- * no model call. It diffs a fixed field list (valuation per case and weighted, key drivers, decision and thesis
- * status) and says whether new documents arrived, so a view change can be told apart from a method change.
- * Pure and dependency-free, so the report renderer and the UI can import it.
- */
 type Row = Record<string, any>;
 
 export const CASES = ["bear", "base", "bull"] as const;
@@ -11,22 +5,16 @@ export type CaseType = typeof CASES[number];
 
 export interface ValuationSnapshot {
   status: string;
-  /** "valuation-v2" for the set-based engine; "v1" for artifacts written before it. */
   engine: string;
   currency: string | null;
   terminal_year: number | null;
-  /** Explicit forecast years in the base schedule (fade years excluded). */
   forecast_years: number | null;
-  /** Probability-weighted terminal-year target (weighted_target). */
   weighted_value_per_share: number | null;
-  /** Probability-weighted value today (v2 weighted_value_today). */
   weighted_value_today: number | null;
   market_price: number | null;
   cases: { scenario_type: CaseType; value_per_share: number | null; probability: number | null; discount_rate: number | null;
     terminal_anchor: number | null; revenue_cagr: number | null; operating_margin: number | null }[];
-  /** v2: value per share today for every case under every valuation set (the 3x3 matrix). */
   matrix: { case: string; set: string; value_per_share: number | null }[];
-  /** v2: the valuation sets' discount rate, terminal growth and RONIC. */
   valuation_sets: { set: string; discount_rate: number | null; terminal_growth: number | null; ronic: number | null }[];
 }
 
@@ -40,7 +28,6 @@ const latest = (artifacts: Row[], type: string): Row | null => {
   rows.sort((a, b) => Number(b.artifact_version ?? 0) - Number(a.artifact_version ?? 0));
   return rows[0]?.content_json ?? null;
 };
-/** A { columns, rows } table as records. */
 const records = (table: unknown): Row[] => {
   const t = table as { columns?: unknown; rows?: unknown };
   if (!t || !Array.isArray(t.columns) || !Array.isArray(t.rows)) return [];
@@ -49,11 +36,6 @@ const records = (table: unknown): Row[] => {
 };
 const title = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
 
-/**
- * Valuation per case. v2 (engine_version valuation-v2): value today per case (value_today_*), weighted_target and
- * weighted_value_today, the 3x3 case x set matrix and the valuation sets; the base set's schedules give the
- * per-case discount rate and the explicit forecast years. v1: method_schedules value_per_share and discount_rate.
- */
 export function valuationSnapshot(artifacts: Row[]): ValuationSnapshot | null {
   const set = latest(artifacts, "valuation_scenario_set");
   if (!set) return null;
@@ -99,7 +81,6 @@ export interface ChangeEntry {
   group: "valuation" | "drivers" | "decision" | "thesis";
   previous: number | string | null;
   current: number | string | null;
-  /** Relative change for numbers (current / previous − 1); null for text or a missing side. */
   change: number | null;
   material: boolean;
 }
@@ -109,7 +90,6 @@ export interface VersionChangeLog {
   prior_run_id: string;
   prior_source_cutoff: string | null;
   source_cutoff: string | null;
-  /** Documents this run uses that the prior run did not. Zero means a change came from method or model, not evidence. */
   new_documents: number;
   cause: "new_evidence" | "method_or_model";
   changes: ChangeEntry[];
@@ -117,7 +97,6 @@ export interface VersionChangeLog {
   material_changes: number;
 }
 
-/** A relative move at or above this is material; any change of a categorical field is material. */
 export const MATERIAL_CHANGE = 0.1;
 
 export interface ChangeSide { artifacts: Row[]; source_cutoff: string | null; document_ids: string[] }
@@ -149,7 +128,6 @@ export function buildVersionChangeLog(priorRunId: string, prior: ChangeSide, cur
     add(`drivers.${type}.revenue_cagr`, `${name} revenue growth (CAGR)`, "drivers", was?.revenue_cagr, is?.revenue_cagr);
     add(`drivers.${type}.operating_margin`, `${name} operating margin`, "drivers", was?.operating_margin, is?.operating_margin);
   }
-  // v2 cross-checks: every case under every valuation set, and the sets themselves. Absent on v1 artifacts.
   const cells = new Set([...(before?.matrix ?? []), ...(after?.matrix ?? [])].map(m => `${m.case}|${m.set}`));
   for (const cell of [...cells].sort()) {
     const [kase, key] = cell.split("|");
@@ -192,7 +170,6 @@ export function buildVersionChangeLog(priorRunId: string, prior: ChangeSide, cur
 
 const escapeCell = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   .replace(/([\\`*_[\]#|])/g, "\\$1").replace(/\r?\n/g, " ");
-/** Rates and probabilities as %, other numbers to two decimals. */
 export function changeValue(field: string, value: number | string | null): string {
   if (value === null) return "—";
   if (typeof value === "string") return value;
@@ -202,7 +179,6 @@ export function changeValue(field: string, value: number | string | null): strin
 }
 export const changeText = (entry: ChangeEntry) => entry.change === null ? (entry.material ? "Changed" : "—") : `${entry.change >= 0 ? "+" : "−"}${Math.abs(entry.change * 100).toFixed(1)}%`;
 
-/** The report's "Changes since the prior run" section. */
 export function changeLogMarkdown(log: VersionChangeLog): string[] {
   const cutoff = log.prior_source_cutoff ? log.prior_source_cutoff.slice(0, 10) : "an unknown date";
   const cause = log.cause === "new_evidence"

@@ -5,8 +5,6 @@ import { buildChart, canAddSeries, niceScale, chartTakeaway, lineItemSeries, tog
 import { createSavedChart, savedChartDefinition, updateSavedChart } from '../src/lib/research/reporting/saved-charts';
 
 type Row = Record<string, any>;
-// META, Q3 2023 .. Q2 2026, USD millions (shares in millions). Q3 2025 cash-flow lines are left
-// out on purpose: the capture only has the FY2025 total for them.
 const Q = Array.from({ length: 12 }, (_, i) => ({ year: 2023 + Math.floor((i + 2) / 4), quarter: ((i + 2) % 4) + 1 }));
 const D: Record<string, (number | null)[]> = {
   revenue: [34146, 40111, 36455, 39071, 40589, 48385, 42314, 47516, 51242, 59893, 56311, 60801],
@@ -32,7 +30,6 @@ const obs = (metric_key: string, value: number, p: PeriodRef, extra: Row = {}): 
   reporting_basis: 'as_reported', segment: null, geography: null, metadata_json: { statement: 'income', source_url: 'https://www.sec.gov/Archives/edgar/data/1/x.htm' }, ...extra,
 });
 const rows: Row[] = Object.entries(D).flatMap(([key, values]) => values.flatMap((v, i) => (v === null ? [] : [obs(key, v * M, Q[i])])));
-// FY2025 totals for the lines whose Q3 is missing (Q3 values from the 10-K minus the other quarters).
 rows.push(obs('us_gaap_DepreciationDepletionAndAmortization', (3900 + 4342 + 4963 + 5411) * M, { year: 2025, quarter: null }));
 rows.push(obs('us_gaap_ShareBasedCompensation', (4147 + 4834 + 5556 + 5890) * M, { year: 2025, quarter: null }));
 rows.push(obs('us_gaap_PaymentsToAcquirePropertyPlantAndEquipment', (12941 + 16538 + 18829 + 21383) * M, { year: 2025, quarter: null }));
@@ -82,7 +79,6 @@ test('missing inputs stay unavailable and name the input; nothing becomes zero',
   const fcf = metric('fcf_margin', noCapex);
   assert.equal(fcf.value, null);
   assert.equal(fcf.missing, 'Capital expenditure for Q2 2026 is not captured');
-  // Q3 2023 has no long-term debt or securities line, so invested capital a year later cannot be averaged.
   assert.match(metric('roic', rows, { year: 2024, quarter: 3 }).missing!, /Long-term debt at the end of Q3 2023 is not captured/);
   assert.equal(metric('market_cap').value, null);
   assert.match(metric('price_to_sales').missing!, /Market cap for Q2 2026 is not captured/);
@@ -106,7 +102,6 @@ test('price metrics use the period-end market cap and flag an unverified close',
   assert.equal(metric('price_to_sales', [...rows, market(true)]).unverified, false);
   near(metric('enterprise_value', withCap).value, 1_435_262_864_014 + (83664 - 15462 - 74798) * M, 1);
   assert.match(metric('market_cap', withCap).note, /563\.29 close/);
-  // P/FCF uses trailing FCF, which includes the derived Q3 2025 capex.
   assert.equal(metric('price_to_fcf', withCap).derivedQuarter, true);
 });
 

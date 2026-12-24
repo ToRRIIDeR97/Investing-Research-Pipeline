@@ -1,4 +1,3 @@
-// Code-built report exhibits (src/lib/research/reporting/exhibits.ts): unavailable inputs, formatting, placement and read-back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -53,7 +52,6 @@ test('incomplete valuation inputs give a plain reader reason, never a validation
     const reason = (byKey(list, key) as any).unavailable as string;
     assert.equal(reason, 'The stored valuation inputs are incomplete.', key);
   }
-  // buildVisual's own plain sentences are kept, with a full stop.
   const missing = buildExhibits([art('v', 'valuation_scenario_set', { method_inputs: [] })]);
   assert.equal((byKey(missing, 'scenario_values') as any).unavailable, 'No bear valuation schedule.');
   for (const e of [...list, ...missing]) if (!isAvailable(e)) {

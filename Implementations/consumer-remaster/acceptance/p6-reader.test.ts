@@ -1,4 +1,3 @@
-// P6: AC-17 the reader pages lose their subtitles; AC-1 to AC-3 already sweep the whole tree.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

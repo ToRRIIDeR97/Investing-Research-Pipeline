@@ -1,5 +1,3 @@
-// Acceptance tests for the report remaster helpers (AC-1, AC-2).
-// Run: npx tsx --test Implementations/report-remaster/acceptance/report-helpers.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as presentation from "../../../src/lib/research/reporting/presentation.mjs";

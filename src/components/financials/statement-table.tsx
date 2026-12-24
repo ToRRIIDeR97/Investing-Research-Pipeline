@@ -13,7 +13,6 @@ import styles from './financials.module.css';
 type Row = Record<string, any>;
 const periodLabel = (period: string) => (period.includes('-Q') ? `${period.split('-')[1]} ${period.split('-')[0]}` : period);
 
-/** Ratio rows shown inside the income statement, each after the line it is derived from. */
 const DERIVED_AFTER: { anchors: string[]; keys: string[]; unless?: string[] }[] = [
   { anchors: BASE_INPUTS.cost_of_revenue.aliases, keys: ['gross_profit', 'gross_margin'], unless: BASE_INPUTS.reported_gross_profit.aliases },
   { anchors: BASE_INPUTS.reported_gross_profit.aliases, keys: ['gross_margin'] },
@@ -23,7 +22,6 @@ const DERIVED_AFTER: { anchors: string[]; keys: string[]; unless?: string[] }[] 
 
 export type Cell = { records: Row[]; text: string; value: number | null };
 
-/** The reported value(s) for one period: one number, several joined by a slash, or why it's missing. */
 export function cellFor(row: Row, index: number, kind: UnitKind): Cell {
   const records: Row[] = index < 0 ? [] : row.observations[index] ?? [];
   if (!records.length) return { records, text: '—', value: null };
@@ -35,12 +33,6 @@ export function cellFor(row: Row, index: number, kind: UnitKind): Cell {
   return { records, text: numbers.map((n) => formatAmount(n, kind)).join(' / '), value: numbers.length === 1 ? numbers[0] : null };
 }
 
-/**
- * A statement over the period window (workshop T3). Unit once in the head, one decimal, totals bold
- * over a rule with their parts indented, ratios as small grey rows, and under each value its change
- * on the same period a year earlier. Rows with nothing in the window are hidden behind a link.
- * Each row's chart button charts it alone; shift-click adds it.
- */
 export function StatementTable({ rows, group, periods, frequency, observations, book, selection, onSelection, onSources, caption }: {
   rows: Row[]; group: 'income' | 'balance' | 'cashflow'; periods: string[]; frequency: Frequency; observations: Row[]; book: MetricBook;
   selection: SeriesSpec[]; onSelection: (next: SeriesSpec[]) => void; onSources: (rows: Row[], button: HTMLButtonElement) => void; caption: string;
@@ -64,11 +56,9 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
   const visible = all.filter(({ row }) => showEmpty || inWindow(row));
   const hidden = all.length - all.filter(({ row }) => inWindow(row)).length;
   const periodKey = periods.join();
-  // Totals above their parts, nested by what adds up to what (statementTree).
   const tree = useMemo(() => statementTree(visible.map(({ row, kind, currency }) => ({
     key: row.metric_key, name: row.name, unit: `${kind}|${currency ?? ''}`,
     segment: !!(row.observations.flat()[0]?.segment || row.observations.flat()[0]?.geography),
-    // The periods on screen: a company that regrouped its lines years ago still nests by today's grouping.
     values: labels.map((p) => cellFor(row, matrix.periods.indexOf(p), kind).value),
   }))), [matrix, showEmpty, periodKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const idOf = (i: number) => `${visible[i].row.metric_key}|${visible[i].row.basis}|${i}`;
@@ -79,11 +69,9 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
   const lag = frequency === 'annual' ? 1 : 4;
   const shownDerived = new Set<string>();
 
-  // Rows select and deselect: a click adds the row to the chart or takes it off.
   function toggle(key: string, as: 'bar' | 'line', candidate: ResolvedSeries) {
     return () => onSelection(toggleSeries(selection, key, as, true, canAddSeries(selected, candidate).ok));
   }
-  /** A click anywhere on a row toggles it, except on its own buttons (a value opens its sources). */
   function rowClick(key: string, as: 'bar' | 'line', blocked: string | null) {
     return (e: MouseEvent<HTMLTableRowElement>) => {
       if ((e.target as HTMLElement).closest('button, a, input, select') || blocked) return;
@@ -181,5 +169,4 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
   </>;
 }
 
-/** XBRL member names as plain words: "Us-GAAP:Cost Of Sales Member" becomes "Cost Of Sales". */
 const readableBasis = (basis: string) => basis.replace(/\b[A-Za-z][\w-]*:/g, '').replace(/ Member\b/g, '').replace(/^GAAP$/, '');

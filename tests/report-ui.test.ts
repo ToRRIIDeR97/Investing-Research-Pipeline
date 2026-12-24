@@ -9,20 +9,16 @@ const q = (metric_key: string, fiscal_year: number, fiscal_quarter: number, valu
   ({ metric_key, periodicity: 'quarterly', fiscal_year, fiscal_quarter, value_numeric, unit: 'USD', currency: 'USD', reporting_basis: 'gaap', segment: null, geography: null });
 
 test('KPI status follows the bear line direction and a 5% caution band', () => {
-  // Higher is better (bear below bull).
   assert.equal(kpiStatus(60801, 60000, 61600), 'caution');
   assert.equal(kpiStatus(18775, 16900, 19800), 'healthy');
   assert.equal(kpiStatus(60000, 60000, 61600), 'danger');
   assert.equal(kpiStatus(59000, 60000, 61600), 'danger');
-  // Lower is better (bear above bull): capex and costs.
   assert.equal(kpiStatus(30116, 33000, 27500), 'healthy');
   assert.equal(kpiStatus(32000, 33000, 27500), 'caution');
   assert.equal(kpiStatus(33500, 33000, 27500), 'danger');
-  // Negative lines: a smaller loss is better.
   assert.equal(kpiStatus(-4028, -5000, -3500), 'healthy');
   assert.equal(kpiStatus(-4900, -5000, -3500), 'caution');
   assert.equal(kpiStatus(-5100, -5000, -3500), 'danger');
-  // Bear line at zero: the band is 5% of the bear–bull gap (600 of 12,000).
   assert.equal(kpiStatus(500, 0, 12000), 'caution');
   assert.equal(kpiStatus(1746, 0, 12000), 'healthy');
   assert.equal(kpiStatus(0, 0, 12000), 'danger');
@@ -164,7 +160,6 @@ test('Valuation summary handles verified prices, reconciled schedules and missin
   assert.equal(verified.notFinal, false);
   assert.deepEqual(verified.issues, []);
   assert.deepEqual(verified.calculations.find(c => c.type === 'base')!.steps, []);
-  // Without schedules the reasons that need cash flow are omitted rather than invented.
   assert.deepEqual(verified.reasons.map(r => r.title), ['Growth slows.', 'Spending outpaces profit.', 'Margins narrow.']);
   const unverified = valuationSummary(valuationArtifacts({ current_market_price_source: { trading_date: '2026-06-30', verified: false, verification_status: 'single_source' } }))!;
   assert.equal(unverified.priceDate, '30 June 2026');
@@ -200,12 +195,9 @@ test('Falling capital expenditure with free cash flow turning positive reads as 
       terminal_anchor_base: (98500 * 18 - 83664) / 2566 })))!.reasons[1];
   };
   const text = 'In the base case, capital expenditure falls from $137.5B to $103.2B a year by 2028, still more than the $98.5B the business earns after tax that year. Free cash flow turns positive in 2028.';
-  // Falling from the first forecast year is not a peak.
   assert.deepEqual(spend([137500, 115200, 103200], [-46000, -6000, 24300]), { title: 'Spending eases.', text });
-  // Capex stored as a negative outflow reads the same way.
   assert.deepEqual(spend([-137500, -115200, -103200], [-46000, -6000, 24300]), { title: 'Spending eases.', text });
   assert.equal(spend([120000, 137500, 103200], [-46000, -6000, 24300]).title, 'Spending peaks, then eases.');
-  // Free cash flow that starts positive turns positive only after a negative year.
   assert.match(spend([137500, 115200, 103200], [5000, -3000, 4000]).text, /Free cash flow turns positive in 2028\.$/);
   assert.doesNotMatch(spend([137500, 115200, 103200], [5000, 3000, -4000]).text, /turns positive/);
 });
@@ -223,7 +215,6 @@ test('What the last price implies compares the reverse valuation with the scenar
     'It also implies revenue growth of about 6%. Every scenario assumes more: 8–23%.',
     'These figures are the analyst’s own estimate, not solved from the cash-flow model, so treat them as unchecked.',
   ]);
-  // An analyst-written method is still not the code solver.
   const named = valuationSummary([...valuationArtifacts(), reverse({ method: 'current_market_price_relative_to_discounted_residual_income', implied_margin: 0.3, implied_growth: null })])!;
   assert.deepEqual(named.priceImplies, [
     'At the $720 last price, the analyst’s reverse valuation implies an operating margin of about 30%. The scenarios assume 25–34%.',
@@ -251,10 +242,9 @@ test('Yearly value per share comes from the annual price-target path, per scenar
   assert.deepEqual(base.values, [433.6, 500, 563.5]);
   assert.deepEqual(base.interpolated, [false, true, false]);
   assert.equal(base.returns[0], -0.397669);
-  assert.equal(base.returns[1]!.toFixed(4), (500 / 719.87 - 1).toFixed(4)); // recomputed when missing
+  assert.equal(base.returns[1]!.toFixed(4), (500 / 719.87 - 1).toFixed(4));
   assert.deepEqual(s.calculations.find(c => c.type === 'bear')!.priceTargets!.values, [284.2]);
   assert.equal(s.calculations.find(c => c.type === 'bull')!.priceTargets, null);
-  // No price-target artifact: the table is hidden.
   assert.ok(valuationSummary(valuationArtifacts())!.calculations.every(c => c.priceTargets === null));
 });
 
@@ -269,7 +259,6 @@ test('the view page keeps the run it shows and stops polling a finished run (#13
   assert.equal(pickShownRun([], null, null), null);
   for (const status of ['completed', 'cancelled']) assert.equal(runIsTerminal(status), true, status);
   for (const status of ['running', 'waiting_for_human', 'needs_more_work', 'pending', undefined]) assert.equal(runIsTerminal(status), false, String(status));
-  // The run page reads model calls as a bare array today and as a paged object if the route returns one.
   assert.deepEqual(listRows([{ id: 1 }]), [{ id: 1 }]);
   assert.deepEqual(listRows({ items: [{ id: 2 }], next: 'x' }), [{ id: 2 }]);
   assert.deepEqual(listRows({ rows: [{ id: 3 }] }), [{ id: 3 }]);

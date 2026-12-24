@@ -1,4 +1,3 @@
-// Independent checks of the in-corpus check for specialist source requests (AC-9). Database tests skip unless RUN_DB_INTEGRATION=1.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -30,7 +29,6 @@ test("AC-9: a same-role document sharing only generic terms leaves the query to 
   const run = await createRun(sql);
   const web = stubWeb();
   try {
-    // The sofi-v3 mock corpus peer document, scoped to this run.
     await storeDoc(sql, run, { title: "Mock peer company annual report", role: "peer_company_primary",
       content: `Mock peer issuer annual report disclosure for acceptance testing. ${run.runId}` });
     const query = "Upstart Holdings 2025 annual report 10-K";

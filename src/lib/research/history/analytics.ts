@@ -1,17 +1,3 @@
-/**
- * Financial analytics pack: the economics of the filed statements, computed by code before any model
- * reasons about them. Twenty-quarter statistics, segment economics, cash conversion, working-capital
- * days and a capital-allocation ledger.
- *
- * Inputs come through MetricBook (aliases, fourth quarters derived from the fiscal-year total, TTM and
- * average balances). Nothing is estimated: a missing input leaves the value null, and the latest
- * quarter's gaps are listed with their reason.
- *
- * Conventions: amounts are currency millions, shares are millions, ratios are decimals and days are
- * days. Statistics cover the window's quarters that have a value; percentile is the share of those
- * values at or below the latest one. NOPAT applies one normalized tax rate, the median quarterly
- * effective rate in 0-50%, because single quarters swing (META: 87.5% and -23.1%).
- */
 import { z } from "zod";
 import { BASE_INPUTS, MetricBook, shiftPeriod, type InputValue, type PeriodRef } from "../reporting/metric-catalogue";
 import { sharesAtPeriodEnd } from "@/lib/market-data/price-history";
@@ -23,7 +9,6 @@ export { columnKind };
 type Row = Record<string, any>;
 type Num = number | null;
 const Cell = z.union([z.number(), z.string(), z.boolean(), z.null()]);
-// Columnar tables keep the pack small; report tables render { columns, rows } directly.
 const Table = z.object({ columns: z.array(z.string()), rows: z.array(z.array(Cell)) });
 export type AnalyticsTable = z.infer<typeof Table>;
 export const AnalyticsStatistic = z.object({
@@ -60,7 +45,6 @@ const median = (values: number[]) => {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 };
 
-/** Rows of a columnar table as objects. */
 export const tableRows = (table: AnalyticsTable): Row[] => table.rows.map((row) => Object.fromEntries(table.columns.map((column, i) => [column, row[i]])));
 function toTable(rows: Row[], rounded = true): AnalyticsTable {
   const columns = Object.keys(rows[0] ?? {});
@@ -70,7 +54,6 @@ function toTable(rows: Row[], rounded = true): AnalyticsTable {
   })) };
 }
 
-/** "meta:RealityLabsMember" and "fb:RealityLabsMember" are one segment: RealityLabs. */
 export const segmentName = (member: string) => member.replace(/^[^:]*:/, "").replace(/Member$/, "");
 
 export function statistic(metric: string, periods: string[], values: Num[], kind: Kind): AnalyticsStatistic {
@@ -122,7 +105,6 @@ export const ANALYTICS_DEFINITIONS: Record<string, string> = {
 
 export type AnalyticsInput = { observations: Row[]; endFiscalYear: number; endFiscalQuarter: number; quarters?: number };
 
-/** Statement, history and market rows in one list, filed statements first (the Financials merge). */
 export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalytics {
   const count = input.quarters ?? 20;
   const { startFiscalYear, startFiscalQuarter } = computeStartPeriod(input.endFiscalYear, input.endFiscalQuarter, count - 1);
@@ -140,13 +122,11 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
     if (input.derivedQuarter) input.notes.filter((n) => /minus the other three quarters/.test(n)).forEach((n) => derived.add(n));
     return input.value;
   };
-  // Records why the latest quarter's value is missing.
   const tracked = (metric: string, p: PeriodRef, input: InputValue): Num => {
     const v = value(input);
     if (v === null && p === end && input.missing) missing.push({ metric, period: label(p), reason: input.missing });
     return v;
   };
-  // An input the issuer never reports (no dividends, no debt, no inventory) counts as zero rather than missing.
   const reported = new Map<string, boolean>();
   const reports = (name: string) => {
     if (!reported.has(name)) reported.set(name, rows.some((r) => BASE_INPUTS[name].aliases.includes(r.metric_key) && !r.segment && !r.geography));
@@ -154,7 +134,6 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
   };
   const optional = (name: string, p: PeriodRef, ttm = false): Num => reports(name) ? value(ttm ? book.ttm(name, p) : book.get(name, p)) : 0;
 
-  // Normalized tax rate.
   const rates = window.flatMap((p) => {
     const pretax = value(book.get("pretax_income", p)), tax = value(book.get("income_tax", p));
     const rate = pretax !== null && pretax > 0 && tax !== null ? tax / pretax : null;
@@ -162,7 +141,6 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
   });
   const taxRate = rates.length ? median(rates) : 0.21;
 
-  // Consolidated quarter economics.
   const quarterly = window.map((p) => {
     const revenue = tracked("revenue", p, book.get("revenue", p));
     const prior = value(book.get("revenue", shiftPeriod(p, -4)));
@@ -178,7 +156,6 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
     };
   });
 
-  // Cash conversion and returns on TTM flows.
   const ttm = (name: string, p: PeriodRef) => value(book.ttm(name, p));
   const investedCapital = (p: PeriodRef): Num => {
     const equity = value(book.get("equity", p)), cash = value(book.get("cash", p));
@@ -208,7 +185,6 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
       change_in_invested_capital: millions(dCapital), incremental_operating_margin: div(dIncome, dRevenue), incremental_roic: div(dNopat, dCapital) };
   });
 
-  // Working-capital days. Trade payables win; total payables fill quarters without them, labelled.
   const hasInventory = reports("inventory");
   if (!hasInventory) notes.working_capital.push("No inventory is reported, so DIO is not applicable and CCC is DSO − DPO.");
   let priorBasis: string | null = null;
@@ -231,7 +207,6 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
       nwc_to_revenue: div(nwc, revenue), payables_basis: basis };
   });
 
-  // Capital allocation: net cash, period-end shares over classes, TTM cash returns and yields.
   const periodEnds = new Map<string, string>();
   for (const r of rows) if (r.periodicity === "quarterly" && r.period_end && r.metadata_json?.statement === "balance" && Number.isInteger(r.fiscal_quarter)) {
     const key = `${r.fiscal_year}Q${r.fiscal_quarter}`;
@@ -294,9 +269,7 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
   };
 }
 
-/** Per-segment revenue, operating income, margins, profit-pool shares and the earner/burner split. */
 function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], consolidatedIncome: Num[], endYear: number, endQuarter: number, startYear: number) {
-  // Latest filing wins when the fb: and meta: members (or recasts) report the same period.
   const latest = new Map<string, Row>();
   for (const r of rows) {
     if (r.metadata_json?.statement !== "segment" || !r.segment || r.geography || r.metric_key === "contract_revenue") continue;
@@ -356,10 +329,6 @@ function segmentEconomics(rows: Row[], window: PeriodRef[], periods: string[], c
   return { members, quarterly, annual, statistics };
 }
 
-/**
- * The compact view analysis stages get in their cached packet prefix: every statistic and segment total,
- * plus the last eight quarters of each table. Report packets get the whole pack.
- */
 export function analyticsDigest(pack: FinancialAnalytics, artifactId?: string, quarters = 8) {
   const recent = (table: AnalyticsTable) => ({ ...table, rows: table.rows.slice(-quarters) });
   const keep = new Set(pack.quarterly.rows.slice(-quarters).map((row) => row[0]));
@@ -382,10 +351,6 @@ export function analyticsDigest(pack: FinancialAnalytics, artifactId?: string, q
 
 export type AnalyticsMetric = { metric: string; kind: Kind; value: number; period: string; median: Num; percentile: Num };
 
-/**
- * Latest value of a pack metric by key: a statistic key ("operating_margin", "segment.RealityLabs.operating_margin")
- * or a quarterly table column ("fcf_ttm", "segment.RealityLabs.operating_income"). Statistics add median and percentile.
- */
 export function analyticsMetrics(pack: FinancialAnalytics): Map<string, AnalyticsMetric> {
   const out = new Map<string, AnalyticsMetric>();
   const add = (key: string, table: Row[]) => {

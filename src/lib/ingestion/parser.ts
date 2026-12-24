@@ -1,8 +1,5 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 
-/**
- * Parse result from Docling or other parsers.
- */
 export interface ParseResult {
   chunks: ParsedChunk[];
   tables: ParsedTable[];
@@ -32,9 +29,6 @@ export interface ParsedTable {
 
 const CHUNK_INSERT_BATCH = 200;
 
-/**
- * Store parsed results (chunks, tables) in the database.
- */
 export async function storeParseResults(params: {
   sourceDocumentId: string;
   parserName: string;
@@ -44,7 +38,6 @@ export async function storeParseResults(params: {
 }): Promise<{ parseId: string; chunkCount: number; tableCount: number }> {
   const sql = pipelineSql();
 
-  // One transaction, completed last: a failed chunk insert leaves no parse behind, so a retry parses again.
   const parseId = await sql.begin(async (tx) => {
     const [parse] = await tx`
       INSERT INTO document_parses (
@@ -60,7 +53,6 @@ export async function storeParseResults(params: {
       )
       RETURNING id
     `;
-    // PostgreSQL text rejects NUL.
     const rows = params.parseResult.chunks.map((chunk) => ({
       source_document_id: params.sourceDocumentId,
       document_parse_id: parse.id,
@@ -107,10 +99,6 @@ export async function storeParseResults(params: {
   };
 }
 
-/**
- * Invoke the Docling Python parser on a source file.
- * This calls a Python subprocess that wraps Docling.
- */
 export async function invokeDoclingParser(filePath: string): Promise<ParseResult> {
   const { execFile } = await import("child_process");
   const { join } = await import("path");
@@ -119,7 +107,6 @@ export async function invokeDoclingParser(filePath: string): Promise<ParseResult
   const parserScript = join(process.cwd(), "python", "parsers", "docling_parser.py");
 
   try {
-    // Asynchronous, so a 2-minute parse doesn't stall every other request (#24).
     const { stdout } = await promisify(execFile)(
       "python3",
       [parserScript, filePath],
@@ -127,19 +114,13 @@ export async function invokeDoclingParser(filePath: string): Promise<ParseResult
     );
     return JSON.parse(stdout) as ParseResult;
   } catch (error) {
-    // If Docling is not available, fall back to basic text extraction
     console.warn("Docling parser not available, using basic extraction:", error);
     return basicTextExtraction(filePath);
   }
 }
 
-/** A file the fallback can't read as text (PDF, xlsx, docx, any other binary): it needs Docling. */
 export class UnparseableUploadError extends Error {}
 
-/**
- * Basic text extraction fallback when Docling is not available. Only UTF-8 text without NUL bytes is
- * accepted; binary content read as UTF-8 would be stored as garbage evidence or rejected by PostgreSQL.
- */
 export async function basicTextExtraction(filePath: string): Promise<ParseResult> {
   const { readStoredFile } = await import("@/lib/storage/stored-file");
 
@@ -147,14 +128,11 @@ export async function basicTextExtraction(filePath: string): Promise<ParseResult
   let content: string | null = null;
   try {
     content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    // Not valid UTF-8.
-  }
+  } catch {}
   if (content === null || content.includes("\u0000")) {
     throw new UnparseableUploadError("This file is binary (for example PDF, xlsx or docx) and needs the Docling parser, which is unavailable");
   }
 
-  // Split into chunks of ~2000 characters
   const chunkSize = 2000;
   const chunks: ParsedChunk[] = [];
   for (let i = 0; i < content.length; i += chunkSize) {

@@ -1,4 +1,3 @@
-/** What `npm run eval:score -- ...` was asked to do; pure, so the argument rules can be tested without a database. */
 export type ScoreCommand =
   | { mode: "check" }
   | { mode: "latest"; caseId?: string; write: boolean }
@@ -10,10 +9,6 @@ export type ScoreCommand =
 
 export const SCORE_USAGE = "Usage: npm run eval:score -- <run-id> | --case <ID> | --all | --latest [--case <ID>] | --stability <ID> | --check [--no-write]";
 
-/**
- * Reads the arguments. --check reads only evals/scores.csv; --latest scores each case's newest completed or approved
- * run (or one case with --case). The older modes keep their precedence: --stability, --all, --case, then run ids.
- */
 export function parseScoreArgs(args: string[]): ScoreCommand {
   const flag = (name: string) => args.includes(name);
   const option = (name: string) => (args.indexOf(name) >= 0 ? args[args.indexOf(name) + 1] : undefined);

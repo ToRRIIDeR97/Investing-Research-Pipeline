@@ -1,12 +1,3 @@
-/**
- * monitor-check: a free, deterministic check of each asset against its latest completed run. It looks for
- * 10-Q/10-K filings on EDGAR newer than the run's source cutoff, captures their statements with the filing
- * parser, scores the run's monitoring dashboard on them, and stores whether a refresh is due. It makes no
- * model call and never queues or starts a run: a person decides whether to refresh.
- *
- * Filings are untrusted: only the deterministic parser reads them, only EDGAR hosts are fetched, and nothing
- * from a filing's text reaches the stored reasons except validated dates, forms and numbers.
- */
 import type { Sql } from "../run-context";
 import { fetchCapped, isPrivateHostname } from "@/lib/net";
 import { isResultsCover, loadSubmissionFilings, resolveSecCik, secArchiveUrl, storedSecFiling } from "../sources/corpus";
@@ -14,22 +5,17 @@ import { extractFilingStatements, statementObservations, type FilingSource, type
 import { refreshDecision, scoreDashboard, type MonitorFiling, type MonitorItemResult } from "./monitor-score";
 import { notebookMonitorItems } from "../notebook/readings";
 
-/** The only hosts monitor-check fetches. */
 export const EDGAR_HOSTS = ["data.sec.gov", "www.sec.gov"];
 const SEC_USER_AGENT = "ResearchOS/0.1 research-pipeline@example.com";
-/** Periodic reports and their amendments. A 6-K counts only when its cover names a results release. */
 const FORMS = new Set(["10-Q", "10-K", "20-F", "40-F", "10-Q/A", "10-K/A", "20-F/A", "40-F/A"]);
 const RESULT_FORMS = new Set(["6-K", "6-K/A"]);
-/** Newest 6-K covers read per check: a frequent filer files several a month, and results come once a quarter. */
 const MAX_SIX_K_COVERS = 12;
-/** Newest filings captured per check; older new filings are listed but not parsed. */
 const MAX_CAPTURED = 4;
 const MAX_FILING_BYTES = 40_000_000;
 const ACCESSION = /^\d{10}-\d{2}-\d{6}$/;
 const DOCUMENT = /^[A-Za-z0-9][\w.-]{0,180}\.html?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Refuses any URL that is not HTTPS on an EDGAR host, then fetches it with the SEC User-Agent and no redirects. */
 export function edgarFetch(fetchImpl: typeof fetch = (url, init) => fetchCapped(String(url), init, { maxBytes: MAX_FILING_BYTES })): typeof fetch {
   return async (input, init) => {
     const url = new URL(String(input));
@@ -44,7 +30,6 @@ export interface MonitorTarget {
   asset_id: string; slug: string; symbol: string | null; run_id: string; source_cutoff_at: string; cik: string | null;
 }
 
-/** Each asset's latest completed pipeline-v3 run (optionally only the given slugs). */
 export async function monitorTargets(sql: Sql, slugs: string[] = []): Promise<MonitorTarget[]> {
   const rows = await sql`SELECT DISTINCT ON (a.id) a.id AS asset_id, a.slug, rr.id AS run_id, rr.source_cutoff_at, rr.created_at,
       (SELECT l.symbol FROM instruments i JOIN listings l ON l.instrument_id = i.id WHERE i.asset_id = a.id AND l.active_to IS NULL
@@ -71,7 +56,6 @@ export interface MonitorResult {
   refresh_due: boolean; reasons: string[]; filings: MonitorFiling[]; kpis: MonitorItemResult[];
 }
 
-/** Check one asset. Never writes to the run; the caller stores the result. */
 export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fetch?: typeof fetch; now?: Date } = {}): Promise<MonitorResult> {
   const fetchEdgar = edgarFetch(options.fetch);
   const now = options.now ?? new Date();
@@ -101,7 +85,6 @@ export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fet
     const url = secArchiveUrl(cik, f.accessionNumber!, f.primaryDocument!);
     const reportDate = DATE.test(String(f.reportDate ?? "")) ? String(f.reportDate) : null;
     const filing: MonitorFiling = { form: f.form, filing_date: String(f.filingDate), report_date: reportDate, accession: f.accessionNumber!, url, captured: false };
-    // A 6-K is listed only when its cover names a results release; its statements sit in an exhibit, so none are parsed.
     if (RESULT_FORMS.has(f.form)) {
       if (covers++ >= MAX_SIX_K_COVERS) continue;
       const cover = await filingHtml(url);
@@ -121,12 +104,10 @@ export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fet
   const dashboard = await latestContent(sql, target.run_id, "monitoring_dashboard");
   const statements = await latestContent(sql, target.run_id, "financial_statement_set");
   const schedule = await latestContent(sql, target.run_id, "refresh_schedule");
-  // Prior tables let year-to-date cash flows become discrete quarters; readings come only from the new periods.
   const priorTables: FilingTable[] = Array.isArray(statements?.tables) ? statements!.tables : [];
   const newPeriods = new Set(tables.map(t => `${t.fiscal_year}-${t.fiscal_quarter}`));
   const observations = tables.length ? statementObservations([...priorTables, ...tables]) as Record<string, any>[] : [];
   const isNew = (o: Record<string, any>) => newPeriods.has(`${o.fiscal_year}-${o.periodicity === "annual" ? 4 : o.fiscal_quarter}`);
-  // The operator's own notebook KPIs are scored on the same new periods, after the run's dashboard.
   const notebook: Record<string, any>[] = await sql`SELECT label, metric_key, segment, bear_line, bull_line FROM notebook_kpis WHERE asset_id = ${target.asset_id}
     ORDER BY position, created_at`;
   const items = [...(dashboard?.items ?? []), ...notebookMonitorItems(notebook.map(r => ({ label: String(r.label), metric_key: String(r.metric_key),
@@ -143,7 +124,6 @@ export async function saveMonitorResult(sql: Sql, result: MonitorResult, checked
   return String(row.id);
 }
 
-/** Check every target and store each result; one asset's failure is stored as failed and does not stop the rest. */
 export async function runMonitorCheck(sql: Sql, options: { slugs?: string[]; fetch?: typeof fetch; now?: Date } = {}) {
   const results: MonitorResult[] = [];
   for (const target of await monitorTargets(sql, options.slugs)) {
@@ -159,7 +139,6 @@ export async function runMonitorCheck(sql: Sql, options: { slugs?: string[]; fet
   return results;
 }
 
-/** The latest stored check for an asset, for the asset page. */
 export async function latestMonitorCheck(sql: Sql, assetId: string) {
   const [row] = await sql`SELECT m.id, m.research_run_id, m.status, m.refresh_due, m.reasons_json, m.filings_json, m.kpis_json, m.checked_at,
       EXISTS (SELECT 1 FROM research_runs r JOIN research_runs checked ON checked.id = m.research_run_id

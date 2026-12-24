@@ -1,15 +1,3 @@
-/**
- * Read-only valuation what-if: recomputes a stored run's FCFF valuation with valuation engine v2, with no model call
- * and no database write.
- *
- * Usage: DATABASE_URL=... npx tsx scripts/valuation-whatif.ts <run-id> [--rebuild] [--set base|conservative|aggressive]
- *          [--discount-rate 0.10] [--terminal-growth 0.02] [--ronic 0.2] [--fade-years 7] [--grid] [--json]
- *
- * A run valued by v2 is recomputed from its stored statements, valuation sets and timing. A run valued before v2,
- * or any run with --rebuild, is rebuilt from its stored operating scenarios, captured statements, market price and
- * cost-of-capital inputs, under the code-default valuation sets (CAPM, RONIC from history and the explicit forecast).
- * Overrides change one set (default base). The forecast horizon is the stored one: more explicit years need new drivers.
- */
 import postgres from "postgres";
 import { calculateValuationSchedule } from "../src/lib/research/valuation/schedules";
 import { valuationFinancialInputs } from "../src/lib/research/valuation/financial-inputs";
@@ -51,10 +39,8 @@ function analyticsPack(stored: Row | null, set: Row | null, record: Row | null, 
     endFiscalYear: end.fiscal_year, endFiscalQuarter: end.fiscal_quarter }));
 }
 
-/** Price-currency units per statement-currency unit the stage stored (1 for one currency or a pre-conversion run). */
 const storedFx = (v: Row | null) => Number(v?.currency_conversion?.fx_rate) > 0 ? Number(v!.currency_conversion.fx_rate) : 1;
 
-/** Everything buildFcffValuation needs, rebuilt from the stored inputs as the stage would build it. */
 function rebuild(data: Awaited<ReturnType<typeof load>>) {
   const v = data.valuation, priceSource = v?.current_market_price_source ?? {};
   const price = Number(v?.current_market_price);
@@ -67,7 +53,6 @@ function rebuild(data: Awaited<ReturnType<typeof load>>) {
   const horizon: number[] = (data.scenarios?.forecast_horizon?.years ?? []).map(Number);
   const baseRevenue = ratios.base_year?.revenue;
   if (!baseRevenue || !horizon.length) throw new Error("No base-year revenue or stored forecast horizon.");
-  // Statement-currency amounts are converted at the stored rate, as the stage does; the stored shares are already per listed share.
   const fx = storedFx(v);
   const scaledRatios = { ...ratios, ppe: ratios.ppe ? { ...ratios.ppe, opening_net_ppe: ratios.ppe.opening_net_ppe * fx } : null,
     invested_capital: ratios.invested_capital == null ? null : ratios.invested_capital * fx };
@@ -80,7 +65,6 @@ function rebuild(data: Awaited<ReturnType<typeof load>>) {
   const pack = analyticsPack(data.analytics, data.statements, data.record, data.market);
   const roicStat = pack ? tableRows(pack.statistics).find((row) => row.metric === "roic") : undefined;
   const historyRoic = typeof roicStat?.median === "number" ? roicStat.median : null;
-  // Runs valued before cost_of_capital_inputs existed get them computed as the stage does now: stored beta, dated ERP.
   const costOfCapital = v.cost_of_capital_inputs ?? costOfCapitalInputs({ beta: data.market?.beta ?? null, riskFreeRate: v.risk_free_rate ?? null, cutoffAt: cutoff });
   const capm = costOfCapital?.capm_cost_of_equity?.rate ?? null, riskFree = v.risk_free_rate?.rate ?? null;
   const rate = defaultValuationSets({ capm, riskFree, ronic: 0.1 })[1].discount_rate;

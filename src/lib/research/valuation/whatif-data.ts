@@ -6,13 +6,6 @@ type Sql = ReturnType<typeof postgres>;
 
 const TYPES = ["valuation_scenario_set", "operating_scenario_set", "financial_analytics"] as const;
 
-/**
- * The stored artifacts a what-if reads, for the workbench routes and the chat packet. Read only.
- *
- * When the run has a report, each artifact is the version the report was built from, so the workbench's baseline
- * equals the report's valuation. Without a report, it is the latest validated or accepted version. A validated or
- * accepted valuation stored after the report's is returned as `newerValuation` so the reader is told, not switched.
- */
 export async function loadWhatIfData(sql: Sql, runId: string): Promise<WhatIfData> {
   const [meta, pins] = await Promise.all([loadArtifactMeta(sql, runId, TYPES), loadReportPins(sql, runId, TYPES)]);
   const { chosen, pinned, newer } = chooseArtifactVersions(meta, pins, (status) => status === "validated" || status === "accepted");

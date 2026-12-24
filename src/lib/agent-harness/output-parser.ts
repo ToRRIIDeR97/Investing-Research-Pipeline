@@ -31,7 +31,6 @@ export function extractJsonObjects(value: string): string[] {
       if (depth === 0) objectStart = i;
       depth += 1;
     } else if (char === "}") {
-      // A stray closing brace outside any object (prose before the JSON) must not hide the objects after it.
       if (depth === 0) continue;
       depth -= 1;
       if (depth === 0 && objectStart !== -1) {
@@ -44,13 +43,6 @@ export function extractJsonObjects(value: string): string[] {
   return objects;
 }
 
-/**
- * Parses the JSON answer. A fence that wraps the whole output is unwrapped; otherwise the whole text is
- * scanned, so a fence inside a JSON string (report Markdown, code) is never mistaken for the answer.
- * The first fence anywhere is read only when the whole text doesn't parse to an answer.
- * `schema` (the task's JSON schema) lets a single-root contract recover an answer that left out its root
- * key: one top-level object carrying every property the root's schema requires is wrapped under the root.
- */
 export function parseStructuredOutput(text: string, requiredKeys: string[] = [], schema?: Record<string, unknown>): unknown {
   const wrapped = text.match(/^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/i);
   try {
@@ -62,7 +54,6 @@ export function parseStructuredOutput(text: string, requiredKeys: string[] = [],
   }
 }
 
-/** Properties the root key's schema requires, when the contract has exactly one required root key. */
 function rootRequired(schema: Record<string, unknown> | undefined, key: string): string[] | null {
   const root = (schema?.properties as Record<string, { required?: unknown }> | undefined)?.[key];
   return Array.isArray(root?.required) && root.required.length ? root.required.filter((k): k is string => typeof k === "string") : null;
@@ -91,13 +82,11 @@ function parseCandidate(candidate: string, requiredKeys: string[], schema?: Reco
   if (parsedObjects.length === 1 && requiredKeys.length === 0) {
     return parsedObjects[0];
   }
-  // A single-artifact answer returned without its wrapper key is that artifact; wrap it instead of repairing.
   const unwrapped = parsedObjects.length === 1 ? parsedObjects[0] as Record<string, unknown> : null;
   if (requiredKeys.length === 1 && unwrapped && typeof unwrapped === "object" && !Array.isArray(unwrapped)
     && unwrapped.artifact_type === requiredKeys[0]) {
     return { [requiredKeys[0]]: unwrapped };
   }
-  // The same for an answer whose own keys are the root's: every property the root's schema requires is present.
   const inner = requiredKeys.length === 1 ? rootRequired(schema, requiredKeys[0]) : null;
   if (inner) {
     const shaped = parsedObjects.filter((value): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value)
@@ -117,7 +106,6 @@ function parseCandidate(candidate: string, requiredKeys: string[], schema?: Reco
   throw new Error("No valid JSON object found in response");
 }
 
-// PostgreSQL jsonb rejects U+0000, so a \u0000 escape in model output would fail persistence.
 function stripNul(_key: string, value: unknown): unknown {
   return typeof value === "string" ? value.replace(/\u0000/g, "") : value;
 }

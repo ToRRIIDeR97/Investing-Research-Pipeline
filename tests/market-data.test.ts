@@ -76,14 +76,13 @@ describe("market data provider", () => {
   it("C4-T3: Cutoff on weekend selects prior trading day", async () => {
     const lastBar = bars[bars.length - 1];
     const weekend = new Date(lastBar.trading_date);
-    weekend.setDate(weekend.getDate() + 2); // advance to Sunday if lastBar was Friday
+    weekend.setDate(weekend.getDate() + 2);
     if (weekend.getDay() !== 0) {
-      // Find next Sunday
       weekend.setDate(weekend.getDate() + (7 - weekend.getDay()) % 7);
     }
     const quote = await provider.getQuote("MELI", weekend);
     assert.ok(quote.asOf.getTime() <= weekend.getTime());
-    assert.equal(quote.asOf.getDay(), 5); // Friday
+    assert.equal(quote.asOf.getDay(), 5);
   });
 
   it("C4-T4: Response contains a split; raw and adjusted series remain distinguishable", async () => {
@@ -92,7 +91,6 @@ describe("market data provider", () => {
     const history = await provider.getPriceHistory("MELI", start, end, "1d");
     const splitBar = history.find((h) => h.trading_date.toISOString().startsWith("2020-01-15"));
     assert.ok(splitBar);
-    // In mock fixture adjusted_close equals close; real split would differ
   });
 
   it("C4-T5: Currency differs from reporting currency is preserved", async () => {
@@ -113,12 +111,9 @@ describe("history coverage (#133)", () => {
   const full = (first: Date | null, gaps: Array<{ from: Date; to: Date }> = []) => ({ start: d("2020-10-20"), end: d("2026-10-20"), first, gaps });
 
   it("accepts a late first bar only when a full fetch returned the same first bar", () => {
-    // Listed in June 2021, after the six-year window starts.
     assert.equal(windowCovered(start, d("2021-06-01"), [], []), false);
     assert.equal(windowCovered(start, d("2021-06-01"), [], [full(d("2021-06-01"))]), true);
-    // The provider had earlier bars than storage: fetch again.
     assert.equal(windowCovered(start, d("2021-06-01"), [], [full(d("2020-10-28"))]), false);
-    // An incremental fetch from near the end proves nothing about the start.
     assert.equal(windowCovered(start, d("2021-06-01"), [], [{ start: d("2026-10-15"), end: d("2026-10-20"), first: d("2026-10-15"), gaps: [] }]), false);
     assert.equal(windowCovered(start, d("2020-10-30"), [], []), true);
     assert.equal(windowCovered(start, null, [], [full(start)]), false);
@@ -127,7 +122,6 @@ describe("history coverage (#133)", () => {
   it("accepts a gap of more than a week only when a fetch saw the provider's series skip it", () => {
     const gap = [{ from: d("2023-03-01"), to: d("2023-03-20") }];
     assert.equal(windowCovered(start, d("2020-10-29"), gap, []), false);
-    // Bars missing from storage only (the fetch returned them): fetch again.
     assert.equal(windowCovered(start, d("2020-10-29"), gap, [full(d("2020-10-29"))]), false);
     assert.equal(windowCovered(start, d("2020-10-29"), gap, [full(d("2020-10-29"), gap)]), true);
   });
@@ -138,7 +132,6 @@ describe("history coverage (#133)", () => {
     assert.deepEqual(shape, { first_bar: "2023-02-28T00:00:00.000Z", gaps: [{ from: "2023-03-01T00:00:00.000Z", to: "2023-03-20T00:00:00.000Z" }] });
     assert.deepEqual(fetchedRange({ start: "2020-10-20T00:00:00.000Z", end: "2026-10-20T00:00:00.000Z", interval: "1d", ...shape }),
       [{ start: d("2020-10-20"), end: d("2026-10-20"), first: d("2023-02-28"), gaps: [{ from: d("2023-03-01"), to: d("2023-03-20") }] }]);
-    // Fetches logged before the shape was recorded prove nothing.
     assert.deepEqual(fetchedRange({ start: "2020-10-20", end: "2026-10-20" }), [{ start: d("2020-10-20"), end: d("2026-10-20"), first: null, gaps: [] }]);
     assert.deepEqual(fetchedRange({ start: "2020-10-20", end: "2026-10-20", interval: "1wk" }), []);
     assert.deepEqual(fetchedRange({}), []);
@@ -156,7 +149,7 @@ describe("valuation signal bands (#135)", () => {
   it("reads FCF yield as a fraction", () => {
     assert.equal(fcfYieldBand(0.06).signal, "cheap");
     assert.equal(fcfYieldBand(0.02).signal, "expensive");
-    assert.equal(fcfYieldBand(9).signal, "very_cheap"); // legacy percent value
+    assert.equal(fcfYieldBand(9).signal, "very_cheap");
     assert.equal(fcfYieldBand(Number.NaN).signal, "inconclusive");
   });
 });
@@ -172,7 +165,6 @@ describe("Yahoo point-in-time quote (#135)", () => {
     }] } });
     const { createYahooMarketDataProvider } = await import("@/lib/market-data/providers/yahoo");
     const yahoo = createYahooMarketDataProvider((async () => new Response(body, { status: 200 })) as typeof fetch);
-    // At 18:00 UTC on 8 October that session is still open.
     const quote = await yahoo.getQuote("MELI", new Date("2026-10-08T18:00:00Z"));
     assert.deepEqual([quote.price, quote.asOf.toISOString()], [10, "2026-10-07T00:00:00.000Z"]);
   });

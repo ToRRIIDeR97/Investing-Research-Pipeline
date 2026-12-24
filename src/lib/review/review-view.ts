@@ -1,9 +1,3 @@
-/**
- * Reader text for the final-review page: the AI review's findings grouped by report chapter, in words. Stored
- * finding text is model-written and may name internal fields (report_facts, tv_share_of_ev); those are shown as
- * words. Nothing here changes what the review gate decides (depth.ts reviewGate does).
- */
-
 import type { ReviewSummary } from "./review-queue";
 
 type Row = Record<string, any>;
@@ -15,7 +9,6 @@ export const SEVERITY_LABEL: Record<Severity, string> = { critical: "Critical", 
 export interface ReaderFinding { severity: Severity; category: string; issue: string; repair: string | null }
 export interface FindingGroup { id: string; title: string; findings: ReaderFinding[]; counts: Partial<Record<Severity, number>>; serious: number }
 
-/** snake_case identifiers inside prose become words: "report_facts defines tv_share_of_ev" → "report facts defines tv share of ev". */
 export function plainIdentifiers(text: string): string {
   return text.replace(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g, (match) => match.replace(/_/g, " "));
 }
@@ -30,14 +23,8 @@ const sentence = (value: unknown) => {
 };
 const findingText = (f: Row) => f.issue ?? f.message ?? f.description ?? f.summary ?? "";
 
-/** The review's verdict in words ("needs_more_work" → "Needs more work"). */
 export const verdictWords = (value: unknown) => sentence(String(value ?? "").replace(/[_-]+/g, " ")) || "No verdict";
 
-/**
- * The AI review's outcome as a label, from the gate: "AI review: passed" when it allows a position, otherwise its
- * verdict in words and that it is open for tracking (the verdict is advisory, so any completed review is), e.g.
- * "AI review: needs more work, open for tracking".
- */
 export function reviewOutcomeLabel(review: { verdict: string | null; trackable: boolean; positionable: boolean } | null | undefined): string {
   if (!review) return "No AI review";
   if (review.positionable) return "AI review: passed";
@@ -45,10 +32,6 @@ export function reviewOutcomeLabel(review: { verdict: string | null; trackable: 
   return review.trackable ? `AI review: ${verdict}, open for tracking` : `AI review: ${verdict}`;
 }
 
-/**
- * Findings grouped by the report chapter they name, in the report's chapter order; findings that name no chapter, or a
- * chapter the report doesn't have, come last as "The whole report". Within a group, most severe first.
- */
 export function groupFindingsByChapter(review: Row | null | undefined, sections: { id: string; title: string }[]): FindingGroup[] {
   const findings: Row[] = Array.isArray(review?.findings) ? review!.findings : [];
   const titles = new Map(sections.map((s) => [s.id, s.title]));
@@ -73,18 +56,12 @@ export type ReviewChoice = "position" | "tracking" | "watch" | "back" | "reject"
 export interface DecisionOptions {
   position: { allowed: boolean; reasons: string[] };
   tracking: { allowed: boolean; reason?: string };
-  /** Sending back for more work; allowed unless the loaded report can't be named to the route (see withReportCheck). */
   back?: { allowed: boolean; reason?: string };
   ackRequired: boolean;
 }
 
 export const REPORT_UNCHECKED = "This report version hasn't passed its checks yet";
 
-/**
- * The review route names the report by the newest validated or accepted document (getReportState). When the report
- * the page loaded is not one of those, the route refuses approvals and sending back (STALE_REPORT) whatever the page
- * sends, so they are blocked here with the reason. `unchecked` is false when the run needs no report.
- */
 export function withReportCheck(options: DecisionOptions, unchecked: boolean): DecisionOptions {
   if (!unchecked) return options;
   return {
@@ -99,11 +76,6 @@ export const NO_REVIEW = "No AI review stored for this report";
 export const REVIEW_FAILED = "The AI review didn't pass";
 export const CONCLUSION_WITHHELD = "The report withholds a conclusion";
 
-/**
- * Which decisions the review route will accept, worked out from the same gate it uses (reviewGate's trackable and
- * positionable, the report's conclusion_status and the open serious findings), so the page can say why before the
- * reader tries. The route still decides; this only explains.
- */
 export function decisionOptions(summary: Pick<ReviewSummary, "review" | "conclusion_status"> | null | undefined): DecisionOptions {
   const review = summary?.review ?? null;
   if (!review) return { position: { allowed: false, reasons: [NO_REVIEW] }, tracking: { allowed: false }, ackRequired: false };
@@ -121,14 +93,12 @@ const STATUS: Record<ReviewChoice, string> = {
   position: "approved_for_position", tracking: "approved_for_tracking", watch: "watchlist", back: "needs_more_work", reject: "reject",
 };
 
-/** The review route's body for a choice. An unknown choice throws. */
 export function reviewBody(choice: ReviewChoice, { ack, reportHash }: { ack: boolean; reportHash: string | null | undefined }) {
   const status = Object.prototype.hasOwnProperty.call(STATUS, choice) ? STATUS[choice] : undefined;
   if (!status) throw new Error(`Unknown review choice: ${String(choice)}`);
   return { status, acknowledgeFindings: ack, reportHash };
 }
 
-/** The review route's refusals in words. Unknown codes fall back to the server's message with identifiers as words. */
 export function refusalWords(code: unknown, message?: unknown, context: { reportUnchecked?: boolean } = {}): string {
   if (code === "STALE_REPORT" && context.reportUnchecked) return `${REPORT_UNCHECKED}, so it can't be approved or sent back yet. You can still put it on the watchlist or reject it.`;
   switch (code) {

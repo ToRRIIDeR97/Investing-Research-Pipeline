@@ -15,7 +15,6 @@ export type PriceTargets={years:number[];values:(number|null)[];returns:(number|
 export type Calculation={type:ScenarioType;years:number[];rows:CalcRow[];steps:{text:string;value:string}[];valuePerShare:number|null;endValue:number|null;anchor:number|null;note:string|null;priceTargets:PriceTargets|null};
 export type AssumptionRow={label:string;values:(string|null)[]};
 export type NoteGroup={type:ScenarioType;method:string|null;rationale:string|null;sourceNotes:string[];bridge:string|null;assumptions:{year:number;label:string;value:string;note:string}[]};
-/** A scenario whose cash-flow model, at the end of its last year, does not give the scenario value. */
 export type Disagreement={type:ScenarioType;year:number|null;model:number;scenario:number};
 export type ValuationSummary={
   currency:string;terminalYear:number|null;weighted:number|null;weightedReturn:number|null;
@@ -33,14 +32,12 @@ const marginKeys=['consolidated_operating_margin','operating_margin'];
 const range=(values:number[],format:(v:number)=>string)=>{const lo=Math.min(...values),hi=Math.max(...values);const a=format(lo),b=format(hi);return a===b?a:a.endsWith('%')&&b.endsWith('%')?`${a.slice(0,-1)}–${b}`:`${a}–${b}`;};
 const pct0=(r:number)=>`${Math.round(r*100)}%`;
 const pctRange=(values:number[])=>values.length?range(values,pct0):null;
-/** 2026-10-12 → 12 October 2026 (the report's date style); other text is returned as is. */
 export function longDate(value:unknown):string|null {
   const text=String(value??'').trim();if(!text)return null;
   const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(text);if(!m)return text;
   return new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 }
 const caseList=(types:ScenarioType[])=>{const n=types.map(t=>scenarioNames[t].toLowerCase());return n.length>1?`${n.slice(0,-1).join(', ')} and ${n.at(-1)} cases`:`${n[0]} case`;};
-/** Gaps the valuation code writes, in reader terms; anything else goes through readerText. */
 function gapText(gap:unknown):string {
   const text=readerText(gap);
   const bridge=/^Equity bridge items not captured: (.+?)\.?$/i.exec(text);
@@ -49,10 +46,8 @@ function gapText(gap:unknown):string {
   if(/^No dividend forecast/i.test(text))return 'No dividends are forecast, so the value per share includes none.';
   return text;
 }
-/** Rate as %, with one decimal only when needed (9%, 9.5%). */
 const rate=(r:number|null)=>r==null?'–':percent(r,Math.round(r*1000)%10===0?0:1);
 
-/** Driver value as text: ratios as %, currency millions as $B, other numbers plain. */
 function driverValue(value:unknown,unit:unknown,currency:string):string|null {
   const v=num(value);if(v==null)return null;
   const u=String(unit??'').toLowerCase();
@@ -62,7 +57,6 @@ function driverValue(value:unknown,unit:unknown,currency:string):string|null {
   return new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(v);
 }
 
-/** Latest annual revenue and operating income from captured filings (whole currency units). */
 function latestActual(artifacts:Row[]):{year:number;revenue:number;profit:number|null}|null {
   const annual=researchObservations(artifacts).filter(r=>r.periodicity==='annual'&&!r.segment&&!r.geography&&Number.isFinite(Number(r.value_numeric)));
   const find=(keys:string[],year:number)=>{const r=annual.find(r=>keys.includes(r.metric_key)&&r.fiscal_year===year&&parseUnit(r.unit)?.currency);return r?Number(r.value_numeric)*parseUnit(r.unit)!.scale:null;};
@@ -74,7 +68,6 @@ function latestActual(artifacts:Row[]):{year:number;revenue:number;profit:number
 
 export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:string}={}):ValuationSummary|null {
   const valuation=artifactContent(artifacts,'valuation_scenario_set');
-  // A withheld valuation has zero placeholder anchors, never price targets.
   if(withheldValuationReason(valuation))return null;
   const operating=artifactContent(artifacts,'operating_scenario_set');
   const returns=artifactContent(artifacts,'expected_return_matrix');
@@ -106,7 +99,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
   const line=(t:ScenarioType,y:number,keys:string[])=>{const v=pick(yearRecord(t,y),keys);return v==null?null:v*statementScale(t);};
   const margin=(t:ScenarioType,y:number)=>{const m=pick(yearRecord(t,y),marginKeys);if(m!=null)return m;const r=line(t,y,revenueKeys),p=line(t,y,profitKeys);return r&&p!=null?p/r:null;};
 
-  // Yearly value per share from the annual price-target path, per scenario.
   const pathRows:Row[]=Array.isArray(path.price_target_path)?path.price_target_path:[];
   const priceTargets=(t:ScenarioType):PriceTargets|null=>{
     const rows=pathRows.filter(r=>r.scenario_type===t&&num(r.fiscal_year)!=null).sort((a,b)=>Number(a.fiscal_year)-Number(b.fiscal_year));
@@ -117,14 +109,12 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
       interpolated:rows.map(r=>r.is_interpolated===true)};
   };
 
-  // How the value is calculated, per scenario.
   const calculations:Calculation[]=scenarioTypes.flatMap(t=>{
     const s=schedule(t);
     const targets=priceTargets(t);
     const years:number[]=s?.years?.length?s.years.map((y:Row)=>Number(y.fiscal_year)):Object.keys(statement(t)?.years??{}).map(Number).filter(Number.isFinite).sort();
     if(!years.length&&!targets)return [];
     const yearOf=(y:number)=>s?.years?.find((r:Row)=>Number(r.fiscal_year)===y);
-    // A bank valued on excess returns shows its net income, equity charge and tangible equity instead of FCF lines.
     const residual=s?.method==='residual_income';
     const rows:CalcRow[]=residual?[
       {label:'Net income',values:years.map(y=>num(yearOf(y)?.equity_build?.counted_net_income))},
@@ -153,9 +143,7 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
       const shares=num(s.diluted_shares),vps=num(s.value_per_share);
       if(shares!=null&&vps!=null)steps.push({text:`Divide by ${Math.round(shares).toLocaleString('en-US')}M shares`,value:`${price(vps,currency)} a share`});
     }
-    // The anchor is a terminal-year value, so it is checked against the schedule's value at the end of its last year.
     const vps=num(s?.value_per_share),anchor=anchors[t],tv=num(s?.terminal_value),shares=num(s?.diluted_shares);
-    // The excess-return path ends at the final tangible equity plus its terminal, plus the capital distributed to then.
     const lastBuild=s?.years?.at(-1)?.equity_build;
     const distributed=residual?(s?.years??[]).reduce((n:number,y:Row)=>n+(num(y.equity_build?.distributable)??0),0):0;
     const endBridge=residual&&lastBuild?num(lastBuild.closing_tangible_equity)!+distributed:num(s?.equity_bridge)??0;
@@ -165,7 +153,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
     return [{type:t,years,rows,steps,valuePerShare:vps,endValue,anchor,note,priceTargets:targets}];
   });
 
-  // Three reasons, computed from the base case (omitted when the data is not there).
   const reasons:{title:string;text:string}[]=[];
   const base=calculations.find(c=>c.type==='base');
   const actual=latestActual(artifacts);
@@ -180,7 +167,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
       reasons.push({title:verb==='eases'?'Growth slows.':verb==='rises'?'Growth speeds up.':'Growth holds steady.',
         text:`In the base case, revenue growth ${verb} from about ${pct0(first)} in ${base.years[gi]} to ${pct0(last)} by ${base.years.at(-1)}.`});
     }
-    // Capex can be stored as a negative outflow; compare the size of the spend.
     const capex=base.years.map(y=>{const v=line('base',y,capexKeys);return v==null?null:Math.abs(v);}),cash=base.rows.find(r=>r.label==='Free cash flow')?.values??[];
     const s=schedule('base'),lastYear=base.years.at(-1)!;
     const afterTax=s?.terminal?.type==='multiple'&&/nopat|after[_\s-]*tax/i.test(String(s.terminal.metric))?num(s.terminal.metric_value):null;
@@ -192,7 +178,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
       const comparison=afterTax!=null?`${more?'more':'less'} than the ${m(afterTax)} the business earns after tax that year`:`${more?'more':'less'} than that year’s operating profit of ${m(profit!)}`;
       const falls=lastCapex<first*0.95;
       const path=lastCapex>first*1.05?`climbs from ${m(first)} to ${m(lastCapex)} a year by ${lastYear}`:falls?`falls from ${m(first)} to ${m(lastCapex)} a year by ${lastYear}`:`stays around ${range(known,m)} a year through ${lastYear}`;
-      // The first year after a negative one from which free cash flow stays positive.
       const firstNegative=cash.findIndex(v=>v!=null&&v<0);
       const turn=firstNegative<0||negative||positive?undefined:base.years.find((_,i)=>i>firstNegative&&cash.slice(i).every(v=>v!=null&&v>0));
       const peak=capex.indexOf(Math.max(...known)),peaked=peak>0&&peak<capex.length-1;
@@ -209,7 +194,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
     }
   }
 
-  // Key assumptions for the terminal year, across scenarios.
   const assumptionRows=new Map<string,(string|null)[]>();
   for(const s of opScenarios){
     const i=scenarioTypes.indexOf(s.scenario_type);if(i<0)continue;
@@ -229,7 +213,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
   if(rates.some(Boolean))assumptions.push({label:'Discount rate',values:rates});
   const methodKey=Array.isArray(valuation.methods)&&valuation.methods.length===1?valuation.methods[0]:schedules[0]?(schedules[0].method==='fcff'?`fcff_dcf_${schedules[0].terminal?.type==='multiple'?'terminal_multiple':'perpetuity'}`:schedules[0].method):null;
 
-  // Why it's not final.
   const issues:string[]=[];
   const disagreements:Disagreement[]=calculations.filter(c=>c.note).map(c=>({type:c.type,year:c.years.at(-1)??null,model:c.endValue!,scenario:c.anchor!}));
   if(disagreements.length)issues.push(`The cash-flow model and the scenario values disagree in the ${caseList(disagreements.map(d=>d.type))}: ${disagreements.map(d=>
@@ -248,7 +231,6 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
   if(valuation.segments_reconciled===false)issues.push('Segment forecasts don’t yet add up to the consolidated forecast.');
   const notFinal=issues.length>0||options.conclusionStatus==='withheld';
 
-  // Sources and analyst notes: raw text, kept for checking the work.
   const notes:NoteGroup[]=scenarioTypes.flatMap(t=>{
     const s=schedule(t),o=opScenarios.find(x=>x.scenario_type===t);
     if(!s&&!o)return [];
@@ -256,11 +238,9 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
     return [{type:t,method:s?.method_name?readerText(s.method_name):null,rationale:s?.rationale?readerText(s.rationale):null,
       sourceNotes:(s?.source_notes??[]).map((n:unknown)=>readerText(n)),bridge:s?.equity_bridge_explanation?readerText(s.equity_bridge_explanation):null,assumptions}];
   });
-  // A free-text method name keeps its capitals (EV/EBITDA); only keys are relabelled.
   const methodName=(v:unknown)=>/\s/.test(String(v??'').trim())?readerText(String(v).trim()):plainLabel(v);
   const omitted=((valuation.omitted_methods??[]) as Row[]).map(m=>({method:methodName(m.method),reason:readerText(m.reason)}));
 
-  // What the price implies: the reverse valuation set against the scenarios' own margins and growth.
   const priceImplies:string[]=[];
   const reverse=artifactContent(artifacts,'reverse_valuation');
   if(marketPrice!=null&&reverse.artifact_type==='reverse_valuation'){
@@ -274,14 +254,11 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
       return implied>Math.max(...values)+0.005?` Every scenario assumes less: ${r}.`:implied<Math.min(...values)-0.005?` Every scenario assumes more: ${r}.`:` The scenarios assume ${r}.`;
     };
     const impliedRote=num(reverse.implied_rote);
-    // A bank's code-built reverse valuation is the return on tangible equity the price implies.
     if(impliedRote!=null){
       const ptbv=num(reverse.price_to_tangible_book),coe=num(reverse.cost_of_equity);
       priceImplies.push(`${at[0].toUpperCase()}${at.slice(1)} implies the bank earns about ${pct0(impliedRote)} on its tangible equity for good${coe!=null?`, against a ${pct0(coe)} cost of equity`:''}${ptbv!=null?` (${ptbv.toFixed(2)} times tangible book)`:''}.`);
     }
-    // Only the code solver writes method 'fcff'; any other reverse valuation is the analyst's own.
     else if(reverse.method==='fcff'){
-      // Valuation v2 leads with the market's expectations in multiple and FCF-growth terms.
       const multiple=num(reverse.implied_terminal_multiple),perpetual=num(reverse.implied_perpetual_growth);
       const current=num(valuation.cross_checks?.ev_to_nopat),assumed=num(valuation.cross_checks?.assumed_terminal_ev_to_nopat);
       if(multiple!=null)priceImplies.push(`${at[0].toUpperCase()}${at.slice(1)} needs about ${multiple.toFixed(1)}x NOPAT at the end of the forecast${through}${assumed!=null?`; the valuation assumes ${assumed.toFixed(1)}x`:''}${current!=null?`, against ${current.toFixed(1)}x today`:''}.`);

@@ -5,7 +5,6 @@ import { evidence_claims } from "@/db/schema/evidence";
 import { handleApiError, successResponse, ApiError } from "@/lib/api/errors";
 import { eq } from "drizzle-orm";
 
-// The API has no accounts, so the reviewer is recorded as such; a body's reviewed_by is ignored (#13).
 const UNAUTHENTICATED_REVIEWER = "api:unauthenticated";
 const reviewSchema = z.object({ review_status: z.enum(["pending", "accepted", "rejected"]) });
 

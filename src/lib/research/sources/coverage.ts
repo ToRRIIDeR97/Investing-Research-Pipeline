@@ -1,7 +1,3 @@
-/**
- * Source coverage matrix and gap detection for Research OS v3.
- */
-
 import type { SourceRole } from "./roles";
 import { SOURCE_ROLE_HIERARCHY, sourceRoleRank } from "./roles";
 
@@ -101,7 +97,6 @@ export function sortByRoleHierarchy<T extends { source_role: SourceRole }>(items
 }
 
 export function inferRoleFromMetadata(title?: string, metadata?: Record<string, unknown>): SourceRole[] {
-  // This is intentionally conservative: only assign roles when explicit signals exist.
   const roles: SourceRole[] = [];
   const text = (title ?? "").toLowerCase();
   if (text.includes("10-k") || text.includes("10-q") || text.includes("annual report") || text.includes("20-f")) {

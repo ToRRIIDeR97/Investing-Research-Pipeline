@@ -5,7 +5,6 @@ import { model_call_logs } from "@/db/schema/ai";
 import { handleApiError, successResponse, ApiError } from "@/lib/api/errors";
 import { and, eq, desc, gt } from "drizzle-orm";
 
-// The fields the run page lists. Request and response metadata are most of a row's size.
 const summaryFields = {
   id: model_call_logs.id,
   agent_name: model_call_logs.agent_name,
@@ -27,9 +26,6 @@ const listQuerySchema = z.object({
   since: z.coerce.date().optional(),
 });
 
-// Read only: model calls are recorded by the harness itself, never through the API, because their costs count
-// against the run's budget. `?summary=1` returns only summaryFields; the run page polls it. Newest first, at most
-// `limit` rows (default 500, max 1000); `since` (an ISO time) returns only rows created after it (#130).
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

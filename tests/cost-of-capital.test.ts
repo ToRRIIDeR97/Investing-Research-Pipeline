@@ -13,7 +13,6 @@ function bar(day: string, close: number, extra: Partial<StoredBar> = {}): Stored
     available_at: new Date(Date.parse(`${day}T00:00:00Z`) + DAY).toISOString(), verification_status: "unverified", verification_json: {}, ...extra };
 }
 
-/** One Friday bar per week ending on `lastFriday`; the stock's weekly return is 1.5 × the index's + 0.1%. */
 function weeklySeries(weeks: number, lastFriday = "2026-10-09", status = "unverified") {
   const index: StoredBar[] = [], stock: StoredBar[] = [];
   let indexClose = 4000, stockClose = 100;
@@ -37,13 +36,11 @@ describe("regression beta", () => {
 
   it("keeps each week's last close available by the cutoff", () => {
     const weeks = weeklyCloses([bar("2026-10-05", 10), bar("2026-10-07", 11), bar("2026-10-08", 99)], [], new Date("2026-10-08T12:00:00Z"));
-    // 8 October's close is public only from 9 October.
     assert.deepEqual([...weeks], [["2026-10-05", { close: 11, verified: false }]]);
   });
 
   it("regresses weekly returns over two years and applies the Blume adjustment", () => {
     const { index, stock } = weeklySeries(150);
-    // A bar after the cutoff never enters the window.
     const late = bar("2026-10-16", 1, { available_at: "2026-10-17T00:00:00.000Z" });
     const beta = regressionBeta({ symbol: "test", stock: { bars: [...stock, late], splits: [] },
       benchmark: { bars: index, splits: [] }, cutoffAt: new Date("2026-10-12T12:00:00Z") });

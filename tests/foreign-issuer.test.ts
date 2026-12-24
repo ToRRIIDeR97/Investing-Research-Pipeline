@@ -99,7 +99,6 @@ test("JD's unsecured senior notes and short-term debts reach the bridge's debt, 
   const { observations } = capture();
   const fi = valuationFinancialInputs({ statementObservations: observations, cutoff: new Date("2026-09-30"), foreignIssuer: true })!;
   const at = (end: string, key: string) => { const row = fi.quarterly.find((r) => r[0] === end)!; return row[fi.columns.indexOf(key)]; };
-  // 31 Dec 2025: senior notes 3,511 current + 20,798 non-current (about RMB24bn) and short-term debts 8,014.
   assert.equal(at("2025-12-31", "other_borrowings"), 3_511 + 20_798 + 8_014);
   assert.equal(at("2025-12-31", "long_term_debt"), 41_675, "long-term debts stay in their own column");
   const bridge = equityBridge(fi)!;
@@ -121,7 +120,6 @@ test("a US filer's bridge is unchanged: a lender's loans payable are not read as
   assert.equal(us.columns.includes("other_borrowings"), false);
   assert.equal(us.not_captured.includes("other_borrowings"), false, "US inputs serialize as before");
   assert.equal("accounting_standard" in us, false);
-  // The same lines on a foreign issuer are borrowings the bridge subtracts.
   const fpi = equityBridge(valuationFinancialInputs({ statementObservations: rows, cutoff: new Date("2026-09-30"), foreignIssuer: true }))!;
   assert.equal(fpi.components.other_borrowings, 6_500 + 4_100 + 500);
 });

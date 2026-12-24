@@ -1,12 +1,5 @@
-/**
- * Sourced cost-of-capital inputs for the valuation: a regression beta computed from stored daily
- * bars against the S&P 500, and a dated implied equity risk premium recorded from its published
- * source. Both are point-in-time: nothing public after the market-data cutoff is used.
- */
-
 import { BETA_BENCHMARK, closeOnSplitBasis, type SplitEvent, type StoredBar } from "@/lib/market-data/price-history";
 
-/** Two years of weekly returns; fewer than a year of them gives no beta. */
 export const BETA_WINDOW_WEEKS = 104;
 export const BETA_MIN_RETURNS = 52;
 const DAY = 86_400_000;
@@ -16,7 +9,6 @@ const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 const historyUrl = (symbol: string) => `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/history/`;
 
-/** Monday (UTC) of the week holding a trading day. */
 export function weekStart(day: string): string {
   const time = Date.parse(`${day}T00:00:00Z`);
   return isoDay(new Date(time - ((new Date(time).getUTCDay() + 6) % 7) * DAY));
@@ -24,7 +16,6 @@ export function weekStart(day: string): string {
 
 type WeekPoint = { close: number; verified: boolean };
 
-/** The last close of each week available by the cutoff, on the cutoff day's split basis. */
 export function weeklyCloses(bars: StoredBar[], splits: SplitEvent[], cutoffAt: Date): Map<string, WeekPoint> {
   const basis = isoDay(cutoffAt);
   const weeks = new Map<string, WeekPoint & { day: string }>();
@@ -40,7 +31,6 @@ export function weeklyCloses(bars: StoredBar[], splits: SplitEvent[], cutoffAt: 
 
 export type BetaEstimate = {
   status: "computed" | "unavailable";
-  /** The adjusted beta CAPM uses; null when unavailable. */
   value: number | null;
   raw_beta?: number;
   adjusted_beta?: number;
@@ -61,12 +51,6 @@ export type BetaEstimate = {
 
 type Series = { bars: StoredBar[]; splits: SplitEvent[] };
 
-/**
- * OLS beta of weekly simple price returns (week-last closes, split-adjusted, dividends excluded) on
- * the S&P 500 over the 104 weeks ending in the cutoff week. Only returns between consecutive weeks
- * that both series traded count. The Blume-adjusted beta (0.67 × raw + 0.33) is the value used.
- * It is verified only when every close in the window was cross-checked.
- */
 export function regressionBeta(input: { symbol: string; stock: Series; benchmark: Series; cutoffAt: Date }): BetaEstimate {
   const base = {
     stock_symbol: input.symbol.toUpperCase(),
@@ -111,11 +95,6 @@ export function regressionBeta(input: { symbol: string; stock: Series; benchmark
   };
 }
 
-/**
- * Damodaran's year-end implied ERP for the S&P 500 (FCFE model), recorded from the published table
- * (update of January 2026, read 2026-10-14). A year-end value counts as public from 15 January of
- * the next year, a conservative date for the early-January update.
- */
 export const IMPLIED_ERP_SOURCE = {
   publisher: "Aswath Damodaran, NYU Stern",
   series: "Implied ERP (FCFE), S&P 500, year-end",
@@ -128,7 +107,6 @@ export const IMPLIED_ERP_YEAR_END: ReadonlyArray<{ year: number; rate: number }>
   { year: 2019, rate: 0.052 }, { year: 2020, rate: 0.0472 }, { year: 2021, rate: 0.0424 }, { year: 2022, rate: 0.0594 },
   { year: 2023, rate: 0.046 }, { year: 2024, rate: 0.0433 }, { year: 2025, rate: 0.0423 },
 ];
-/** An ERP older than this at the cutoff is still used but flagged as stale. */
 const ERP_STALE_DAYS = 400;
 
 export type EquityRiskPremium = {
@@ -140,7 +118,6 @@ export type EquityRiskPremium = {
   verification_status: "cited_reference";
 } & typeof IMPLIED_ERP_SOURCE;
 
-/** The latest recorded implied ERP public by the cutoff; null before the first one. */
 export function equityRiskPremiumAt(cutoffAt: Date): EquityRiskPremium | null {
   const cutoffDay = isoDay(cutoffAt);
   const row = [...IMPLIED_ERP_YEAR_END].sort((a, b) => b.year - a.year).find((entry) => `${entry.year + 1}-01-15` <= cutoffDay);
@@ -158,7 +135,6 @@ export type CostOfCapitalInputs = {
   gaps: string[];
 };
 
-/** Beta, ERP and the CAPM cost of equity they give with the run's risk-free rate, plus a gap per missing or unverified input. */
 export function costOfCapitalInputs(input: { beta: BetaEstimate | null; riskFreeRate: { rate: number; observation_date: string } | null; cutoffAt: Date }): CostOfCapitalInputs {
   const erp = equityRiskPremiumAt(input.cutoffAt);
   const beta = input.beta;

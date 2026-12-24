@@ -1,4 +1,3 @@
-// A conclusion's model-written key_reasons: contract, storage, citation filtering, cleaning, substance and report hash.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SECTION_CONTRACT, WrittenSectionAnswer, ConclusionSectionAnswer, storedSection, type ReportOutline, type ReportSection, type WriterSection } from "../src/lib/research/reporting/contracts";
@@ -22,7 +21,6 @@ test("the conclusion contracts accept key_reasons; the body contract is unchange
   assert.deepEqual(CONCLUSION_CONTRACT.requiredKeys, ["section", "coverage"]);
   assert.deepEqual(CONCLUSION_SECTION_CONTRACT.requiredKeys, ["section"]);
   assert.ok(CONCLUSION_CONTRACT.validate!({ section: written(["conclusion"], { key_reasons: [{ headline: "x" }] }), coverage: [] }).length, "an incomplete reason is rejected");
-  // SECTION_CONTRACT still describes WrittenSectionAnswer, with no key_reasons property.
   assert.deepEqual(SECTION_CONTRACT.schema, contractJsonSchema(z.object({ section: WrittenSectionAnswer }), { target: "draft-7", io: "input" }));
   assert.ok(!JSON.stringify(SECTION_CONTRACT.schema).includes("key_reasons"));
   assert.ok(JSON.stringify(CONCLUSION_CONTRACT.schema).includes("key_reasons"));
@@ -92,7 +90,6 @@ test("checkReportSubstance flags falsifier and scans key_reasons", () => {
   assert.equal(checkReportSubstance([{ ...section, key_reasons: [{ ...reason("ok"), figure: "capital_ratio 16.9%" }] }])[0].issue,
     "The key reason 1 figure uses internal pipeline terms (field name).");
   assert.equal(checkReportSubstance([{ ...section, key_reasons: [] }]).length, 0);
-  // Only conclusions are told to avoid "falsifier", so a body chapter using it is not sent to a paid rewrite.
   const body = { ...written(["valuation"]), tables: [], paragraphs: [{ kind: "fact", text: "The deposit-cost falsifier was 2.5% in 2025.", evidence_ids: ["e1"], artifact_ids: [] }] } as ReportSection;
   assert.equal(checkReportSubstance([body]).length, 0);
   assert.equal(checkReportSubstance([{ ...body, coverage: ["conclusion"] }])[0].issue, "The paragraph 1 uses internal pipeline terms (falsifier).");
@@ -112,7 +109,6 @@ const conclusionSection = (extra: Record<string, unknown> = {}) => ({ ...written
 
 test("createReport: a document without key_reasons hashes as before; evidence cited only by key_reasons joins Sources", () => {
   const plain = createReport(reportInput([conclusionSection()]));
-  // The hash this fixture rendered to before key_reasons existed (computed with the code at commit 43441ae).
   assert.equal(plain.content_hash, "6308b39c23ebdffb29649f38c14b9cf69f6385c02979584491ffe038e245c7d5");
   assert.ok(!plain.markdown.includes("Quote ev-2"));
   assert.ok(!("key_reasons" in plain.sections[0]));

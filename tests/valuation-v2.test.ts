@@ -1,5 +1,3 @@
-// Valuation engine v2: value-driver terminal with fade, PP&E roll-forward, timing, valuation sets, the case x set
-// matrix, reverse valuation, cross-checks, FX/ADS conversion, stress cases and the loss-segment split.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculateValuationSchedule } from "../src/lib/research/valuation/schedules";
@@ -137,7 +135,6 @@ test("a foreign listing needs an FX rate and the depositary ratio; with both, th
   const perAds = calculateValuationSchedule(driverSchedule(scaled, "base", set(), { ...common, bridge: 50 * conversion.fx_rate, shares: 10 / 2 })).value_per_share;
   close(perAds, ordinary * conversion.fx_rate * 2, 1e-9);
   assert.deepEqual(currencyConversion({ statementCurrency: "USD", priceCurrency: "USD", depositaryRatio: null, fx: null }).missing, []);
-  // An ADS needs its ratio even in one currency, and a missing statement currency withholds.
   assert.match(currencyConversion({ statementCurrency: "USD", priceCurrency: "USD", depositaryRatio: null, fx: null, depositaryListing: true }).missing.join(), /depositary ratio/);
   assert.deepEqual(currencyConversion({ statementCurrency: "USD", priceCurrency: "USD", depositaryRatio: 2, fx: null, depositaryListing: true }).missing, []);
   assert.match(currencyConversion({ statementCurrency: null, priceCurrency: "USD", depositaryRatio: null, fx: null }).missing.join(), /statement currency/);

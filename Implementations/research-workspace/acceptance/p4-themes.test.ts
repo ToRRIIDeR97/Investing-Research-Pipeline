@@ -1,4 +1,3 @@
-// T-1 to T-6: theme research's pure parts: request, source agreement, ticker validation, exclusions, scorecard, ranking.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ThemeRequest, countAgreement, excludeCandidates, rankCandidates, scorecardRow, validateTickers } from "../../../src/lib/research/themes";

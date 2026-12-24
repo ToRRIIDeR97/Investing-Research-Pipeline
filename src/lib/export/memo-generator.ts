@@ -3,15 +3,6 @@ import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 import { createHash } from "crypto";
 
-// ============================================================
-// Memo Generator — §5.9, §10
-// Generates Markdown memos from accepted database records.
-// Markdown is a rendering target, not the source of truth.
-// ============================================================
-
-/**
- * Generate a research memo from accepted database records.
- */
 export async function generateMemo(params: {
   runId: string;
   assetId: string;
@@ -19,29 +10,24 @@ export async function generateMemo(params: {
 }): Promise<{ exportId: string; storagePath: string; contentHash: string }> {
   const sql = pipelineSql();
 
-  // Gather all accepted research data
   const [asset] = await sql`SELECT * FROM assets WHERE id = ${params.assetId}`;
   const [run] = await sql`SELECT * FROM research_runs WHERE id = ${params.runId}`;
 
-  // Thesis
   const theses = await sql`
     SELECT * FROM theses
     WHERE research_run_id = ${params.runId} AND status != 'rejected'
     ORDER BY created_at DESC LIMIT 1
   `;
 
-  // Thesis drivers
   const drivers = theses.length > 0
     ? await sql`SELECT * FROM thesis_drivers WHERE thesis_id = ${theses[0].id}`
     : [];
 
-  // Risks
   const risks = await sql`
     SELECT * FROM risks WHERE research_run_id = ${params.runId}
     ORDER BY severity DESC
   `;
 
-  // Valuation signals
   const signals = await sql`
     SELECT vs.*, vm.name as method_name
     FROM valuation_signals vs
@@ -50,7 +36,6 @@ export async function generateMemo(params: {
     ORDER BY vs.lens_family, vs.signal_name
   `;
 
-  // Key evidence claims (facts only)
   const facts = await sql`
     SELECT * FROM evidence_claims
     WHERE research_run_id = ${params.runId}
@@ -60,27 +45,23 @@ export async function generateMemo(params: {
     LIMIT 20
   `;
 
-  // Review decision
   const reviews = await sql`
     SELECT * FROM review_decisions
     WHERE research_run_id = ${params.runId}
     ORDER BY reviewed_at DESC LIMIT 1
   `;
 
-  // Source gaps
   const gaps = await sql`
     SELECT * FROM source_gaps
     WHERE research_run_id = ${params.runId} AND status = 'open'
     ORDER BY severity DESC
   `;
 
-  // Build the memo
   const thesis = theses[0];
   const review = reviews[0];
 
   const sections: string[] = [];
 
-  // Header
   sections.push(`# Research Memo: ${asset.canonical_name}`);
   sections.push("");
   sections.push(`**Asset**: ${asset.canonical_name} (${asset.slug})`);
@@ -90,7 +71,6 @@ export async function generateMemo(params: {
   sections.push(`**Generated**: ${new Date().toISOString()}`);
   sections.push("");
 
-  // Thesis
   sections.push(`## Thesis`);
   sections.push("");
   if (thesis) {
@@ -105,7 +85,6 @@ export async function generateMemo(params: {
       sections.push("");
     }
 
-    // Drivers
     if (drivers.length > 0) {
       sections.push(`### Key Drivers`);
       sections.push("");
@@ -121,7 +100,6 @@ export async function generateMemo(params: {
     sections.push("");
   }
 
-  // Valuation Signals
   sections.push(`## Valuation Signals`);
   sections.push("");
   if (signals.length > 0) {
@@ -139,7 +117,6 @@ export async function generateMemo(params: {
     sections.push("");
   }
 
-  // Key Evidence
   sections.push(`## Key Evidence (Facts)`);
   sections.push("");
   if (facts.length > 0) {
@@ -152,7 +129,6 @@ export async function generateMemo(params: {
     sections.push("");
   }
 
-  // Risks
   sections.push(`## Risks`);
   sections.push("");
   if (risks.length > 0) {
@@ -169,7 +145,6 @@ export async function generateMemo(params: {
     sections.push("");
   }
 
-  // Source Gaps
   if (gaps.length > 0) {
     sections.push(`## Open Source Gaps`);
     sections.push("");
@@ -179,7 +154,6 @@ export async function generateMemo(params: {
     sections.push("");
   }
 
-  // Review Decision
   sections.push(`## Review Decision`);
   sections.push("");
   if (review) {
@@ -197,21 +171,18 @@ export async function generateMemo(params: {
   }
   sections.push("");
 
-  // Footer
   sections.push("---");
   sections.push("*Generated from database records by Pragma Research*");
 
   const content = sections.join("\n");
   const contentHash = createHash("sha256").update(content).digest("hex");
 
-  // Write to storage
   const exportDir = join(process.cwd(), "storage", "exports");
   await mkdir(exportDir, { recursive: true });
   const fileName = `${asset.slug}_${run.run_type}_${Date.now()}.md`;
   const storagePath = `storage/exports/${fileName}`;
   await writeFile(join(process.cwd(), storagePath), content, "utf-8");
 
-  // Create exports record
   const rows = await sql`
     INSERT INTO exports (
       asset_id, research_run_id, export_type,

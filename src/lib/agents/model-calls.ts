@@ -110,7 +110,6 @@ async function checkBudget(
   return { exceeded: false };
 }
 
-/** The run or another budget scope has no room for the next model attempt. */
 export class ModelBudgetExhausted extends Error {}
 
 export async function assertModelBudgetAvailable(input: BudgetReservationInput): Promise<void> {
@@ -122,14 +121,11 @@ export async function assertModelBudgetAvailable(input: BudgetReservationInput):
       modelProvider: "budget-preflight", modelName: "pending", status: "preflight", ...input, costUsd: input.reserveUsd,
     });
     if (result.exceeded) throw new ModelBudgetExhausted(result.reason || "Model budget exhausted");
-    // A narrow column, so reserving never rewrites the task's (often MB-sized) input_json.
     if (input.taskId) await tx`UPDATE research_tasks SET budget_reservation_usd = ${input.reserveUsd} WHERE id = ${input.taskId}`;
   });
 }
 
-/** PostgreSQL rejects NUL in text and jsonb; provider error bodies and excerpts can carry it. */
 function withoutNul<T>(value: T): T {
-  // Drops each escaped NUL, but not an escaped backslash followed by the text "u0000".
   return JSON.parse(JSON.stringify(value ?? {}).replace(/(?<!\\)((?:\\\\)*)\\u0000/g, "$1"));
 }
 
@@ -148,7 +144,6 @@ export async function recordModelCall(input: RecordModelCallInput): Promise<stri
   };
 
   const write = (requestJson: Record<string, unknown>, responseJson: Record<string, unknown>, message?: string) => sql.begin(async (tx) => {
-    // Actual spend must be recorded even if the provider exceeded the estimate.
     if (input.researchRunId) await tx`SELECT id FROM research_runs WHERE id = ${input.researchRunId} FOR UPDATE`;
     if (input.taskId) await tx`UPDATE research_tasks SET budget_reservation_usd = NULL WHERE id = ${input.taskId}`;
     const rows = await tx`
@@ -215,7 +210,6 @@ export async function recordModelCall(input: RecordModelCallInput): Promise<stri
   try {
     return await write(withoutNul(requestMetadata), withoutNul(input.responseMetadata || {}), errorMessage);
   } catch (error) {
-    // The spend must reach the ledger even when the call's metadata cannot be stored.
     const reason = (error instanceof Error ? error.message : String(error)).slice(0, 500);
     return await write({ metadata_dropped: true }, { metadata_dropped: reason }, errorMessage?.slice(0, 2_000));
   }

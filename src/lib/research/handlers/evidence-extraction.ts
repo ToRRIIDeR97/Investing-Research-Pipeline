@@ -36,26 +36,14 @@ const SOURCE_READER_OUTPUT_KEYS = [
 
 const NO_META_CLAIMS = "Every evidence claim states a fact about the company or its environment. Never write a claim about the supplied chunk or passage itself, or about information it lacks; record missing information in source_gaps instead.";
 
-/** What differs between batches; the asset context before them is shared and cached. */
 const BATCH_KEYS = ["batch", "source_corpus"];
 
-/** Contradictions become `contradicts` edges between the two named claims once both are stored. */
 const CONTRADICTION_SHAPE = "Each contradictions entry is {claim_texts: [two claim_text values copied exactly from your evidence_claims], description, confidence from 0 to 1}. List only conflicts between claims you return.";
 
-/**
- * A founder claim must affirm something: claims that only report the founder as missing, or that
- * describe the supplied excerpt, do not count.
- */
-/** The founder check's error; a retry on it alone reruns only the founder pass (see advanceStage). */
 export const FOUNDER_GAP_ERROR = "No accepted claim affirms the founder or company origin (absence statements and claims about the supplied excerpt do not count)";
 export const FOUNDER_TERMS = /founder|founded|founding|co-?founded|started by|origin|motivat|professor|mission|lab to the market/i;
 export const ABSENCE_STATEMENT = /\b(?:does|do|did)\s+not\b|\bdoesn['’]t\b|\bcannot\b|\bnot\s+(?:name|named|identif\w*|state[ds]?|disclos\w*|mention\w*|provide[ds]?|support\w*|present|available|known)\b|\bno\s+(?:founder|founding|information|evidence|mention|narrative)\b|\b(?:is|are|remains?)\s+(?:unknown|unclear|absent|missing)\b/i;
 
-/**
- * How many claims evidence extraction aims for. `target` grows with the number of documents
- * (base + per source, capped at 160) and, when `passageCount` is given, with what is read: one claim per passage, capped
- * at 600. RESEARCH_EVIDENCE_TARGET_MAX replaces both caps. `floor` is the minimum the deterministic fallback tops up to.
- */
 export function evidenceTargets(runType: string, sourceCount: number, env: Record<string, string | undefined> = process.env, passageCount = 0) {
   const deep = runType === "deep_dive" || runType === "full_initiation_report";
   const base = Number(env.RESEARCH_EVIDENCE_TARGET_BASE || (deep ? 40 : 20));
@@ -87,10 +75,6 @@ const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<s
   ],
 });
 
-/**
- * The run's headline KPIs: its composed archetypes plus those the asset's stored sector, industry and SEC SIC code
- * map to (`kpiArchetypes`). The archetype composition itself is not changed.
- */
 export async function runHeadlineKpis(sql: ReturnType<typeof postgres>, ctx: ResearchRunContext): Promise<string[]> {
   const [row] = await sql`
     SELECT a.sector, a.industry, a.asset_kind AS "assetKind",
@@ -107,16 +91,10 @@ export async function runHeadlineKpis(sql: ReturnType<typeof postgres>, ctx: Res
   return headlineKpis(kpiArchetypes(ctx.archetypeKeys || [], row || {}));
 }
 
-/** Gap retries go only to batches that returned under half their claim target. */
 export function gapRetryBatchIndexes(acceptedPerBatch: number[], batchTarget: number): number[] {
   return acceptedPerBatch.flatMap((accepted, index) => accepted < batchTarget / 2 ? [index] : []);
 }
 
-/**
- * No passage answers either founder need: ask the collector for founder history before any source-reader
- * call, one search per round, and wait while a round is queued. Once the rounds are used up, fail with the
- * founder need's gap instead of spending every batch on a run that cannot pass the founder check.
- */
 async function requestFounderSources(sql: ReturnType<typeof postgres>, ctx: ResearchRunContext, sourceIds: string[]): Promise<never> {
   const stageKey = "evidence_extraction";
   const rounds = (await getStageSourceRequests(sql, ctx.runId, stageKey))?.rounds || [];
@@ -135,10 +113,6 @@ async function requestFounderSources(sql: ReturnType<typeof postgres>, ctx: Rese
   throw new Error(`Evidence extraction has no ${FOUNDER_ORIGIN_NEED.key} passage after ${rounds.length} collector rounds (${gap.reason}): ${gap.detail}`);
 }
 
-/**
- * Read only documents fetched for a specialist's request. The completed extraction stage is not
- * replayed, so earlier evidence and its downstream analyses stay intact.
- */
 export async function extractEvidenceForSources(sql: ReturnType<typeof postgres>, ctx: ResearchRunContext, sourceIds: string[]) {
   if (!sourceIds.length) return 0;
   const v2Ctx = v2RunContext(ctx);
@@ -161,7 +135,6 @@ export async function extractEvidenceForSources(sql: ReturnType<typeof postgres>
     maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
     maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
   });
-  // Batches are independent; outputs stay index-aligned with batches for the merge.
   const outputs = await mapWithConcurrency(batches, batch => callResearchAgent<Record<string, unknown>>({
     sql, ctx, stageKey: "evidence_extraction",
     taskKey: `source-reader:requested:${batch.id}:${sourceReaderBatchFingerprint(batch)}`,
@@ -176,7 +149,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
   stageKey: "evidence_extraction",
   async execute(ctx: ResearchRunContext): Promise<Record<string, unknown>> {
     const sql = pipelineSql();
-    // 1. Build RunContext
     const v2Ctx = {
       runId: ctx.runId,
       runType: ctx.runType,
@@ -192,9 +164,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       pipelineVersion: CURRENT_PIPELINE_VERSION,
     };
 
-    // 2. Fetch Stored Sources for this run from DB
-    // One row per document; its passages come from the research memory. A document another run stored first
-    // keeps that run's metadata, so the role is read from this run's link when it carries one.
     const sourceRows = await sql`
       SELECT DISTINCT ON (sd.id) sd.id as "sourceId", dp.id as "parseId", dc.id as "chunkId",
              sd.source_type as "sourceType", sd.title, sd.publisher, sd.url,
@@ -246,13 +215,12 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       sourceId: String(row.sourceId),
       parseId: String(row.parseId),
       chunkId: String(row.chunkId),
-      content: "", // Content not needed for buildSourcePacket mapping
+      content: "",
       title: String(row.title),
       sourceType: String(row.sourceType),
       metadata: (row.metadata as Record<string, any>) || {},
     }));
 
-    // 3. Build Source Packet (chunks)
     const kpis = await runHeadlineKpis(sql, ctx);
     const questions = planQuestions(ctx.researchFraming);
     const { chunks: sourcePacket, coverage, recentIds, thorough } = await buildSourcePacket(sql, v2Ctx, sources, { kpis, questions, cutoff: ctx.cutoffAt, readCore: true });
@@ -275,7 +243,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     const batchTarget = Math.max(5, Math.ceil(evidenceTarget / batches.length) + 1);
     const promptFactory = (target: number) => sourceReaderPrompt(target, kpis);
 
-    // Batches are independent; outputs stay index-aligned with batches for the merge.
     const outputs = await mapWithConcurrency(batches, batch => {
       const fingerprint = sourceReaderBatchFingerprint(batch);
       const taskKey = `source-reader:batch:${batch.id}:${fingerprint}`;
@@ -295,14 +262,12 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     let evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
 
     const usableClaims = (out: any) => Array.isArray(out?.evidence_claims) ? out.evidence_claims : [];
-    // The founder pass is skipped only when a claim already affirms the founder or origin.
     const hasFounderOriginClaim = (out: any) => usableClaims(out).some((claim: any) => {
       const text = String(claim?.claim_text || "");
       return FOUNDER_TERMS.test(text) && !ABSENCE_STATEMENT.test(text) && !SOURCE_META_CLAIM.test(text);
     });
 
     if (usableClaims(evidenceOutput).length < evidenceTarget) {
-      // One retry per batch that came back well short, run with the same concurrency as the batches.
       const acceptedPerBatch = batches.map((batch, index) => mergeSourceReaderOutputs([outputs[index]], [batch]).evidence_claims.length);
       const retryBatches = gapRetryBatchIndexes(acceptedPerBatch, batchTarget).map((index) => batches[index]);
       const gapOutputs = await mapWithConcurrency(retryBatches, (batch) => callResearchAgent<Record<string, unknown>>({
@@ -316,7 +281,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
     }
 
-    // A plan question still short of facts gets one wider search and one more reader call on passages not read yet.
     const searchedAgain = new Set<string>();
     if (thorough) {
       const counts = claimsPerQuestion(evidenceOutput.evidence_claims, questions);
@@ -337,7 +301,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
         promptFactory: promptFactory(batch.chunks.length + 1), perCallKeys: BATCH_KEYS,
       }));
       if (answers.length) {
-        // First, so the evidence cap never drops the facts this search went looking for.
         outputs.unshift(...answers);
         batches.unshift(...followUps.map((item) => item.batch));
         evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
@@ -348,8 +311,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
 
     let founderPassTaskKey: string | undefined;
     if (!hasFounderOriginClaim(evidenceOutput)) {
-      // Only passages that answered a founder need (founder-history documents first, then filings and
-      // investor material); never a founder document's opening pages.
       const founderChunks = FOUNDER_NEED_KEYS.flatMap((key) => (sourcePacket as any[]).filter((chunk) => chunk.need === key));
       if (founderChunks.length > 0) {
         const [founderBatch] = createSourceReaderBatches(founderChunks, {
@@ -391,21 +352,17 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
             ],
           }),
         });
-        // First, so the evidence cap in persistEvidence never drops the claims the founder check needs.
         outputs.unshift(founderOutput);
         batches.unshift(roleBatch);
         evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
       }
     }
 
-    // Question tags come from a model: keep only the plan's own ids before they are stored.
     for (const claim of usableClaims(evidenceOutput)) claim.question_ids = cleanQuestionIds(claim.question_ids, questions);
-    // The cap leaves room for the founder pass and question searches, which are merged first, and each batch's rounding.
     let persistedEvidenceCount = await persistEvidence(sql, v2Ctx, sources, evidenceOutput,
       evidenceTarget + Math.max(10, batches.length) + searchedAgain.size * batchLimits.maxChunks);
 
     if (persistedEvidenceCount < evidenceFloor) {
-      // Fallback: inventory claims top up to the floor only, never to the scaled target.
       const fallbackEvidence = deterministicEvidenceFallback(v2Ctx, sources, {}, evidenceFloor - persistedEvidenceCount);
       persistedEvidenceCount += await persistEvidence(sql, v2Ctx, sources, fallbackEvidence);
       if (persistedEvidenceCount >= evidenceFloor) {
@@ -417,7 +374,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     }
 
     await reconcileSourceGaps(sql, v2Ctx, evidenceOutput, "system:source-reader");
-    // Coverage is a report on the run; a failed write never fails the stage.
     await recordSourceCoverage(sql, ctx.runId, coverage, thorough ? questions : [], searchedAgain)
       .catch((error) => console.warn(`source_coverage write failed for run ${ctx.runId}:`, error));
 
@@ -437,7 +393,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     if (Number(rows[0].cnt) === 0) {
       errors.push("No evidence claims extracted for this run");
     }
-    // System inventory and metric claims name document types, not founders.
     const founderClaims = await sql`
       SELECT ec.claim_text
       FROM evidence_claims ec
@@ -452,7 +407,6 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
     if (Number(founderRows[0]?.cnt || 0) === 0) {
       errors.push(FOUNDER_GAP_ERROR);
     }
-    // The orchestrator narrows a founder-gap retry to this attempt's founder pass only.
     const result: ValidationResult = makeValidationResult(errors);
     if (typeof output?.founderPassTaskKey === "string") result.founderPassTaskKey = output.founderPassTaskKey;
     return result;

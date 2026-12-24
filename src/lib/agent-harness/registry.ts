@@ -144,8 +144,6 @@ const valuationMethodProposal = {
   },
 };
 
-// No per-batch minimum: a batch without usable facts returns source_gaps instead of invented claims.
-// evidence_extraction enforces the run-wide claim target with gap retries.
 const evidenceClaimArray = {
   type: "array",
   items: {
@@ -762,17 +760,11 @@ export function resolveAgentModel(agentName: ResearchAgentName, modelOverride?: 
   return normalizeModelEnvValue(configured);
 }
 
-/** Call-site model tiers. Phase-tagged calls pass one to callResearchAgent; other values (embedding, specialist) use agent models. */
 export const MODEL_TIERS = ["premium", "mid", "cheap"] as const;
 export type ModelTier = (typeof MODEL_TIERS)[number];
 const isModelTier = (value: unknown): value is ModelTier => (MODEL_TIERS as readonly string[]).includes(String(value));
 const envKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
-/**
- * Stages split out of another stage read the original stage's RESEARCH_STAGE_* settings when their own are unset:
- * report_draft's writers ran in ai_reviewer until the report got its own stage.
- */
 const STAGE_SETTING_FALLBACKS: Record<string, string> = { report_draft: "ai_reviewer" };
-/** The stage whose RESEARCH_STAGE_<KEY>_<suffix> applies: the stage itself, else the stage it was split from. */
 function stageSettingKey(stageKey: string | null | undefined, suffix: "MODEL" | "EFFORT"): string | undefined {
   if (!stageKey) return undefined;
   for (const key of [stageKey, STAGE_SETTING_FALLBACKS[stageKey]]) {
@@ -781,23 +773,10 @@ function stageSettingKey(stageKey: string | null | undefined, suffix: "MODEL" | 
   return undefined;
 }
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-/** Default effort per tier; Claude Opus 5.5 and Haiku 5.5 otherwise default to medium. */
 export const TIER_EFFORT: Record<ModelTier, (typeof EFFORTS)[number]> = { premium: "high", mid: "medium", cheap: "low" };
 
 export type TaskModelSource = "override" | "stage" | "tier" | "all_agents" | "agent" | "default";
 
-/**
- * The model for one task, first match wins:
- * 1. modelOverride (a caller's explicit choice);
- * 2. RESEARCH_STAGE_<STAGE_KEY>_MODEL (report_draft falls back to ai_reviewer's);
- * 3. RESEARCH_<TIER>_MODEL (premium, mid or cheap);
- * 4. RESEARCH_ALL_AGENTS_MODEL;
- * 5. RESEARCH_<AGENT>_MODEL, then the agent config's own env var;
- * 6. the agent's default model.
- * A stage model falls back only to RESEARCH_STAGE_<KEY>_FALLBACK_MODEL and a tier model only to
- * RESEARCH_<TIER>_FALLBACK_MODEL (none when unset): a stage pinned to one model never inherits its tier's fallback.
- * Otherwise the agent's own fallback rules apply (fallbackModel undefined).
- */
 export function resolveTaskModel(input: { agentName: ResearchAgentName; tier?: string | null; stageKey?: string | null; modelOverride?: string | null }):
   { model: string; source: TaskModelSource; fallbackModel?: string | null } {
   const stageKey = stageSettingKey(input.stageKey, "MODEL");
@@ -816,11 +795,6 @@ export function resolveTaskModel(input: { agentName: ResearchAgentName; tier?: s
   return { model: resolveAgentModel(input.agentName), source };
 }
 
-/**
- * Reasoning effort for one task, first match wins: RESEARCH_STAGE_<STAGE_KEY>_EFFORT, the stage's code default
- * (`stageDefault`), RESEARCH_<TIER>_EFFORT, RESEARCH_EFFORT, then the tier default (premium high, mid medium, cheap
- * low). "default" (or "none") at any level sends no effort, leaving the model's own default. Untiered calls send none unless RESEARCH_EFFORT is set.
- */
 export function resolveTaskEffort(input: { tier?: string | null; stageKey?: string | null; stageDefault?: string | null }): (typeof EFFORTS)[number] | undefined {
   const values = [
     ((key) => key ? process.env[`RESEARCH_STAGE_${envKey(key)}_EFFORT`] : undefined)(stageSettingKey(input.stageKey, "EFFORT")),
@@ -837,11 +811,6 @@ export function resolveTaskEffort(input: { tier?: string | null; stageKey?: stri
   return isModelTier(input.tier) ? TIER_EFFORT[input.tier] : undefined;
 }
 
-/**
- * The environment variables that supplied a task's model and effort, for the record (effective_config, call logs):
- * which RESEARCH_STAGE_* applied after the stage fallback, or the tier, all-agents or agent variable. Null when the
- * value is a built-in default. Mirrors resolveTaskModel and resolveTaskEffort without changing what they return.
- */
 export function taskSettingVariables(input: { agentName: ResearchAgentName; tier?: string | null; stageKey?: string | null }):
   { model: string | null; effort: string | null } {
   const set = (name: string | undefined) => (name && process.env[name] ? name : undefined);

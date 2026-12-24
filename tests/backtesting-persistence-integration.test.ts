@@ -14,8 +14,6 @@ describe("SOFI framework backtest persistence", { skip: !runIntegration }, () =>
   it("persists 10+ indicators, 50 completed combinations, artifacts, and a passing review gate", async () => {
     const sql = postgres(process.env.DATABASE_URL!);
     const runId = crypto.randomUUID();
-    // The test brings its own SoFi-like asset (financials profile, SOFI listing) and removes it afterwards, so it
-    // needs no seeded SoFi and never touches a real one. The slug is unique; tests that insert 'sofi' still can.
     const assetId = crypto.randomUUID();
     const instrumentId = crypto.randomUUID();
     const priorTestMode = process.env.RESEARCH_TEST_MODE;

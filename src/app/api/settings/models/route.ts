@@ -1,16 +1,6 @@
 import { NextRequest } from "next/server";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 
-/**
- * GET /api/settings/models — the Settings page's provider and model choices (secrets as set/last-4 only), plus the
- * values the server started with from its env files, so the page can show what applies when a field is left empty.
- * PUT { set: {KEY: value}, clear: [KEY] } — validates, writes .env.settings.local, applies to this server process.
- * The research worker picks the file up before its next job.
- */
-/**
- * What each `latest:<family>` alias in use resolves to with the provider in effect, e.g.
- * { "latest:haiku": { model: "claude-haiku-5-5" } }. Uses the worker's one-hour model-list cache; never throws.
- */
 async function latestModels(): Promise<Record<string, { model: string | null; error?: string }>> {
   const m = await import("@/lib/settings/model-settings");
   const { isLatestAlias } = await import("@/lib/agent-harness/model-family");

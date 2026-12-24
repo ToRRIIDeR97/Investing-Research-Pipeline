@@ -1,4 +1,3 @@
-// Fixtures for the research-memory acceptance tests.
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -8,7 +7,6 @@ import { STAGE_CONFIGS } from "../../../src/lib/workflow/stages";
 export const skipDb = process.env.RUN_DB_INTEGRATION !== "1";
 
 export function loadEnv() {
-  // Tests pass explicit embedding and OCR providers; never reach a configured paid endpoint.
   delete process.env.RESEARCH_EMBEDDING_PROVIDER;
   delete process.env.RESEARCH_OCR_URL;
   if (process.env.DATABASE_URL || !existsSync(".env.local")) return;
@@ -20,7 +18,6 @@ export function loadEnv() {
   }
 }
 
-/** The memory module is new; load it lazily so a missing module fails each test with a clear message. */
 export function loadMemory(): any {
   try {
     return require(resolve(__dirname, "../../../src/lib/research/memory"));
@@ -32,7 +29,6 @@ export function loadMemory(): any {
 const filler = (n: number) => Array.from({ length: n }, (_, i) =>
   `<p>Prospectus summary paragraph ${i}. The offering, the selling stockholders, the use of proceeds and the dividend policy are described in later sections of this prospectus.</p>`).join("\n");
 
-/** A MercadoLibre-style final prospectus: cover, contents, then the founding story past the first 9,000 characters. */
 export function prospectusHtml(nonce: string = randomUUID()) {
   return `<html><head><title>d424b1.htm</title><style>.cover { font-size: 12pt }</style></head><body>
 <div style="display:none"><ix:header><ix:hidden>dei:EntityRegistrantName MercadoLibre hidden ${nonce}</ix:hidden></ix:header></div>
@@ -79,12 +75,10 @@ export async function createRun(sql: postgres.Sql): Promise<Ctx> {
   return ctx;
 }
 
-/** The corpus RunContext used by storeDiscoveredSources and persistEvidence. */
 export const corpusCtx = (ctx: Ctx) => ({ runId: ctx.runId, runType: "deep_dive", assetId: ctx.assetId, assetName: ctx.assetName,
   assetSlug: ctx.assetSlug, symbol: ctx.symbol, profileId: "", profileKey: "", requiredModules: [], requiredLenses: [],
   marketDataCutoffAt: null, pipelineVersion: 3 });
 
-/** The stage ResearchRunContext the handlers receive. */
 export const stageCtx = (ctx: Ctx) => ({ ...ctx, runType: "deep_dive", pipelineVersion: 3, marketDataCutoffAt: null,
   profileId: null, profileKey: null, researchQuestion: "Evaluate the company.", budgetLimitUsd: 10, budgetSpentUsd: 0,
   budgetRemainingUsd: 10, testMode: true, syntheticFixtureId: null, composedProfile: null, archetypeKeys: [], overlayKeys: [],
@@ -128,7 +122,6 @@ export async function cleanup(sql: postgres.Sql, runIds: string[], assetIds: str
   await sql`DELETE FROM assets WHERE id = ANY(${assetIds}::uuid[])`.catch(() => undefined);
 }
 
-/** A minimal PDF: one page per entry; an empty string makes an image-only page with no text layer. */
 export function pdfWithPages(pages: string[]): Uint8Array {
   const stream = (s: string) => `<< /Length ${Buffer.byteLength(s)} >>\nstream\n${s}\nendstream`;
   const pageIds = pages.map((_, i) => 4 + i * 2);

@@ -5,7 +5,6 @@ export function resolveTable(table: ReportSection["tables"][number], artifacts: 
   const artifact = artifacts.find(a => a.id === table.artifact_id);
   if (!artifact) throw new Error(`Unknown table artifact ${table.artifact_id}`);
   let value: any = artifact.content_json;
-  // Paths start inside content_json; writers sometimes name the field itself, which is the same place.
   const path = table.path?.replace(/^content_json(?:\.|$)/, "");
   for (const part of path ? path.split(".") : []) {
     if (["__proto__", "constructor", "prototype"].includes(part) || value == null || !Object.hasOwn(value, part)) {
@@ -16,7 +15,6 @@ export function resolveTable(table: ReportSection["tables"][number], artifacts: 
   return value;
 }
 
-/** Most rows a report table may print; a longer series belongs in Financials or a chart. */
 export const MAX_TABLE_ROWS = 60;
 
 export type TableCell = string | number | boolean | null;
@@ -25,19 +23,13 @@ export interface FlatTable { rows: Record<string, TableCell>[]; notes: string[] 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const isCell = (value: unknown): value is TableCell => value === null || ["string", "number", "boolean"].includes(typeof value);
 
-/** A computed valuation schedule (calculateValuationSchedule): yearly rows plus its totals. */
 const isSchedule = (value: unknown): value is { years: unknown[] } & Record<string, unknown> =>
   isRecord(value) && Array.isArray(value.years) && typeof value.value_per_share === "number";
 
-/** A list of plain values (claim IDs, mitigants) prints as one cell. */
 const isCellList = (value: unknown): value is TableCell[] => Array.isArray(value) && value.every(isCell);
 const cellOf = (value: unknown): TableCell | undefined =>
   value === undefined ? null : isCell(value) ? value : isCellList(value) ? value.map((item) => String(item)).join("; ") : undefined;
 
-/**
- * A record with values one level deep at most, as flat columns ("build.capital_expenditures"); a list of plain
- * values is one joined cell. Anything deeper is rejected.
- */
 function flatRow(row: Record<string, unknown>): Record<string, TableCell> | null {
   const flat: Record<string, TableCell> = {};
   for (const [key, value] of Object.entries(row)) {
@@ -53,11 +45,9 @@ function flatRow(row: Record<string, unknown>): Record<string, TableCell> | null
   return flat;
 }
 
-/** A record keyed by fiscal year whose values are records (scenario statements by year). */
 const isYearKeyed = (value: unknown): value is Record<string, Record<string, unknown>> =>
   isRecord(value) && Object.keys(value).length > 0 && Object.entries(value).every(([key, row]) => /^\d{4}$/.test(key) && isRecord(row));
 
-/** A table value as flat rows, or null when it nests too deep. Columnar tables, schedules and year-keyed records are reshaped first. */
 function rowsOf(value: unknown): FlatTable | null {
   const notes: string[] = [];
   const columnar = value as { columns?: unknown; rows?: unknown };
@@ -77,19 +67,12 @@ function rowsOf(value: unknown): FlatTable | null {
   return flat.some(row => row === null) ? null : { rows: flat as Record<string, TableCell>[], notes: notes.filter(Boolean) };
 }
 
-/** A path that would render, at most MAX_TABLE_ROWS long. */
 const renders = (value: unknown) => {
   const shaped = rowsOf(value);
   return Boolean(shaped && shaped.rows.length && shaped.rows.length <= MAX_TABLE_ROWS);
 };
-/** A multi-row table: a list of records or a year-keyed record. A lone record renders too but is a weaker suggestion. */
 const isTableLike = (value: unknown) => (Array.isArray(value) && value.length > 0 && value.every(isRecord)) || isYearKeyed(value);
 
-/**
- * The nearest path under a too-deep value that does render, so the suggestion always works when followed:
- * a schedule for a list of schedules or driver inputs (method_inputs -> method_schedules.N), a list of records or
- * year-keyed record under a record, or, for a list of rows, the first row's own table (scenarios.0.yearly_drivers).
- */
 function renderableChild(value: unknown, content: unknown, path: string): string | null {
   const join = (...parts: string[]) => parts.filter(Boolean).join(".");
   const inputs = path.match(/(?:^|\.)method_inputs(?:\.(\d+))?$/);
@@ -105,8 +88,6 @@ function renderableChild(value: unknown, content: unknown, path: string): string
     for (const [key, child] of Object.entries(first ?? {})) if (isTableLike(child) && renders(child)) return join(path, String(value.indexOf(first)), key);
     return null;
   }
-  // Breadth first through records, never into a list's items: tables first, a list of schedules as its first
-  // schedule, then a lone record.
   const queue: [string, unknown][] = [[path, value]];
   let single: string | null = null;
   while (queue.length) {
@@ -122,12 +103,6 @@ function renderableChild(value: unknown, content: unknown, path: string): string
   return single;
 }
 
-/**
- * The rows a report table prints, or an error the section writer can act on. A table is a { columns, rows } table,
- * a valuation schedule (its years, with the totals as a note), a record keyed by fiscal year, an array of records
- * whose values are at most one level deep, or a single such record. Anything deeper names the nearest path that
- * renders, and a table longer than MAX_TABLE_ROWS is rejected.
- */
 export function flatTable(table: ReportSection["tables"][number], artifacts: ReportArtifact[]): FlatTable {
   const value = resolveTable(table, artifacts);
   const where = `Table "${table.title}" (${table.artifact_id} ${table.path || "root"})`;

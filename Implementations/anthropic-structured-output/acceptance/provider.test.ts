@@ -1,4 +1,3 @@
-// AC-1, AC-2, AC-3, AC-4 and AC-6 through provider.stream with a stubbed fetch.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod/v4";
@@ -11,7 +10,6 @@ import {
 
 const ok = () => ({ text: anthropicSse('{"ok":true}') });
 
-/** Raw request bodies for the same request with and without outputSchema, in that order. */
 async function bodiesWithAndWithout(provider: { stream: (request: any, signal: AbortSignal) => AsyncIterable<any> }, schema: Record<string, unknown>, fields: Record<string, unknown> = {}) {
   return withFetch((call) => ({ text: call.url.endsWith("/messages") ? anthropicSse('{"ok":true}') : openAiSse('{"ok":true}') }), async (calls) => {
     await collect(provider.stream(modelRequest({ ...fields, outputSchema: schema }), signal()));
@@ -92,12 +90,10 @@ test("AC-4: a schema rejection is retried once without output_config and the sch
       assert.equal(textOf(outcome as any[]), '{"ok":true}');
       assert.ok((outcome as any[]).some((event) => event.type === "response.completed"));
 
-      // A later request with the same schema, from a new provider instance, sends no output_config.
       await collect(getProvider("anthropic-direct").stream(modelRequest({ outputSchema: structuredClone(rejected) }), signal()));
       assert.equal(calls.length, 3);
       assert.equal("output_config" in calls[2].body, false, "the rejected schema is remembered");
 
-      // Other schemas are unaffected.
       await collect(getProvider("anthropic-direct").stream(modelRequest({ outputSchema: smallSchema("ac4_other") }), signal()));
       assert.ok(calls[3].body.output_config, "a different schema still sends output_config");
     });

@@ -1,7 +1,3 @@
-/**
- * PragValue engine router and engines A–G (+B2), ported from pulsevalue.py `_route_engine` and `_run_engine_*`.
- * See model.ts for the data shape and the known differences from Pragma.
- */
 import {
   annualSeries, clamp, currentFfoProxy, estimateBaseCagr, pyRound, rdCapRate, safeFloat, weightedEbit,
   type Engine, type EngineResult, type PragmaData,
@@ -9,7 +5,6 @@ import {
 
 const or = (v: number | null, d: number) => (v ? v : d);
 
-/** _route_engine */
 export function routeEngine(sector: string, industry: string, ebitTtm: number | null, revenueTtm: number | null, companyName: string | null = null): Engine {
   const ind = (industry || "").toLowerCase(), sec = (sector || "").toLowerCase(), company = (companyName || "").toLowerCase();
   const isFinancialSector = sec === "financial services" || sec === "financials";
@@ -62,7 +57,6 @@ export function engineA(data: PragmaData, sector: string, industry: string): Eng
   const years = adj.filter((e) => e !== null).length;
   if (years < 3) { dq = "Low"; flags.push("Fewer than 3 years of EBIT history"); }
   if (cap > 0 && rd.every((r) => r === null || r === 0)) {
-    // Pragma: `min(dq, "Medium") if dq == "High"` compares strings, so "High" stays "High". Kept for parity.
     flags.push("R&D spend unavailable — no capitalisation applied");
   }
   let norm = weightedEbit(adj);

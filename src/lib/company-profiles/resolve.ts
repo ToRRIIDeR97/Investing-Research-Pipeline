@@ -1,8 +1,3 @@
-// Company profiles: a researched company's logo, website and leadership (with photos), from Wikidata and the English
-// Wikipedia infobox. Free, keyless, display only: never a report input. Everything read here is untrusted. Names and
-// roles are stripped to plain text, and image URLs are rebuilt (Commons file names) or allow-listed (Wikimedia hosts),
-// so a hostile value can't put a script, another host or a tracking query into an <img src>.
-
 export interface CompanySubject { name: string; ticker?: string | null; kind?: string | null }
 export interface CompanyPerson { name: string; role: string; photo_url: string | null; page_url: string | null }
 export interface CompanyProfile {
@@ -24,7 +19,6 @@ const MAX_PEOPLE = 6;
 type Json = Record<string, any>;
 const record = (value: unknown): Json => value && typeof value === "object" && !Array.isArray(value) ? value as Json : {};
 
-/** Drops legal suffixes and test markers so "SoFi Technologies, Inc. (Test)" searches as "SoFi Technologies". */
 export function cleanCompanyName(name: string): string {
   return name
     .replace(/\((?:test|fixture|e2e)[^)]*\)/gi, "")
@@ -37,13 +31,11 @@ export function cleanCompanyName(name: string): string {
 
 const tickerForm = (ticker: string) => ticker.trim().toUpperCase().replace(/\./g, "-");
 
-/** The cache key: the ticker when there is one, else the cleaned lower-case name. */
 export function profileKey(subject: { name: string; ticker?: string | null }): string {
   const ticker = subject.ticker?.trim();
   return ticker ? `ticker:${ticker.toUpperCase()}` : `name:${cleanCompanyName(subject.name).toLowerCase()}`;
 }
 
-/** A Commons file name as a resized image URL, or null when the name could reach anything else. */
 export function commonsFileUrl(file: unknown, width = 256): string | null {
   if (typeof file !== "string") return null;
   const name = file.trim().replace(/^(?:File|Image):/i, "").replace(/_/g, " ");
@@ -52,7 +44,6 @@ export function commonsFileUrl(file: unknown, width = 256): string | null {
   return `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(name)}?width=${width}`;
 }
 
-/** An https Wikimedia image URL without its query string, or null. */
 export function safeImageUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
@@ -70,10 +61,6 @@ function safeWebsite(value: unknown): string | null {
   } catch { return null; }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Infobox parsing
-
-/** The value of one infobox field, braces balanced, or null. */
 function infoboxField(wikitext: string, names: string[]): string | null {
   const re = new RegExp(`^\\s*\\|\\s*(?:${names.join("|")})\\s*=`, "im");
   const match = re.exec(wikitext);
@@ -90,13 +77,11 @@ function infoboxField(wikitext: string, names: string[]): string | null {
   return wikitext.slice(start, i);
 }
 
-/** Splits a list field ({{ubl|a|b}}, {{plainlist|* a * b}}, <br>, bullets) into its items, links kept. */
 function listItems(value: string): string[] {
   let text = value
     .replace(/<ref[^>]*\/>/gi, "")
     .replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "");
-  // Protect pipes inside links, then unwrap list templates.
   text = text.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "[[$1\u0001$2]]");
   text = text.replace(/\{\{\s*(?:ubl|unbulleted list|plainlist|flatlist|collapsible list|hlist|bulleted list|ublist)\s*/gi, "{{LIST");
   const items: string[] = [];
@@ -111,7 +96,6 @@ function listItems(value: string): string[] {
   return items.map((item) => item.replace(/\u0001/g, "|"));
 }
 
-/** Plain text from wiki markup: links become their label, templates and HTML go. */
 function plain(value: string): string {
   return value
     .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, "$1")
@@ -137,7 +121,6 @@ function personFrom(item: string, fallbackRole: string): InfoboxPerson | null {
   return { name, role: role && role.length <= 60 ? role : fallbackRole, title: link ? link[1].trim() : null };
 }
 
-/** Key people (with their roles) then founders, from the infobox of a company article. */
 export function parseInfoboxPeople(wikitext: string): InfoboxPerson[] {
   const people: InfoboxPerson[] = [];
   const key = infoboxField(wikitext, ["key_people", "key people"]);
@@ -158,9 +141,6 @@ function infoboxLogo(wikitext: string): string | null {
   return file ? commonsFileUrl(file[1]) : null;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Wikidata
-
 const claimValues = (entity: Json, property: string): unknown[] => {
   const claims: Json[] = Array.isArray(entity.claims?.[property]) ? entity.claims[property] : [];
   const usable = claims.filter((c) => c.rank !== "deprecated" && !(Array.isArray(c.qualifiers?.P582) && c.qualifiers.P582.length));
@@ -179,10 +159,6 @@ function listsTicker(entity: Json, ticker: string): boolean {
 const url = (base: string, params: Record<string, string>) => `${base}?${new URLSearchParams({ format: "json", ...params })}`;
 const wikiUrl = (title: string) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%2F/g, "/")}`;
 
-/**
- * Resolves a company's profile. With a ticker, only an entity listing that ticker is accepted (no wrong logo for a
- * namesake); without one, the first candidate whose label matches the cleaned name. Returns null when nothing matches.
- */
 export async function resolveCompanyProfile(subject: CompanySubject, fetchJson: FetchJson): Promise<CompanyProfile | null> {
   const name = cleanCompanyName(subject.name);
   if (!name) return null;
@@ -210,7 +186,6 @@ export async function resolveCompanyProfile(subject: CompanySubject, fetchJson: 
     }
   }
 
-  // De-duplicate by name, keep the first (key people before founders), cap.
   const seen = new Set<string>();
   people = people.filter((p) => { const k = p.name.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, MAX_PEOPLE);
 
@@ -230,7 +205,6 @@ export async function resolveCompanyProfile(subject: CompanySubject, fetchJson: 
     }
     result = people.map((p) => ({ name: p.name, role: p.role, photo_url: p.title ? photos.get(p.title) ?? null : null, page_url: p.title ? wikiUrl(p.title) : null }));
   } else {
-    // No infobox people: Wikidata's CEO, founders and chair.
     const roles: [string, string][] = [];
     for (const id of itemIds(entity, "P169")) roles.push([id, "CEO"]);
     const founders = itemIds(entity, "P112");
@@ -261,26 +235,16 @@ export async function resolveCompanyProfile(subject: CompanySubject, fetchJson: 
   };
 }
 
-/** Wikimedia asked this process to wait (429/503 with Retry-After): nothing is cached, the lookup is retried later. */
 export class RateLimitedError extends Error {
   constructor(public readonly until: number) { super(`Wikimedia rate limit: retry after ${new Date(until).toISOString()}`); }
 }
 
-// Wikimedia's API rate limits (2026): a User-Agent without contact details is "unidentified", 10 requests a minute;
-// one with contact details (WIKIMEDIA_CONTACT, an operator-set URL or address) is allowed 200. Requests go one at a
-// time, spaced to stay under the limit, and a 429 pauses every lookup until its Retry-After.
 const limiter = { tail: Promise.resolve() as Promise<unknown>, last: 0, blockedUntil: 0 };
 const contact = () => process.env.WIKIMEDIA_CONTACT?.trim().replace(/[^\w@.:/+~-]/g, "").slice(0, 120) || "";
 export const wikimediaUserAgent = () => `PragmaResearch/1.0 (${contact() || "self-hosted research tool"}) undici`;
-/** True when WIKIMEDIA_CONTACT holds a usable value, so lookups count as identified (200 requests a minute). */
 export const wikimediaIdentified = () => contact() !== "";
-/** The gap between two Wikimedia requests: under 10 a minute unidentified, under 200 a minute identified. */
 export const wikimediaSpacingMs = () => wikimediaIdentified() ? 400 : 6_500;
 
-/**
- * A notice that logs one server line, once per process, the first time lookups run unidentified. It names the
- * setting and the operations doc, never a value from the environment.
- */
 export function createUnidentifiedNotice(log: (line: string) => void = (line) => console.warn(line)) {
   let shown = false;
   return () => {
@@ -294,11 +258,6 @@ export function createUnidentifiedNotice(log: (line: string) => void = (line) =>
 }
 const unidentifiedNotice = createUnidentifiedNotice();
 
-/**
- * The live fetcher: fixed Wikimedia API hosts, a User-Agent with no operator details unless WIKIMEDIA_CONTACT is set,
- * one request at a time, timeouts, no redirects and a size cap. It uses undici's plain request: Wikipedia answers 429
- * to the global fetch, whose browser-style Sec-Fetch and Accept-Language headers its bot filter rejects.
- */
 export async function wikimediaFetchJson(target: string): Promise<unknown> {
   const host = new URL(target).hostname;
   if (host !== "www.wikidata.org" && host !== "en.wikipedia.org") throw new Error(`Refusing host ${host}`);

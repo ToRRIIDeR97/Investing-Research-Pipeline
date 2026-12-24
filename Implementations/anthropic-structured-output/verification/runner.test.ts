@@ -1,5 +1,3 @@
-// Independent runner checks: client-side validation and repair stay in charge (AC-5), and the
-// structured request is consistent across passes without collateral changes (AC-7).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod/v4";
@@ -59,7 +57,7 @@ test("AC-7: a real stage contract keeps one output_config across generation and 
   }
   const valid = JSON.parse(raw);
   const invalid = structuredClone(valid);
-  invalid.company_genesis.material_claims[0].confidence = 2; // a number; only the stripped maximum forbids it
+  invalid.company_genesis.material_claims[0].confidence = 2;
   const keyInput = { packet, output_format: COMPANY_GENESIS_CONTRACT, agent: "asset-analyst", model: "claude-haiku-5-5" };
   const keyBefore = researchTaskKey("company_genesis:primary", keyInput);
   const schemaBefore = JSON.stringify(COMPANY_GENESIS_CONTRACT.schema);
@@ -104,7 +102,6 @@ test("AC-7: an agent without an output contract uses its registry schema, which 
   });
 });
 
-// AC-8 (independent): the repair pass records its own structured-output state, and the mock records none.
 test("AC-8: generation and repair passes each carry structuredOutput", async () => {
   const contract = outputContract({ verification_telemetry: z.string().min(2) });
   await scopedEnv(DIRECT_ENV, async () => {

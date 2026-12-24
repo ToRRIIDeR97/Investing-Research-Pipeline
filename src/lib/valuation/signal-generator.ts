@@ -1,17 +1,11 @@
 import postgres from "postgres";
 import { pipelineSql } from "@/db/pipeline-sql";
 
-// ============================================================
-// Valuation Signal Generator — §8, §27.10
-// Asset-profile-aware valuation signal generation.
-// ============================================================
-
 type Sql = ReturnType<typeof postgres> | postgres.TransactionSql;
 type Band = { signal: string; cheapness: number | null };
 
 const INCONCLUSIVE: Band = { signal: "inconclusive", cheapness: null };
 
-/** P/E band. A loss (P/E <= 0) or a missing value says nothing about cheapness (#135). */
 export function peBand(pe: number): Band {
   if (!Number.isFinite(pe) || pe <= 0) return INCONCLUSIVE;
   if (pe < 15) return { signal: "cheap", cheapness: 75 };
@@ -20,10 +14,6 @@ export function peBand(pe: number): Band {
   return { signal: "very_expensive", cheapness: 10 };
 }
 
-/**
- * FCF-yield band. Yields are stored as fractions (0.05 = 5%, as in reporting/facts); a value above 1
- * is taken as a percent, since a free-cash-flow yield over 100% is not plausible (#135).
- */
 export function fcfYieldBand(value: number): Band {
   if (!Number.isFinite(value)) return INCONCLUSIVE;
   const fraction = Math.abs(value) > 1 ? value / 100 : value;
@@ -40,25 +30,17 @@ interface SignalInput {
   profileKey: string;
 }
 
-/**
- * Generate valuation signals based on the asset's research profile.
- * Reads metric observations and creates valuation signals. A rerun replaces this generator's
- * earlier signals for the run instead of inserting duplicates (#135).
- */
 export async function generateValuationSignals(
   input: SignalInput
 ): Promise<{ signalCount: number; signals: Record<string, unknown>[] }> {
   const sql = pipelineSql();
 
-  // One transaction, and a rerun replaces this generator's earlier signals (#135).
   return await sql.begin(async (tx) => {
-      // Get valuation methods applicable to this profile
       const methods = await tx`
         SELECT * FROM valuation_methods
         WHERE ${input.profileKey} = ANY(applicable_profile_keys)
       `;
 
-      // Get metric observations for this asset/run
       const observations = await tx`
         SELECT mo.*, md.metric_key, md.display_name, md.metric_category
         FROM metric_observations mo
@@ -72,7 +54,6 @@ export async function generateValuationSignals(
 
       const signals: Record<string, unknown>[] = [];
 
-      // Generate signals based on profile type
       switch (input.profileKey) {
         case "operating_company":
           signals.push(
@@ -114,7 +95,6 @@ async function generateOperatingCompanySignals(
 ): Promise<Record<string, unknown>[]> {
   const signals: Record<string, unknown>[] = [];
 
-  // PE multiple signal
   const peObs = observations.find((o) => o.metric_key === "pe_ratio");
   if (peObs) {
     const peMethod = methods.find((m) => m.method_key === "pe_multiple");
@@ -140,7 +120,6 @@ async function generateOperatingCompanySignals(
     signals.push(inserted[0]);
   }
 
-  // FCF Yield signal
   const fcfYieldObs = observations.find((o) => o.metric_key === "fcf_yield");
   if (fcfYieldObs) {
     const { signal, cheapness } = fcfYieldBand(parseFloat(fcfYieldObs.value_numeric));
@@ -163,10 +142,8 @@ async function generateOperatingCompanySignals(
     signals.push(inserted[0]);
   }
 
-  // Record DCF as attempted if we have the method
   const dcfMethod = methods.find((m) => m.method_key === "driver_based_dcf");
   if (dcfMethod) {
-    // DCF requires code — record as pending
     const inserted = await sql`
       INSERT INTO valuation_signals (
         asset_id, research_run_id, profile_id,
@@ -193,7 +170,6 @@ async function generateBitcoinSignals(
 ): Promise<Record<string, unknown>[]> {
   const signals: Record<string, unknown>[] = [];
 
-  // MVRV signal
   const mvrvObs = observations.find((o) => o.metric_key === "mvrv_ratio");
   if (mvrvObs) {
     const mvrv = parseFloat(mvrvObs.value_numeric);
@@ -224,7 +200,6 @@ async function generateBitcoinSignals(
     signals.push(inserted[0]);
   }
 
-  // Drawdown signal
   const drawdownObs = observations.find((o) => o.metric_key === "drawdown_from_high");
   if (drawdownObs) {
     const drawdown = Math.abs(parseFloat(drawdownObs.value_numeric));
@@ -255,7 +230,6 @@ async function generateBitcoinSignals(
     signals.push(inserted[0]);
   }
 
-  // Record DCF as NOT APPLICABLE — critical for Bitcoin
   const dcfMethod = methods.find((m) => m.method_key === "driver_based_dcf");
   if (dcfMethod) {
     const inserted = await sql`
@@ -286,7 +260,6 @@ async function generateFinancialsSignals(
 ): Promise<Record<string, unknown>[]> {
   const signals: Record<string, unknown>[] = [];
 
-  // P/TBV signal
   const ptbvObs = observations.find((o) => o.metric_key === "ptbv");
   if (ptbvObs) {
     const ptbv = parseFloat(ptbvObs.value_numeric);
@@ -316,7 +289,6 @@ async function generateFinancialsSignals(
     signals.push(inserted[0]);
   }
 
-  // Record EV/EBITDA as NOT APPLICABLE for financials
   const evMethod = methods.find((m) => m.method_key === "ev_ebitda");
   if (evMethod) {
     const inserted = await sql`
@@ -345,7 +317,6 @@ async function generateGenericSignals(
   observations: any[],
   methods: any[]
 ): Promise<Record<string, unknown>[]> {
-  // For other profiles, generate basic signals from available observations
   const signals: Record<string, unknown>[] = [];
 
   for (const obs of observations) {

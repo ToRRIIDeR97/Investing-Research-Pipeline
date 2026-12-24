@@ -1,6 +1,3 @@
-// Git-backed research store: moves research between machines that each run their own local Postgres.
-// Export writes every synced table as sorted JSONL plus the storage/ files rows name; import merges a store back
-// into the local database. The local database is the merge point, git only carries files. See docs/operations.md.
 import postgres from "postgres";
 import { createHash } from "node:crypto";
 import { constants, createReadStream } from "node:fs";
@@ -11,33 +8,21 @@ import { GZ_SUFFIX } from "../storage/stored-file";
 type Sql = postgres.Sql;
 
 export const STORE_FORMAT = 1;
-/**
- * Machine-local tables. The queue and heartbeats would make an imported run start, or look alive, elsewhere. The other
- * three have no id column, which the store keys rows by: company_profiles and quant_snapshots are caches that refill
- * themselves; watchlist_items is keyed by ticker and stays on each machine.
- */
 export const EXCLUDED_TABLES = new Set(["research_run_jobs", "research_worker_heartbeats", "company_profiles", "quant_snapshots", "watchlist_items"]);
-/** GitHub rejects files over 100 MB. Applies to mirrored files and table shards. */
 export const MAX_FILE_BYTES = 95 * 1024 * 1024;
-/** Insert batches end at whichever limit comes first: research_tasks and research_artifacts rows average 140-190 KB, up to 9 MB. */
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 16 * 1024 * 1024;
 const CURSOR_ROWS = 100;
 const STORAGE_PATH = /"(storage\/[^"\\]+)"/g;
 
-/** Per table, the hash of each row as of this machine's last export. Lets import tell who changed a row. */
 export type StoreBase = Record<string, Record<string, string>>;
 
-/** Per table, id -> hash of the row as last pushed by the machine that deleted it. */
 export type Tombstones = Record<string, Record<string, string>>;
 
 export interface TableInfo {
   name: string; columns: string[]; types: string[]; idType: string; hasUpdatedAt: boolean; uniqueKeys: string[][]; selfKeys: string[];
-  /** Unique keys that bind only rows with status 'accepted' (the current artifact or assumption per run and key). */
   acceptedKeys: string[][];
-  /** Single-column foreign keys to other tables. */
   foreignKeys: Array<{ column: string; table: string }>;
-  /** Foreign keys from any public table (machine-local ones included) that point at this table. */
   incomingKeys: Array<{ table: string; column: string }>;
 }
 
@@ -48,19 +33,12 @@ export interface ImportResult { inserted: number; updated: number; remapped: num
 export interface ExportResult { tables: number; rows: number; files: number; tombstones: number; skippedFiles: SkippedFile[]; base: StoreBase }
 
 export const rowHash = (line: string) => createHash("sha1").update(line).digest("hex").slice(0, 16);
-/** 256 shards per table. Stores written with one-character shards still import: import reads every *.jsonl. */
 export const shardOf = (id: string) => id.slice(0, 2).toLowerCase();
 const megabytes = (bytes: number) => `${+(bytes / 2 ** 20).toFixed(2)} MB`;
 
-/**
- * Three-way decision for one store row. `base` is the row's hash when this machine last exported, so a side whose
- * hash still equals it did not change the row. When both sides changed it, the newer updated_at wins; a table
- * without updated_at keeps the local row.
- */
 export function decideRow(input: { line: string; local?: string; base?: string; storeUpdatedAt?: string | null; localUpdatedAt?: string | null }): { decision: Decision; conflict?: "local" | "store" } {
   const incoming = rowHash(input.line);
   if (input.local === undefined) {
-    // Deleted here since the last export and unchanged in the store: the deletion stands.
     if (input.base !== undefined && input.base === incoming) return { decision: "keep" };
     return { decision: "insert" };
   }
@@ -73,20 +51,11 @@ export function decideRow(input: { line: string; local?: string; base?: string; 
   return { decision: "keep", conflict: "local" };
 }
 
-/**
- * A store tombstone deletes the local row only when this machine hasn't changed it: it still matches the version the
- * other machine deleted, or the version this machine last pushed. A row changed here is kept, and the next export
- * writes it back, which lifts the tombstone.
- */
 export function decideTombstone(input: { local?: string; tomb: string; base?: string }): "delete" | "keep" | "absent" {
   if (input.local === undefined) return "absent";
   return input.local === input.tomb || input.local === input.base ? "delete" : "keep";
 }
 
-/**
- * One table's tombstones after an export: the ones the store already had, plus rows this machine pushed before
- * (they are in its base) and has since deleted, minus any row this machine has now.
- */
 export function nextTombstones(input: { previous?: Record<string, string>; base?: Record<string, string>; local: Record<string, unknown> }): Record<string, string> {
   const out: Record<string, string> = {};
   for (const source of [input.previous ?? {}, input.base ?? {}]) {
@@ -95,22 +64,13 @@ export function nextTombstones(input: { previous?: Record<string, string>; base?
   return out;
 }
 
-/** True for a partial unique index that binds only accepted rows, the one shape import knows how to settle. */
 export const isAcceptedPredicate = (predicate: string) => /^\(*status = 'accepted'::text\)*$/.test(predicate.trim());
 
-/**
- * Two machines accepted different rows for the same run and key. The later acceptance (accepted_at, else updated_at)
- * stays accepted and the other is superseded. A tie goes to the store row.
- */
 export function acceptedWinner(store: { accepted_at?: unknown; updated_at?: unknown }, local: { accepted_at?: unknown; updated_at?: unknown }): "store" | "local" {
   const time = (r: { accepted_at?: unknown; updated_at?: unknown }) => Date.parse(String(r.accepted_at ?? r.updated_at ?? ""));
   return time(local) > time(store) ? "local" : "store";
 }
 
-/**
- * Refuses a push unless GitHub reports the store's remote as private. `visibility` is `gh repo view --json visibility`
- * output, or null when it could not be read. Returns the reason to refuse, or null.
- */
 export function storeVisibilityError(visibility: string | null | undefined, remote: string): string | null {
   const v = (visibility ?? "").trim().toUpperCase();
   if (v === "PRIVATE") return null;
@@ -118,7 +78,6 @@ export function storeVisibilityError(visibility: string | null | undefined, remo
   return `Refusing to push: ${remote} is ${v.toLowerCase()}, and the store holds every synced table and storage file. Make the repository private, or pass --allow-public to push anyway.`;
 }
 
-/** Tables in foreign-key order (parents first). Self-references are loaded in one statement, so they don't count. */
 export function orderTables(tables: string[], edges: Array<{ from: string; to: string }>): string[] {
   const deps = new Map(tables.map(t => [t, new Set<string>()]));
   for (const e of edges) if (e.from !== e.to && deps.has(e.from) && deps.has(e.to)) deps.get(e.from)!.add(e.to);
@@ -142,7 +101,6 @@ export async function describeTables(sql: Sql): Promise<TableInfo[]> {
   for (const e of edges) {
     if (tables.includes(e.from) && EXCLUDED_TABLES.has(e.to)) throw new Error(`${e.from} references machine-local table ${e.to}`);
   }
-  // Columns of a table's foreign keys to itself (a superseded artifact, a parent session).
   const selfKeys = await sql`SELECT c.conrelid::regclass::text AS t, a.attname::text AS col FROM pg_constraint c
     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
     WHERE c.contype = 'f' AND c.conrelid = c.confrelid AND c.connamespace = 'public'::regnamespace`;
@@ -161,7 +119,6 @@ export async function describeTables(sql: Sql): Promise<TableInfo[]> {
   };
   for (const k of foreignKeys) addIncoming(String(k.to), String(k.t), String(k.col));
   for (const k of selfKeys) addIncoming(String(k.t), String(k.t), String(k.col));
-  // Partial and expression indexes only bind some rows, so they can't identify a row on their own.
   const uniques = await sql`SELECT c.relname::text AS t, ARRAY(SELECT a.attname::text FROM unnest(i.indkey) WITH ORDINALITY k(n, o)
       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.n ORDER BY k.o) AS cols
     FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid
@@ -184,17 +141,14 @@ export async function describeTables(sql: Sql): Promise<TableInfo[]> {
   return orderTables(tables, edges).map(t => info.get(t)!);
 }
 
-/** Column names and types per table, in any order. Import needs both sides to match: missing columns would load as NULL. */
 const schemaOf = (tables: TableInfo[]) => Object.fromEntries(tables.map(t => [t.name, [...t.types].sort()]));
 
-/** Healthy research workers on this database in the last 30 s. */
 export async function liveWorkerIds(sql: Sql): Promise<string[]> {
   const rows = await sql`SELECT worker_id FROM research_worker_heartbeats
     WHERE status = 'healthy' AND last_seen_at > NOW() - INTERVAL '30 seconds'`.catch(() => []);
   return rows.map(r => String(r.worker_id));
 }
 
-/** A table's rows in id order, streamed through a cursor so a large table never sits in memory whole. */
 async function* localRows(sql: Sql, table: string): AsyncGenerator<{ id: string; line: string }> {
   for await (const batch of sql`SELECT id::text AS id, to_jsonb(t)::text AS line FROM ${sql(table)} t ORDER BY id`.cursor(CURSOR_ROWS)) {
     for (const r of batch) yield { id: String(r.id), line: String(r.line) };
@@ -203,7 +157,6 @@ async function* localRows(sql: Sql, table: string): AsyncGenerator<{ id: string;
 
 type AcceptedRow = { id: string; accepted_at?: unknown; updated_at?: unknown };
 
-/** Per local row, its hash, plus updated_at and unique-key values when the table has them. Holds no whole rows. */
 async function localIndex(sql: Sql, table: TableInfo) {
   const hashes = new Map<string, string>();
   const updatedAt = new Map<string, string | null>();
@@ -224,7 +177,6 @@ async function localIndex(sql: Sql, table: TableInfo) {
   return { hashes, updatedAt, byUnique, byAccepted };
 }
 
-/** Non-empty lines of a file. The next chunk is read only once these lines are consumed (readline queues 1,024). */
 export async function* fileLines(path: string): AsyncGenerator<string> {
   let pending: string[] = [];
   for await (const chunk of createReadStream(path, { encoding: "utf8" }) as AsyncIterable<string>) {
@@ -241,10 +193,6 @@ export async function* fileLines(path: string): AsyncGenerator<string> {
   if (last) yield last;
 }
 
-/**
- * Regular files under dir. Symlinks (dir itself included) and other special entries are never followed: they go to
- * `skipped`. A link planted in a backtest folder or a pushed store can't make sync read or write outside it.
- */
 async function listFiles(dir: string, skipped: string[] = []): Promise<string[]> {
   const info = await lstat(dir).catch(() => null);
   if (!info) return [];
@@ -259,17 +207,12 @@ async function listFiles(dir: string, skipped: string[] = []): Promise<string[]>
   return found;
 }
 
-/** Removes links a pushed store could plant to redirect export's writes out of the store folder. */
 async function dropStoreLinks(storeDir: string) {
   const links: string[] = [];
   for (const name of ["tables", "files", "tombstones"]) await listFiles(join(storeDir, name), links);
   for (const link of [...links, join(storeDir, "manifest.json"), join(storeDir, ".gitattributes")]) await rm(link, { recursive: true, force: true });
 }
 
-/**
- * Writes one table's rows, given in id order, as shard files. A shard's rows arrive together (uuid order is hex
- * order), so only the current shard is held in memory. Throws before writing a shard over `maxFileBytes`.
- */
 export function shardWriter(dir: string, maxFileBytes = MAX_FILE_BYTES) {
   const written = new Map<string, number>();
   let shard = "";
@@ -307,7 +250,6 @@ async function sameFile(a: string, b: string): Promise<boolean> {
 
 const posix = (path: string) => path.split(sep).join("/");
 
-/** The store's tombstones: tombstones/<table>.txt, one "<id> <hash>" per line. Links are skipped, not followed. */
 export async function readTombstones(storeDir: string): Promise<Tombstones> {
   const dir = join(resolve(storeDir), "tombstones");
   const out: Tombstones = {};
@@ -323,7 +265,6 @@ export async function readTombstones(storeDir: string): Promise<Tombstones> {
   return out;
 }
 
-/** Rewrites tombstones/ from scratch, one sorted file per table that has any. Returns how many it wrote. */
 export async function writeTombstones(storeDir: string, tombstones: Tombstones) {
   const dir = join(resolve(storeDir), "tombstones");
   await rm(dir, { recursive: true, force: true });
@@ -338,10 +279,6 @@ export async function writeTombstones(storeDir: string, tombstones: Tombstones) 
   return count;
 }
 
-/**
- * Writes this database over the store folder. `base` is the base from this machine's last pushed export: rows in it
- * that are gone here become tombstones, so the deletion reaches the other machines instead of coming back.
- */
 export async function exportStore(sql: Sql, options: { storeDir: string; projectRoot: string; base?: StoreBase; maxFileBytes?: number }): Promise<ExportResult> {
   const storeDir = resolve(options.storeDir);
   const tables = await describeTables(sql);
@@ -367,25 +304,17 @@ export async function exportStore(sql: Sql, options: { storeDir: string; project
     tombstones[table.name] = nextTombstones({ previous: previousTombstones[table.name], base: options.base?.[table.name], local: hashes });
   }
   const tombstoneCount = await writeTombstones(storeDir, tombstones);
-  // Tables that no longer exist here leave no stale directory behind.
   const names = new Set(tables.map(t => t.name));
   for (const entry of await readdir(join(storeDir, "tables"))) if (!names.has(entry)) await rm(join(storeDir, "tables", entry), { recursive: true, force: true });
 
   const mirrored = await mirrorFiles(referenced, options);
 
-  // Stored bytes must survive checkout unchanged: source files are checked against their file_hash.
   await writeFile(join(storeDir, ".gitattributes"), "* -text\n");
   const manifest = { format: STORE_FORMAT, excludedTables: [...EXCLUDED_TABLES], schema: schemaOf(tables) };
   await writeFile(join(storeDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   return { tables: tables.length, rows, files: mirrored.files, tombstones: tombstoneCount, skippedFiles: mirrored.skipped, base };
 }
 
-/**
- * Mirrors the storage/ files rows name into the store's files/ folder. A referenced directory (a backtest run folder)
- * goes in whole. Only regular files whose real path stays inside their storage/<dir> are copied, so a link that
- * sandboxed backtest code wrote can't carry ~/.ssh or .env.local into the store. storage/<dir> itself may be a link:
- * worktrees share the main checkout's storage that way.
- */
 export async function mirrorFiles(referenced: Iterable<string>, options: { storeDir: string; projectRoot: string; maxFileBytes?: number }) {
   const filesDir = join(resolve(options.storeDir), "files");
   const storageDir = resolve(options.projectRoot, "storage");
@@ -403,7 +332,6 @@ export async function mirrorFiles(referenced: Iterable<string>, options: { store
     const root = await roots.get(first);
     if (!root) continue;
     let info;
-    // A compacted source (scripts/storage-compact.ts) is stored as <path>.gz and travels that way.
     try { info = await stat(source); } catch {
       try { info = await stat(source + GZ_SUFFIX); source += GZ_SUFFIX; } catch { continue; }
     }
@@ -424,11 +352,6 @@ export async function mirrorFiles(referenced: Iterable<string>, options: { store
   return { files: wanted.size, skipped: [...skipped].map(([path, reason]) => ({ path, reason })) };
 }
 
-/**
- * Copies store files this machine lacks into storage/. Only regular files under files/storage/<dir>/ are taken, and
- * only into a folder whose real path stays inside that storage/<dir>, so a pushed store can't write code or config
- * anywhere else in the project. A file that differs is left alone and reported.
- */
 export async function importFiles(options: { storeDir: string; projectRoot: string }) {
   const filesDir = join(resolve(options.storeDir), "files");
   const storageDir = resolve(options.projectRoot, "storage");
@@ -458,10 +381,6 @@ export async function importFiles(options: { storeDir: string; projectRoot: stri
   return result;
 }
 
-/**
- * Each table's shard files in name order: any tables/<table>/*.jsonl, so one-character shards from older stores read
- * the same as two-character ones. Links in a pushed store are skipped, not followed.
- */
 export async function storeShards(storeDir: string) {
   const tablesDir = join(resolve(storeDir), "tables");
   const links: string[] = [];
@@ -474,25 +393,17 @@ export async function storeShards(storeDir: string) {
   return { shardFiles, skipped };
 }
 
-/**
- * Orders a table's accepted rows so none goes in before a row of the same table it points at: import inserts in
- * batches, and Postgres checks foreign keys per statement. A row whose parent hasn't gone in yet waits. Rows still
- * waiting at the end (a cycle, or a parent that is missing) go in together in the last statement, where Postgres
- * checks them.
- */
 export function parentFirst(keys: string[], exists: (id: string) => boolean) {
   const added = new Set<string>();
   let waiting: Array<{ id: string; line: string; parents: string[] }> = [];
   const take = (id: string, line: string) => { if (keys.length) added.add(id); return line; };
   return {
-    /** The line, when every row it points at is in already; otherwise it waits. */
     add(row: Record<string, unknown>, line: string): string[] {
       const id = String(row.id);
       const parents = keys.map(k => row[k]).filter((p): p is string => typeof p === "string" && p !== id && !exists(p) && !added.has(p));
       if (parents.length) { waiting.push({ id, line, parents }); return []; }
       return [take(id, line)];
     },
-    /** Waiting lines, each after its parents, then those left over, which must share one statement. */
     rest(): { ordered: string[]; leftover: string[] } {
       const ordered: string[] = [];
       for (let progress = true; progress;) {
@@ -516,11 +427,6 @@ function uniqueValue(row: Record<string, unknown>, cols: string[]): string | nul
 
 const DELETE_BATCH = 5000;
 
-/**
- * Ids among `ids` that a remaining local row still references through any foreign key to `table`, in one query per
- * key. Self references are ignored only inside the batch being deleted; rows kept here stay in the table, so they
- * count against the next pass until the set settles.
- */
 async function referencedParents(tx: postgres.TransactionSql, table: TableInfo, ids: string[]): Promise<Set<string>> {
   const blocked = new Set<string>();
   if (!ids.length || !table.incomingKeys.length) return blocked;
@@ -546,11 +452,6 @@ async function referencedParents(tx: postgres.TransactionSql, table: TableInfo, 
   return blocked;
 }
 
-/**
- * Applies the store's tombstones, children first. A row changed here since it was deleted elsewhere is kept. A row a
- * remaining local row still references through any foreign key (cascade, set-null or restrict) is kept too, and
- * reported, so a delete never removes or unlinks local-only children. Returns the deleted ids per table.
- */
 async function applyTombstones(tx: postgres.TransactionSql, tables: TableInfo[], tombstones: Tombstones, base: StoreBase, result: ImportResult) {
   const deleted = new Map<string, Set<string>>();
   for (const table of [...tables].reverse()) {
@@ -596,14 +497,6 @@ async function applyTombstones(tx: postgres.TransactionSql, tables: TableInfo[],
   return deleted;
 }
 
-/**
- * Merges the store into the local database in one transaction, so a failure changes nothing. Tombstones are applied
- * first, then rows are upserted in foreign-key order. A store row whose unique key (an asset slug, a file hash, a
- * seeded definition) matches a different local row is taken to be that row: its id is rewritten to the local id
- * everywhere it appears. When both machines accepted a row for the same accepted-only unique key, the later
- * acceptance stays accepted and the other becomes superseded. A store row that points at a row deleted here is left
- * out and reported.
- */
 export async function importStore(sql: Sql, options: { storeDir: string; projectRoot: string; base: StoreBase }): Promise<ImportResult> {
   const storeDir = resolve(options.storeDir);
   const manifest = JSON.parse(await readFile(join(storeDir, "manifest.json"), "utf8"));
@@ -623,14 +516,12 @@ export async function importStore(sql: Sql, options: { storeDir: string; project
   result.skippedFiles.push(...skipped);
 
   await sql.begin(async tx => {
-    // Rows absent here because this machine deleted them: a store row that points at one is left out.
     const deletedHere = await applyTombstones(tx, tables, tombstones, options.base, result);
     for (const table of tables) {
       const gone = deletedHere.get(table.name) ?? new Set<string>();
       deletedHere.set(table.name, gone);
       const files = shardFiles.get(table.name);
       if (!files) continue;
-      // Ids matched in earlier tables; matches found in this table apply from the next one on.
       const pairs = [...remap];
       const rewrite = (line: string) => {
         for (const [from, to] of pairs) if (line.includes(from)) line = line.split(from).join(to);
@@ -639,7 +530,6 @@ export async function importStore(sql: Sql, options: { storeDir: string; project
       const here = await localIndex(tx as unknown as Sql, table);
       const base = options.base[table.name] || {};
       const assignments = table.columns.filter(c => c !== "id").map(c => `"${c}" = EXCLUDED."${c}"`).join(", ");
-      // Accepted local rows demoted only to let a store row in, restored after the table's last insert.
       const restore: Array<{ demote: string; promote: string }> = [];
       let accepted: string[] = [];
       let acceptedBytes = 0;
@@ -684,7 +574,6 @@ export async function importStore(sql: Sql, options: { storeDir: string; project
             const current = key ? u.index.get(key) : undefined;
             if (!key || !current || current.id === id) continue;
             const winner = acceptedWinner(row, current);
-            // Demote the local row whoever wins: the insert would hit the unique index otherwise.
             await tx.unsafe(`UPDATE "${table.name}" SET status = 'superseded'${winner === "store" && table.hasUpdatedAt ? ", updated_at = NOW()" : ""} WHERE id = $1`, [current.id]);
             if (winner === "local") restore.push({ demote: id, promote: current.id });
             else u.index.set(key, { id, accepted_at: row.accepted_at, updated_at: row.updated_at });

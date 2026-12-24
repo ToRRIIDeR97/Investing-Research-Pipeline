@@ -1,9 +1,4 @@
 "use client";
-/**
- * The watchlist store and star (workshop quant-intl-round, W1): one shared list fed by GET /api/watchlist, and the
- * star button on the Quant rail and the research header. Kept apart from the cards so the company header can use the
- * star without importing the cards (which use the company logo).
- */
 import { useEffect, useSyncExternalStore } from "react";
 import { Star } from "lucide-react";
 import type { WatchlistItem } from "@/lib/api/watchlist";
@@ -24,7 +19,6 @@ function load(force = false): Promise<void> {
   return loading;
 }
 
-/** The watchlist, loaded once per page and shared by every star and list on it. */
 export function useWatchlist(): State & { has: (ticker: string) => boolean } {
   const snap = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state, () => state);
   useEffect(() => { if (state.items === null) void load(); }, []);
@@ -34,7 +28,6 @@ export function useWatchlist(): State & { has: (ticker: string) => boolean } {
 async function toggle(ticker: string, name: string, assetId: string | null | undefined, on: boolean) {
   const t = ticker.toUpperCase();
   const before = state.items ?? [];
-  // Optimistic: the star flips at once; a failure flips it back.
   set({ ...state, items: on ? [{ ticker: t, name, asset_id: assetId ?? null, added_at: new Date().toISOString(), snapshot: null }, ...before.filter((i) => i.ticker !== t)] : before.filter((i) => i.ticker !== t) });
   try {
     const r = on
@@ -47,7 +40,6 @@ async function toggle(ticker: string, name: string, assetId: string | null | und
   }
 }
 
-/** A star that adds the stock to the watchlist or takes it off. */
 export function WatchStar({ ticker, name, assetId, className }: { ticker: string; name: string; assetId?: string | null; className?: string }) {
   const { has } = useWatchlist();
   const on = has(ticker);

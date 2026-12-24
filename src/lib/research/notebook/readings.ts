@@ -1,7 +1,3 @@
-/**
- * What the notebook shows for its references, computed from a run's stored artifacts. Pure and client-safe:
- * no database, network or model. Values are never stored with pins or KPIs; they are drawn from the latest run.
- */
 import { buildExhibits, isAvailable, type BuiltExhibit } from "../reporting/exhibits";
 import { kpiStatus, type KpiStatus } from "../reporting/kpi-health";
 import { kpiSeries } from "../reporting/dashboard-series";
@@ -12,10 +8,8 @@ import type { ReportDocument } from "../reporting/report";
 import type { KpiSnapshotRow, NotebookAnnotation, NotebookKpi, NotebookPin } from "./contracts";
 
 type Row = Record<string, any>;
-/** Most periods a metric pin shows. */
 export const PIN_PERIODS = 8;
 
-/** A catalogue metric in the unit people read it in: percent for ratios, currency millions for money. */
 function displayUnit(def: MetricDef, currency: string | null): { scale: number; unit: string } {
   const cur = currency ?? "USD";
   switch (def.kind) {
@@ -29,7 +23,6 @@ function displayUnit(def: MetricDef, currency: string | null): { scale: number; 
 const shown = (value: number | null, unit: string) => value == null ? "—" : unit === "x" ? `${value.toFixed(1)}x` : formatInUnit(value, unit);
 
 export type MetricSeries = { name: string; unit: string; points: { period: string; value: number | null; display: string }[]; formula: string };
-/** The last PIN_PERIODS values of a catalogue metric, oldest first, in display units. */
 export function metricSeries(key: string, observations: Row[], frequency: Frequency): MetricSeries | null {
   const def = metricDef(key);
   if (!def) return null;
@@ -48,7 +41,6 @@ export type PinView =
   | { pin: NotebookPin; kind: "metric"; title: string; series: MetricSeries }
   | { pin: NotebookPin; kind: "unavailable"; title: string; reason: string };
 
-/** Each pin drawn from the run's artifacts, in pin order. A pin whose data the run lacks says why. */
 export function pinViews(pins: NotebookPin[], artifacts: Row[]): PinView[] {
   const exhibits = buildExhibits(artifacts as any);
   const observations = researchObservations(artifacts);
@@ -69,7 +61,6 @@ export function pinViews(pins: NotebookPin[], artifacts: Row[]): PinView[] {
 export type KpiReading = { kpi: NotebookKpi; name: string; value: number | null; display: string; unit: string; period: string | null;
   status: KpiStatus | null; history: { period: string; display: string }[]; reason: string };
 
-/** A personal KPI's latest reading and status against the operator's own lines. */
 export function kpiReading(kpi: NotebookKpi, observations: Row[]): KpiReading {
   const base = { kpi, name: kpi.label };
   let points: { period: string; value: number | null }[] = [];
@@ -80,7 +71,6 @@ export function kpiReading(kpi: NotebookKpi, observations: Row[]): KpiReading {
     points = series.points; unit = series.unit;
   } else {
     const series = kpiSeries({ metric_key: kpi.metric_key, segment: kpi.segment ?? null }, observations, kpi.metric_key);
-    // kpiSeries periods read "2026-Q2"; the notebook names quarters as the metric catalogue does ("Q2 2026").
     points = series.points.map((p) => ({ period: /^\d{4}-Q[1-4]$/.test(p.period) ? `${p.period.slice(5)} ${p.period.slice(0, 4)}` : p.period, value: p.value })); unit = series.unit;
     if (!points.length) return { ...base, value: null, display: "—", unit, period: null, status: null, history: [], reason: series.reason ?? "No readings were captured for this KPI." };
   }
@@ -98,7 +88,6 @@ export function kpiReading(kpi: NotebookKpi, observations: Row[]): KpiReading {
     history: points.slice(-4).map((p) => ({ period: p.period, display: shown(p.value, unit) })), reason };
 }
 
-/** The readings a journal entry keeps, so a later visit can compare then and now. */
 export function kpiSnapshot(kpis: NotebookKpi[], artifacts: Row[]): KpiSnapshotRow[] {
   const observations = researchObservations(artifacts);
   return kpis.slice(0, 50).map((kpi) => {
@@ -110,21 +99,13 @@ export function kpiSnapshot(kpis: NotebookKpi[], artifacts: Row[]): KpiSnapshotR
 
 export type AnnotationPlace = {
   annotation: NotebookAnnotation;
-  /** attached: written on this report; carried: moved to the matching chapter of a newer report; unattached: no match. */
   state: "attached" | "carried" | "unattached";
   section_id: string | null; exhibit_key: string | null; paragraph_index: number | null; reason: string;
 };
 
 const exhibitsOf = (section: Row) => Array.isArray(section.exhibits) ? section.exhibits as string[] : [];
 
-/**
- * Where a note belongs in a report. On the report it was written on, it stays on its chapter, exhibit or paragraph.
- * On another run's report it follows its exhibit to whichever chapter now shows it, else its chapter id, else the
- * body chapter sharing most of its coverage keys; a paragraph anchor drops to the chapter, since paragraphs move.
- * A note nothing matches is unattached, never dropped.
- */
 export function placeAnnotation(annotation: NotebookAnnotation, document: Pick<ReportDocument, "sections">, runId: string | null): AnnotationPlace {
-  // A filing note belongs to its filing, never to a report chapter.
   if (isFilingNote(annotation)) return { annotation, state: "unattached", section_id: null, exhibit_key: null, paragraph_index: null,
     reason: "A note on a filing; it is listed under its filing." };
   const sections = document.sections as Row[];
@@ -151,24 +132,16 @@ export function placeAnnotation(annotation: NotebookAnnotation, document: Pick<R
     reason: "No chapter of this report matches where the note was written." };
 }
 
-/** A note on a stored filing (anchor_kind "filing") rather than on the report. */
 export const isFilingNote = (annotation: Pick<NotebookAnnotation, "anchor_kind">) => annotation.anchor_kind === "filing";
-/** The report notes only: filing notes are listed under their filing. */
 export const reportNotes = <T extends Pick<NotebookAnnotation, "anchor_kind">>(annotations: T[]) => annotations.filter((a) => !isFilingNote(a));
-/** A filing's notes, oldest first, as stored. */
 export const filingNotes = <T extends Pick<NotebookAnnotation, "anchor_kind" | "source_document_id">>(annotations: T[], documentId: string) =>
   annotations.filter((a) => isFilingNote(a) && a.source_document_id === documentId);
 
-/** Every report note placed in a report, plus the unattached ones. Filing notes are left out. */
 export function placeAnnotations(annotations: NotebookAnnotation[], document: Pick<ReportDocument, "sections">, runId: string | null) {
   const placed = reportNotes(annotations).map((a) => placeAnnotation(a, document, runId));
   return { bySection: (sectionId: string) => placed.filter((p) => p.section_id === sectionId), unattached: placed.filter((p) => p.state === "unattached") };
 }
 
-/**
- * The operator's KPIs as items `scoreDashboard` (monitor-check) scores on new filings: a catalogue metric names its
- * display scale, so a reading compares with lines stated in percent or currency millions.
- */
 export function notebookMonitorItems(kpis: Pick<NotebookKpi, "label" | "metric_key" | "segment" | "bear_line" | "bull_line">[]): Row[] {
   return kpis.map((kpi) => {
     const catalogue = kpi.metric_key.startsWith("metric:") ? metricDef(kpi.metric_key.slice(7)) : undefined;

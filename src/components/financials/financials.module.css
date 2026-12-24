@@ -1,9 +1,7 @@
-/* Financials: statement tabs, chart panel, statement and metric tables, My charts board. */
 .root { --fin-border: var(--line); --fin-muted: var(--ink-3); --fin-soft: var(--hover); --fin-ink: var(--ink); --fin-neg: var(--critical); --fin-good: var(--positive); --fin-heading: var(--font-sans); }
 .display { font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Tab row: statement tabs left, frequency toggle (and board actions) right. */
 .tabRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; border-bottom: 1px solid var(--fin-border); margin-bottom: 16px; }
 .tabs { flex: 1; min-width: 0; display: flex; gap: 24px; overflow-x: auto; white-space: nowrap; font-size: 14px; scrollbar-width: none; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 12px 0 13px; color: var(--ink-2); box-shadow: inset 0 -2px 0 transparent; text-decoration: none; }
@@ -40,7 +38,6 @@
 .windowNav > :is(a,button):disabled { color: var(--ink-4); }
 .windowNav select { font: inherit; font-size: 13px; background: transparent; padding: 6px; max-width: 210px; cursor: pointer; color: var(--ink-2); }
 
-/* Sticky chart panel. */
 .panel { position: relative; z-index: 3; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 14px 20px; margin-bottom: 18px; }
 .panelHead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 10px; }
 .titleInput { flex: 1 1 260px; min-width: 0; border: 1px solid transparent; border-radius: var(--radius-control); padding: 2px 8px; margin-left: -8px; font-family: var(--fin-heading); font-size: 22px; line-height: 1.3; background: transparent; color: var(--fin-ink); }
@@ -76,7 +73,6 @@
 .legend li > span { width: 9px; height: 9px; flex: none; }
 .legend small { color: var(--ink-3); }
 
-/* Legend table under the chart: one row per series. */
 .legendScroll { overflow-x: auto; margin-top: 10px; }
 .legendTable { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .legendTable :is(th,td) { height: 38px; padding: 0 10px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; }
@@ -99,7 +95,6 @@
 .panelTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .panelFoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; padding-top: 12px; margin-top: 10px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--ink-3); }
 .panelFoot { align-items: center; }
-/* Command bar (workshop C2): one search pill over the chart. */
 .command { position: relative; margin-bottom: 12px; }
 .commandField { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px 0 16px; border-radius: var(--radius-pill); background: var(--soft); border: 1px solid transparent; color: var(--ink-3); transition: background-color 150ms, box-shadow 150ms, border-color 150ms; }
 .commandField:focus-within { background: var(--tile); border-color: var(--navy-2); box-shadow: 0 0 0 4px var(--navy-soft); }
@@ -135,9 +130,6 @@
 .combineSign:hover { background: var(--hover); }
 @media (prefers-reduced-motion: reduce) { .commandPop, .combine { animation: none; } }
 
-/* Statement table (workshop T3, prototype/workshop/financials-charts.html): unit once in the head, one decimal,
-   totals bold over a rule, their parts indented, ratios as small grey rows, each value with its change on a year
-   earlier under it, headline rows on a soft navy band, the latest period faintly tinted. */
 .statementScroll { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); overflow-x: auto; }
 .statementTable { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
 .statementTable :is(th,td) { padding: 0 12px; height: 48px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; line-height: 1.2; }
@@ -158,7 +150,6 @@
 .statementTable tr[data-clickable], .derivedRow { cursor: pointer; }
 .rowName { display: flex; align-items: center; gap: 4px; }
 .rowLabel { min-width: 0; }
-/* Long filing names wrap to two lines at most; the full name is in the tooltip. */
 .rowText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .disclose, .discloseSpace { flex: none; width: 22px; height: 22px; }
 .disclose { display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink-3); cursor: pointer; transition: background-color 120ms; }
@@ -191,7 +182,6 @@ tr:hover .rowChart:not(:disabled), .rowChart:focus-visible { opacity: 1; }
 .tableKey { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .workspace { margin-bottom: 18px; }
 
-/* Metrics tab. */
 .metricsToolbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .metricsToolbar .panelNote { margin: 0; }
 .filters { display: inline-flex; gap: 6px; }
@@ -247,7 +237,6 @@ tr:hover .rowChart:not(:disabled), .rowChart:focus-visible { opacity: 1; }
 .sourceList li { padding: 3px 0; }
 .sourceList a { color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 
-/* My charts board. */
 .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 18px; }
 .card { background: var(--tile); border: 1px solid var(--fin-border); border-radius: var(--radius-control); padding: 16px 18px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .cardHead { display: flex; align-items: flex-start; gap: 6px; }

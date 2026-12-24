@@ -1,11 +1,5 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 
-// ============================================================
-// Task Queue — manages research_tasks lifecycle.
-// Tasks are agent-executable work items within a stage.
-// Uses raw SQL with postgres.js tagged templates.
-// ============================================================
-
 export interface ResearchTask {
   id: string;
   research_run_id: string;
@@ -39,16 +33,11 @@ interface EnqueueTaskInput {
   priority?: number;
 }
 
-/**
- * Enqueue a new task into the research_tasks table.
- * Returns the generated task id.
- */
 export async function enqueueTask(input: EnqueueTaskInput): Promise<string> {
   const sql = pipelineSql();
 
   const idempotencyKey = `${input.runId}:${input.stageId}:${input.taskKey}`;
 
-  // Check if a task with this idempotency key already exists
   const existing = await sql`
     SELECT id, status FROM research_tasks
     WHERE idempotency_key = ${idempotencyKey}
@@ -56,11 +45,9 @@ export async function enqueueTask(input: EnqueueTaskInput): Promise<string> {
 
   if (existing.length > 0) {
     const task = existing[0];
-    // If it's already completed or running, return existing id
     if (task.status === "completed" || task.status === "running") {
       return task.id;
     }
-    // If it's pending or failed, we can re-use the slot — just reset it
     await sql`
       UPDATE research_tasks
       SET status = 'pending',
@@ -97,16 +84,9 @@ export async function enqueueTask(input: EnqueueTaskInput): Promise<string> {
   return rows[0].id;
 }
 
-/**
- * Claim the highest-priority pending task.
- * Atomically sets the task to 'running' status and returns it.
- * Returns null if no pending tasks are available.
- */
 export async function claimNextTask(): Promise<ResearchTask | null> {
   const sql = pipelineSql();
 
-  // One statement: the row lock taken by FOR UPDATE SKIP LOCKED is held until the claim is written,
-  // so two workers can never claim the same task.
   const rows = await sql`
     UPDATE research_tasks
     SET status = 'running',
@@ -132,9 +112,6 @@ export async function claimNextTask(): Promise<ResearchTask | null> {
   return rows.length ? (rows[0] as ResearchTask) : null;
 }
 
-/**
- * Mark a task as completed with its output.
- */
 export async function completeTask(
   taskId: string,
   outputJson: Record<string, unknown>
@@ -151,9 +128,6 @@ export async function completeTask(
   `;
 }
 
-/**
- * Mark a task as failed with a reason.
- */
 export async function failTask(
   taskId: string,
   reason: string
@@ -170,18 +144,12 @@ export async function failTask(
   `;
 }
 
-/**
- * Retry a failed task: increment retry_count and reset to pending
- * if the count is still under the stage's max_retries.
- * Returns the updated task status.
- */
 export async function retryTask(taskId: string): Promise<{
   retried: boolean;
   reason?: string;
 }> {
   const sql = pipelineSql();
 
-  // Fetch the task and its stage's max_retries
   const rows = await sql`
     SELECT
       rt.id,
@@ -230,9 +198,6 @@ export async function retryTask(taskId: string): Promise<{
   return { retried: true };
 }
 
-/**
- * Get all tasks for a specific stage in a run.
- */
 export async function getTasksForStage(
   runId: string,
   stageId: string

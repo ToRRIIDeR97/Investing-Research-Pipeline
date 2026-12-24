@@ -1,7 +1,3 @@
-/**
- * Market-data service: persist, derive, and retrieve market data for Research OS v3.
- */
-
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type {
   MarketDataProvider,
@@ -121,15 +117,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
       return defaultProvider.getInstrumentMetadata(symbol);
     },
 
-    /**
-     * Backfill [start, end] once, then fetch only from shortly before the latest stored bar in it.
-     * Coverage is judged inside the window: a window that starts more than a week late or has a
-     * gap of more than a week (left by runs with other cutoffs) is fetched again in full, unless a
-     * successful fetch that spanned it logged the same absence in the provider's own series (a
-     * listing after the window start, a trading halt): each fetch logs its first bar and its gaps.
-     * `normalize` maps provider bars to stored bars (trading day, availability) and drops bars that
-     * are not final yet; stored rows are never overwritten.
-     */
     async syncDailyHistory(
       instrumentId: string,
       symbol: string,
@@ -170,7 +157,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
       const first = range?.first ? new Date(range.first) : null;
       const last = range?.last ? new Date(range.last) : null;
       const storedAfter = latest !== null && new Date(latest).getTime() > end.getTime();
-      // Only a window that starts late or has gaps needs the fetch log to show they are the provider's own (#133).
       const needsProof = first !== null && (first.getTime() > start.getTime() + 7 * day || gaps.length > 0);
       const fetched = needsProof
         ? (await db
@@ -203,7 +189,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
       return { fetchedFrom, storedBars: normalized.length };
     },
 
-    /** Fetch splits and dividends for the window and insert the ones not stored yet. */
     async syncCorporateActions(instrumentId: string, symbol: string, start: Date, end: Date): Promise<CorporateActionEvent[]> {
       const fetchStart = Date.now();
       let actions: CorporateActionEvent[];
@@ -320,7 +305,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
 
 export type MarketDataService = ReturnType<typeof createMarketDataService>;
 
-/** Map provider bars to `market_price_bars` rows. A bar without `available_at` is available at its trading date. */
 export function priceBarRows(instrumentId: string, provider: string, symbol: string, bars: PriceBar[], retrievedAt: Date) {
   return bars.map((b) => ({
     instrument_id: instrumentId,
@@ -344,7 +328,6 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 type DateRange = { start: Date; end: Date; first: Date | null; gaps: Array<{ from: Date; to: Date }> };
 
-/** What a fetch returned: its first bar and its gaps of more than a week, logged with the fetch (#133). */
 export function seriesShape(bars: PriceBar[]): { first_bar: string | null; gaps: Array<{ from: string; to: string }> } {
   const days = bars.map((bar) => bar.trading_date.getTime()).sort((a, b) => a - b);
   const gaps = days.slice(1).flatMap((day, index) => day - days[index] > WEEK
@@ -352,7 +335,6 @@ export function seriesShape(bars: PriceBar[]): { first_bar: string | null; gaps:
   return { first_bar: days.length ? new Date(days[0]).toISOString() : null, gaps };
 }
 
-/** A logged successful daily-history fetch: its range and the shape of what it returned. */
 export function fetchedRange(params: unknown): DateRange[] {
   const value = (params ?? {}) as Record<string, unknown>;
   if (value.interval !== undefined && value.interval !== "1d") return [];
@@ -369,11 +351,6 @@ export function fetchedRange(params: unknown): DateRange[] {
   return [{ start, end, first: date(value.first_bar), gaps }];
 }
 
-/**
- * Whether stored bars cover the window from its start. A late first bar or a gap of more than a
- * week counts as covered only when a fetch that spanned it saw the same absence in the provider's
- * series: bars missing from storage alone are fetched again (#133).
- */
 export function windowCovered(start: Date, first: Date | null, gaps: Array<{ from: Date; to: Date }>, fetched: DateRange[]): boolean {
   if (first === null) return false;
   const lateStart = first.getTime() > start.getTime() + WEEK;

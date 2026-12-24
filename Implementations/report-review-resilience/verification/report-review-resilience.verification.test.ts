@@ -1,6 +1,3 @@
-// Plan-author verification tests for Implementations/report-review-resilience. Same contract as acceptance/,
-// different cases and sequences. Written by the same author as the plan and the acceptance set: not independent.
-// Run: npx tsx --test Implementations/report-review-resilience/verification/*.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEPTH_CHECKS } from "../../../src/lib/research/reporting/depth";
@@ -14,7 +11,6 @@ const sp = (id: string, coverage: string[]) => ({ id, title: `${id} title`, purp
 const outlineOf = (sections: ReturnType<typeof sp>[], keys: string[]): ReportOutline => ({ sections, questions: [],
   coverage: keys.map(key => ({ key, status: "qualified" as const, rationale: "Planned", section_ids: sections.filter(s => s.coverage.includes(key)).map(s => s.id) })) });
 
-// AC-1, other shapes: evidence-only leftovers, several offending sections, and a second pass that changes nothing.
 test("V-AC1: evidence+valuation and history+evidence+valuation sections both end up with a company key", () => {
   const raw = outlineOf([sp("summary", ["conclusion"]), sp("limits", ["evidence", "valuation"]), sp("past", ["history", "evidence", "valuation"]),
     sp("value", ["valuation", "forecasts", "downside"])], ["conclusion", "evidence", "history", "business", "valuation", "forecasts", "downside"]);
@@ -34,7 +30,6 @@ test("V-AC1: an outline it cannot fix is still rejected (valuation only in the s
   assert.throws(() => validateProductOutline(fixed));
 });
 
-// AC-2, other shapes.
 const fill = () => (contracts as any).fillChartPlanGap as (plan: { chart_plan?: string }, section: ReportSection) => ReportSection;
 const section = (over: Partial<ReportSection> = {}): ReportSection => ({ id: "segments", title: "Segments", purpose: "p", coverage: ["business"], artifact_ids: [],
   paragraphs: [{ kind: "analysis", text: "Lending earns most.", evidence_ids: [], artifact_ids: [] }], counterevidence: "c", implication: "i",
@@ -58,7 +53,6 @@ test("V-AC2: the added gap keeps existing gaps, is reader-facing and names no st
   assert.deepEqual(fill()(plan, out), out, "filling twice adds nothing");
 });
 
-// AC-3 .. AC-5 fixture.
 const allMet = () => DEPTH_CHECKS.map(c => ({ id: c.id, status: "met" as const, section_id: "", why: "Present." }));
 const input = { asset_name: "Fixture", cutoff: "2026-01-01", is_test: true, artifacts: [], evidence: [], required_coverage: ["conclusion", "business", "moat", "valuation"] };
 const planned = () => ({ sections: [sp("summary", ["conclusion"]), sp("ops", ["business"]), sp("moat", ["moat"]), sp("value", ["valuation"])],
@@ -110,9 +104,6 @@ const gap = (section_id: string | undefined, issue: string, category = "writing"
 const wrapped = (type: string) => { const inner = new ResearchAgentRunError("Agent attempts exhausted: invalid", {} as any, { error_type: type });
   return new Error("Section writer failed", { cause: inner }); };
 
-// pipeline-simplification: the review rewrites nothing, so the V-AC3 cases now check that no rewrite runs at all, the
-// draft stays current and the round-0 findings stay open, with no repair marker (was: a failing rewrite was absorbed
-// and the review marked repair failed).
 test("V-AC3 (pipeline-simplification): a research_gap never re-plans or rewrites; the draft and the round-0 findings are kept", async () => {
   const { store, draft, reload, snapshot } = await setup();
   const failure = new ResearchAgentRunError("Agent attempts exhausted: Structured output validation failed: report: Error: Integrate historical causes", {} as any, { error_type: "schema_validation" });
@@ -150,8 +141,6 @@ test("V-AC3: running the review stage again after a failed repair starts from th
   assert.notEqual((again.review as any).repair?.status, "failed", "a passing review records no failed repair");
 });
 
-// pipeline-simplification: with no repair round these errors can only come from the review call; they are still rethrown
-// unchanged so the stage's retry handles them (was: thrown by a repair-round rewrite).
 test("V-AC4 (pipeline-simplification): review-call rate limits, authentication and quota stops are not absorbed, even through a cause chain", async () => {
   for (const type of ["rate_limit", "authentication", "quota_exceeded", "budget_exhausted"]) {
     const { store, reload } = await setup();
@@ -160,8 +149,6 @@ test("V-AC4 (pipeline-simplification): review-call rate limits, authentication a
   }
 });
 
-// pipeline-simplification: no chapter is rewritten, so none receives findings as feedback; all stay on the review (was:
-// ops and value rewritten with their own and report-wide findings, the summary with all of them, moat untouched).
 test("V-AC5 (pipeline-simplification): in the research path no chapter is rewritten and every finding stays on the review", async () => {
   const { store, reload } = await setup();
   const seen = new Map<string, string[][]>();

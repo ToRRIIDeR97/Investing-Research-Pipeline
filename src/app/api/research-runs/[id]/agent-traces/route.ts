@@ -4,7 +4,6 @@ import { agent_traces } from "@/db/schema/ai";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 import { eq, desc } from "drizzle-orm";
 
-// The fields the run page's timeline shows. Tool input and output JSON are most of a row's size.
 const summaryFields = {
   id: agent_traces.id,
   task_id: agent_traces.task_id,
@@ -17,14 +16,12 @@ const summaryFields = {
 const DEFAULT_TRACE_LIMIT = 200;
 const MAX_TRACE_LIMIT = 1000;
 
-/** `?limit=` as a whole number from 1 to MAX_TRACE_LIMIT; absent means DEFAULT_TRACE_LIMIT, anything else null (#130). */
 function parseTraceLimit(value: string | null): number | null {
   if (value === null || value === "") return DEFAULT_TRACE_LIMIT;
   const limit = Number(value);
   return Number.isInteger(limit) && limit >= 1 && limit <= MAX_TRACE_LIMIT ? limit : null;
 }
 
-// The newest traces first, at most `?limit=` of them (default 200). `?summary=1` returns only summaryFields; the run page polls it.
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

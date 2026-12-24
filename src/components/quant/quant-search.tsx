@@ -1,9 +1,4 @@
 "use client";
-/**
- * The Quant search: a type-ahead over SEC's ticker directory and Yahoo Finance's non-US listings (so "BBCA" or
- * "Bank Central Asia" finds BBCA.JK), each match with its grade when it has been computed. The finder shows it as
- * the hero search; the ticker page shows it compact in the tab bar (workshop quant-intl-round, S1). "/" focuses it.
- */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Search } from "lucide-react";
@@ -37,7 +32,6 @@ export function QuantSearch({ compact = false, placeholder, id = "quant-ticker" 
   const [directoryDown, setDirectoryDown] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
-  // Type-ahead, debounced; a stale reply never overwrites a newer one.
   useEffect(() => {
     const q = query.trim();
     if (!q) return;
@@ -51,7 +45,6 @@ export function QuantSearch({ compact = false, placeholder, id = "quant-ticker" 
     return () => { alive = false; clearTimeout(timer); };
   }, [query]);
 
-  // "/" focuses the search from anywhere on the page, as in most finders.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -68,7 +61,6 @@ export function QuantSearch({ compact = false, placeholder, id = "quant-ticker" 
   const typed = query.trim().toUpperCase();
   const options = useMemo<Option[]>(() => {
     const list: Option[] = typed ? results.map((result) => ({ kind: "result", result })) : [];
-    // Offer the raw ticker only when nothing matched (a new listing, or both directories unreachable).
     if (!searching && !results.length && TICKER_PATTERN.test(typed)) list.push({ kind: "open", ticker: typed });
     return list;
   }, [results, typed, searching]);

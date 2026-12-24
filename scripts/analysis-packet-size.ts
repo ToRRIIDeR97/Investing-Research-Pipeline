@@ -1,14 +1,3 @@
-/**
- * Read-only replay of a stored run's analysis-stage calls through the packet cap (src/lib/research/call-packet.ts):
- * prints each call's prompt bytes and estimated input tokens as sent, and after the cap, with what the cap left out.
- *
- * Usage: DATABASE_URL=... npx tsx scripts/analysis-packet-size.ts <run-id> [--all]
- * Each task row stores the packet a call sent and the instructions before it. Tokens are estimated from bytes with
- * the task type's logged ratio (input tokens ÷ input bytes, single-pass attempts only: a repair pass adds a second
- * request to the same log row). Without --all, only the largest call of each task key is printed. Operating-model
- * packets get their reported history rebuilt from the run's historical_record with the current handler code, so a
- * run stored before that shape changed replays as it would run now. Nothing is written.
- */
 import postgres from "postgres";
 import { ANALYSIS_PACKET_STAGES, CAPPED_PACKET_RULE, fitCallPacket } from "../src/lib/research/call-packet";
 import { recentByMetric } from "../src/lib/research/handlers/operating-model";
@@ -18,7 +7,6 @@ if (!runId || !process.env.DATABASE_URL) throw new Error("Usage: DATABASE_URL=..
 const showAll = process.argv.includes("--all");
 const sql = postgres(process.env.DATABASE_URL, { max: 2 });
 const THRESHOLD = 100_000;
-/** perCallKeys as the calls pass them: team answers (team.ts ownerAnswer). Stage calls pass none. */
 const PER_CALL_KEYS: Record<string, string[]> = { team_answer: ["request", "source_search_attempted", "passages"] };
 const bytes = (value: unknown) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value ?? null));
 
@@ -34,7 +22,6 @@ async function main() {
     if (ratio < 0.7) ratios.set(String(row.task_type), Math.max(ratios.get(String(row.task_type)) ?? 0, ratio));
   }
   const fallback = Math.max(...ratios.values(), 0.48);
-  // The operating-model handler's history fields, as it builds them now.
   const [record] = await sql`SELECT content_json->'observations' AS observations FROM research_artifacts WHERE research_run_id = ${runId}
     AND artifact_type = 'historical_record' AND status IN ('validated', 'accepted') ORDER BY created_at DESC LIMIT 1`;
   const history: Array<Record<string, any>> = Array.isArray(record?.observations) ? record.observations : [];

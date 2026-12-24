@@ -7,7 +7,6 @@ import { fillMonitoringLevels } from "../src/lib/research/decision/monitoring-le
 import { buildReportFacts } from "../src/lib/research/reporting/facts";
 import { researchPacketForModel } from "../src/lib/research/reporting/packet";
 
-// META statement lines (run 4fae0fb1, filings to 2026-06-30) and period-end market caps.
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/meta-statements.json", import.meta.url), "utf8"));
 const observations = fixture.rows.map((row: unknown[]) => Object.fromEntries(fixture.columns.map((c: string, i: number) => [c, row[i]])))
   .map((r: Record<string, any>) => ({ ...r, currency: /^[A-Z]{3}$/.test(r.unit) ? r.unit : null,
@@ -44,7 +43,6 @@ test("the META pack reproduces the review's figures", () => {
   assert.equal(stat("revenue_yoy").n, 16);
   assert.equal(pack.tax_rate.normalized, 0.1585);
   assert.equal(tableRows(pack.cash_conversion.incremental)[0].incremental_roic, 0.0889);
-  // Reality Labs losses as a share of Family of Apps operating income, FY2021-FY2025.
   assert.deepEqual(tableRows(pack.segments.annual).filter((r) => r.segment === "RealityLabs").map((r) => r.loss_to_earner_operating_income),
     [0.179, 0.3215, 0.2564, 0.2035, 0.1873]);
   assert.ok(pack.derived_quarters.some((n) => /Q3 2025 is the FY2025 total/.test(n)), "the derived 2025Q3 cash flows are listed");

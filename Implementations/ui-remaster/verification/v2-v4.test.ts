@@ -1,4 +1,3 @@
-// Verification (same author as the acceptance set; separately designed cases): AC-1 to AC-4 boundaries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -59,7 +58,6 @@ test("V-2: Wikidata's people are used only when the infobox names nobody; a non-
   const evil = { query: { pages: [{ title: "Anthony Noto", thumbnail: { source: "https://evil.example/x.jpg" } }] } };
   const second = await resolveCompanyProfile({ name: "SoFi", ticker: "SOFI" }, wikiFetch({ search: SOFI_SEARCH, entities: SOFI_ENTITIES, wikitext: SOFI_WIKITEXT, images: evil }).fetchJson);
   assert.equal(second?.people[0].photo_url, null);
-  // A ticker with a dot matches Wikidata's dash form; class shares are a common case.
   const brk = structuredClone(SOFI_ENTITIES) as any;
   brk.entities.Q17020720.claims.P414[0].qualifiers.P249[0].datavalue.value = "BRK-B";
   assert.ok(await resolveCompanyProfile({ name: "SoFi", ticker: "brk.b" }, wikiFetch({ search: SOFI_SEARCH, entities: brk, wikitext: SOFI_WIKITEXT, images: SOFI_IMAGES }).fetchJson));
@@ -129,10 +127,8 @@ test("V-4: the snapshot falls back to the valuation set and a verified price; KP
   assert.deepEqual(assetSnapshot([shuffled])!.values, { bear: null, base: 2, bull: null });
   const noColumn = reportFacts({ cases: { columns: ["case", "value"], rows: [["base", 5]] } });
   assert.deepEqual(assetSnapshot([noColumn])!.values, { bear: null, base: null, bull: null });
-  // Zero price: no division.
   const zero = assetSnapshot([reportFacts({ market_price: 0 })])!;
   assert.equal(zero.gap.base, null);
-  // KPI with equal thresholds has no direction: neutral.
   const flat = { type: "monitoring_dashboard", content_json: { items: [{ kpi: "Flat", unit: "percent", current_level: 3, bear_threshold: 3, bull_threshold: 3 }] } };
   assert.equal(assetSnapshot([reportFacts(), flat])!.kpis[0].tone, "neutral");
   assert.equal(assetSnapshot([reportFacts(), monitoring])!.kpis.find((k) => k.label === "Share count and dilution")!.display, "1.30bn");

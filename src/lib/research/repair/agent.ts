@@ -6,10 +6,6 @@ import { MODULE_CONTRACT, type ModulePacket, type ModuleWriter } from "./stateme
 
 const MODULE_OUTPUT = outputContract({ module_source: z.string().min(20).max(20000), rationale: z.string().min(1).max(2000) });
 
-/**
- * The model sees a bounded sample; the module it writes runs on every incomplete filing.
- * Statement tables carry many facts, so small note tables are dropped from the sample.
- */
 export function sampleRepairPacket(packet: ModulePacket) {
   const larger = (candidates: ModulePacket["filings"][number]["candidates"]) => {
     const kept = candidates.filter(c => c.fact_count >= 8 || c.identified_as);
@@ -21,7 +17,6 @@ export function sampleRepairPacket(packet: ModulePacket) {
     total_filings: packet.filings.length };
 }
 
-/** The repair specialist's model call, accounted and cached like every other agent task. */
 export function repairModuleWriter(sql: Sql, ctx: ResearchRunContext): ModuleWriter {
   const role = TEAM_ROLES.repair;
   return packet => callResearchAgent<{ module_source: string; rationale: string }>({ sql, ctx, stageKey: role.stage,

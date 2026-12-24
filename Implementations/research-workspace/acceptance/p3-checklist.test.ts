@@ -1,4 +1,3 @@
-// C-1 to C-5: checklist contracts, measures computed by code, scoring, judgement validation and the default checklist.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Checklist, ChecklistItem, DEFAULT_CHECKLIST, MEASURES, evaluateMeasureItem, judgementErrors, measureValue, scoreChecklist } from "../../../src/lib/research/checklist";

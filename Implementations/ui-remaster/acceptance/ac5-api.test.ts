@@ -1,4 +1,3 @@
-// AC-5: the profile lookup validates its body before touching the database or the network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";

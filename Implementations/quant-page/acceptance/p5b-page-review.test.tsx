@@ -1,5 +1,3 @@
-// P5 (added in review, AC-10, AC-11): chart edge cases, tab parsing, accessible condition marks, forward values,
-// no raw hex colours in the Quant UI, and a runtime check that building a snapshot loads no model-calling module.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -49,7 +47,6 @@ test("AC-10: flat, negative and mismatched series stay inside the chart", async 
   assert.match(build, />−\$4\.00</);
   assert.match(build, />\+\$6\.00</);
   assert.doesNotMatch(build, /height="-/);
-  // A benchmark that starts later and misses days is placed by date, not by index.
   const stock = days.map((day, i) => ({ day, value: 100 + i }));
   const spx = days.filter((_, i) => i >= 10 && i % 2 === 0).map((day) => ({ day, value: 100 }));
   const reb = renderToStaticMarkup(<c.RebasedChart stock={stock} spx={spx} sector={[]} sectorSymbol={null} />);
@@ -104,7 +101,6 @@ test("AC-10: the Quant UI uses palette tokens only (no raw hex colours)", () => 
 test("AC-10: the ticker page wraps useSearchParams in Suspense and announces loading", () => {
   const page = read("src/app/quant/[ticker]/page.tsx");
   assert.match(page, /<Suspense/);
-  // Loading is announced by PageLoading (role="status", src/components/ui/loading.tsx) since quant-intl-watchlist-settings P8.
   assert.match(page, /role="status"|<PageLoading/);
   assert.match(page, /parseQuantTab\(params\.get\("tab"\)\)/);
 });

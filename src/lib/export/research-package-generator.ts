@@ -1615,7 +1615,6 @@ async function copyBacktestArtifacts(data: ResearchPackageData, absoluteDir: str
 
   for (const artifact of data.backtestArtifacts) {
     const sourcePath = await storedBacktestFile(artifact.storage_path || "");
-    // Missing or out-of-tree artifact files are still listed in backtest_artifacts.csv.
     if (!sourcePath) continue;
     const basename = String(artifact.title || "").toLowerCase();
     const artifactType = String(artifact.artifact_type || "").toLowerCase();
@@ -1649,10 +1648,6 @@ async function copyBacktestArtifacts(data: ResearchPackageData, absoluteDir: str
   return copied;
 }
 
-/**
- * The real path of a stored backtest file, or null when it is missing or resolves, through
- * `..` or a symlink, outside storage/backtests. Backtest results name their own paths (S6).
- */
 export async function storedBacktestFile(storagePath: string): Promise<string | null> {
   try {
     const root = await realpath(join(process.cwd(), "storage", "backtests"));
@@ -1671,11 +1666,6 @@ async function readTextIfExists(path: string) {
   }
 }
 
-/**
- * One CSV from several backtests' CSV files: a single header (the union of their columns, in
- * first-seen order, after backtest_run_id) and every cell re-escaped with csvEscape, since the
- * files are written by the backtest run folder, which sandboxed model code can also write (#135).
- */
 export function mergeBacktestCsvs(files: Array<{ backtestRunId: string; content: string }>) {
   const columns: string[] = [];
   const rows: Array<Record<string, string>> = [];
@@ -1691,7 +1681,6 @@ export function mergeBacktestCsvs(files: Array<{ backtestRunId: string; content:
   return csv([header, ...rows.map((row) => header.map((column) => row[column] ?? ""))]);
 }
 
-/** RFC 4180 fields: quoted cells may hold commas, doubled quotes and line breaks. Blank lines are dropped. */
 function parseCsv(content: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false;
@@ -1716,10 +1705,6 @@ function parseCsv(content: string): string[][] {
   return rows;
 }
 
-/**
- * A unique package file name for a copied backtest artifact that keeps the stored file's extension
- * (#135): slugging "metrics.json" alone gave "metrics_json", and two artifacts could share a name.
- */
 export function backtestArtifactFileName(artifact: Row, used: Set<string>) {
   const ext = /\.([A-Za-z0-9]{1,8})$/.exec(String(artifact.storage_path || artifact.title || ""))?.[1]?.toLowerCase();
   const title = String(artifact.title || artifact.artifact_type || "artifact").replace(/\.[A-Za-z0-9]{1,8}$/, "");
@@ -1734,9 +1719,6 @@ function csv(rows: Array<Array<unknown>>) {
   return `${rows.map((row) => row.map((value) => csvEscape(value)).join(",")).join("\n")}\n`;
 }
 
-// Excel and Sheets evaluate a cell that starts with = + - @ tab or CR as a formula even when it
-// is quoted, and these cells carry model and source text. Such a cell gets a leading ' unless it
-// is a plain number (S7).
 export function csvEscape(value: unknown) {
   const text = String(value ?? "");
   const safe = /^[=+\-@\t\r]/.test(text) && !Number.isFinite(Number(text)) ? `'${text}` : text;

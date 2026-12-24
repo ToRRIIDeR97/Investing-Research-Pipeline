@@ -1,4 +1,3 @@
-/* Investment checklist: score line and item rows; item states are Tags. */
 .score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
 .score strong { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .items { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }

@@ -15,13 +15,8 @@ export interface CreateResearchRunInput {
   forecastYears?: number | null;
   sourceCutoffAt: Date | null;
   marketDataCutoffAt: Date | null;
-  /** undefined links the asset's latest completed or approved v3 run; null starts fresh; an id must be a run of the same asset. */
   priorRunId?: string | null;
 }
-/**
- * Create a run and its complete stage ledger in one database transaction.
- * A run without its 25 stage rows is not a valid UI-created run.
- */
 export async function createResearchRunWithStages(input: CreateResearchRunInput) {
   const sql = pipelineSql();
   return await sql.begin(async (tx) => {

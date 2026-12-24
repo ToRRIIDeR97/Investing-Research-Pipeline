@@ -1,5 +1,3 @@
-// The evidence stage on a run with a recognised 10-Q and an approved plan: the filing is read in full, each plan
-// question is searched, and the run stores what was covered. Skipped unless RUN_DB_INTEGRATION=1.
 import assert from "node:assert/strict";
 import test from "node:test";
 import postgres from "postgres";
@@ -48,7 +46,6 @@ test("the stage reads the newest 10-Q in full, searches again for thin plan ques
     assert.equal(coverage.core[0].mode, "full");
     assert.ok(coverage.core[0].read >= 3 && coverage.core[0].read === coverage.core[0].eligible, JSON.stringify(coverage.core[0]));
     assert.ok(coverage.claims > 0 && coverage.documents === 2 && coverage.passages_read <= coverage.passages);
-    // The mock reader tags nothing, so both questions stay thin and were searched again.
     assert.deepEqual(coverage.questions.map((q) => [q.id, q.claims, q.searched_again]), [["deposit_funding", 0, true], ["credit_losses", 0, true]]);
   } finally {
     MockProvider.prototype.stream = original;

@@ -1,4 +1,3 @@
-// Starts `next dev` with DATABASE_URL derived from WINDOWS_DATABASE_ADMIN_URL (research_os database).
 const { spawn } = require('child_process');
 if (!process.env.DATABASE_URL && process.env.WINDOWS_DATABASE_ADMIN_URL) {
   const url = new URL(process.env.WINDOWS_DATABASE_ADMIN_URL);

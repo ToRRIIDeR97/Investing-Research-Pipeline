@@ -59,7 +59,6 @@ test("AC-14: a founder need with no passages asks the collector before any model
     assert.equal(queued!.requests[0].source_role, "founder_and_company_history");
     assert.match(queued!.requests[0].query, /MercadoLibre Fixture/);
 
-    // The collector rounds are used and still found nothing.
     await saveStageSourceRequests(sql, run, { ...ledger!, rounds: [1, 2].map(round => ({ round, task_key: `fixture-${round}`, state: "fetched" as const,
       requests: [{ ...queued!.requests[0], id: `evidence_extraction-${round}-1`, status: "unavailable" as const, documents: [] }] })) });
     await assert.rejects(() => evidenceExtractionHandler.execute(stageCtx(run)), (error: unknown) =>

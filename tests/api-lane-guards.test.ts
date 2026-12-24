@@ -21,8 +21,9 @@ test("run and view pages bound the theater lists, stop polling finished runs and
   const view = readFileSync("src/app/assets/[id]/view/page.tsx", "utf8");
   assert.match(view, /runIsTerminal\(shownRun\.current\?\.status\)/);
   assert.match(view, /pickShownRun\(orderedRuns, targetRunId, pinnedRunId\.current\)/);
-  assert.match(view, /safeUrl\(source\.url\)/);
-  assert.doesNotMatch(view, /source\.uri/);
+  const sources = readFileSync("src/components/memo/sources-page.tsx", "utf8");
+  assert.match(sources, /safeUrl\(source\.url \?\? source\.canonical_url\)/);
+  assert.doesNotMatch(view + sources, /source\.uri/);
   const statements = readFileSync("src/components/financial-statements.tsx", "utf8");
   assert.match(statements, /\.map\(safeUrl\)\.find\(Boolean\)/);
 });

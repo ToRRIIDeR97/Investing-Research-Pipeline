@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { ApiError, createdResponse, handleApiError, successResponse } from "@/lib/api/errors";
 
-/** GET /api/watchlist — starred stocks, newest first, each with its newest Quant snapshot summary. */
 export async function GET() {
   try {
     const { pipelineSql } = await import("@/db/pipeline-sql");
@@ -12,7 +11,6 @@ export async function GET() {
   }
 }
 
-/** POST /api/watchlist { ticker, name?, asset_id? } — star a stock (idempotent). */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null);

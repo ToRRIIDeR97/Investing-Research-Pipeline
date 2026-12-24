@@ -1,7 +1,3 @@
-/**
- * Code checks on a stored run: free, deterministic, and run by eval:score. They measure what the pipeline
- * computed and what the report did with it; the LLM judge and human ratings measure the rest.
- */
 import { checkReportSubstance } from "../reporting/substance";
 import { reconcileCoverage } from "../reporting/compose";
 import { deriveReview, isPassing } from "../reporting/depth";
@@ -16,11 +12,9 @@ const columnRows = (table: any): Row[] => Array.isArray(table?.columns) && Array
   ? table.rows.map((row: unknown[]) => Object.fromEntries(table.columns.map((c: string, i: number) => [c, row[i]]))) : [];
 const stored = (artifacts: ScoredArtifact[], type: string) => artifacts.some((a) => a.artifact_type === type && !a.computed);
 
-/** Reader prose: paragraphs, counterevidence and implications (tables, gaps and questions excluded). */
 export const sectionProse = (section: Row): string[] => [...(section.paragraphs ?? []).map((p: Row) => String(p.text ?? "")),
   String(section.counterevidence ?? ""), String(section.implication ?? "")];
 
-/** The JD example's analytical moves, as prose patterns. Presence is a floor, not a depth score. */
 export const JD_TRAITS: { id: string; label: string; pattern: RegExp }[] = [
   { id: "history_statistics", label: "History statistics (median, percentile)", pattern: /\bmedian\b|\bpercentile\b|\b\d+-quarter (?:range|median|history)\b/i },
   { id: "segment_profit_split", label: "Segment profit split", pattern: /\bsegments?\b[^.]{0,120}\boperating (?:income|loss|profit|margin)|\boperating (?:income|loss|profit)\b[^.]{0,120}\bsegments?\b/i },
@@ -41,7 +35,6 @@ export function traitPresence(document: Row | null) {
   return JD_TRAITS.map((trait) => ({ id: trait.id, label: trait.label, present: trait.pattern.test(prose) }));
 }
 
-// Figures with three or more significant digits; four-digit years alone are skipped.
 const FIGURE = /(?<![\w.])-?\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w])|(?<![\w.,])-?\d+\.\d+(?![\w])|(?<![\w.,])-?\d{3,}(?![\w,])/g;
 const SCALES = [1, 1e2, 1e-2, 1e3, 1e-3, 1e6, 1e-6, 1e9, 1e-9];
 const figures = (text: string) => [...text.matchAll(FIGURE)].map((m) => m[0]).filter((raw) => {
@@ -52,7 +45,6 @@ const figures = (text: string) => [...text.matchAll(FIGURE)].map((m) => m[0]).fi
 const decimals = (raw: string) => raw.includes(".") ? raw.split(".")[1].length : 0;
 const numeric = (raw: string) => Number(raw.replace(/,/g, ""));
 
-/** Every number a cited input holds, keyed at each display precision and unit scale, so a figure's lookup is O(1). */
 function numberKeys(value: unknown, keys = new Set<string>()): Set<string> {
   const addNumber = (n: number) => {
     if (!Number.isFinite(n)) return;
@@ -68,10 +60,6 @@ function numberKeys(value: unknown, keys = new Set<string>()): Set<string> {
   return keys;
 }
 
-/**
- * Figures in report paragraphs traced to the inputs that paragraph cites, at displayed precision. Unmatched
- * figures in fact paragraphs are the ones a writer computed or mis-cited (RQ-EVAL-5).
- */
 export function figureTrace(document: Row | null) {
   if (!document?.sections) return null;
   const artifactKeys = new Map<string, Set<string>>();
@@ -98,10 +86,8 @@ export function figureTrace(document: Row | null) {
   return { figures: total, matched, rate: total ? matched / total : null, unmatched_fact_figures: unmatchedFacts.length, unmatched_examples: unmatchedFacts.slice(0, 12) };
 }
 
-/** Core documents read: nearly all of one meant to be read in full, at least half of one read by section. */
 const CORE_READ_SHARE = { full: 0.9, sections: 0.5 };
 
-/** What the run left unread or unanswered; null for a run that predates coverage or only sampled its sources (a quick update). */
 export function sourceCoverageGaps(coverage: SourceCoverage | null | undefined) {
   if (!coverage?.core?.length && !coverage?.questions?.length) return null;
   const documents = coverage.core.filter((doc) => doc.eligible > 0 && doc.read / doc.eligible < CORE_READ_SHARE[doc.mode]);

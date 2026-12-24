@@ -10,12 +10,6 @@ import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 
 type RecordRow = Record<string, any>;
 
-/**
- * The quarterly series diagnosis reads, from the historical_record observations (filed statements first, so 20-F/6-K
- * filers are covered, then companyfacts and normalizer rows). Consolidated quarters only, available by the cutoff;
- * per metric one currency and reporting basis (the pair most rows share, the earlier row winning ties), and one value
- * per fiscal quarter (a row with a period start, then the latest restatement, else the first row).
- */
 export function diagnosisObservations(rows: RecordRow[], cutoffDate: string): HistoricalObservation[] {
   const quarters = rows.filter((row) => row.periodicity === "quarterly" && !row.segment && !row.geography
     && Number.isInteger(row.fiscal_year) && Number.isInteger(row.fiscal_quarter)
@@ -35,7 +29,6 @@ export function diagnosisObservations(rows: RecordRow[], cutoffDate: string): Hi
     if (basisKey(row) !== chosen.get(row.metric_key)) continue;
     const key = `${row.metric_key}|${row.fiscal_year}|${row.fiscal_quarter}`;
     const kept = byPeriod.get(key);
-    // A row with a stated quarter duration beats an undated one, which may be an annual total placed on Q4.
     const rank = (r: RecordRow) => [r.period_start ? 1 : 0, Number(r.restatement_version || 0)];
     const [dated, version] = rank(row), [keptDated, keptVersion] = kept ? rank(kept) : [-1, -1];
     if (!kept || dated > keptDated || (dated === keptDated && version > keptVersion)) byPeriod.set(key, row);
@@ -77,8 +70,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
       task = createdTask;
       const cutoff = ctx.marketDataCutoffAt || ctx.cutoffAt;
       const cutoffDate = cutoff.toISOString().slice(0, 10);
-      // The run's accepted metric observations: quarters by duration (fiscal quarters of 52/53-week, June or September
-      // years need not align with calendar quarters) and balances.
       const observationRows = await sql`
         SELECT mo.id, md.metric_key, mo.value_numeric, mo.period_start, mo.period_end, mo.as_of_date, mo.available_at,
                ec.id AS evidence_claim_id, mo.confidence, mo.unit, mo.currency, mo.source_document_id,
@@ -95,7 +86,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
           AND (mo.period_start IS NULL OR mo.period_end - mo.period_start BETWEEN 80 AND 100)
         ORDER BY md.metric_key, COALESCE(mo.period_end, mo.as_of_date)
       `;
-      // Label quarters on the filings' fiscal calendar (financial_statement_set), as historical_record does.
       const [statementSet] = await sql`
         SELECT content_json->'observations' AS observations FROM research_artifacts
         WHERE research_run_id = ${ctx.runId} AND artifact_type = 'financial_statement_set' AND status IN ('validated', 'accepted')
@@ -105,7 +95,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
       const place = fiscalCalendar(fiscalPeriods);
       const isoDay = (value: unknown) => new Date(value as string).toISOString().slice(0, 10);
       const storedRows = observationRows.flatMap((row) => {
-        // Every row here is a quarter or a balance, so its end alone places it.
         const label = fiscalLabel(null, isoDay(row.period_end || row.as_of_date), fiscalPeriods, place);
         if (!label) return [];
         return [{
@@ -124,8 +113,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
           restatement_version: Number(row.revision_number || 0),
         }];
       });
-      // historical_record merges the filed statements (10-Q/10-K and 20-F/6-K alike) with companyfacts and normalizer
-      // rows; metric_observations alone has no quarters for an IFRS filer. Record rows come first, so they win ties.
       const [record] = await sql`
         SELECT content_json->'observations' AS observations FROM research_artifacts
         WHERE research_run_id = ${ctx.runId} AND artifact_type = 'historical_record' AND status IN ('validated', 'accepted')
@@ -154,7 +141,6 @@ export const historicalDiagnosisHandler: StageHandler<Record<string, unknown>> =
         }),
       };
 
-      // Persist generated sub-artifacts
       const db = pipelineDb();
       const repo = createArtifactRepository(db);
       const subKeys = HISTORICAL_DIAGNOSIS_CONTRACT.requiredKeys;

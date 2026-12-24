@@ -1,4 +1,3 @@
-// The run page polls model calls and backtests with ?summary=1: only the listed fields, never metadata or results.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -12,7 +11,6 @@ if (!process.env.DATABASE_URL && existsSync(".env.local")) {
   if (line) process.env.DATABASE_URL = line.slice("DATABASE_URL=".length).trim().replace(/^['"]|['"]$/g, "");
 }
 
-// Both routes read through the app's drizzle client; close it so the test process can exit.
 after(async () => {
   if (!skip) await (await import("../src/db")).db.$client.end();
 });

@@ -3,11 +3,6 @@ import { approveRequestReset, RequestResetError } from "@/lib/workflow/orchestra
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 import { enqueueResearchRun } from "@/lib/research/run-queue";
 
-/**
- * POST /api/research-runs/:id/request-reset
- * Decide a team-request re-run that exceeded the automatic limit: { decision: "rerun" | "skip", actor? }.
- * Either decision resumes the run, which starts paid work.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

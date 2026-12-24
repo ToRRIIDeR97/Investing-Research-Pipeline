@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * The valuation protocol deliberately accepts data and formula graphs, not
- * generated source code. Models may design a method, while Research OS owns
- * execution, provenance checks, and the shape of the resulting artifacts.
- */
 export const VALUATION_METHOD_PROTOCOL_VERSION = "1.0";
 
 export const VALUATION_OPERATIONS = [
@@ -221,7 +216,6 @@ function emptyResult(errors: string[]): ValuationExecutionResult {
   };
 }
 
-/** Validate and independently execute an AI-designed valuation method. */
 export function executeValuationMethod(
   candidate: unknown,
   metricInputs: ValuationMetricInput[]

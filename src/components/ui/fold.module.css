@@ -1,0 +1,14 @@
+.fold { border-top: 1px solid var(--line-soft); }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 15px 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0 auto; flex: none; border: solid var(--ink-3); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.fold > summary:hover { color: var(--navy); }
+.fold small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.body { padding-bottom: 20px; color: var(--ink-2); font-size: 14.5px; line-height: 1.65; }
+.body > p + p { margin-top: 10px; }
+.body .fold > summary { font-size: 14px; padding: 12px 0; }
+.body .fold:first-child { border-top: 0; }
+@media (max-width: 520px) { .fold small { display: block; margin-left: 0; } }
+@media (prefers-reduced-motion: no-preference) { .fold > summary::after { transition: transform var(--dur-base) var(--ease-out); } }
+.fold:only-child { border-top: 0; }

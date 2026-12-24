@@ -1,4 +1,3 @@
-// P4: AC-13..AC-16 the stock_rating artifact, its checklist measures, its panel and its writer.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

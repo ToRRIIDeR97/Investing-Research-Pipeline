@@ -1,4 +1,3 @@
-// AR-QOL-3: a run records the settings it ran with: per job (provider, models, limits) and per task type.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -20,13 +19,11 @@ test("effective_config keeps the run's settings, the history of a changed job, a
     const premium = taskExecution({ agentName: "asset-analyst", modelTier: "premium", stageKey: "decision_synthesis" });
     delete process.env.RESEARCH_PREMIUM_MODEL;
     const plain = taskExecution({ agentName: "asset-analyst", modelTier: "premium", stageKey: "decision_synthesis" });
-    // Parallel writes of one run must not lose each other.
     await Promise.all([
       recordEffectiveTaskConfig(sql, run.runId, "decision_synthesis", { ...premium, agentName: "asset-analyst" }),
       recordEffectiveTaskConfig(sql, run.runId, "team_answer", { ...taskExecution({ agentName: "asset-analyst", modelTier: "cheap", stageKey: "ai_reviewer" }), agentName: "asset-analyst" }),
     ]);
     await recordEffectiveTaskConfig(sql, run.runId, "decision_synthesis", { ...plain, agentName: "asset-analyst" });
-    // Unchanged settings are not written again; changed ones are.
     assert.equal(await recordEffectiveTaskConfig(sql, run.runId, "decision_synthesis", { ...plain, agentName: "asset-analyst" }), false);
     assert.equal(await recordEffectiveTaskConfig(sql, run.runId, "decision_synthesis", { ...premium, agentName: "asset-analyst" }), true);
     const [row] = await sql`SELECT metadata_json->'effective_config' AS config FROM research_runs WHERE id = ${run.runId}`;
@@ -45,7 +42,6 @@ test("effective_config keeps the run's settings, the history of a changed job, a
   }
 });
 
-// historical_record passes its drizzle client's $client, whose jsonb serializer passes objects through unchanged.
 test("effective_config records through a drizzle-wrapped client", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
   const wrapped = postgres(process.env.DATABASE_URL!, { onnotice: () => {} });
