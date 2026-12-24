@@ -1,7 +1,3 @@
-/**
- * Research OS v3 contract helpers and profile persistence intent.
- */
-
 import { composeProfile, validateCompositionForRun } from "./archetypes/compose";
 import type { ComposedProfile, ArchetypeCompositionError } from "./archetypes/types";
 
@@ -55,9 +51,6 @@ export function validateArchetypes(
 export function isBacktestApplicable(
   _timingHypothesis?: ProfileSelectionIntent["timing_hypothesis"]
 ): "not_applicable" | "pending" | "completed" | "failed" {
-  // Full research now treats framework backtesting as a completion gate.
-  // A timing hypothesis can inform strategy design but no longer decides
-  // whether the evidence stage exists.
   return "pending";
 }
 

@@ -1,4 +1,3 @@
-// Analysis stages write their artifacts in several smaller calls (handlers/split-calls.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

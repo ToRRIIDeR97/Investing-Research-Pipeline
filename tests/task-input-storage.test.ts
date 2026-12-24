@@ -1,4 +1,3 @@
-// research_tasks.input_json keeps a model request's packet once, and budget reservations never rewrite it.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";

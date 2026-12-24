@@ -49,7 +49,6 @@ function chunkBytes(chunk: SourceReaderChunk) {
   return Buffer.byteLength(JSON.stringify(chunk), "utf8");
 }
 
-/** Partition in retrieval order so batch keys and resume behavior remain stable. */
 export function createSourceReaderBatches(
   chunks: SourceReaderChunk[],
   options: SourceReaderBatchOptions = {}
@@ -123,7 +122,6 @@ function normalizedClaim(claim: Record<string, unknown>, chunks: Map<string, Sou
     const chunkEnd = Number(chunk.char_end ?? chunkStart + chunk.content_excerpt.length);
     if (start < chunkStart || end > chunkEnd || end <= start) return null;
   }
-  // A quote the excerpt does not contain (even with whitespace collapsed) is model text, not a source quote: drop it.
   const collapse = (text: string) => text.replace(/\s+/g, " ");
   const { quoted_text: _unverified, ...rest } = claim;
   const keepQuote = quote.length >= 10 && collapse(chunk.content_excerpt).includes(collapse(quote));

@@ -1,5 +1,3 @@
-// P4 (added in review, AC-1, AC-9): issuer resolution outcomes, the transient no-cache rule, the route's 400 on a
-// malformed address, the pharma → B2 relabel and the SIC map's coverage.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

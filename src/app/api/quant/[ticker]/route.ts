@@ -1,10 +1,6 @@
 import { NextRequest } from "next/server";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 
-/**
- * GET /api/quant/:ticker — the Quant page's PragValue and PragTrend snapshot, cached per ticker and day.
- * `?refresh=1` recomputes (at most every five minutes). Code only: no model calls, no research artifacts.
- */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ ticker: string }> }) {
   try {
     const { ticker: raw } = await params;

@@ -1,4 +1,3 @@
-// V4 (P7): other angles on the run choice, decisions, zones and test assets.
 import "./v-support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

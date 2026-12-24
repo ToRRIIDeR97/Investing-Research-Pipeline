@@ -1,4 +1,3 @@
-"""Print every API route under src/app/api with its HTTP methods as Markdown."""
 import re
 from pathlib import Path
 

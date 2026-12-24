@@ -53,7 +53,6 @@ export interface CreateAssumptionInput {
 }
 
 export function createArtifactRepository(db: Db) {
-  /** Link the artifact to the run's claims its content cites. */
   async function linkCitations(artifact: typeof research_artifacts.$inferSelect, executor: Pick<Db, "select" | "insert"> = db) {
     const cited = citedClaimIds(artifact.content_json);
     const claims = cited.length ? await executor.select({ id: evidence_claims.id }).from(evidence_claims)
@@ -66,11 +65,6 @@ export function createArtifactRepository(db: Db) {
     return artifact;
   }
 
-  /**
-   * Save the run's current artifact for (type, scope). Unchanged content keeps the current row (an accepted row
-   * stays accepted); anything else inserts the next version and supersedes every earlier row, so a stage retry or
-   * re-run never leaves two current artifacts and an accepted artifact is never rewritten.
-   */
   async function upsertArtifact(input: CreateArtifactInput) {
     if (ARTIFACT_SCHEMAS[input.artifact_type] && ["validated", "accepted"].includes(input.status)) {
       const validation = validateArtifactContent(input.artifact_type, input.content_json);
@@ -87,7 +81,6 @@ export function createArtifactRepository(db: Db) {
         .orderBy(desc(research_artifacts.artifact_version), desc(research_artifacts.created_at)).limit(1);
       const sameStatus = prior?.status === input.status || (prior?.status === "accepted" && input.status === "validated");
       if (prior && sameStatus && storedFingerprint(prior.content_json) === storedFingerprint(input.content_json)) {
-        // Same content: refresh the run metadata in place; status, version and content stay as they are.
         const [current] = await tx.update(research_artifacts)
           .set({ profile_id: input.profile_id, prompt_version: input.prompt_version,
             validation_result_json: input.validation_result_json ?? {}, updated_at: new Date() })
@@ -119,7 +112,6 @@ export function createArtifactRepository(db: Db) {
     });
   }
 
-  /** The latest usable version: accepted after a human gate, validated before it. */
   async function getCurrentArtifact(research_run_id: string, artifact_type: string, scope_key: string) {
     const [artifact] = await db
       .select()

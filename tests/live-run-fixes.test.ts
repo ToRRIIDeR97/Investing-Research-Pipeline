@@ -1,4 +1,3 @@
-// Fixes for issues seen in the paid MELI (d6f3fbee) and SoFi (dd02bb41) runs of 2026-10-02.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -29,7 +28,6 @@ class Scripted implements ModelProvider {
   }
 }
 
-/** A response that spends the whole output limit on reasoning and writes nothing. */
 const reasoningOnly = (request: ModelRequest): ModelEvent[] => [
   { type: "response.started" },
   { type: "reasoning.delta", text: "thinking..." },

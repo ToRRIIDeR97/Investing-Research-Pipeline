@@ -25,7 +25,7 @@ describe("business process and segment artifacts (Component 8)", () => {
         {
           segment_name: "Commerce",
           product_or_service: "Marketplace auctions",
-          customer_or_end_user: "", // empty customer/decision maker
+          customer_or_end_user: "",
           revenue_model: "Take rate on transactions",
           contract_structure: "Transactional",
           pricing_unit: "Per transaction",
@@ -60,7 +60,6 @@ describe("business process and segment artifacts (Component 8)", () => {
           competitors_or_substitutes: ["Amazon"],
           regulation: "None",
           revenue_recognition_and_cash_conversion_chain: "Immediate",
-          // omitted marketplace_details
         },
       ],
     };
@@ -86,7 +85,6 @@ describe("business process and segment artifacts (Component 8)", () => {
           competitors_or_substitutes: ["Traditional banks"],
           regulation: "Fintech laws",
           revenue_recognition_and_cash_conversion_chain: "Accrued interest",
-          // omitted lender_details
         },
       ],
     };
@@ -113,11 +111,11 @@ describe("business process and segment artifacts (Component 8)", () => {
             upside: "Excellent service",
           },
           competitive_response: "Competitors copy",
-          time_lag: "Simultaneous", // treats as simultaneous
+          time_lag: "Simultaneous",
           financial_line_affected: "Revenue",
           leading_indicator: "Orders",
           failure_condition: "System down",
-          supporting_claim_ids: [uuid1], // only 1 supporting claim
+          supporting_claim_ids: [uuid1],
           confidence: 0.8,
         },
       ],
@@ -143,7 +141,6 @@ describe("business process and segment artifacts (Component 8)", () => {
               time_to_response: "1 month",
               financial_impact: "-5% margin",
             },
-            // missing scenario where competitor loses market share
           ],
         },
       ],
@@ -183,7 +180,7 @@ describe("business process and segment artifacts (Component 8)", () => {
           deployment_constraints: ["API integration"],
           renewal_replacement_or_repeat_purchase_mechanism: "Annual renewal",
           churn_or_cancellation_triggers: ["Outage"],
-          switching_or_multihoming_path: "They multi-home across multiple gateways.", // multi-home mentioned but switching cost not addressed
+          switching_or_multihoming_path: "They multi-home across multiple gateways.",
           time_to_financial_effect: "1 month",
         },
       ],

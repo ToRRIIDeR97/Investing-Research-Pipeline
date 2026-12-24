@@ -1,8 +1,4 @@
 "use client";
-/**
- * The Quant page (Implementations/quant-page, layout Q2): a summary rail and Value / Trend tabs over one snapshot.
- * Built by code from SEC facts and stored prices; no model calls. Separate from Research, with links across.
- */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -22,7 +18,6 @@ import { WatchStar } from "@/components/watchlist/watchlist";
 import styles from "./quant.module.css";
 
 export type QuantTab = "value" | "trend";
-/** The tab named by `?tab=`: "trend" (any case) opens Trend; anything else, or nothing, opens Value. */
 export function parseQuantTab(raw: string | null | undefined): QuantTab {
   return raw?.trim().toLowerCase() === "trend" ? "trend" : "value";
 }
@@ -34,21 +29,14 @@ export function researchHref(s: QuantSnapshot): string {
   return s.research ? `/assets/${s.research.asset_id}/view` : `/research/new?ticker=${encodeURIComponent(s.ticker)}&name=${encodeURIComponent(s.name)}`;
 }
 
-/** Share of trend conditions met as a tone: two thirds or more good, a third or more caution, else bad. */
 function trendTone(passed: number, evaluated: number): "good" | "caution" | "bad" | undefined {
   if (!evaluated) return undefined;
   const r = passed / evaluated;
   return r >= 2 / 3 ? "good" : r >= 1 / 3 ? "caution" : "bad";
 }
 
-/**
- * The first card of each tab: what the numbers below are built from, as a badge, a line, and a few figures. With an
- * `explain` sentence the badge is a button: clicking it grows its navy across the whole card and shows that one plain
- * sentence in place of the line and figures. Clicking it again, pressing Escape or clicking elsewhere closes it.
- */
 function ContextStrip({ label, badge, title, line, figures, explain, about }: {
   label: string; badge: string; title: string; line: string; figures: { label: string; value: string }[]; explain?: string | null;
-  /** "About PragValue" / "About PragTrend": a text button that opens the explainer card under the strip. */
   about?: { name: string; open: boolean; onToggle: () => void; controls: string };
 }) {
   const id = `ctx-${label.replace(/\W+/g, "-").toLowerCase()}`;
@@ -74,7 +62,6 @@ function ContextStrip({ label, badge, title, line, figures, explain, about }: {
   </section>;
 }
 
-/** The explainer opened by a strip's "About" button, with a close button. */
 function AboutCard({ kind, id, onClose }: { kind: "value" | "trend"; id: string; onClose: () => void }) {
   return <Card title={kind === "value" ? "About PragValue" : "About PragTrend"} titleId={`${id}-title`}
     action={<button type="button" className={ui.textLink} onClick={onClose}>Close</button>}>
@@ -82,17 +69,11 @@ function AboutCard({ kind, id, onClose }: { kind: "value" | "trend"; id: string;
   </Card>;
 }
 
-/** "2026-11-23" → "23 Nov 2026". */
 const longDay = (d: string) => {
   const t = Date.parse(`${d}T00:00:00Z`);
   return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : d;
 };
 
-/**
- * The summary rail (workshop prototype/workshop/quant-rail.html, layout R1): identity, price and its three-month move,
- * one verdict block (PQ-Grade with the PulseScore gauge), the trend signals as a 2×2 grid, then research. Every group
- * shares the rail's left edge; label and value pairs share a baseline.
- */
 function Rail({ s }: { s: QuantSnapshot }) {
   const money = useMoney();
   const v = s.value, t = s.trend;
@@ -153,7 +134,6 @@ function Rail({ s }: { s: QuantSnapshot }) {
   </aside>;
 }
 
-/** Measures the space it is given and renders a chart at that size, so a chart fills a card stretched by its row. */
 function Fill({ className, children }: { className?: string; children: (width: number, height: number) => ReactNode }) {
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const ref = useCallback((el: HTMLDivElement | null) => {
@@ -168,16 +148,11 @@ function Fill({ className, children }: { className?: string; children: (width: n
   return <div ref={ref} className={className}>{children(box?.w ?? 420, box?.h ?? 210)}</div>;
 }
 
-/**
- * The exit multiples each scenario ends year 5 on (from the low, middle and high of the company's own history of the
- * DCF metric), as three case-coloured bars. The engine's multiple history is drawn under them when there is one.
- */
 function ExitMultiples({ s }: { s: QuantSnapshot }) {
   const d = s.value!.dcf, h = s.value!.charts.multiple_history;
   const exits = (["bear", "base", "bull"] as const).map((k) => ({ k, x: d[`exit_multiple_${k}`] }));
   const max = Math.max(...exits.map((e) => e.x || 0));
   const raw = d.exit_metric && d.exit_metric !== "N/A" ? d.exit_metric : h.metric;
-  // "Median of 3 metrics (P/S, P/FCF, P/OCF)" reads as "the median of P/S, P/FCF and P/OCF".
   const blend = /^Median of \d+ metrics \((.+)\)$/.exec(raw)?.[1].split(/,\s*/);
   const metric = blend ? `the median of its ${blend.slice(0, -1).join(", ")} and ${blend[blend.length - 1]}` : raw;
   const hasHistory = h.points.filter((p) => Number.isFinite(p.multiple)).length >= 2;
@@ -198,10 +173,6 @@ function ExitMultiples({ s }: { s: QuantSnapshot }) {
   </Card>;
 }
 
-/**
- * Adjust growth (workshop quant-intl-round, G1): a drawer under the scenario tiles with one slider per case, the
- * model's rate marked under each, and Reset. Values recompute in the browser with the model's own DCF arithmetic.
- */
 function GrowthDrawer({ model, growth, onChange }: { model: Growth; growth: Growth | null; onChange: (g: Growth | null) => void }) {
   const [open, setOpen] = useState(false);
   const g = growth ?? model;
@@ -237,7 +208,6 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
   const v = s.value;
   if (!v) return <Card title="PragValue"><p className={styles.unavailable}>{s.value_reason}</p></Card>;
   const model: Growth = { bear: v.dcf.growth_rate_bear, base: v.dcf.growth_rate_base, bull: v.dcf.growth_rate_bull };
-  // With growth of your own, the DCF reruns on the model's other inputs (rescale.ts); otherwise the model's figures.
   const adjusted = growth && !v.dcf.dcf_skipped ? rescaleDcf(v.dcf, growth, s.price) : null;
   const d = adjusted ? { ...v.dcf, ...adjusted } : v.dcf, y5 = d.price_targets[d.price_targets.length - 1];
   const projection = adjusted ? forwardProjection(adjusted.price_targets, v.dcf.discount_rate, s.price) : v.charts.projection;
@@ -254,8 +224,6 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
         about={{ name: "PragValue", open: about, onToggle: () => setAbout((o) => !o), controls: "about-value" }} />;
     })()}
     {about && <AboutCard kind="value" id="about-value" onClose={() => setAbout(false)} />}
-    {/* The scenarios as upside-first tiles (workshop V6, door D3): the upside leads, a meter runs from today's price
-        to the case value, and growth and exit multiple slide in from the left on hover or keyboard focus. */}
     <div className={styles.cases} role="group" aria-label="Scenario">
       {rows.map((r) => {
         const vs = r.value && s.price ? r.value / s.price - 1 : null;
@@ -282,7 +250,6 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
     {!v.dcf.dcf_skipped && <GrowthDrawer model={model} growth={growth} onChange={setGrowth} />}
     <Card title="Price and value paths" action={<span className={styles.caseKey} data-case={pick}>{caseLabel[pick]} case</span>}>
       <ValuePathChart history={s.price_history_5y} projection={projection} selected={pick} current={s.price} />
-      {/* How to read the chart, and the two DCF settings behind it. The case values themselves are in the tiles above. */}
       <div className={styles.chartFoot}>
         <p>The line is the case&apos;s value in each year, before discounting. The tiles above show it discounted to today.</p>
         {d.dcf_skipped ? <p className={styles.callout}><b aria-hidden="true">!</b>{d.dcf_skip_reason}</p>
@@ -317,14 +284,9 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
   </>;
 }
 
-/** Percent with a sign, for slopes and distances already in percent. */
 const signedPct = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}%`;
 const STAGE_NAME: Record<number, string> = { 1: "Basing", 2: "Advancing", 3: "Topping", 4: "Declining" };
 
-/**
- * A Trend signal tile, built like the Value tab's scenario tiles: a coloured name, the big figure, a meter, and the
- * detail on a pocket door that slides in on hover or keyboard focus (on touch screens it stays open).
- */
 function SignalTile({ name, color, value, tone, side, meter, scale, door, label }: {
   name: string; color: string; value: string; tone?: "good" | "bad"; side: ReactNode; meter: ReactNode; scale: [string, string];
   door: { k: string; v: string }[]; label: string;
@@ -339,7 +301,6 @@ function SignalTile({ name, color, value, tone, side, meter, scale, door, label 
   </div>;
 }
 
-/** A row of equal segments, the first `on` filled (or only `only`, when given). */
 function Segments({ count, on, only }: { count: number; on: number; only?: number }) {
   return <span className={styles.segMeter}>{Array.from({ length: count }, (_, i) => <span key={i} data-on={(only !== undefined ? i === only : i < on) ? "" : undefined} />)}</span>;
 }
@@ -348,7 +309,6 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
   const money = useMoney();
   const [about, setAbout] = useState(false);
   const bench = s.benchmark?.name ?? "S&P 500";
-  // The trend rules name the S&P 500; outside the US the benchmark is the exchange's index.
   const benched = (text: string) => (bench === "S&P 500" ? text : text.replace(/S&P 500/g, bench));
   const t = s.trend;
   const pivots = t.pocket_pivots.events.map((e) => e.day);
@@ -369,7 +329,6 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
       about={{ name: "PragTrend", open: about, onToggle: () => setAbout((o) => !o), controls: "about-trend" }} />
     {about && <AboutCard kind="trend" id="about-trend" onClose={() => setAbout(false)} />}
 
-    {/* The three signals as tiles, like the Value tab's scenarios: trend template, Weinstein stage, relative strength. */}
     <div className={styles.cases}>
       <SignalTile name="Trend template" color={toneColor} value={`${t.conditions.passed}/${t.conditions.evaluated}`} tone={tone === "good" ? "good" : tone === "bad" ? "bad" : undefined}
         side={<>conditions<small>met</small></>} meter={<Segments count={Math.max(1, t.conditions.evaluated)} on={t.conditions.passed} />} scale={["None", "All"]}
@@ -441,7 +400,6 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
       </Card>
       <Card title="52-week position" className={styles.fillCard}>
         {p52 ? <div className={styles.range52Body}>
-          {/* The year's range as one track: today's price as a dot, the distance from the low filled. */}
           <div className={styles.range52} role="img" aria-label={`${money(p52.price)}: ${p52.pct_above_low}% above the 52-week low of ${money(p52.low)} and ${p52.pct_below_high}% below the high of ${money(p52.high)}`}>
             <span className={styles.range52Track}><span style={{ width: `${p52.high > p52.low ? ((p52.price - p52.low) / (p52.high - p52.low)) * 100 : 50}%` }} /></span>
             <span className={styles.range52Scale}><span>Low {money(p52.low)}</span><b>{money(p52.price)}</b><span>High {money(p52.high)}</span></span>
@@ -456,17 +414,13 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
   </>;
 }
 
-/** The Quant view for a loaded snapshot. */
 export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, search }: {
   snapshot: QuantSnapshot; tab: QuantTab; onTab: (tab: QuantTab) => void; onRefresh?: () => void; refreshing?: boolean;
   refreshError?: string; onDismissError?: () => void;
-  /** The tab bar's search (the page passes QuantSearch, which needs the app router; the view itself doesn't). */
   search?: ReactNode;
 }) {
-  // Held here, not in the Value tab, so the chosen scenario survives a switch to Trend and back.
   const [pick, setPick] = useState<Case>("base");
   const [growth, setGrowth] = useState<Growth | null>(null);
-  // The tabs sit above both columns, so the rail and the first card of the tab start at the same height.
   return <QuantCurrency.Provider value={snapshot.currency ?? "USD"}>
     <div className={styles.viewBar}>
       <Segmented label="Quant tab" options={["Value", "Trend"] as const} value={tab === "value" ? "Value" : "Trend"} onChange={(o) => onTab(o === "Value" ? "value" : "trend")} />

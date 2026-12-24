@@ -88,7 +88,6 @@ const emptyResearchData: ResearchData = {
 
 type TabId = ReportView;
 const tabLabel = (tab: TabId) => VIEW_LABELS[tab];
-// Views that read large artifact bodies or the report document's artifacts. The others render from the summary report.
 const fullReportTabs: readonly TabId[] = ["thesis", "financials", "kpis", "notebook"];
 
 
@@ -103,7 +102,6 @@ function ViewResearch() {
   const requestedView = searchParams.get("view");
   const params = useParams();
   const assetId = String(params.id);
-  // The operator's notebook for this asset: pins, KPIs, report notes and journal (references and text only).
   const notebookApi = useNotebook(assetId);
   const [data, setData] = useState<ResearchData>(emptyResearchData);
   const [loading, setLoading] = useState(true);
@@ -111,21 +109,15 @@ function ViewResearch() {
   const activeTab:TabId = viewFromQuery(requestedView);
   const [searchQuery, setSearchQuery] = useState("");
   const loadVersion = useRef(0);
-  // The run row behind the report on screen. A quiet refresh skips the report (megabytes) while that row is unchanged.
   const shownRun = useRef<ResearchRecord | null>(null);
-  // Whether the report on screen is the full one. A quiet refresh keeps it while the run row is unchanged; once the
-  // row changes, a refresh fetches what the current view needs, so Overview drops back to the summary.
   const shownFull = useRef(false);
-  // The interval's loadResearch is from an earlier render, so it reads the current tab here.
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
   const [monitor, setMonitor] = useState<MonitorCheck | null>(null);
-  // The stored monitor-check result; the check itself runs from npm run monitor:check, never from this page.
   useEffect(() => {
     fetch(`/api/assets/${assetId}/monitor`).then((res) => res.ok ? res.json() : null).then(setMonitor).catch(() => setMonitor(null));
   }, [assetId]);
 
-  // Reads only the route, refs and state setters, so it changes only with the asset or the requested run.
   const loadResearch = useCallback(async (quiet = false) => {
     const version = ++loadVersion.current;
     if (!quiet) setLoading(true);
@@ -142,7 +134,6 @@ function ViewResearch() {
       );
       if (version !== loadVersion.current) return;
       const targetRunId = requestedRunId;
-      // A ?run= wins; otherwise primaryRun's choice (the report waiting for the decision before a later stopped draft).
       const activeRun = targetRunId ? sortedRuns.find((run) => run.id === targetRunId) : primaryRunChoice(sortedRuns as (ResearchRecord & PrimaryRunInput)[])?.run ?? null;
       if (targetRunId && !activeRun) throw new Error("Research run not found.");
 
@@ -209,7 +200,6 @@ function ViewResearch() {
   }, [assetId, requestedRunId]);
 
   useEffect(() => {
-    // Tab links pin ?run= to the run already on screen. That is navigation, not a new run, so keep the page mounted.
     if (requestedRunId && data.asset?.id === assetId && data.activeRun?.id === requestedRunId) return;
     void loadResearch();
     return () => { loadVersion.current++; };
@@ -220,7 +210,6 @@ function ViewResearch() {
     return () => window.clearInterval(timer);
   }, [assetId, requestedRunId]);
 
-  // The Report, Financials and KPI views need the full report; the page opened with the summary loads it on first use.
   const needsFullReport = Boolean(data.report?.summary) && fullReportTabs.includes(activeTab);
   useEffect(() => {
     if (needsFullReport && !loading && !error) void loadResearch();
@@ -236,7 +225,6 @@ function ViewResearch() {
   const risks = Array.isArray(riskContent.risks) ? riskContent.risks.map(asRecord) : [];
   const run = data.activeRun ? { ...data.activeRun, ...data.runDetail } : null;
   const action = researchBriefAction(run ? { id: String(run.id), status: String(run.status), stages: run.stages } : null, assetId);
-  // The key numbers every tab leads with, from the run's code-computed artifacts (the summary report carries them).
   const snapshot = useMemo(() => assetSnapshot(data.artifacts), [data.artifacts]);
 
   function openSection(section: TabId) {
@@ -248,7 +236,6 @@ function ViewResearch() {
   function sectionHref(section:TabId, runId?:string) {
     const query = new URLSearchParams(searchParams.toString());
     query.set('view',viewQuery(section));
-    // A chat proposal reference only means something on the Workbench tab it opened.
     query.delete('proposal');
     if (runId ?? data.activeRun?.id) query.set('run',runId ?? data.activeRun!.id);
     return `/assets/${assetId}/view?${query}`;
@@ -260,17 +247,14 @@ function ViewResearch() {
   const asset = data.asset;
   const primaryListing = (asset.listings?.find((item) => item.is_primary) ?? asset.listings?.[0])?.symbol ?? null;
   const ticker = asset.asset_kind === "equity" ? primaryListing : null;
-  // A run waiting at the final review wins over a later stopped run; otherwise the shown run's own state.
   const heroLabel = companyStatusWord(data.runs.map((r) => ({ status: String(r.status), created_at: r.created_at, waiting_stage_key: r.waiting_stage_key ?? null, latest_decision: r.latest_decision ?? null }))) === "Needs your decision" ? "Needs your decision" : action.label;
   const header = <>
     <AssetHero assetId={assetId} name={asset.canonical_name} ticker={ticker} watch
       meta={[cleanWords(asset.asset_kind.replace(/_asset/g, "")), asset.sector, asset.industry]}
-      // On Overview a waiting decision has its own strip, so the header tag would repeat it.
       status={activeTab !== "thesis" && activeTab !== "memo" && !(activeTab === "overview" && heroLabel === "Needs your decision") ? <Tag tone={heroStatus(heroLabel)[1]}>{heroStatus(heroLabel)[0]}</Tag> : undefined}
       actions={<>
         <Link href={`/assets/${assetId}`} className={ui.secondary}>Asset details</Link>
         {ticker && <Link href={`/quant/${encodeURIComponent(ticker)}`} className={ui.secondary}>Quant</Link>}
-        {/* The notebook opens from here rather than a tab floating over the cards (NotebookDrawer headerTrigger). */}
         {activeTab !== "notebook" && <button type="button" className={ui.secondary} onClick={() => window.dispatchEvent(new Event(NOTEBOOK_OPEN_EVENT))}>Notebook</button>}
         {data.activeRun&&<ResearchChat key={data.activeRun.id} runId={data.activeRun.id} evidence={data.report?.report_document?.evidence??[]} workbenchHref={(proposal)=>`${sectionHref('workbench')}&proposal=${encodeURIComponent(proposal)}`}/>}
         <Link href={`/assets/${assetId}/run?new=1`} className={ui.primary}>New research</Link>
@@ -369,7 +353,6 @@ function RunHistory({ runs, activeRun, stages, assetId, onSelect }: { runs: Rese
   </>;
 }
 
-/** Four tabs (Memo, Model, Financials, Audit); the active tab's earlier views appear as sub-tabs under it. */
 function AssetTabs({ activeTab, hrefFor }: { activeTab: TabId; hrefFor: (view: TabId) => string }) {
   const current = tabOf(activeTab);
   return <>
@@ -384,9 +367,7 @@ function AssetTabs({ activeTab, hrefFor }: { activeTab: TabId; hrefFor: (view: T
 
 interface MonitorCheck { status: string; refresh_due: boolean; reasons: string[]; checked_at: string; newer_run: boolean; }
 
-/** The run's state in the one status vocabulary (Needs your decision, Needs plan approval, Researching, Decided, Stopped, Not started). */
 function heroStatus(label: string): [string, TagTone] {
-  // researchBriefAction already speaks the shared vocabulary (run-status.ts); the tone comes from the same place.
   return [label, statusTone(label)];
 }
 

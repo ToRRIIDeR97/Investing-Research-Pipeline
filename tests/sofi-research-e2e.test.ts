@@ -38,7 +38,6 @@ function request(body: Record<string, unknown> = {}) {
 const paramsFor = (id: string) => ({ params: Promise.resolve({ id }) });
 
 async function runQueuedJob(runId: string) {
-  // Claim only this run's job: the database may hold queued jobs of other runs.
   assert.equal(await processNextResearchRunJob({ runId }), true);
   const job = await getLatestResearchRunJob(runId);
   assert.equal(job?.status, "completed", job?.failure_reason || "Worker should finish its job");
@@ -55,10 +54,6 @@ function loadLocalEnv() {
   }
 }
 
-/**
- * Fully delete an asset and all related rows in FK-safe order.
- * Used by test setup/teardown to ensure a clean slate.
- */
 async function deleteAssetCascade(sql: ReturnType<typeof postgres>, targetAssetId: string, targetRunId?: string) {
   const runQ = targetRunId
     ? sql`SELECT id FROM research_runs WHERE id = ${targetRunId} AND asset_id = ${targetAssetId}`
@@ -79,7 +74,6 @@ async function deleteAssetCascade(sql: ReturnType<typeof postgres>, targetAssetI
   const artifactQ = sql`SELECT id FROM research_artifacts WHERE research_run_id IN (${runQ})`;
   const assumptionQ = sql`SELECT id FROM research_assumptions WHERE research_run_id IN (${runQ})`;
 
-  // Phase 1: deepest leaf tables
   await sql`DELETE FROM thesis_drivers WHERE thesis_id IN (SELECT id FROM theses WHERE research_run_id IN (${runQ}))`;
   await sql`DELETE FROM research_artifact_claim_links WHERE artifact_id IN (${artifactQ})`;
   await sql`DELETE FROM research_artifact_dependencies WHERE artifact_id IN (${artifactQ})`;
@@ -94,20 +88,17 @@ async function deleteAssetCascade(sql: ReturnType<typeof postgres>, targetAssetI
   await sql`DELETE FROM note_blocks WHERE notebook_id IN (${nbQ})`;
   await sql`DELETE FROM evidence_links WHERE evidence_claim_id IN (${evQ})`;
 
-  // Phase 2: source_docs / runs dependents
   await sql`DELETE FROM source_role_assignments WHERE source_document_id IN (${docQ})`;
   await sql`DELETE FROM source_document_metadata WHERE source_document_id IN (${docQ})`;
   await sql`DELETE FROM source_document_relations WHERE parent_source_document_id IN (${docQ}) OR child_source_document_id IN (${docQ})`;
   await sql`DELETE FROM source_retrieval_attempts WHERE research_run_id IN (${runQ})`;
 
-  // Phase 3: agent/execution infrastructure
   await sql`DELETE FROM agent_output_staging WHERE task_id IN (${taskQ})`;
   await sql`DELETE FROM agent_traces WHERE task_id IN (${taskQ})`;
   await sql`DELETE FROM stage_validation_results WHERE stage_id IN (${stageQ})`;
   await sql`DELETE FROM model_budget_ledger WHERE stage_id IN (${stageQ})`;
   await sql`DELETE FROM model_call_logs WHERE stage_id IN (${stageQ})`;
 
-  // Phase 4: mid-layer tables
   await sql`DELETE FROM strategy_combinations WHERE backtest_run_id IN (${btQ})`;
   await sql`DELETE FROM backtest_artifacts WHERE backtest_run_id IN (${btQ})`;
   await sql`DELETE FROM scenarios WHERE research_run_id IN (${runQ})`;
@@ -119,13 +110,11 @@ async function deleteAssetCascade(sql: ReturnType<typeof postgres>, targetAssetI
   await sql`DELETE FROM source_role_coverage WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM research_run_sources WHERE research_run_id IN (${runQ})`;
 
-  // Phase 5: document content layer
   await sql`DELETE FROM source_locations WHERE source_document_id IN (${docQ})`;
   await sql`DELETE FROM document_chunks WHERE source_document_id IN (${docQ})`;
   await sql`DELETE FROM extracted_tables WHERE source_document_id IN (${docQ})`;
   await sql`DELETE FROM document_parses WHERE source_document_id IN (${docQ})`;
 
-  // Phase 6: core entity tables
   await sql`DELETE FROM metric_observations WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM valuation_signals WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM evidence_claims WHERE research_run_id IN (${runQ})`;
@@ -140,19 +129,16 @@ async function deleteAssetCascade(sql: ReturnType<typeof postgres>, targetAssetI
   await sql`DELETE FROM source_gaps WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM review_decisions WHERE research_run_id IN (${runQ})`;
 
-  // Phase 7: infrastructure
   await sql`DELETE FROM research_run_jobs WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM research_tasks WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM research_stages WHERE research_run_id IN (${runQ})`;
   await sql`DELETE FROM asset_profile_assignments WHERE ${targetRunId ? sql`research_run_id IN (${runQ})` : sql`asset_id = ${targetAssetId}`}`;
   await sql`DELETE FROM research_runs WHERE ${targetRunId ? sql`id IN (${runQ})` : sql`asset_id = ${targetAssetId}`}`;
 
-  // Phase 8: asset hierarchy
   if (targetRunId) return;
   await sql`DELETE FROM listings WHERE instrument_id IN (SELECT id FROM instruments WHERE asset_id = ${targetAssetId})`;
   await sql`DELETE FROM asset_entities WHERE asset_id = ${targetAssetId}`;
   await sql`DELETE FROM asset_classifications WHERE asset_id = ${targetAssetId}`;
-  // Source discovery syncs price history against the asset's instrument.
   for (const table of ["market_price_bars", "corporate_actions", "market_data_fetches"]) {
     await sql`DELETE FROM ${sql(table)} WHERE instrument_id IN (SELECT id FROM instruments WHERE asset_id = ${targetAssetId})`;
   }
@@ -164,7 +150,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
   loadLocalEnv();
   const sql = postgres(process.env.DATABASE_URL!);
   
-  // Unique test asset IDs for isolation (C9-T2: Never mutate real SOFI asset)
   const testAssetId = crypto.randomUUID();
   const testInstrumentId = crypto.randomUUID();
   const testSlug = `sofi-e2e-${testAssetId.slice(0, 8)}`;
@@ -173,14 +158,12 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
   let preExistingSofiCreatedAt: string | null = null;
 
   before(async () => {
-    // 1. Get seeded profile
     const profileRows = await sql`
       SELECT id FROM research_profiles WHERE profile_key = 'financials' LIMIT 1
     `;
     assert.ok(profileRows.length > 0, "financials profile must be seeded");
     financialsProfileId = profileRows[0].id;
 
-    // 2. Ensure pre-existing real SOFI asset exists (C9-T2 safety check seed)
     const existingSofi = await sql`SELECT id, created_at FROM assets WHERE slug = 'sofi' LIMIT 1`;
     if (existingSofi.length > 0) {
       preExistingSofiId = existingSofi[0].id;
@@ -204,7 +187,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       preExistingSofiCreatedAt = String(created[0].created_at);
     }
 
-    // 3. Insert isolated test asset for this acceptance suite
     await sql`
       INSERT INTO assets (id, canonical_name, slug, primary_profile_id, status, asset_kind, base_currency)
       VALUES (${testAssetId}, 'SoFi Technologies, Inc. (Test)', ${testSlug}, ${financialsProfileId}, 'active', 'equity', 'USD')
@@ -220,10 +202,8 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
   });
 
   after(async () => {
-    // Teardown test asset
     await deleteAssetCascade(sql, testAssetId);
 
-    // C9-T2 assertion: assert pre-existing SOFI asset still exists untouched
     if (preExistingSofiId) {
       const checkPre = await sql`SELECT id, created_at FROM assets WHERE id = ${preExistingSofiId}`;
       assert.equal(checkPre.length, 1, "Pre-existing SOFI asset must not be deleted by tests");
@@ -250,7 +230,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const duplicate = await queueRun(request(), paramsFor(runId));
     assert.equal((await duplicate.json()).jobId, firstJob.jobId, "Queue requests are idempotent");
 
-    // Simulate a worker dying after claiming; only the expired lease may be reclaimed.
     const claimed = await claimNextResearchRun("expired-test-worker", undefined, { runId });
     assert.equal(claimed?.id, firstJob.jobId);
     assert.equal(await claimNextResearchRun("other-test-worker", undefined, { runId }), null);
@@ -258,9 +237,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const recovered = await requeueExpiredResearchRunJobs();
     assert.ok(recovered.some((job) => job.id === firstJob.jobId && job.status === "queued"));
 
-    // ==========================================
-    // Invocation 1: Reach research-plan gate
-    // ==========================================
     let state = await runQueuedJob(runId);
     assert.equal(state.status, "waiting_for_human");
 
@@ -277,14 +253,9 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.deepEqual(persistedPlan.content_json.composed_archetypes, ["bank", "lender"]);
     assert.equal(persistedPlan.content_json.required_historical_metrics.some((item: any) => item.metric_family === "gmv"), false);
 
-    // Zero non-human running work
     const runningTasks1 = await sql`SELECT id FROM research_tasks WHERE research_run_id = ${runId} AND status = 'running'`;
     assert.equal(runningTasks1.length, 0);
 
-    // ==========================================
-    // Gate 1 Approval: Approve Research Plan
-    // ==========================================
-    // Plan feedback redrafts the framing: the plan stage reopens, the job reruns it, and the gate opens on version 2.
     assert.ok(persistedPlan.content_json.framing?.central_question, "the plan carries a drafted framing");
     const changes = await requestPlanChanges(request({ notes: "Value the lending engine separately from the tech platform.", requested_by: "system-test-harness" }), paramsFor(runId));
     assert.equal(changes.status, 200);
@@ -315,9 +286,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       AND artifact_type = 'research_plan' ORDER BY artifact_version DESC LIMIT 1`;
     assert.deepEqual([edited.artifact_version, edited.status, edited.source], [3, "accepted", "reviewer"]);
 
-    // ==========================================
-    // Invocation 2: Execute research through decision synthesis & AI review to human_review gate
-    // ==========================================
     state = await runQueuedJob(runId);
     if (state.status !== "waiting_for_human") {
       const failed = await sql`
@@ -327,7 +295,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       `;
       assert.fail(`Expected final review gate, got ${state.status}: ${JSON.stringify(failed)}`);
     }
-    // The approved framing rides in every analysis packet except deterministic normalization and the framing call.
     const unframed = await sql`SELECT DISTINCT task_type FROM research_tasks WHERE research_run_id = ${runId} AND input_json ? 'packet'
       AND task_type IN ('moat_analysis', 'business_process_analysis', 'management_assessment', 'operating_model', 'decision_synthesis', 'report_outline')
       AND NOT (input_json->'packet' ? 'research_framing')`;
@@ -343,7 +310,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     `;
     assert.equal(finalStage?.status, "waiting_for_human");
 
-    // Architecture-9 P4: the report is drafted in report_draft and reviewed in ai_reviewer (AC-4.2, AC-4.3, AC-4.6).
     const [draftStage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'report_draft'`;
     assert.equal(draftStage?.status, "completed", "the report draft stage completed");
     const draftAndReviewTasks = await sql`SELECT t.task_type, s.stage_key FROM research_tasks t JOIN research_stages s ON s.id = t.stage_id
@@ -359,7 +325,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       AND status IN ('validated', 'accepted') AND artifact_type IN ('report_review', 'review_summary', 'findings', 'quality_score', 'recommendations', 'review_verdict', 'depth_checks')`;
     assert.equal(reviewArtifacts.length, 7, `review artifacts: ${reviewArtifacts.map(a => a.artifact_type).join(", ")}`);
 
-    // Framework backtest executed 50 thesis-distinct combinations
     const backtestStages = await sql`
       SELECT stage_key, status FROM research_stages
       WHERE research_run_id = ${runId}
@@ -373,7 +338,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     `;
     assert.equal(Number(backtestCount.count), 50);
 
-    // Query persisted artifacts
     const artifacts = await sql`
       SELECT artifact_type, status, content_json FROM research_artifacts WHERE research_run_id = ${runId}
     `;
@@ -418,9 +382,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       operatingModel.segments.map((segment: any) => [segment.segment_name, segment.forecast_operating_income])
     ));
 
-    // ==========================================
-    // Annual Price Target Acceptance Table Validation
-    // ==========================================
     const pathArtifact = artifacts.find((a) => a.artifact_type === "annual_price_target_path");
     assert.ok(pathArtifact, "annual_price_target_path artifact must exist");
     const pathContent = pathArtifact.content_json as any;
@@ -428,7 +389,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
 
     const targets: Array<{ fiscal_year: number; scenario_type: string; price_target: number; currency: string }> = pathContent.price_target_path;
     
-    // Check years range 2026..2030 and scenarios bear/base/bull
     const years = [2026, 2027, 2028, 2029, 2030];
     const scenariosList = ["bear", "base", "bull"];
     const seenPairs = new Set<string>();
@@ -446,13 +406,11 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       }
     }
 
-    // AI reviewer completed
     const [reviewStage] = await sql`
       SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'ai_reviewer'
     `;
     assert.equal(reviewStage?.status, "completed");
 
-    // The first live request must include the contract, not discover it in a repair.
     const [operatingTask] = await sql`SELECT input_json FROM research_tasks
       WHERE research_run_id = ${runId} AND task_type = 'operating_model' ORDER BY started_at DESC LIMIT 1`;
     const operatingPacket = operatingTask.input_json.packet;
@@ -467,7 +425,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       const request = task.input_json;
       assert.deepEqual(request.packet.output_schema, request.output_format.schema,
         `Missing first-attempt schema for ${request.packet.output_contract}`);
-      // The prompt ended with this exact packet, so the row stores the packet once plus the prompt's instructions.
       assert.equal(request.prompt, undefined);
       assert.match(request.prompt_instructions, /Return exactly one JSON object/);
       assert.match(request.prompt_sha256, /^[0-9a-f]{64}$/);
@@ -482,11 +439,9 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       }
     }
 
-    // Zero running non-human work
     const runningStages2 = await sql`SELECT id FROM research_stages WHERE research_run_id = ${runId} AND status = 'running'`;
     assert.equal(runningStages2.length, 0);
 
-    // Synthetic data is never investment_ready
     const [runData] = await sql`SELECT * FROM research_runs WHERE id = ${runId}`;
     const sources = await sql`SELECT * FROM source_documents WHERE research_run_id = ${runId}`;
     const evidence = await sql`SELECT * FROM evidence_claims WHERE research_run_id = ${runId}`;
@@ -500,9 +455,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     });
     assert.notEqual(qualityGateResult.actionReadiness, "investment_ready");
 
-    // ==========================================
-    // Gate 2 Approval: Persist decision & approve Human Review
-    // ==========================================
     let [draft] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
       AND artifact_type = 'report_document' AND status = 'validated' ORDER BY artifact_version DESC LIMIT 1`;
     assert.ok(draft?.content_json?.content_hash, "report must exist before human approval");
@@ -512,7 +464,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const conversation=await reply.json();assert.equal(conversation.messages.length,2);
     const chat=await loadChat(new NextRequest('http://localhost/api/test'),paramsFor(runId));
     assert.equal((await chat.json()).messages.length,2);
-    // W-5: a question about a selected passage; the answer carries scenario proposals the workbench can compute.
     const chapter=draft.content_json.sections[0];
     const asked=await askResearch(request({message:'What if margins compress?',passage:{quote:'  The base case\u0007 assumes steady margins. ',section_id:chapter.id}}),paramsFor(runId));
     assert.equal(asked.status,200,JSON.stringify(await asked.clone().json()));
@@ -525,7 +476,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     else assert.deepEqual(proposals,[]);
     assert.equal((await askResearch(request({message:'x',passage:{quote:'q',section_id:'no-such-chapter'}}),paramsFor(runId))).status,400);
     assert.equal((await askResearch(request({message:'x',passage:{quote:'q'.repeat(301),section_id:chapter.id}}),paramsFor(runId))).status,400);
-    // C-6: the default checklist evaluated on this run: measures by code, judgements by the mock model, evidence from the run.
     const [{asset_id:runAssetId}]=await sql`SELECT asset_id FROM research_runs WHERE id=${runId}`;
     const defaultList=(await (await listChecklists()).json()).find((c:any)=>c.is_default);
     assert.ok(defaultList,'the default checklist is seeded on first listing');
@@ -560,8 +510,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const [oldVersion] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
       AND artifact_type = 'report_document' AND content_json->>'content_hash' = ${firstHash}`;
     assert.equal(oldVersion.content_json.content_hash, firstHash, "prior report text remains available");
-    // The gate reads the stored review: a confirmed blocking finding stops a position, and an open high finding
-    // must be acknowledged before either approval. report_review is not a report input, so the hash stays valid.
     const currentHash = draft.content_json.content_hash;
     await sql`UPDATE research_artifacts SET content_json = content_json || ${sql.json({ effective_verdict: "needs_more_work",
       findings: [{ section_id: "valuation", category: "calculation", severity: "high", issue: "Terminal value exceeds enterprise value." }],
@@ -584,9 +532,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const [rated] = await sql`SELECT metadata_json->'review_rubric' AS rubric FROM research_runs WHERE id = ${runId}`;
     assert.deepEqual([rated.rubric.ratings, rated.rubric.report_hash], [{ framing: 2, valuation: 1 }, currentHash], "ratings stored with the report version they judged");
 
-    // ==========================================
-    // Invocation 3: Execute terminal export and refresh_schedule stages
-    // ==========================================
     state = await runQueuedJob(runId);
     const [completion] = await sql`SELECT metadata_json->'quality_gate' AS quality FROM research_runs WHERE id = ${runId}`;
     assert.equal(state.status, "completed", JSON.stringify(completion.quality));
@@ -597,7 +542,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const [refreshStage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'refresh_schedule'`;
     assert.equal(refreshStage?.status, "completed");
 
-    // Check synthetic report artifact created
     const [syntheticArtifact] = await sql`
       SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId} AND artifact_type = 'synthetic_report'
     `;
@@ -612,7 +556,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     `;
     assert.ok(refreshArtifact, "refresh_schedule artifact must be created by refresh handler");
 
-    // Artifact lifecycle: one current version per type and scope; the human gates accept what they approved.
     const current = await sql`SELECT artifact_type, scope_key, status FROM research_artifacts
       WHERE research_run_id = ${runId} AND status <> 'superseded'`;
     const keys = current.map((r) => `${r.artifact_type}:${r.scope_key}`);
@@ -624,7 +567,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.deepEqual([...new Set(current.filter((r) => r.status === "validated").map((r) => r.artifact_type))].sort(),
       ["refresh_schedule", "synthetic_report"], "only products written after the final gate stay validated");
 
-    // Clean up run in FK-safe order without deleting the shared test asset.
     await deleteAssetCascade(sql, testAssetId, runId);
   });
 
@@ -710,7 +652,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
         const [stage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'source_discovery'`;
         discoveryAtBrief.push(stage.status);
       }
-      // moat_analysis runs as two calls (handlers/split-calls.ts); the first, the assessment, asks for the peer document.
       if (packet.output_contract !== "moat_analysis_assessment") { yield* original.call(this, req, signal); return; }
       moatPackets.push(packet);
       let text = "";
@@ -724,7 +665,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     };
     try {
       assert.equal((await runResearchPipeline(runId)).status, "waiting_for_human");
-      // A role gap written by the pre-collector discovery must not block the replayed stage.
       await sql`INSERT INTO source_gaps (asset_id, research_run_id, gap_key, description, severity, status, owner)
         VALUES (${testAssetId}, ${runId}, 'system_source_reader_required_source_role_peer_company_primary_is_not_covered_by_any_',
           'Required source role ''peer_company_primary'' is not covered by any fetched documents', 'high', 'open', 'system:source-reader')`;
@@ -741,7 +681,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       assert.equal(ledger.content_json.rounds.length, 1);
       assert.equal(ledger.content_json.rounds[0].state, "fetched");
       assert.equal(ledger.content_json.rounds[0].requests[0].query, peerQuery);
-      // The mock collector fetches nothing, so the specialist reruns knowing the search came back empty.
       assert.equal(ledger.content_json.rounds[0].requests[0].status, "unavailable");
       assert.equal(moatPackets.length, 2);
       assert.equal(moatPackets[1].team_context.source_requests.previous[0].status, "unavailable");
@@ -855,7 +794,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
 
     await createStagesForRun(runId);
 
-    // Fail one required stage directly
     await sql`
       UPDATE research_stages
       SET status = 'failed', failure_reason = 'Simulated stage failure'
@@ -865,18 +803,15 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const state = await runResearchPipeline(runId);
     assert.ok(["failed", "needs_more_work"].includes(state.status));
 
-    // Zero running stages and tasks remain
     const runningStages = await sql`SELECT id FROM research_stages WHERE research_run_id = ${runId} AND status = 'running'`;
     assert.equal(runningStages.length, 0);
 
     const runningTasks = await sql`SELECT id FROM research_tasks WHERE research_run_id = ${runId} AND status = 'running'`;
     assert.equal(runningTasks.length, 0);
 
-    // No export artifact created
     const exports = await sql`SELECT id FROM research_artifacts WHERE research_run_id = ${runId} AND artifact_type = 'synthetic_report'`;
     assert.equal(exports.length, 0);
 
-    // The same public enqueue path resets failed stages and resumes at the first gate.
     const resumed = await queueRun(request(), paramsFor(runId));
     assert.equal(resumed.status, 202);
     const resumedState = await runQueuedJob(runId);
@@ -911,7 +846,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.ok(before.every(t => t.validation_status !== "invalid"), "the draft's tasks stay valid");
     const writersBefore = await sql`SELECT count(*)::int AS n FROM research_tasks WHERE research_run_id = ${runId} AND task_type IN ('report_outline', 'report_section')`;
 
-    // The resume restarts ai_reviewer on the stored draft.
     assert.equal((await queueRun(request(), paramsFor(runId))).status, 202);
     assert.equal((await runQueuedJob(runId)).status, "waiting_for_human");
     const draftAfter = await stage("report_draft");
@@ -923,7 +857,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const reviewTasks = await sql`SELECT count(*)::int AS n FROM research_tasks t JOIN research_stages s ON s.id = t.stage_id
       WHERE t.research_run_id = ${runId} AND s.stage_key = 'ai_reviewer' AND t.task_type = 'ai_review' AND t.status = 'completed'`;
     assert.ok(reviewTasks[0].n >= 1, "the resumed stage reviewed the draft");
-    // Any outline or section call after the failure belongs to the review's repair round, never to a redraft.
     const writersAfter = await sql`SELECT count(*)::int AS n FROM research_tasks WHERE research_run_id = ${runId} AND task_type IN ('report_outline', 'report_section')`;
     const repairs = await sql`SELECT count(*)::int AS n FROM research_tasks t JOIN research_stages s ON s.id = t.stage_id
       WHERE t.research_run_id = ${runId} AND t.task_type IN ('report_outline', 'report_section') AND s.stage_key = 'ai_reviewer'`;
@@ -944,7 +877,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       return draft.content_json;
     };
 
-    // Run A: an explicit fresh start, driven through both gates to completion.
     const createdA = await create({ prior_run_id: null });
     assert.equal(createdA.status, 201);
     const runA = await createdA.json();
@@ -955,18 +887,15 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       acknowledgeFindings: true, open_questions: "Explain capital spending versus returns." }), paramsFor(runA.id));
     assert.equal(approval.status, 201, JSON.stringify(await approval.clone().json()));
     assert.equal((await runQueuedJob(runA.id)).status, "completed");
-    // Without a prior, no packet carries prior_research and no change log is saved.
     const tasksA = await sql`SELECT input_json FROM research_tasks WHERE research_run_id = ${runA.id} AND input_json ? 'packet'`;
     assert.ok(tasksA.length > 0 && tasksA.every(t => !("prior_research" in t.input_json.packet)));
     const [noLog] = await sql`SELECT count(*)::int AS n FROM research_artifacts WHERE research_run_id = ${runA.id} AND artifact_type IN ('prior_research', 'version_change_log')`;
     assert.equal(noLog.n, 0);
-    // Give run A a different valuation so run B has something to report.
     const [valuationA] = await sql`UPDATE research_artifacts SET content_json = jsonb_set(content_json, '{weighted_target}',
         to_jsonb(COALESCE((content_json->>'weighted_target')::numeric, 10) * 1.25))
       WHERE research_run_id = ${runA.id} AND artifact_type = 'valuation_scenario_set' AND status = 'accepted' RETURNING content_json->>'weighted_target' AS weighted`;
     assert.ok(valuationA);
 
-    // The prior run must belong to the same asset.
     assert.equal((await create({ prior_run_id: crypto.randomUUID() })).status, 404);
     const otherAsset = crypto.randomUUID(), otherRun = crypto.randomUUID();
     await sql`INSERT INTO assets (id, canonical_name, slug, status, asset_kind) VALUES (${otherAsset}, 'Lineage other asset', ${`lineage-${otherAsset.slice(0, 8)}`}, 'active', 'equity')`;
@@ -979,11 +908,8 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       await sql`DELETE FROM research_runs WHERE id = ${otherRun}`;
       await sql`DELETE FROM assets WHERE id = ${otherAsset}`;
     }
-    // Refresh types are no longer created.
     assert.equal((await create({ run_type: "valuation_refresh" })).status, 400);
 
-    // Newer runs that were approved and then cancelled or failed are never the default prior, and a run still
-    // pending or running cannot be named as one (its prior_research would be partial).
     const abandoned = [crypto.randomUUID(), crypto.randomUUID()], unfinished = crypto.randomUUID();
     for (const [index, id] of abandoned.entries()) {
       await sql`INSERT INTO research_runs (id, asset_id, run_type, status, pipeline_version, completed_at, created_at)
@@ -995,9 +921,7 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.equal(incomplete.status, 422);
     assert.equal((await incomplete.json()).code, "PRIOR_RUN_INCOMPLETE");
     assert.equal((await refreshRun(request({}), paramsFor(unfinished))).status, 422, "a refresh of an unfinished run is refused");
-    // The abandoned runs stay in place while run B is created below, so its default prior must still be run A.
 
-    // Run B: no prior_run_id given, so it links to run A by default.
     const createdB = await create({});
     assert.equal(createdB.status, 201);
     const runB = await createdB.json();
@@ -1017,22 +941,18 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.equal(prior.content_json.valuation_summary.weighted_value_per_share, Number(valuationA.weighted));
 
     const draftB = await toFinalGate(runB.id);
-    // Analysis and report packets carry the block in the shared prefix, ahead of the evidence.
     const tasksB = await sql`SELECT task_type, input_json FROM research_tasks WHERE research_run_id = ${runB.id}
       AND task_type IN ('operating_model', 'report_outline', 'report_section')`;
     assert.ok(tasksB.some(t => t.task_type === "operating_model") && tasksB.some(t => t.task_type === "report_section"));
     for (const task of tasksB) {
       if (task.task_type === "operating_model") {
-        // Analysis packets keep stored UUIDs by design.
         assert.equal(task.input_json.packet.prior_research?.prior_run_id, runA.id, `${task.task_type} lacks prior_research`);
       } else {
-        // AC-9: report packets carry reference tokens, prior_research included, and no UUID.
         const prior = task.input_json.packet.prior_research;
         assert.ok(prior, `${task.task_type} lacks prior_research`);
         assert.match(String(prior.prior_run_id), /^id\d+$/, `${task.task_type} prior_run_id is a token`);
         assert.notEqual(prior.prior_run_id, runA.id);
         assert.doesNotMatch(JSON.stringify(task.input_json.packet), /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i, `${task.task_type} packet holds a UUID`);
-        // The report runtime adds the rule itself; run-context must not add it a second time.
         assert.equal(String(task.input_json.prompt_instructions).split("prior_research is a code-built summary").length - 1, 1, `${task.task_type} has the prior_research rule once`);
       }
       assert.match(task.input_json.prompt_instructions, /prior_research is a code-built summary/);
@@ -1048,7 +968,6 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.match(draftB.markdown, /## Changes since the prior run/);
     assert.match(draftB.markdown, /\| Probability-weighted terminal-year target \|/);
 
-    // A refresh of run A is a new run of the same type linked to A, not a valuation_refresh.
     const refreshed = await refreshRun(request({}), paramsFor(runA.id));
     assert.equal(refreshed.status, 201);
     const runC = await refreshed.json();

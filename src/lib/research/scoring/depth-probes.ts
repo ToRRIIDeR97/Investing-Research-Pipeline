@@ -1,7 +1,3 @@
-/**
- * Depth probes: facts a run's own database holds, checked against what its report says. A probe flags a fact
- * the report calls unavailable, or never mentions, although the run stored it (GAP-3-7). SELECT-only.
- */
 import type { Sql } from "../run-context";
 import { sectionProse } from "./checks";
 
@@ -13,10 +9,8 @@ export interface ProbeSpec { id: string; label: string; data: ProbeData; report:
 export type ProbeStatus = "reported" | "reported_unavailable" | "missed" | "not_in_data";
 export interface ProbeResult { id: string; label: string; status: ProbeStatus; data_count: number; flagged: boolean; sentence?: string }
 
-/** Language that says a fact can't be had. A topic sentence with it, about stored data, is the defect probes catch. */
 export const UNAVAILABLE = /\b(?:not (?:available|disclosed|provided|reported|found|documented|quantified|computed|in the (?:reviewed|supplied|stored)\b[a-z ]*)|unavailable|undisclosed|undocumented|cannot be (?:assessed|determined|verified|confirmed|quantified|computed|evaluated)|could not be (?:found|located|verified|assessed)|no (?:data|disclosure|evidence|information) (?:on|for|of|about))\b/i;
 
-/** Postgres and JavaScript regexes agree on the simple patterns probes use (alternation, classes, \. and ?). */
 export async function probeDataCount(sql: Sql, runId: string, data: ProbeData): Promise<number> {
   if (data.source === "observations") {
     const [row] = await sql`SELECT count(*)::int AS n FROM research_artifacts a, jsonb_array_elements(a.content_json->'observations') o
@@ -38,7 +32,6 @@ export async function probeDataCount(sql: Sql, runId: string, data: ProbeData): 
   return Number(row?.n ?? 0);
 }
 
-/** Every reader-facing sentence: prose, gaps, research questions and coverage rationales. */
 export function reportSentences(document: Row | null): string[] {
   if (!document) return [];
   const texts = [...(document.sections ?? []).flatMap((s: Row) => [...sectionProse(s), ...(s.gaps ?? [])]),
@@ -46,7 +39,6 @@ export function reportSentences(document: Row | null): string[] {
   return texts.filter(Boolean).flatMap((t: string) => String(t).split(/(?<=[.!?;])\s+/));
 }
 
-/** A topic sentence that says the fact is unavailable outranks one that reports it: the report contradicts its data. */
 export function probeReport(spec: ProbeSpec, sentences: string[]): { status: "reported" | "reported_unavailable" | "absent"; sentence?: string } {
   const topic = new RegExp(spec.report.topic, "i");
   const value = spec.report.value ? new RegExp(spec.report.value, "i") : null;

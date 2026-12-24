@@ -27,36 +27,17 @@ export type TeamAnswer = {
   answer: string;
   evidence_ids: string[];
   artifact_ids: string[];
-  /** Documents linked to the run. */
   source_ids?: string[];
-  /** "system:market-history" | "system:fred" for answers made from stored data. */
   resolved_by?: string;
-  /**
-   * Set only on code's rework answers (reworkAnswer): the reworked stage and its dependents rerun once, automatically.
-   * An owner's answer never carries it (pipeline-simplification); a stored legacy one is dropped and reruns nothing.
-   */
   requires_rerun?: boolean;
 };
-/**
- * `source_searched`: the collector already searched for this request, so it is never searched again.
- * `rework_stage`: a review finding sent this analysis stage back; code asks for its rerun, and `reworked`
- * records that the rerun was granted, so the request is then answered instead of rerun again.
- */
 export type TeamRequest = Request & { id: string; response?: TeamAnswer; source_searched?: boolean;
   rework_stage?: ReworkStage; section_id?: string; reworked?: boolean };
-/**
- * `rerun_stages`: analysis stages a re-run reopened; the batch waits for them before asking again. Batches stored
- * before pipeline-simplification may also carry `post_review_round`, the round a report review used; nothing writes it
- * now, and roundAvailable treats it as closing the rounds.
- */
 export interface RequestBatch { round: number; state: "queued" | "processing" | "answered"; source_escalated?: boolean;
   rerun_stages?: string[]; requests: TeamRequest[] }
-/** Requests are asked only before drafting; the review no longer opens a round (pipeline-simplification). */
 export type RequestPhase = "pre_draft";
-/** One specialist question round per run, before drafting (pipeline-simplification). */
 export const MAX_PRE_DRAFT_ROUNDS = 1;
 const MAX_REQUESTS = 5;
-/** The wire schema cannot carry maxItems, so requests past the fifth are dropped locally instead of costing a full-prompt repair. */
 const firstRequests = <T>(value: T): T => {
   const requests = (value as { requests?: unknown })?.requests;
   return Array.isArray(requests) && requests.length > MAX_REQUESTS ? { ...value, requests: requests.slice(0, MAX_REQUESTS) } : value;
@@ -67,7 +48,6 @@ const BRIEF_CONTRACT = outputContract({ approach: z.string().min(1), checks: z.a
 const ANSWER_CONTRACT = { ...outputContract({ status: z.enum(["answered", "unavailable", "needs_sources"]), answer: z.string().min(1),
   evidence_ids: z.array(z.string()), artifact_ids: z.array(z.string()), source_ids: z.array(z.string()).optional() }),
   requiredKeys: ["status", "answer", "evidence_ids", "artifact_ids"] };
-/** Stages after the analysis: a re-run reopens them but does not wait for them. */
 export const REQUEST_TAIL_STAGES = ["report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"];
 export class ResearchRequestsPending extends Error {
   constructor() { super("Specialists are investigating report requests"); }
@@ -79,10 +59,6 @@ export async function getTeamRequests(sql: Sql, runId: string): Promise<RequestB
   return row?.content_json || null;
 }
 
-/**
- * Specialists plan only after the collector has declared the corpus sufficient, so each plan is
- * grounded in the documents actually collected. Independent planning calls then start together.
- */
 export async function prepareResearchTeam(sql: Sql, ctx: ResearchRunContext) {
   const [discovery] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${ctx.runId} AND stage_key = 'source_discovery'`;
   if (discovery?.status !== "completed") return;
@@ -113,12 +89,6 @@ export async function prepareResearchTeam(sql: Sql, ctx: ResearchRunContext) {
   if (failed?.status === "rejected") throw failed.reason;
 }
 
-/**
- * Only briefed roles read the briefs, so ingestion and evidence extraction (data-owned) run while they
- * are written, and so do the price-only backtests (`BRIEF_FREE_STAGES`); the first other stage whose owner
- * is briefed waits, and a brief failure surfaces then or at the next pass. drain() waits for brief calls
- * still in flight, so the run lock outlives them.
- */
 export function teamBriefScheduler(prepare: (ctx: ResearchRunContext) => Promise<void>) {
   type Pending = { settled: boolean; failure?: { error: unknown }; done: Promise<void> };
   let pending: Pending | null = null;
@@ -146,10 +116,6 @@ export function teamBriefScheduler(prepare: (ctx: ResearchRunContext) => Promise
   };
 }
 
-/**
- * The next round: at most MAX_PRE_DRAFT_ROUNDS before drafting, repeated questions dropped, per-run flags carried.
- * Null when there is nothing new or no round is left. The review opens no round, so `_phase` is always pre_draft.
- */
 export function nextRequestBatch(previous: RequestBatch | null, proposed: (Request & Partial<TeamRequest>)[], _phase: RequestPhase = "pre_draft"): RequestBatch | null {
   if (!roundAvailable(previous)) return null;
   const asked = new Set(previous?.requests.map(r => r.question.trim().toLowerCase()));
@@ -165,12 +131,10 @@ export function nextRequestBatch(previous: RequestBatch | null, proposed: (Reque
     requests: [...(previous?.requests || []), ...fresh.map((r, i) => ({ ...r, id: `request-${round}-${i + 1}` }))] };
 }
 
-/** A batch stored before pipeline-simplification with a post-review round closes the rounds (read-only legacy handling). */
 const roundAvailable = (previous: (RequestBatch & { post_review_round?: number }) | null) =>
   !previous?.post_review_round && (previous?.round || 0) < MAX_PRE_DRAFT_ROUNDS;
 
 const REWORK_ROLE: Partial<Record<ReworkStage, Request["role"]>> = { asset_valuation: "valuation" };
-/** One rework request per owning stage from analysis_rework findings (the pre-draft valuation check's). */
 export function reworkRequests(findings: Record<string, any>[]): (Request & Pick<TeamRequest, "rework_stage" | "section_id">)[] {
   const byStage = new Map<ReworkStage, Record<string, any>>();
   for (const f of findings) {
@@ -185,21 +149,14 @@ export function reworkRequests(findings: Record<string, any>[]): (Request & Pick
   });
 }
 
-/**
- * The report owner decides what is missing before drafting, using the complete current input snapshot, and
- * analysis_rework findings become rerun requests for their owning stages. `stageKey` records the call under the
- * report stage making it (report_draft) and picks its model. The review asks no questions (pipeline-simplification).
- */
 export async function requestMissingResearch(sql: Sql, ctx: ResearchRunContext, findings: Record<string, any>[] = [], phase: RequestPhase = "pre_draft",
   stageKey: string = "report_draft") {
   const previous = await getTeamRequests(sql, ctx.runId);
   if (previous && previous.state !== "answered") throw new ResearchRequestsPending();
-  // Persisted limit survives worker restarts. Unavailable material answers stay blocked.
   if (!roundAvailable(previous)) return;
   const inputs = await loadReportInputs(sql, ctx.runId, ctx.cutoffAt.toISOString());
   const rework = reworkRequests(findings);
   const reworking = rework.map(r => ({ stage: r.rework_stage, owner: r.role, reason: r.question }));
-  // Capped like every report call (fitPacket), so the round stays under the model's long-prompt rate.
   const packet = fitPacket({ asset: { name: ctx.assetName, symbol: ctx.symbol }, ...inputs, artifacts: modelVisibleArtifacts(inputs.artifacts), previous_requests: previous?.requests || [],
     findings: findings.filter(f => f.category !== "analysis_rework"), ...(reworking.length ? { reworking } : {}),
     role: "report", output_contract: "team_requests" }, undefined, "evidence");
@@ -212,7 +169,6 @@ export async function requestMissingResearch(sql: Sql, ctx: ResearchRunContext, 
         "role names the specialist and must be exactly one of: data, financials, business, valuation. Document types such as regulatory_filing or market_data belong in source_role, never in role.",
         "When needs_sources is true, set document to the specific document the collector should search for: the organisation, the document type and the period, in at most 200 characters. The collector searches document, not the question.",
         ...(reworking.length ? [REWORKING_RULE] : [])] }) });
-  // analysis_rework findings (the pre-draft valuation check's) become rerun requests.
   const batch = nextRequestBatch(previous, [...rework, ...withoutReworkedOwners(firstRequests(result).requests, rework)], phase);
   if (!batch) return;
   await saveReportArtifact(sql, ctx, "team_requests", "requests", batch);
@@ -221,19 +177,11 @@ export async function requestMissingResearch(sql: Sql, ctx: ResearchRunContext, 
 
 export const REWORKING_RULE = "reworking lists the stages code is already sending back for a rerun, with the reason. Do not ask their owners to recheck the same thing; their rerun answers it.";
 
-/**
- * While a stage is reworked, its owner gets no other question in the same round: the rework already sends it the
- * issue, and a second question would be answered again after the rerun and could ask for a second rerun.
- */
 export function withoutReworkedOwners<T extends { role: string }>(requests: T[], rework: { role: string }[]): T[] {
   const owners = new Set(rework.map(r => r.role));
   return requests.filter(r => !owners.has(r.role));
 }
 
-/**
- * Citations outside the current inputs are dropped rather than failing the answer: a model can copy an
- * ID from an upstream artifact whose source is not report-eligible. An answer left without support is invalid.
- */
 export function keepCurrentReferences(answer: TeamAnswer,
   inputs: { evidence: { id: string }[]; artifacts: { id: string }[]; sources?: { id: string }[] }): TeamAnswer {
   const evidence = new Set(inputs.evidence.map(e => e.id));
@@ -244,30 +192,23 @@ export function keepCurrentReferences(answer: TeamAnswer,
     ...(answer.source_ids ? { source_ids: answer.source_ids.filter(id => sources.has(id)) } : {}) };
 }
 
-/** Facts the run already stores, answered without a model call. */
 export interface SystemFacts {
   marketHistory?: { id: string; content: Record<string, any> } | null;
   fred?: { sourceId: string; csv: string } | null;
 }
 const MARKET_TERMS = /price|market cap/i;
-// Cost-of-capital phrasing only: a bare "beta" or "ERP" also names product betas and ERP software.
 const BETA_TERMS = new RegExp([String.raw`\b(?:equity|levered|unlevered|regression|stock|market|adjusted|raw)\s+betas?\b`,
   String.raw`\bbetas?\s+(?:of|for)\s+(?:the\s+)?(?:stock|shares|company|equity)\b`, "equity risk premium", "cost of equity", String.raw`\bcapm\b`,
   String.raw`\bbetas?\b[^.?!]*\b(?:discount rates?|wacc|cost of capital)\b`, String.raw`\b(?:discount rates?|wacc|cost of capital)\b[^.?!]*\bbetas?\b`].join("|"), "i");
 const RATE_TERMS = /dgs10|(?:10|ten)[- ]year treasury|treasury yields?|risk[- ]free rates?|discount rates?/i;
 const withThousands = (value: number) => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** The latest non-blank DGS10 observation; holidays are stored as blank rows. */
 function latestFredObservation(csv: string) {
   const rows = csv.split(/\r?\n/).map(line => line.split(",").map(cell => cell.trim())).filter(([day]) => /^\d{4}-\d{2}-\d{2}$/.test(day || ""));
   for (const [day, value] of rows.reverse()) if (value && value !== ".") return { day, value };
   return null;
 }
 
-/**
- * Beta and ERP requests to the valuation owner or for market data are checked first (they also cite DGS10), then market history before FRED,
- * so a price request that also names DGS10 cites the stored bars.
- */
 export function systemAnswer(request: TeamRequest, facts: SystemFacts): TeamAnswer | null {
   const history = facts.marketHistory?.content;
   const beta = history?.beta;
@@ -315,21 +256,11 @@ async function loadSystemFacts(sql: Sql, runId: string): Promise<SystemFacts> {
     fred: fred?.csv ? { sourceId: String(fred.id), csv: String(fred.csv) } : null };
 }
 
-/**
- * Only code's rework requests (`rework_stage`, from the valuation check) name a root, the stage they rework, while their
- * answer asks for the rerun. An owner's answer never reruns a stage (pipeline-simplification), even a stored legacy
- * `requires_rerun`; data requests never reopen source discovery.
- */
 export function requestStageRoots(requests: TeamRequest[]): string[] {
   return [...new Set(rerunRequests(requests).map(r => r.rework_stage!))];
 }
 const rerunRequests = (requests: TeamRequest[]) => requests.filter(r => r.rework_stage && r.response?.requires_rerun === true);
 
-/**
- * `approval` is never returned since pipeline-simplification; it stays in the type because legacy `research_run_resets`
- * rows of that kind can still be decided (approveRequestReset). `declined` names the rework requests that asked for a
- * rerun the run can't give automatically (its one automatic rerun is used, or the reset is over the stage limit).
- */
 export interface RequestResetPlan { mode: "none" | "auto" | "approval"; stages: string[]; analysis_stages: string[]; request_ids: string[];
   declined?: { request_ids: string[]; reason: string } }
 function autoResetLimit() {
@@ -338,11 +269,6 @@ function autoResetLimit() {
   return raw && Number.isInteger(value) && value >= 0 ? value : 6;
 }
 
-/**
- * One automatic re-run per run, of at most maxAutoStages analysis stages, for code's rework requests only. Anything
- * else reruns nothing: the plan is `none`, its rework requests are `declined`, and the report continues. Nothing
- * waits for a reviewer (pipeline-simplification).
- */
 export function requestResetPlan(requests: TeamRequest[], stages: { stage_key: string; status: string }[],
   opts: { autoResetUsed: boolean; maxAutoStages?: number }): RequestResetPlan {
   const none = { mode: "none" as const, stages: [], analysis_stages: [], request_ids: [] };
@@ -353,17 +279,12 @@ export function requestResetPlan(requests: TeamRequest[], stages: { stage_key: s
   const analysis = reset.filter(key => !REQUEST_TAIL_STAGES.includes(key));
   const limit = opts.maxAutoStages ?? autoResetLimit();
   const ids = rerunRequests(requests).map(r => r.id);
-  // A declined plan keeps stages and analysis_stages as what the reset would have reopened; nothing reopens.
   const declined = (reason: string) => ({ ...none, stages: reset, analysis_stages: analysis, declined: { request_ids: ids, reason } });
   if (opts.autoResetUsed) return declined("the run's one automatic rerun was already used");
   if (analysis.length > limit) return declined(`it would reopen ${analysis.length} analysis stages, over the automatic limit of ${limit}`);
   return { mode: "auto", stages: reset, analysis_stages: analysis, request_ids: ids };
 }
 
-/**
- * The batch as it is kept: a stored owner's `requires_rerun` (legacy) is dropped, keeping its status and text, and each
- * declined rework request becomes unavailable ("Not rerun: …"), so it stays an open report question.
- */
 export function settleRerunRequests(requests: TeamRequest[], declined?: RequestResetPlan["declined"]): TeamRequest[] {
   const ids = new Set(declined?.request_ids ?? []);
   return requests.map(request => {
@@ -382,11 +303,6 @@ async function writeTeamRequests(tx: Sql, runId: string, batch: RequestBatch) {
     WHERE research_run_id = ${runId} AND artifact_type = 'team_requests' AND status = 'validated'`;
 }
 
-/**
- * The reset an automatic or approved re-run shares: reopen the stages, invalidate their outputs and stale
- * report approval, supersede gaps their owners will re-evaluate, and wait for the analysis stages before the
- * re-run requests are answered again. Runs inside the caller's transaction.
- */
 export async function rerunRequestStages(tx: Sql, runId: string, batch: RequestBatch,
   reset: { stages: string[]; request_ids: string[] }, note: string) {
   const affected = reset.stages;
@@ -403,8 +319,6 @@ export async function rerunRequestStages(tx: Sql, runId: string, batch: RequestB
   await tx`UPDATE research_artifacts SET status = 'needs_more_work', updated_at = NOW()
     WHERE research_run_id = ${runId} AND artifact_type = ANY(${types}::text[]) AND status IN ('validated', 'accepted')`;
   await tx`UPDATE research_runs SET metadata_json = metadata_json - 'report_approval', updated_at = NOW() WHERE id = ${runId}`;
-  // Gaps written by reopened stages describe inputs that are about to be rebuilt. Their reruns
-  // record any gap that still applies; stale ones must not block the earlier stages meanwhile.
   const owners = Object.entries(GAP_OWNER_STAGES).filter(([, stage]) => affected.includes(stage)).map(([owner]) => owner);
   if (owners.length) await tx`UPDATE source_gaps SET status = 'resolved', resolved_at = NOW(), resolution_note = ${note}
     WHERE research_run_id = ${runId} AND status = 'open' AND owner = ANY(${owners}::text[])`;
@@ -417,7 +331,6 @@ export async function rerunRequestStages(tx: Sql, runId: string, batch: RequestB
     }) });
 }
 
-/** A reviewer declined a legacy re-run approval: its requests become open questions and the report continues. */
 export async function skipRequestRerun(tx: Sql, runId: string, batch: RequestBatch, requestIds: string[]) {
   const ids = new Set(requestIds);
   const { rerun_stages: _, ...rest } = batch;
@@ -427,23 +340,13 @@ export async function skipRequestRerun(tx: Sql, runId: string, batch: RequestBat
 }
 
 type RequestPassage = { passage_id: string; source_id: string; source_role: string | null; title: string; section_path: string[]; page: number | null; text: string };
-/** The researched company's own documents, searched when the request's role has none or none match. */
 const ISSUER_ROLES = ["regulatory_filing", "earnings_release", "company_investor_relations", "proxy_and_governance"];
-/**
- * Research-memory passages of the request's source role from this run's documents (keyword ranking unless
- * embeddings are on). The owner's own stage artifacts seed the graph, so passages holding the claims they cite
- * take a quarter of the slots, more when keyword matches run short. A search is worth running first when no
- * passage matched the question or it names a period no document in scope covers; any word of the question
- * matches, so a non-empty result alone proves little, and cited passages say nothing about what is missing.
- */
 export async function requestPassages(sql: Sql, runId: string, request: TeamRequest): Promise<{ passages: RequestPassage[]; searchFirst: boolean }> {
   const seedArtifactIds = await ownedArtifactIds(sql, runId, request.role);
   const embeddings = getEmbeddingProvider();
   const need = { key: request.id, query: request.question, sourceRoles: [request.source_role], seedArtifactIds };
   const scoped = await retrievePassages(sql, { runId, need, embeddings });
   const matched = (r: typeof scoped) => r.passages.some(p => p.matched !== "graph");
-  // A governance or filing question is often answered in the 10-K's risk factors although it was tagged with a role
-  // the run has no matching documents for (proxy_and_governance): search the issuer's own documents once more.
   let result = scoped;
   if (!matched(scoped)) {
     const wider = await retrievePassages(sql, { runId, need: { ...need, sourceRoles: ISSUER_ROLES.filter(role => role !== request.source_role) }, embeddings });
@@ -451,11 +354,9 @@ export async function requestPassages(sql: Sql, runId: string, request: TeamRequ
   }
   return { passages: result.passages.map(p => ({ passage_id: p.passage_id, source_id: p.source_id, source_role: p.source_role, title: p.title,
     section_path: p.section_path, page: p.page, text: p.text })),
-    // Whether to search first is judged on the request's own role: issuer passages do not stand in for a peer's filing.
     searchFirst: !matched(scoped) || scoped.gaps.some(gap => gap.reason === "no_documents_for_period") };
 }
 
-/** Current validated or accepted artifacts of the stages a role owns: the work a request to that owner concerns. */
 async function ownedArtifactIds(sql: Sql, runId: string, role: Request["role"]): Promise<string[]> {
   const types = [...stageArtifactTypes(Object.keys(STAGE_OWNERS).filter(key => STAGE_OWNERS[key] === role))];
   if (!types.length) return [];
@@ -465,29 +366,21 @@ async function ownedArtifactIds(sql: Sql, runId: string, role: Request["role"]):
   return rows.map(row => String(row.id));
 }
 
-/** What the collector searches for a request: the named document, or the question when the requester gave none. */
 export function requestSearchQuery(request: Pick<TeamRequest, "question" | "document">): string {
   return (request.document || request.question).replace(/\s+/g, " ").trim();
 }
 
-/** One collector search for a request; evidence is read only from documents new to the run. */
 async function searchForRequest(sql: Sql, ctx: ResearchRunContext, request: TeamRequest) {
   const known = new Set((await runDocuments(sql, ctx.runId)).map(doc => doc.id));
-  // The collector's constrainSearch anchors own-company roles to the asset and rejects generic external queries.
   const query = requestSearchQuery(request);
   const [result] = await runSearches(sql, ctx, [{ source_role: request.source_role, query, reason: `Report request ${request.id}` }],
     `team:${request.role}`, { request_id: request.id });
   await extractEvidenceForSources(sql, ctx, result.documents.map(doc => doc.source_id).filter(id => !known.has(id)));
 }
 
-/**
- * Artifact types an owner answers from: the outputs of every stage its role owns, plus what its home
- * stage reads (as its stage call receives them), so the valuation owner also sees operating scenarios.
- */
 export function ownerArtifactTypes(role: Request["role"]): Set<string> {
   const owned = Object.keys(STAGE_OWNERS).filter(key => STAGE_OWNERS[key] === role);
   const types = stageArtifactTypes([...owned, ...(STAGE_DEPENDENCIES[TEAM_ROLES[role].stage] || [])]);
-  // Other owners read history through financial_analytics, as their stage calls do.
   if (!owned.includes("historical_record")) types.delete("historical_record");
   return types;
 }
@@ -501,7 +394,6 @@ function stageArtifactTypes(stages: string[]): Set<string> {
 async function ownerAnswer(sql: Sql, ctx: ResearchRunContext, request: TeamRequest, searched: boolean, retrieved?: RequestPassage[]): Promise<TeamAnswer> {
   const owner = TEAM_ROLES[request.role];
   const inputs = await loadReportInputs(sql, ctx.runId, ctx.cutoffAt.toISOString());
-  // The owner reads its own slice of the archive; citations are still checked against all current inputs.
   const references = { ...inputs, sources: await runDocuments(sql, ctx.runId) };
   const types = ownerArtifactTypes(request.role);
   const { id, role, question, material, needs_sources, source_role } = request;
@@ -526,12 +418,6 @@ async function ownerAnswer(sql: Sql, ctx: ResearchRunContext, request: TeamReque
     ...(kept.source_ids ? { source_ids: kept.source_ids } : {}) };
 }
 
-/**
- * Answer the batch without resetting stages: stored market history and FRED first, then each owner from
- * research-memory passages, with one collector search per request at most. An owner's answer never reopens a stage;
- * only code's rework requests (the valuation check) do, automatically once per run within the limit. Nothing pauses
- * the run for approval (pipeline-simplification).
- */
 export async function processResearchRequests(sql: Sql, ctx: ResearchRunContext) {
   let batch = await getTeamRequests(sql, ctx.runId);
   if (!batch || batch.state === "answered") return false;
@@ -544,7 +430,6 @@ export async function processResearchRequests(sql: Sql, ctx: ResearchRunContext)
   const escalated = Boolean(batch.source_escalated);
   const set = (request: TeamRequest) => { batch = { ...batch!, requests: batch!.requests.map(r => r.id === request.id ? request : r) }; };
   const save = () => saveReportArtifact(sql, ctx, "team_requests", "requests", batch!);
-  // Passages retrieved for the early-search test go to the owner, unless a search ran after them.
   const retrieved = new Map<string, RequestPassage[]>();
   const settle = async (requests: TeamRequest[], searched: (r: TeamRequest) => boolean) => {
     const results = await Promise.allSettled(requests.map(r => ownerAnswer(sql, ctx, r, searched(r), retrieved.get(r.id))));
@@ -580,7 +465,6 @@ export async function processResearchRequests(sql: Sql, ctx: ResearchRunContext)
   });
   if (first.failure?.status === "rejected") { await save(); throw first.failure.reason; }
   if (retry.length) {
-    // An owner's needs_sources escalates once per run; the next answer is final.
     for (const request of retry) {
       await searchForRequest(sql, ctx, request);
       retrieved.delete(request.id);
@@ -598,7 +482,6 @@ export async function processResearchRequests(sql: Sql, ctx: ResearchRunContext)
   }
 
   const stages = await sql`SELECT stage_key, status FROM research_stages WHERE research_run_id = ${ctx.runId}`;
-  // The run's one automatic re-run is used once it has an auto row.
   const [auto] = await sql`SELECT 1 FROM research_run_resets WHERE research_run_id = ${ctx.runId} AND kind = 'auto' LIMIT 1`;
   const plan = requestResetPlan(batch.requests, stages.map(s => ({ stage_key: String(s.stage_key), status: String(s.status) })),
     { autoResetUsed: Boolean(auto) });
@@ -617,8 +500,6 @@ export async function processResearchRequests(sql: Sql, ctx: ResearchRunContext)
     const record = { stages: plan.stages, request_ids: plan.request_ids };
     await rerunRequestStages(tx as unknown as Sql, ctx.runId, final, record,
       `Superseded: its owning stage was reopened by team request round ${final.round}.`);
-    // The automatic reset uses up the run's one automatic re-run. No approval row is created any more; legacy pending
-    // ones are still decided through approveRequestReset.
     await tx`INSERT INTO research_run_resets (research_run_id, kind, status, stages, request_ids, round)
       VALUES (${ctx.runId}, 'auto', 'applied', ${record.stages}::text[], ${record.request_ids}::text[], ${final.round ?? null})`;
     await tx`UPDATE research_runs SET updated_at = NOW() WHERE id = ${ctx.runId}`;
@@ -626,7 +507,6 @@ export async function processResearchRequests(sql: Sql, ctx: ResearchRunContext)
   return true;
 }
 
-/** A rework request asks for its stage's rerun once; after the rerun it is answered by the recomputed artifacts. */
 export function reworkAnswer(request: TeamRequest): TeamAnswer {
   return request.reworked
     ? { status: "answered", answer: `${request.rework_stage} was rerun for this rework request.`, evidence_ids: [], artifact_ids: [], resolved_by: "system:rework" }

@@ -1,4 +1,3 @@
-// Evidence graph writes and reads: artifact citations, contradiction edges and graph seeds.
 import type postgres from "postgres";
 
 type Sql = postgres.Sql | postgres.TransactionSql;
@@ -6,7 +5,6 @@ type Sql = postgres.Sql | postgres.TransactionSql;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 
-/** Keys whose string values, at any depth, cite evidence claims. */
 export const CITATION_KEYS = ["evidence_ids", "evidence_claim_ids", "supporting_claim_ids", "claim_ids"];
 
 function strings(value: unknown, into: Set<string>) {
@@ -15,7 +13,6 @@ function strings(value: unknown, into: Set<string>) {
   else if (value && typeof value === "object") for (const item of Object.values(value)) strings(item, into);
 }
 
-/** Claim ids an artifact cites: UUID strings under a citation key, anywhere in its content. */
 export function citedClaimIds(content: unknown): string[] {
   const found = new Set<string>();
   const walk = (value: unknown) => {
@@ -31,7 +28,6 @@ export function citedClaimIds(content: unknown): string[] {
   return [...new Set([...found].filter(isUuid).map(id => id.toLowerCase()))].sort();
 }
 
-/** Link an artifact to the claims of its run that it cites. Repeated saves add nothing. */
 export async function linkArtifactCitations(sql: Sql, input: { artifactId: string; runId: string; content: unknown }): Promise<number> {
   const ids = citedClaimIds(input.content);
   if (!ids.length) return 0;
@@ -50,12 +46,6 @@ function confidenceOf(value: unknown): number | null {
   return Number.isFinite(number) && number >= 0 && number <= 1 ? number : null;
 }
 
-/**
- * Write `contradicts` edges for an output's `contradictions` entries
- * ({claim_texts: [a, b], description, confidence}) whose two claims are in the output and stored
- * for the run. Entries without a confidence in [0, 1] or naming unknown claims are skipped. The
- * pair is stored in id order, so the same contradiction is one edge whichever way it is named.
- */
 export async function recordContradictions(sql: Sql, input: {
   runId: string; claimTexts: string[]; contradictions: unknown; extractor: string; extractorVersion: string;
 }): Promise<number> {
@@ -97,13 +87,8 @@ export async function recordContradictions(sql: Sql, input: {
   return written;
 }
 
-export interface GraphPassage { passageId: string; seed: boolean; /** Distinct seed claims the passage holds. */ citations: number }
+export interface GraphPassage { passageId: string; seed: boolean; citations: number }
 
-/**
- * Passages of the given parses that hold the seed claims (directly, or through the claims an
- * artifact cites) or the claims one unrejected relationship away from them. At most `limit`
- * (default 50): those holding the most seed claims first, then the newest filing, then document order.
- */
 export async function graphPassages(sql: Sql, input: { parseIds: string[]; seedClaimIds?: string[]; seedArtifactIds?: string[]; limit?: number }): Promise<GraphPassage[]> {
   const claimIds = (input.seedClaimIds || []).filter(isUuid);
   const artifactIds = (input.seedArtifactIds || []).filter(isUuid);

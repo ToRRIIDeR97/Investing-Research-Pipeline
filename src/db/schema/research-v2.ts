@@ -17,8 +17,6 @@ import { metric_observations } from "./metrics";
 import { valuation_methods } from "./valuation";
 import { backtest_runs } from "./backtesting";
 
-// v2 records make analytical work first-class data instead of hiding it in
-// agent task JSON or manufacturing it while exporting a package.
 export const analysis_sections = pgTable(
   "analysis_sections",
   {
@@ -146,9 +144,6 @@ export const strategy_combinations = pgTable(
   ]
 );
 
-// Intentional imports above retain strong schema ownership for the IDs that
-// appear in JSON manifests. These aliases make the cross-table dependency
-// visible to consumers without requiring a separate ORM abstraction layer.
 export type ResearchV2References = {
   evidenceClaim: typeof evidence_claims.$inferSelect;
   metricObservation: typeof metric_observations.$inferSelect;

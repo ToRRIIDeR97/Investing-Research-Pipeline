@@ -1,8 +1,3 @@
-/**
- * What PragValue and PragTrend are, how they are built and how to read them (workshop quant-intl-round, D1). Shown
- * on the finder and behind "About PragValue" / "About PragTrend" on the ticker page. Plain words; each key term has
- * a one-line definition on hover and for screen readers.
- */
 import styles from "./finder.module.css";
 
 type Part = { what: string; how: string; read: string; terms: [term: string, meaning: string][] };

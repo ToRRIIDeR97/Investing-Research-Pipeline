@@ -1,10 +1,3 @@
-/**
- * Deterministic valuation engine. The model supplies yearly drivers (operating scenarios) and a
- * discount rate plus terminal assumption per scenario; code builds the statements, the FCFF
- * schedules, the price path, the anchors and the reverse valuation. Amounts are currency millions
- * and rates are decimals.
- */
-
 import { z } from "zod/v4";
 import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
@@ -18,29 +11,22 @@ export type YearlyDriver = {
   fiscal_year: number; revenue_growth: number; operating_margin: number;
   capex_to_revenue?: number | null; da_to_revenue?: number | null; tax_rate?: number | null; nwc_to_revenue_change?: number | null;
 };
-/** Net PP&E at the base fiscal year end and that year's D&A as a share of the PP&E it started with. */
 export type PpeBase = { opening_net_ppe: number; depreciation_rate: number; as_of: string };
 export type StatementRatios = {
   da_to_revenue: number | null; capex_to_revenue: number | null; tax_rate: number;
   ppe?: PpeBase | null;
-  /** Equity + debt - cash - current securities at the base fiscal year end (the analytics definition). */
   invested_capital?: number | null;
 };
 export type StatementYear = {
   fiscal_year: number; revenue: number; revenue_growth: number; operating_income: number; operating_margin: number;
   depreciation_amortization: number; capital_expenditures: number; tax_rate: number; nopat: number;
   change_in_net_working_capital: number; fcff: number;
-  /** How D&A was set: a driver override, the PP&E roll-forward, or the history revenue ratio. */
   depreciation_basis?: "driver" | "ppe_roll_forward" | "revenue_ratio";
   net_ppe_closing?: number | null;
-  /** Capex up to D&A maintains the asset base; the rest grows it. */
   maintenance_capex?: number; growth_capex?: number;
-  /** Capex - D&A + change in NWC. */
   net_reinvestment?: number;
   invested_capital_closing?: number | null;
-  /** NOPAT over the invested capital the year started with. */
   roic?: number | null;
-  /** Change in NOPAT over the prior year's net reinvestment. */
   incremental_roic?: number | null;
 };
 export type Terminal = { type: "multiple"; metric: "nopat"; multiple: number } | { type: "perpetuity"; growth_rate: number };
@@ -58,7 +44,6 @@ const cell = (fi: ValuationFinancialInputs, row: unknown[], key: string) => {
   return at >= 0 && finite(row[at]) ? (row[at] as number) : null;
 };
 
-/** Last numeric FRED value on or before the cutoff, as a decimal (5.22 → 0.0522). Blank and "." rows are skipped. */
 export function latestRiskFreeRate(csv: string, cutoffDate: string): { rate: number; observation_date: string } | null {
   const cutoff = cutoffDate.slice(0, 10);
   let found: { rate: number; observation_date: string } | null = null;
@@ -70,7 +55,6 @@ export function latestRiskFreeRate(csv: string, cutoffDate: string): { rate: num
   return found;
 }
 
-/** D&A, capex and tax ratios averaged over the last three or fewer annual rows, plus the latest annual base year. */
 export function historyRatios(fi: ValuationFinancialInputs | null) {
   const rows = fi?.annual.slice(-3) ?? [];
   const ratio = (row: unknown[], key: string) => {
@@ -83,7 +67,6 @@ export function historyRatios(fi: ValuationFinancialInputs | null) {
     return rate !== null && rate >= 0 && rate < 1 ? rate : null;
   }));
   const base = fi ? [...fi.annual].reverse().find((row) => (cell(fi, row, "revenue") ?? 0) > 0) : undefined;
-  // PP&E roll-forward base: base-year net PP&E, and base-year D&A over the prior year-end net PP&E.
   const baseIndex = base ? fi!.annual.indexOf(base) : -1;
   const prior = baseIndex > 0 ? fi!.annual[baseIndex - 1] : undefined;
   const ppeNow = base ? cell(fi!, base, "net_ppe") : null, ppeBefore = prior ? cell(fi!, prior, "net_ppe") : null;
@@ -108,11 +91,6 @@ export function historyRatios(fi: ValuationFinancialInputs | null) {
   };
 }
 
-/**
- * Equity bridge items. Operating lease liabilities are not subtracted: under US GAAP operating lease cost is already
- * inside operating income, so the FCFF has paid for them. Non-operating investments (equity-method and non-marketable
- * stakes) are added; noncontrolling interests are subtracted.
- */
 const BRIDGE_ITEMS = [
   ["cash_and_equivalents", 1], ["marketable_securities", 1], ["long_term_investments", 1], ["long_term_debt", -1], ["current_debt", -1], ["other_borrowings", -1],
   ["finance_lease_liabilities", -1], ["noncontrolling_interest", -1],
@@ -120,21 +98,12 @@ const BRIDGE_ITEMS = [
 
 export type EquityBridge = {
   amount: number; period_end: string; components: Record<string, number>; missing: string[];
-  /** Items taken from an earlier period than the bridge date, with that period. */
   carried_forward: Record<string, string>;
-  /** Captured but left out, with the amount. */
   excluded: Record<string, number>;
 };
 
-/**
- * Equity bridge at the latest balance-sheet date (the latest period with cash, else with any item): each item's
- * latest value on or before that date, so a quarter missing a debt tag falls back to the prior period with a note.
- */
 export function equityBridge(fi: ValuationFinancialInputs | null): EquityBridge | null {
   if (!fi) return null;
-  // Under IFRS 16 every lease is a liability whose cost (depreciation and interest) sits outside FCFF's operating
-  // costs, so lease liabilities are debt-like and the bridge subtracts them. US GAAP operating lease cost is already
-  // in operating income, so those stay out (excluded below).
   const ifrs = fi.accounting_standard === "ifrs-full";
   const items: readonly (readonly [string, number])[] = ifrs ? [...BRIDGE_ITEMS, ["lease_liabilities_ifrs", -1]] : BRIDGE_ITEMS;
   const rows = [...fi.annual, ...fi.quarterly].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
@@ -154,19 +123,10 @@ export function equityBridge(fi: ValuationFinancialInputs | null): EquityBridge 
   return {
     amount: Number(amount.toFixed(6)), period_end: date, components, carried_forward,
     excluded: leaseRow ? { operating_lease_liabilities: cell(fi, leaseRow, "operating_lease_liabilities")! } : {},
-    // other_borrowings is an optional sum (most issuers have no separate notes lines), so its absence is not a gap.
     missing: items.map(([key]) => key).filter((key) => key !== "other_borrowings" && !(key in components)),
   };
 }
 
-/**
- * Yearly statements from the drivers: revenue grows from the prior year, operating income is revenue × margin,
- * capex is revenue × (override ?? history ratio), NOPAT = OI × (1 − tax), ΔNWC = nwc_to_revenue_change × Δrevenue
- * and FCFF = NOPAT + D&A − capex − ΔNWC. firstYear pins the first year's revenue and operating income.
- * D&A is the driver's da_to_revenue when given; otherwise, with a PP&E base, the history depreciation rate times the
- * net PP&E the year starts with (closing PP&E = opening + capex − D&A), so a capex surge raises later D&A; otherwise
- * revenue × the history ratio. Invested capital rolls forward by net reinvestment from the base-year value.
- */
 export function buildScenarioStatements(input: StatementInput): StatementYear[] {
   const drivers = [...input.drivers].sort((a, b) => a.fiscal_year - b.fiscal_year);
   if (!drivers.length) throw new Error(`No yearly drivers after FY${input.baseYear}.`);
@@ -214,7 +174,6 @@ export function buildScenarioStatements(input: StatementInput): StatementYear[] 
   });
 }
 
-/** An FCFF schedule in the shape calculateValuationSchedule reads; every year carries its build. */
 export function buildFcffSchedule(input: {
   statements: StatementYear[]; assumptions: ValuationAssumption; bridge: number; dilutedSharesMillions: number;
   currency: string; sourceNotes: string[]; bridgeExplanation?: string;
@@ -239,13 +198,6 @@ export function buildFcffSchedule(input: {
   };
 }
 
-/**
- * Value per share at each explicit year end (fade years are valued but not listed): the value then of the later cash
- * flows and the terminal value, plus the bridge. For FCFF the bridge also grows by the cash flows counted so far,
- * since no dividends are forecast: the cash stays in the company rather than vanishing from the path. For residual
- * income the bridge is that year's closing tangible equity, plus the capital distributed so far (less any raised), so
- * the path is a total value to today's holders. Other methods treat their cash flows as distributed, as before.
- */
 export function valuationPricePath(schedule: ValuationMethodInput): { fiscal_year: number; price_target: number }[] {
   const calc = calculateValuationSchedule(schedule);
   const r = calc.discount_rate, times = yearTimes(calc), last = calc.years.length - 1;
@@ -266,7 +218,6 @@ const methodKey = (schedule: ValuationMethodInput) => schedule.method === "fcff"
   ? `fcff_dcf_${schedule.terminal.type === "multiple" ? "terminal_multiple" : "perpetuity"}`
   : schedule.method === "residual_income" ? "residual_income_tangible_equity" : schedule.method;
 
-/** Price path, anchors (the terminal-year prices), weighted target and returns from three schedules of one method. */
 export function assembleValuation(input: {
   schedules: Record<Scenario, ValuationMethodInput>;
   probabilities: Partial<Record<"probability_bear" | "probability_base" | "probability_bull", unknown>>;
@@ -284,11 +235,9 @@ export function assembleValuation(input: {
   }
   const terminalYear = years.at(-1)!;
   const anchors = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, paths[scenario].at(-1)!.price_target])) as Record<Scenario, number>;
-  // Today's value per case and, against the market price, the annualized return to the terminal-year anchor.
   const today = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, calculateValuationSchedule(schedules[scenario]).value_per_share])) as Record<Scenario, number>;
   const horizonYears = yearTimes(schedules.base)[years.length - 1];
   const market = Number(input.marketPrice);
-  // Without a market price there is no return; 0 is stored only because the contract needs a number.
   const totalReturn = (price: number) => (market > 0 ? (price - market) / market : 0);
   const probabilities = SCENARIOS.map((scenario) => Number(input.probabilities[`probability_${scenario}`]));
   const weighted = probabilities.every(Number.isFinite) && Math.abs(probabilities.reduce((sum, p) => sum + p, 0) - 1) <= 0.001
@@ -340,7 +289,6 @@ export function assembleValuation(input: {
   };
 }
 
-/** Scan the range for the first crossing of the target, then bisect it. Null when no value in range reaches it. */
 export function solve(value: (x: number) => number, lo: number, hi: number, target: number | null): number | null {
   if (!(Number(target) > 0)) return null;
   const f = (x: number) => { try { return value(x) - target!; } catch { return Number.NaN; } };
@@ -361,19 +309,16 @@ export function solve(value: (x: number) => number, lo: number, hi: number, targ
   return null;
 }
 
-/** Today's value per share for the drivers with one field replaced in every year (the first-year pin is dropped). */
 const reverseValue = (input: ReverseInput, override: Partial<YearlyDriver>) => calculateValuationSchedule(buildFcffSchedule({
   statements: buildScenarioStatements({ ...input, firstYear: null, drivers: input.drivers.map((driver) => ({ ...driver, ...override })) }),
   assumptions: { ...input.assumptions, rationale: input.assumptions.rationale || "Reverse valuation" },
   bridge: input.bridge, dilutedSharesMillions: input.dilutedSharesMillions, currency: "USD", sourceNotes: [],
 })).value_per_share;
 
-/** The uniform operating margin in [−0.5, 0.95] at which the value per share equals the market price. */
 export function impliedOperatingMargin(input: ReverseInput): number | null {
   return solve((margin) => reverseValue(input, { operating_margin: margin }), -0.5, 0.95, input.marketPrice);
 }
 
-/** The uniform revenue growth in [−0.5, 1.5] at which the value per share equals the market price. */
 export function impliedRevenueGrowth(input: ReverseInput): number | null {
   return solve((growth) => reverseValue(input, { revenue_growth: growth }), -0.5, 1.5, input.marketPrice);
 }
@@ -381,7 +326,6 @@ export function impliedRevenueGrowth(input: ReverseInput): number | null {
 const hasDriver = (drivers: unknown, year: number) => Array.isArray(drivers) && drivers.some((driver) =>
   driver?.fiscal_year === year && finite(driver.revenue_growth) && finite(driver.operating_margin));
 
-/** What the FCFF valuation needs before any model call; each missing item names the scenario and year or the input. */
 export function valuationReadiness(input: {
   drivers: Partial<Record<Scenario, YearlyDriver[] | null | undefined>> | null | undefined; horizon: number[];
   dilutedSharesMillions: number | null | undefined; marketPrice: number | null | undefined; baseRevenue: number | null | undefined;
@@ -395,7 +339,6 @@ export function valuationReadiness(input: {
   return { ready: missing.length === 0, missing };
 }
 
-/** One message per scenario whose yearly_drivers miss a horizon year. */
 export function validateScenarioDriverCoverage(scenarioSet: unknown, horizon: number[]): string[] {
   const scenarios = (scenarioSet as { scenarios?: unknown })?.scenarios;
   const list = Array.isArray(scenarios) ? scenarios : [];
@@ -420,7 +363,6 @@ const ValuationAssumptions = z.object({ valuation_assumptions: z.object({
 }) });
 export type ValuationAssumptionsOutput = z.infer<typeof ValuationAssumptions>["valuation_assumptions"];
 
-/** The model-facing valuation format: only per-scenario assumptions, checked against the risk-free rate. */
 export function valuationAssumptionsFormat(riskFreeRate: number | null): AgentOutputFormat {
   return {
     requiredKeys: ["valuation_assumptions"],
@@ -448,10 +390,6 @@ export function valuationAssumptionsFormat(riskFreeRate: number | null): AgentOu
   };
 }
 
-/**
- * The accepted operating model's revenue and operating income in millions, for pinning the base case's first year.
- * The model may state whole currency units; the unit is taken as the one that puts revenue within 0.5–2× base revenue.
- */
 export function operatingModelFirstYear(model: { consolidated_revenue?: unknown; consolidated_operating_income?: unknown } | null | undefined, baseRevenue: number | null | undefined) {
   const revenue = Number(model?.consolidated_revenue), income = Number(model?.consolidated_operating_income), base = Number(baseRevenue);
   if (!(revenue > 0) || !Number.isFinite(income) || !(base > 0)) return null;
@@ -459,13 +397,11 @@ export function operatingModelFirstYear(model: { consolidated_revenue?: unknown;
   return unit === undefined ? null : { revenue: revenue / unit, operating_income: income / unit };
 }
 
-/** The run's forecast years: its own forecast_years (set at the plan gate), else RESEARCH_FORECAST_YEARS, else 5; 3 to 10. */
 export function forecastYears(runValue?: number | null): number {
   const value = Number(runValue) || Number(process.env.RESEARCH_FORECAST_YEARS) || 5;
   return Math.max(3, Math.min(10, Math.round(value)));
 }
 
-/** Forecast years after the base fiscal year. */
 export function forecastHorizon(baseFiscalYear: number, years = forecastYears()): number[] {
   return Array.from({ length: Math.max(1, Math.min(10, Math.round(years))) }, (_, i) => baseFiscalYear + 1 + i);
 }

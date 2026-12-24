@@ -1,7 +1,3 @@
-/**
- * Validators for company genesis and strategic identity artifacts.
- */
-
 import {
   CompanyGenesis,
   FounderProfile,

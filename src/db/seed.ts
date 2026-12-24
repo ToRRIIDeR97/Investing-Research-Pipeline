@@ -2,15 +2,9 @@ import postgres from "postgres";
 
 const sql = postgres(process.env.DATABASE_URL!);
 
-/** A JSONB parameter. */
 function jsonbSql(value: unknown) {
   return sql.json(value as postgres.JSONValue);
 }
-
-// The seed can run again on a seeded database (#127): rows found by their natural key are reused, so the
-// profile, asset and instrument ids that later rows point at are the stored ones, not freshly generated ones.
-
-// ── Research Profiles ───────────────────────────────────────────────
 
 interface ProfileSeed {
   profile_key: string;
@@ -220,8 +214,6 @@ const profiles: ProfileSeed[] = [
   },
 ];
 
-// ── Valuation Methods ───────────────────────────────────────────────
-
 interface MethodSeed {
   method_key: string;
   name: string;
@@ -369,8 +361,6 @@ const methods: MethodSeed[] = [
   },
 ];
 
-// ── Assets ──────────────────────────────────────────────────────────
-
 interface AssetSeed {
   canonical_name: string;
   slug: string;
@@ -407,12 +397,9 @@ const assets: AssetSeed[] = [
   },
 ];
 
-// ── Seed Logic ──────────────────────────────────────────────────────
-
 async function seed(): Promise<void> {
   console.log("=== Pragma Research — Database Seed ===\n");
 
-  // ── 1. Research Profiles ──────────────────────────────────────────
   console.log("[1/5] Seeding research_profiles …");
 
   const profileIdByKeyVersion: Record<string, string> = {};
@@ -453,7 +440,6 @@ async function seed(): Promise<void> {
     console.log(`   ${p.profile_key} v${p.version} -> ${id}`);
   }
 
-  // ── 2. Valuation Methods ──────────────────────────────────────────
   console.log("\n[2/5] Seeding valuation_methods …");
 
   for (const m of methods) {
@@ -485,7 +471,6 @@ async function seed(): Promise<void> {
     console.log(`   ${m.method_key} (${m.method_family}) -> ${id}`);
   }
 
-  // ── 3. Assets ─────────────────────────────────────────────────────
   console.log("\n[3/5] Seeding assets …");
 
   const assetIdBySlug: Record<string, string> = {};
@@ -518,7 +503,6 @@ async function seed(): Promise<void> {
     console.log(`   ${a.canonical_name} (${a.slug}) -> ${id}`);
   }
 
-  // ── 3b. Asset-Profile Linkage ───────────────────────────────────
   console.log("\n[3b] Linking assets to research profiles …");
 
   const profileLinkages = [
@@ -528,19 +512,16 @@ async function seed(): Promise<void> {
 
   for (const link of profileLinkages) {
     const assetId = assetIdBySlug[link.assetSlug];
-    // Find the profile ID for this key (any version)
     const profileEntry = Object.entries(profileIdByKeyVersion).find(([k]) =>
       k.startsWith(link.profileKey)
     );
     if (assetId && profileEntry) {
       const profileId = profileEntry[1];
 
-      // Set primary_profile_id on asset
       await sql`
         UPDATE assets SET primary_profile_id = ${profileId} WHERE id = ${assetId}
       `;
 
-      // Create asset_profile_assignments record
       await sql`
         INSERT INTO asset_profile_assignments (
           id, asset_id, profile_id, assignment_reason,
@@ -561,10 +542,8 @@ async function seed(): Promise<void> {
     }
   }
 
-  // ── 4. Instruments ────────────────────────────────────────────────
   console.log("\n[4/5] Seeding instruments …");
 
-  /** The asset's instrument of this type, inserted when it has none. */
   async function instrument(assetId: string, type: string, name: string, specs: Record<string, unknown>) {
     const [existing] = await sql`SELECT id FROM instruments WHERE asset_id = ${assetId} AND instrument_type = ${type} ORDER BY created_at LIMIT 1`;
     if (existing) return String(existing.id);
@@ -580,10 +559,8 @@ async function seed(): Promise<void> {
   const btcInstrumentId = await instrument(assetIdBySlug["bitcoin"], "crypto", "Bitcoin", { base: "BTC", quote: "USD" });
   console.log(`   Bitcoin crypto instrument -> ${btcInstrumentId}`);
 
-  // ── 5. Listings ───────────────────────────────────────────────────
   console.log("\n[5/5] Seeding listings …");
 
-  /** The instrument's listing on this exchange, inserted when it has none. */
   async function listing(instrumentId: string, symbol: string, exchange: string, mic: string | null, listingType: string, isPrimary: boolean) {
     const [existing] = await sql`SELECT id FROM listings WHERE instrument_id = ${instrumentId} AND exchange = ${exchange} LIMIT 1`;
     if (existing) return String(existing.id);
@@ -601,7 +578,6 @@ async function seed(): Promise<void> {
   console.log("\n=== Seed complete ===");
 }
 
-// ── Run ─────────────────────────────────────────────────────────────
 seed()
   .catch((err) => {
     console.error("Seed failed:", err);

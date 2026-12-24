@@ -1,8 +1,4 @@
 "use client";
-/**
- * The Quant page's charts, hand-drawn SVG on the palette tokens. Every chart has a text alternative (`aria-label`)
- * that states what it shows in numbers, and every chart degrades to a sentence when its data is too thin to draw.
- */
 import { C } from "@/components/ui/palette";
 import { formatMoney, useMoney } from "./money";
 import styles from "./quant.module.css";
@@ -10,10 +6,8 @@ import styles from "./quant.module.css";
 type Pt = { x: number; y: number };
 const path = (pts: Pt[]) => pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 const finite = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
-/** Chart-label money in USD (charts inside the Quant view use `useMoney`, which follows the snapshot currency). */
 export const money = (v: number | null | undefined) => formatMoney(v, "USD", true);
 
-/** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st, 22nd. */
 export function ordinal(n: number): string {
   const k = Math.abs(Math.trunc(n)), t = k % 100;
   const suffix = t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[k % 10] ?? "th";
@@ -24,7 +18,6 @@ function scale(min: number, max: number, from: number, to: number) {
   const span = max - min || 1;
   return (v: number) => from + ((v - min) / span) * (to - from);
 }
-/** A value domain padded by 8% of its span (or of its magnitude when flat), correct for negative values. */
 export function padded(values: number[]): [number, number] {
   const vals = values.filter(finite);
   if (!vals.length) return [0, 1];
@@ -33,13 +26,11 @@ export function padded(values: number[]): [number, number] {
   return [lo - pad, hi + pad];
 }
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-/** Spread label positions so no two are closer than `gap`, keeping them inside [top, bottom]. */
 export function spreadLabels(ys: number[], gap: number, top: number, bottom: number): number[] {
   const order = ys.map((y, i) => [y, i] as const).sort((a, b) => a[0] - b[0]);
   const out = new Array<number>(ys.length);
   let prev = -Infinity;
   for (const [y, i] of order) { const v = Math.max(clamp(y, top, bottom), prev + gap); out[i] = v; prev = v; }
-  // Pushed past the bottom: shift the whole stack up.
   const over = Math.max(...out) - bottom;
   return over > 0 ? out.map((v) => Math.max(top, v - over)) : out;
 }
@@ -47,11 +38,6 @@ const dayMs = (d: string) => Date.parse(`${d}T00:00:00Z`);
 
 export type Case = "bear" | "base" | "bull";
 
-/**
- * Weekly price over five years, then the DCF's bear-to-bull range to year 5. The path shows forward values (each
- * year's target compounded at the discount rate, not discounted to today), so it starts at today's price and ends
- * at what the case implies the share is worth in year 5.
- */
 export function ValuePathChart({ history, projection, selected, current }: {
   history: { day: string; close: number }[];
   projection: { year: number; bear: number; base: number; bull: number }[];
@@ -79,7 +65,6 @@ export function ValuePathChart({ history, projection, selected, current }: {
       <text x={0} y={y(dataHi) + 4} fontSize="11" fill={C.ink3}>{money(dataHi)}</text>
       {Math.abs(y(dataLo) - y(dataHi)) >= 12 && <text x={0} y={y(dataLo) + 4} fontSize="11" fill={C.ink3}>{money(dataLo)}</text>}
       {proj.length > 1 && <path d={`${path(band)} Z`} fill={C.navySoft} />}
-      {/* The band's edges in their case colours, so bear and bull read at a glance. */}
       {proj.length > 1 && selected !== "bull" && <path d={path(at("bull"))} fill="none" stroke={C.bull} strokeWidth="1.5" strokeDasharray="5 4" opacity="0.7" />}
       {proj.length > 1 && selected !== "bear" && <path d={path(at("bear"))} fill="none" stroke={C.bear} strokeWidth="1.5" strokeDasharray="5 4" opacity="0.7" />}
       <line x1={split} y1={top} x2={split} y2={bottom} stroke={C.lineStrong} strokeDasharray="4 4" />
@@ -101,10 +86,6 @@ export function ValuePathChart({ history, projection, selected, current }: {
   </figure>;
 }
 
-/**
- * From the DCF's present values to the base value per share, as a signed waterfall. `width` and `height` are the
- * drawing size in pixels (the card measures its free space and passes it, so the chart fills the card).
- */
 export function ValueBuild({ build, width = 420, height = 210 }: { build: { pv_cash_flows: number; pv_terminal: number; net_debt_per_share: number; per_share: number; metric: string; terminal_share: number }; width?: number; height?: number }) {
   const money = useMoney(true);
   const W = Math.max(260, Math.round(width)), H = Math.max(180, Math.round(height)), top = 22, bottom = H - 30;
@@ -134,7 +115,6 @@ export function ValueBuild({ build, width = 420, height = 210 }: { build: { pv_c
   </svg>;
 }
 
-/** The engine's primary multiple at each fiscal year end, with the 25th to 75th percentile band. */
 export function MultipleBand({ points, metric, p25, p75, current, percentile }: {
   points: { period: string; multiple: number }[]; metric: string; p25: number | null; p75: number | null; current: number | null; percentile: number | null;
 }) {
@@ -147,7 +127,6 @@ export function MultipleBand({ points, metric, p25, p75, current, percentile }: 
   const pts = pts0.map((p, i) => ({ x: x(i), y: y(p.multiple) }));
   const lastPt = pts[pts.length - 1], prevPt = pts[pts.length - 2];
   const mLo = Math.min(...pts0.map((p) => p.multiple)), mHi = Math.max(...pts0.map((p) => p.multiple));
-  // Put the label on the side the line comes from the other way: below the point when the line rises into it.
   const labelY = clamp(prevPt.y > lastPt.y ? lastPt.y - 12 : lastPt.y + 20, top + 10, bottom - 4);
   const aria = `${metric} at each fiscal year end from ${pts0[0].period.slice(0, 4)} to ${pts0[pts0.length - 1].period.slice(0, 4)}: ${pts0.map((p) => `${p.multiple.toFixed(1)}x`).join(", ")}${percentile !== null ? `; the latest is at the ${ordinal(percentile)} percentile of its own history` : ""}.`;
   const bandTop = finite(p75) ? clamp(y(p75), top, bottom) : null, bandBottom = finite(p25) ? clamp(y(p25), top, bottom) : null;
@@ -163,7 +142,6 @@ export function MultipleBand({ points, metric, p25, p75, current, percentile }: 
   </svg>;
 }
 
-/** One year of closes with the 50/150/200-day averages, volume bars and pocket pivots. */
 export function PriceVolumeChart({ series, pivots }: {
   series: { day: string; close: number; volume: number | null; sma50: number | null; sma150: number | null; sma200: number | null }[];
   pivots: string[];
@@ -205,7 +183,6 @@ export function PriceVolumeChart({ series, pivots }: {
   </figure>;
 }
 
-/** Performance rebased to 100 a year ago: the stock, the S&P 500 and the sector ETF, aligned by day. */
 export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName = "S&P 500" }: {
   stock: { day: string; value: number }[]; spx: { day: string; value: number }[]; sector: { day: string; value: number }[]; sectorSymbol: string | null; benchmarkName?: string;
 }) {
@@ -213,7 +190,6 @@ export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName =
   const st = clean(stock), sp = clean(spx), se = clean(sector);
   if (st.length < 2) return <p className={styles.unavailable}>Not enough stored prices to compare.</p>;
   const W = 420, H = 200, left = 34, plotRight = W - 96, top = 12, bottom = 172;
-  // One day axis for every series, spanning the stock's window, so a benchmark with a gap stays in step.
   const t0 = dayMs(st[0].day), t1 = dayMs(st[st.length - 1].day);
   const inWindow = (s: typeof st) => s.filter((p) => dayMs(p.day) >= t0 && dayMs(p.day) <= t1);
   const spW = inWindow(sp), seW = inWindow(se);
@@ -243,16 +219,13 @@ export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName =
 }
 
 export const STAGE_FILL: Record<number, string> = { 1: C.ink3, 2: C.navy, 3: C.caution, 4: C.critical, 0: C.lineStrong };
-/** Number colour on each fill, chosen for at least 4.5:1 contrast (white fails on the amber stage 3, so it uses ink). */
 export const STAGE_INK: Record<number, string> = { 1: C.tile, 2: C.tile, 3: C.ink, 4: C.tile, 0: C.ink };
-/** The Weinstein stage of each of the last 52 weeks. */
 export function StageStrip({ weeks }: { weeks: { week: string; stage_number: number }[] }) {
   if (!weeks.length) return <p className={styles.unavailable}>Stage history needs about nine months of weekly closes.</p>;
   const counts = [1, 2, 3, 4].map((n) => weeks.filter((w) => w.stage_number === n).length);
   return <div>
     <div className={styles.strip} role="img" aria-label={`Weinstein stage over ${weeks.length} weeks: ${counts.map((c, i) => `${c} in stage ${i + 1}`).join(", ")}; latest stage ${weeks[weeks.length - 1].stage_number}.`}>
       {weeks.map((w, i) => <span key={w.week} title={`Week to ${w.week}: stage ${w.stage_number}`} style={{ background: STAGE_FILL[w.stage_number] ?? STAGE_FILL[0] }}>
-        {/* The stage number where it changes, so the strip doesn't rely on colour alone. */}
         {(i === 0 || weeks[i - 1].stage_number !== w.stage_number) && w.stage_number > 0 ? <b aria-hidden="true" style={{ color: STAGE_INK[w.stage_number] }}>{w.stage_number}</b> : null}
       </span>)}
     </div>
@@ -264,7 +237,6 @@ export function StageStrip({ weeks }: { weeks: { week: string; stage_number: num
   </div>;
 }
 
-/** VCP pullback depths, oldest first: a true VCP steps down. */
 export function VcpDepths({ contractions }: { contractions: { high_day: string; depth_pct: number }[] }) {
   const rows = contractions.filter((c) => finite(c.depth_pct));
   if (!rows.length) return null;
@@ -283,7 +255,6 @@ export function VcpDepths({ contractions }: { contractions: { high_day: string; 
   </svg>;
 }
 
-/** A small three-month sparkline for the rail. */
 export function Sparkline({ points }: { points: { close: number }[] }) {
   const money = useMoney(true);
   const pts = points.filter((p) => finite(p.close));

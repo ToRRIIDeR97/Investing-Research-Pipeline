@@ -1,4 +1,3 @@
-// Filing notes: the contract accepts a filing anchor, and report placement never mixes them into chapters.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { annotationCreate, type NotebookAnnotation } from "../src/lib/research/notebook/contracts";
@@ -39,7 +38,6 @@ test("filing notes are never placed on report chapters, even one with the same i
   assert.deepEqual(placed.unattached, []);
   assert.deepEqual(reportNotes([onFiling, onReport]).map((a) => a.id), ["r"]);
   assert.deepEqual(filingNotes([onFiling, onReport], DOC).map((a) => a.id), ["f"]);
-  // A note stored before migration 0021 has no anchor_kind and is a report note.
   const legacy = { ...onReport, id: "l" } as NotebookAnnotation;
   delete (legacy as { anchor_kind?: string }).anchor_kind;
   assert.deepEqual(placeAnnotations([legacy], document, RUN).bySection("risks").map((p) => p.annotation.id), ["l"]);

@@ -33,7 +33,6 @@ test('segment note revenue and operating income become segment observations with
  assert.equal(segment('revenue','meta:FamilyOfAppsMember'),198_759_000_000);
  assert.equal(segment('revenue','meta:RealityLabsMember'),2_207_000_000);
  assert.equal(segment('us_gaap_OperatingIncomeLoss','meta:RealityLabsMember'),-19_193_000_000);
- // Multi-axis (segment x product) and non-income segment facts are not segment totals.
  assert.ok(!observations.some(o=>/AdvertisingMember/.test(o.segment||'')||o.metric_key==='us_gaap_Goodwill'));
  assert.ok(observations.filter(o=>o.segment).every(o=>o.metadata_json.statement==='segment'&&o.metadata_json.metric_category==='income_statement'));
  assert.equal(observations.find(o=>o.metric_key==='revenue'&&!o.segment)?.value_numeric,200_966_000_000);

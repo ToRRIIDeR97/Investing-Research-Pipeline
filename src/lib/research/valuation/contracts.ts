@@ -1,7 +1,3 @@
-/**
- * Valuation contracts (Component 11) for Research OS v3.
- */
-
 import { z } from "zod/v4";
 import {ValuationMethodInput} from './schedules';
 
@@ -53,11 +49,6 @@ export const ValuationScenarioSet = z.object({
 });
 export type ValuationScenarioSet = z.infer<typeof ValuationScenarioSet>;
 
-/**
- * The reason when the valuation analyst deliberately withheld the valuation: status withheld,
- * every terminal anchor exactly 0 and a stated reason. Anything else (mixed or missing anchors)
- * is not a withheld outcome and stays a validation failure.
- */
 export function withheldValuationReason(set: unknown): string | null {
   const value = (set ?? {}) as Record<string, unknown>;
   if (value.valuation_status !== "withheld") return null;
@@ -66,7 +57,6 @@ export function withheldValuationReason(set: unknown): string | null {
   return reason ? String(reason).trim() : null;
 }
 
-// null when no value in the solver's range reproduces the market price.
 export const ReverseValuation = z.object({
   artifact_type: z.literal("reverse_valuation"),
   implied_growth: z.number().nullable(),

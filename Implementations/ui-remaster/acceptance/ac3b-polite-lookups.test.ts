@@ -1,5 +1,3 @@
-// AC-3 addendum (added after the freeze, see implementation.md): Wikimedia rate limits. A page gets an answer within
-// a deadline while slow lookups finish in the background; a rate-limit refusal is never cached.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getCompanyProfilesWithin, type CacheRow } from "../../../src/lib/company-profiles/cache";

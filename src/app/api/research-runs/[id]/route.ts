@@ -29,7 +29,6 @@ export async function GET(
       .where(eq(research_stages.research_run_id, id))
       .orderBy(asc(research_stages.stage_order));
 
-    // Task metadata only: input and output JSON reach tens of MB per run and the run page polls this route.
     const tasks = await db
       .select({
         id: research_tasks.id,
@@ -53,7 +52,6 @@ export async function GET(
       getLatestResearchRunJob(id, sqlClient),
       getWorkerHealth(sqlClient),
       db.select().from(source_role_coverage).where(eq(source_role_coverage.research_run_id, id)),
-      // A team-request re-run waiting for the reviewer's decision (approveRequestReset).
       sqlClient`SELECT stages, request_ids, estimated_cost_usd FROM research_run_resets
         WHERE research_run_id = ${id} AND status = 'pending' LIMIT 1`,
     ]);

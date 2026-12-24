@@ -1,6 +1,3 @@
-// Shared fixtures for the report-templates acceptance tests (Implementations/report-templates/implementation.md).
-// Shapes follow the stored artifacts: financial_analytics (src/lib/research/history/analytics.ts), operating and
-// valuation scenario sets (src/lib/research/valuation/v2.ts, tests/report-charts.test.ts).
 import type { ReportArtifact, ReportEvidence } from "../../../src/lib/research/reporting/report";
 
 export const EVIDENCE_ID = "6f1c2a10-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -78,7 +75,6 @@ export const evidence: ReportEvidence[] = [
     published_at: "2025-07-31T00:00:00.000Z", location: "MD&A", quote: "We now expect capital expenditures of $66-72 billion." },
 ];
 
-/** A body section as stored after code places exhibits (standard adaptive-3). */
 export const bodySection = (id: string, coverage: string[], exhibits: string[] = []) => ({
   id, title: `${id} chapter`, purpose: "Explain the driver.", coverage, artifact_ids: [ANALYTICS_ID],
   paragraphs: [{ kind: "fact" as const, text: "Revenue rose 22% year on year in Q2 2025.", evidence_ids: [EVIDENCE_ID], artifact_ids: [] }],

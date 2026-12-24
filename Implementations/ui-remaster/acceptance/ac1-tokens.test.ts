@@ -1,4 +1,3 @@
-// AC-1: one palette. Colours live in globals.css tokens and components/ui/palette.ts; no legacy colours or serif face anywhere.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";

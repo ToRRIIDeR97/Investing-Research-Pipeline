@@ -59,7 +59,6 @@ export interface MarketDataset {
   asset: PriceBar[];
   benchmarks: Record<string, PriceBar[]>;
   primaryBenchmark: string;
-  /** null when the asset's sector has no benchmark: the sector-derived indicators are then not usable. */
   sectorBenchmark: string | null;
   broadBenchmark: string;
   source: "yahoo" | "synthetic_fixture";
@@ -132,10 +131,8 @@ export interface FrameworkBacktestResult {
   }>;
 }
 
-/** Indicators computed from the sector benchmark series. */
 export const SECTOR_INDICATOR_KEYS = ["sector_relative_strength", "commodity_or_input_trend"];
 
-/** Below this many aligned trading days the backtest is withheld rather than run. */
 export class InsufficientBacktestHistory extends Error {}
 
 export const INDICATOR_CATALOG: IndicatorDefinition[] = [
@@ -157,7 +154,6 @@ export const INDICATOR_CATALOG: IndicatorDefinition[] = [
   cautiousIndicator("asset_specific_external_signal", "Asset-specific external proxy", "Asset-specific external source indicators", "Volume-confirmed relative strength can proxy for external sponsorship.", "signed 63-session volume balance plus relative strength", "Replace with a real asset-specific point-in-time external dataset."),
 ];
 
-/** The catalog for one asset: without a sector benchmark the sector-derived indicators are marked not usable. */
 export function indicatorCatalog(sectorBenchmark: string | null): IndicatorDefinition[] {
   if (sectorBenchmark) return INDICATOR_CATALOG;
   return INDICATOR_CATALOG.map((item) => SECTOR_INDICATOR_KEYS.includes(item.key) ? {
@@ -336,8 +332,6 @@ export function runFrameworkBacktest(
     const benchmarkOos = performanceSummary(assetReturns.slice(splitIndex), assetReturns.slice(splitIndex).map(() => 1), normalized.dates.slice(splitIndex));
     const benchmarkRelative = full.total_return - buyHold.total_return;
     const oosExcess = outOfSample.total_return - benchmarkOos.total_return;
-    // The score, and so the ranking, uses the in-sample period only; the out-of-sample period stays held
-    // out and is checked after selection in the status rules below.
     const inSampleRelative = inSample.total_return - buyHoldInSample.total_return;
     let penalty = 0;
     if (inSample.max_drawdown < -0.4) penalty += 0.15;
@@ -516,7 +510,6 @@ function buildIndicators(dataset: NormalizedDataset): Record<string, Array<numbe
     macro_industry_signal: map3(
       broad.map((value, i) => broadMa[i] == null ? null : value / broadMa[i]! - 1),
       primary63,
-      // Without a sector series this falls back to growth-market leadership, as before.
       map2(sector63 ?? primary63, broad63, (sectorReturn, broadReturn) => sectorReturn - broadReturn),
       (trend, primaryReturn, sectorRelative) => (trend + primaryReturn + sectorRelative) / 3
     ),

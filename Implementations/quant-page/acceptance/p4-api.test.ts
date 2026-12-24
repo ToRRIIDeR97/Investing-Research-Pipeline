@@ -1,4 +1,3 @@
-// P4: AC-9 the Quant snapshot API: day cache, error codes, partial snapshots. AC-11 (part): no model calls, no artifacts.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,8 +25,6 @@ test("AC-9: the second request the same day comes from the cache, without loadin
   const second = await getQuantSnapshot("FIXA", deps);
   assert.equal(second.cached, true);
   assert.equal(loads, 1);
-  // Changed in review (AC-9, throttle): a refresh within five minutes of the cached snapshot returns it unchanged;
-  // a refresh after that recomputes. See "Test changes" in implementation.md.
   const throttled = await getQuantSnapshot("FIXA", { ...deps, refresh: true });
   assert.equal(throttled.cached, true);
   assert.equal(loads, 1);

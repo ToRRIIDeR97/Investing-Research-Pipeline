@@ -4,12 +4,6 @@ import { generateResearchPackage } from "@/lib/export/research-package-generator
 import { handleApiError, createdResponse, ApiError } from "@/lib/api/errors";
 import { pipelineSql } from "@/db/pipeline-sql";
 
-/**
- * POST /api/research-runs/:id/export
- * Generate a research memo from accepted database records.
- * §5.9: Markdown is a rendering target, not the source of truth.
- * §29: generateExport domain command.
- */
 export async function POST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -18,7 +12,6 @@ export async function POST(
     const { id: runId } = await params;
     const sql = pipelineSql();
 
-    // Verify the research run exists
     const [run] = await sql`
       SELECT id, asset_id FROM research_runs WHERE id = ${runId}
     `;

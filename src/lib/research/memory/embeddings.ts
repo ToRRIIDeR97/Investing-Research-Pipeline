@@ -1,4 +1,3 @@
-// Embedding providers for passage and query vectors, with budget preflight and call ledger.
 import { assertModelBudgetAvailable, recordModelCall } from "@/lib/agents/model-calls";
 import { validateEndpointUrl } from "@/lib/net";
 
@@ -7,18 +6,15 @@ type Env = Record<string, string | undefined>;
 export interface EmbeddingProvider {
   id: string;
   model: string;
-  /** Vector length; 0 when the endpoint decides. */
   dimensions: number;
   embed(texts: string[]): Promise<{ vectors: number[][]; inputTokens: number; costUsd: number }>;
 }
 
-/** Requests never carry more texts than this. */
 export const EMBEDDING_BATCH_SIZE = 64;
 export const EMBEDDER_AGENT = "embedder";
 
 const MOCK_DIMENSIONS = 64;
 
-/** Deterministic bag-of-words vectors, so similar wording lands close together in tests. */
 function mockVector(text: string): number[] {
   const vector = new Array<number>(MOCK_DIMENSIONS).fill(0);
   for (const word of text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []) {
@@ -77,7 +73,6 @@ function openAICompatibleProvider(env: Env): EmbeddingProvider {
           headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
           body: JSON.stringify({ model, input: texts, ...(dimensions ? { dimensions } : {}) }),
           signal: AbortSignal.timeout(timeoutMs),
-          // The key must never follow a redirect to another host.
           redirect: "error",
         });
       } catch (error) {
@@ -98,7 +93,6 @@ function openAICompatibleProvider(env: Env): EmbeddingProvider {
   };
 }
 
-/** The configured embedding provider, or null when embeddings are off (the default). */
 export function getEmbeddingProvider(env: Env = process.env): EmbeddingProvider | null {
   const kind = (env.RESEARCH_EMBEDDING_PROVIDER || "").trim().toLowerCase();
   if (!kind || kind === "none") return null;
@@ -107,7 +101,6 @@ export function getEmbeddingProvider(env: Env = process.env): EmbeddingProvider 
   throw new Error(`RESEARCH_EMBEDDING_PROVIDER must be none, mock or openai-compatible, not "${kind}"`);
 }
 
-/** What a passage is embedded as: its section path, then its text. */
 export const passageEmbeddingText = (sectionPath: string[], text: string) =>
   [sectionPath.join(" > "), text].filter(Boolean).join("\n\n");
 
@@ -138,17 +131,12 @@ function checkVectors(provider: EmbeddingProvider, texts: string[], vectors: unk
   return vectors as number[][];
 }
 
-/** Why an embedding call did not produce vectors: the budget refused it, or the provider failed. */
 export class EmbeddingStopped extends Error {
   constructor(message: string, readonly phase: "budget" | "provider") {
     super(message);
   }
 }
 
-/**
- * One provider call. With a run, the call is preceded by budget preflight and recorded in
- * `model_call_logs` as the embedder, whether it succeeds or fails.
- */
 export async function embedTexts(provider: EmbeddingProvider, texts: string[], input: { runId?: string; purpose: string; sourceId?: string }): Promise<number[][]> {
   if (input.runId) {
     try {

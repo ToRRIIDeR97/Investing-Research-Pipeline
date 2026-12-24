@@ -1,8 +1,6 @@
-/* Reviews (consumer remaster): the queue, one card per company, and the decision page. Tokens from globals.css only. */
 .empty { color: var(--ink-2); font-size: 13px; line-height: 1.6; padding: 4px 0; }
 .note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--soft); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 
-/* Queue */
 .queue { display: grid; gap: 12px; }
 .queueCard { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, .7fr) minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 18px 22px;
   background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
@@ -16,7 +14,6 @@
 .stat span { font-size: 12.5px; color: var(--ink-2); }
 @media (max-width: 760px) { .queueCard { grid-template-columns: minmax(0, 1fr) auto; } .who { grid-column: 1 / -1; } }
 
-/* Decision page */
 .hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .hero h1 { font-family: var(--font-display); font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; font-size: 13px; color: var(--ink-2); }
@@ -36,7 +33,6 @@
 .otherSide h3 { font-family: var(--font-sans); font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .otherSide p { font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
 
-/* Findings list (review-findings.tsx) */
 .findingsList { margin-top: 18px; border-top: 1px solid var(--line-soft); }
 .group { border-bottom: 1px solid var(--line-soft); }
 .group:last-child { border-bottom: 0; }

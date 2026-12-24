@@ -1,8 +1,3 @@
-/**
- * PragTrend for the Quant page: the nine conditions and Mansfield RS (src/lib/research/rating/trend.ts), Pragma's
- * combined RS rule (the average of RS against the S&P 500 and the sector ETF, as in `pragtrend._rule_rs_rating`),
- * Weinstein stage and its weekly history, pocket pivots, VCP, and the series the Trend tab charts.
- */
 import { rsRating, trendRules, type TrendResult } from "@/lib/research/rating/trend";
 import { computeStage, stageHistory, type Bar, type StageAnalysis } from "./stage";
 import { detectPocketPivots, detectVcp, type PocketPivots, type Vcp } from "./patterns";
@@ -37,7 +32,6 @@ export function computePragTrend(bars: Bar[], spx: Bar[], sector: { symbol: stri
   const vsSpx = enough(bars) && enough(spx) ? rsRating(closes, spx.map((b) => b.close)) : null;
   const vsSector = sector && enough(bars) && enough(sector.bars) ? rsRating(closes, sector.bars.map((b) => b.close)) : null;
   const combined = vsSpx !== null && vsSector !== null ? Math.round(((vsSpx + vsSector) / 2) * 10) / 10 : vsSpx;
-  // Pragma's rule 9: the combined rating above 70 (vs the S&P 500 and the segment benchmark).
   if (combined !== null) {
     const rule = conditions.rules.find((r) => r.key === "rs_rating");
     if (rule) {

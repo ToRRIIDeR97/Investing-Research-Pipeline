@@ -26,13 +26,11 @@ export default function ReviewsPage() {
   return <Suspense fallback={<div className={ui.page}><PageLoading shape="list" label="Loading reviews" /></div>}><Reviews /></Suspense>;
 }
 
-/** The AI review's outcome in words, from the summary's gate: its actual verdict, since the verdict is advisory. */
 function reviewOutcome(review: ReviewSummary["review"] | null | undefined): [string, TagTone] {
   const tone: TagTone = !review ? "neutral" : review.positionable ? "good" : review.trackable ? "waiting" : "bad";
   return [reviewOutcomeLabel(review), tone];
 }
 
-/** The slug shown as a ticker only for equities; other kinds have no ticker to show. */
 const ticker = (item: { asset_kind: string; asset_slug: string }) => item.asset_kind === "equity" ? item.asset_slug.toUpperCase() : null;
 
 async function fetchQueue(): Promise<ReviewQueueItem[]> {
@@ -88,13 +86,11 @@ function Reviews() {
 
 interface LoadedReport {
   document: ReportDocument | null; memo: ResearchMemo | null; review: Row | null;
-  /** The run needs a report and the loaded one is not a validated or accepted version, so the route would refuse it. */
   unchecked: boolean;
 }
 
 const CHECKED_REPORT = new Set(["validated", "accepted"]);
 
-/** Serious findings by chapter for the donut: the biggest four, the rest folded into "N more". */
 function donutGroups(review: Row | null, sections: { id: string; title: string }[]): FindingsGroup[] {
   const groups = groupFindingsByChapter(review, sections).filter((g) => g.findings.length).sort((a, b) => b.serious - a.serious);
   const rows = groups.map((g) => ({ title: g.title, serious: g.serious, counts: g.counts as Record<string, number> }));
@@ -122,7 +118,6 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
       const hash = document?.content_hash;
       const artifacts: Row[] = Array.isArray(data.artifacts) ? data.artifacts : [];
       const review = artifacts.find((a) => a.type === "report_review" && hash && a.content_json?.report_hash === hash)?.content_json ?? null;
-      // Like the route (getReportState): a run whose plan sets a report standard is decided on its newest validated or accepted report.
       const required = artifacts.some((a) => a.type === "research_plan" && a.content_json?.report_standard);
       const status = String(artifacts.find((a) => a.type === "report_document")?.status ?? "");
       setReport({ document, memo: data.memo ?? null, review, unchecked: required && (!document || !CHECKED_REPORT.has(status)) });
@@ -132,7 +127,6 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
 
   const document = report?.document ?? null;
   const gate = report?.review ? reviewGate(report.review) : null;
-  // The gate is worked out from the report being decided on, the same way the review route works it out.
   const options = withReportCheck(decisionOptions(report ? {
     conclusion_status: document?.conclusion_status ?? null,
     review: gate ? { verdict: gate.verdict == null ? null : String(gate.verdict), open_severe: gate.open_severe, blocking: gate.blocking, trackable: gate.trackable, positionable: gate.positionable } : null,
@@ -146,7 +140,6 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
   const [outcome, tone] = reviewOutcome(report ? (gate ? { verdict: gate.verdict == null ? null : String(gate.verdict), open_severe: gate.open_severe, blocking: gate.blocking, trackable: gate.trackable, positionable: gate.positionable } : null) : item.summary?.review);
 
   async function submit(choice: ReviewChoice, extras: DecisionExtras) {
-    // Watchlist and reject need no report; approving or sending back must name the report that was read.
     if (!document && choice !== "watch" && choice !== "reject") { setSubmitError(refusalWords("REPORT_NOT_READY")); return; }
     setSubmitting(true);
     setSubmitError(null);

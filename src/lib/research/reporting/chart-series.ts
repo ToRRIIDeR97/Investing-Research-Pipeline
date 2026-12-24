@@ -1,10 +1,3 @@
-/**
- * Chart series for the Financials chart panel and the My charts board.
- *
- * A series key is either a statement line item (an observation `metric_key`, such as `revenue`
- * or `us_gaap_CostOfRevenue`) or a catalogue metric (`metric:operating_margin`). Saved charts
- * store keys, never values, so the same definition refills with any asset's observations.
- */
 import { label as plainLabel, lineName } from './presentation.mjs';
 import { MetricBook, evaluateMetric, formatMetric, metricDef, periodKey, periodName, shiftPeriod, yearLag, type Frequency, type MetricKind, type PeriodRef } from './metric-catalogue';
 
@@ -13,7 +6,6 @@ export type ChartKind = MetricKind | 'shares';
 export type SeriesAs = 'bar' | 'line';
 export type ChartType = 'bars' | 'stacked' | 'lines';
 export type ChartMode = 'values' | 'yoy';
-/** `label` names a summed series (`sum:` key); other series take their label from the data. */
 export type SeriesSpec = { key: string; as: SeriesAs; axis?: 'left' | 'right'; label?: string };
 
 export const MAX_SERIES = 6;
@@ -22,7 +14,6 @@ export const METRIC_PREFIX = 'metric:';
 export const SUM_PREFIX = 'sum:';
 const TERM = /([+-])((?:metric:)?[A-Za-z][A-Za-z0-9_]*)/g;
 
-/** A summed series: `sum:+revenue-us_gaap_CostOfRevenue`. Two to six terms, each added or subtracted. */
 export type SumTerm = { key: string; sign: 1 | -1 };
 export function sumKey(terms: SumTerm[]): string {
   return `${SUM_PREFIX}${terms.map((t) => `${t.sign < 0 ? '-' : '+'}${t.key}`).join('')}`;
@@ -41,9 +32,7 @@ export type ResolvedSeries = {
   label: string;
   kind: ChartKind;
   currency: string | null;
-  /** Values for each requested period; null is a gap, never zero. */
   values: (number | null)[];
-  /** Why the series cannot be charted, if it cannot. */
   reason: string | null;
 };
 
@@ -56,7 +45,6 @@ function rowKind(r: Row): { kind: ChartKind; currency: string | null } | null {
   return null;
 }
 
-/** A consolidated statement line item over the given periods. */
 export function lineItemSeries(observations: Row[], frequency: Frequency, key: string, periods: PeriodRef[]): ResolvedSeries {
   const rows = observations.filter((r) => r.metric_key === key && r.periodicity === frequency && !r.segment && !r.geography && Number.isFinite(r.value_numeric));
   const name = lineName(rows.find((r) => r.metadata_json?.statement_label)?.metadata_json.statement_label ?? plainLabel(key.replace(/^us_gaap_/, '')));
@@ -76,7 +64,6 @@ export function lineItemSeries(observations: Row[], frequency: Frequency, key: s
   return { ...base, ...kind, values, reason: null };
 }
 
-/** A catalogue metric over the given periods. */
 export function metricSeries(book: MetricBook, key: string, periods: PeriodRef[]): ResolvedSeries {
   const def = metricDef(key.slice(METRIC_PREFIX.length));
   if (!def) return { key, label: 'Unknown metric', kind: 'pct', currency: null, values: periods.map(() => null), reason: 'This metric no longer exists' };
@@ -89,10 +76,6 @@ export function resolveSeries(observations: Row[], frequency: Frequency, key: st
   return key.startsWith(METRIC_PREFIX) ? metricSeries(book, key, periods) : lineItemSeries(observations, frequency, key, periods);
 }
 
-/**
- * The sum of its terms in each period. A period with any term missing is a gap, never a partial
- * sum, and every term must be in the same unit.
- */
 export function summedSeries(observations: Row[], frequency: Frequency, key: string, periods: PeriodRef[], book: MetricBook, label?: string): ResolvedSeries {
   const terms = parseSumKey(key);
   const empty = periods.map(() => null as number | null);
@@ -108,12 +91,10 @@ export function summedSeries(observations: Row[], frequency: Frequency, key: str
   return { ...base, values, reason: null };
 }
 
-/** Axis family: two series share an axis only when their values are in the same unit. */
 export const unitFamily = (s: Pick<ResolvedSeries, 'kind' | 'currency'>) => (['money', 'ps', 'per_person'].includes(s.kind) ? `${s.kind}:${s.currency ?? ''}` : s.kind);
 const familyName: Record<string, string> = { pct: 'percentages', x: 'multiples', count: 'counts', shares: 'share counts' };
 export const familyLabel = (family: string) => familyName[family] ?? (family.startsWith('money') ? 'amounts' : family.startsWith('ps') ? 'per-share amounts' : 'amounts per employee');
 
-/** Whether another series can join a chart: six series and two units at most. */
 export function canAddSeries(selected: Pick<ResolvedSeries, 'kind' | 'currency'>[], candidate: Pick<ResolvedSeries, 'kind' | 'currency'>): { ok: boolean; reason: string | null } {
   if (selected.length >= MAX_SERIES) return { ok: false, reason: `The chart holds ${MAX_SERIES} series` };
   const families = new Set(selected.map(unitFamily));
@@ -121,17 +102,12 @@ export function canAddSeries(selected: Pick<ResolvedSeries, 'kind' | 'currency'>
   return { ok: true, reason: null };
 }
 
-/**
- * Row chart button. A plain click charts the row alone (or clears it when it is the only one);
- * an additive click (shift-click on statements, any click on metrics) adds or removes it.
- */
 export function toggleSeries(selection: SeriesSpec[], key: string, as: SeriesAs, additive: boolean, canAdd: boolean): SeriesSpec[] {
   const present = selection.some((s) => s.key === key);
   if (additive) return present ? selection.filter((s) => s.key !== key) : canAdd ? [...selection, { key, as }] : selection;
   return present && selection.length === 1 ? [] : [{ key, as }];
 }
 
-/** Change against the same period a year earlier; a negative base keeps the direction honest. */
 export function yoySeries(values: (number | null)[], lag: number): (number | null)[] {
   return values.map((v, i) => {
     const prior = i - lag >= 0 ? values[i - lag] : null;
@@ -151,7 +127,6 @@ export type BuiltChart = {
 };
 
 export type Scale = { lo: number; hi: number; ticks: number[] };
-/** Round axis bounds and four or five even ticks that always include zero. */
 export function niceScale(values: number[]): Scale {
   let lo = Math.min(0, ...values), hi = Math.max(0, ...values);
   if (hi === lo) hi = lo + 1;
@@ -166,10 +141,6 @@ export function niceScale(values: number[]): Scale {
 export const RANGE_PERIODS = { last_4: 4, last_8: 8, last_12: 12, all: Infinity } as const;
 export type ChartRange = keyof typeof RANGE_PERIODS;
 
-/**
- * Build chart rows for the specs over `periods` (oldest first). YoY change needs the prior year,
- * so values are resolved from a year before the first period and trimmed afterwards.
- */
 export function buildChart(input: { observations: Row[]; frequency: Frequency; specs: SeriesSpec[]; periods: PeriodRef[]; mode?: ChartMode; chartType?: ChartType; book?: MetricBook }): BuiltChart {
   const { observations, frequency, specs, periods } = input;
   const mode = input.mode ?? 'values', chartType = input.chartType ?? 'bars';
@@ -187,12 +158,10 @@ export function buildChart(input: { observations: Row[]; frequency: Frequency; s
     const kind: ChartKind = mode === 'yoy' ? 'pct' : series.kind;
     return { spec, ratio, series: { ...series, kind, currency: mode === 'yoy' ? null : series.currency, values: transformed.slice(lag) } };
   });
-  // Percentages sit on the right axis when anything else is charted; otherwise first unit left.
   const families = [...new Set(shown.map(({ series }) => unitFamily(series)))];
   const rightFamily = families.length > 1 ? (families.includes('pct') ? 'pct' : families[1]) : null;
   const series: ChartSeries[] = shown.map(({ spec, ratio, series: s }, i) => {
     const axis = rightFamily && unitFamily(s) === rightFamily ? 'right' : 'left';
-    // Ratios (margins, returns) are always lines, as in the statement prototype.
     const as: SeriesAs = chartType === 'lines' || ratio ? 'line' : spec.as;
     return { key: s.key, label: s.label, as, ratio, axis, color: SERIES_COLORS[i % SERIES_COLORS.length], kind: s.kind, currency: s.currency, values: s.values,
       ...(chartType === 'stacked' && as === 'bar' ? { stack: axis } : {}) };
@@ -200,7 +169,6 @@ export function buildChart(input: { observations: Row[]; frequency: Frequency; s
   const axisOf = (side: 'left' | 'right') => {
     const set = series.filter((x) => x.axis === side);
     if (!set.length) return null;
-    // Stacked bars reach the sum of their positive (or negative) parts in a period.
     const extent = periods.flatMap((_, j) => {
       const stacked = set.filter((x) => x.stack).map((x) => x.values[j] ?? 0);
       return [...set.filter((x) => !x.stack).map((x) => x.values[j]).filter((v): v is number => v !== null),
@@ -219,7 +187,6 @@ export function formatSeriesValue(value: number | null, kind: ChartKind, currenc
   if (kind === 'shares') return `${(value / 1e6).toLocaleString('en-US', { maximumFractionDigits: 0 })}M shares`;
   return formatMetric(value, kind, currency, kind === 'x' ? 2 : undefined);
 }
-/** Short axis tick labels. */
 export function formatAxis(value: number, kind: ChartKind, currency: string | null) {
   if (kind === 'pct') return `${Number((value * 100).toFixed(1))}%`;
   if (kind === 'x') return `${Number(value.toFixed(1))}×`;
@@ -236,7 +203,6 @@ export function formatAxis(value: number, kind: ChartKind, currency: string | nu
 
 export const defaultChartName = (labels: string[]) => (labels.length ? labels.slice(0, 3).join(' vs ') : 'New chart');
 
-/** A one-line summary of the first series: its latest value and change on a year earlier. */
 export function chartTakeaway(chart: BuiltChart, frequency: Frequency): string {
   const s = chart.series[0];
   if (!s) return '';
@@ -249,7 +215,6 @@ export function chartTakeaway(chart: BuiltChart, frequency: Frequency): string {
   return `${head}, ${change} on a year earlier.`;
 }
 
-/** Quick-compare presets for a statement, kept to keys the company reports. */
 export const CHART_PRESETS: Record<string, { label: string; series: SeriesSpec[] }[]> = {
   income: [
     { label: 'Revenue vs costs', series: [{ key: 'revenue', as: 'bar' }, { key: 'us_gaap_CostsAndExpenses', as: 'bar' }, { key: 'metric:operating_margin', as: 'line' }] },

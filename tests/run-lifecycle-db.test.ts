@@ -27,7 +27,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
   const intake = STAGE_HANDLERS.intake;
   let profileId: string;
 
-  /** Replace the intake handler for one test; the stub may delegate to the real handler. */
   async function withIntake<T>(execute: StageHandler["execute"], run: () => Promise<T>) {
     STAGE_HANDLERS.intake = { stageKey: "intake", execute };
     try { return await run(); } finally { STAGE_HANDLERS.intake = intake; }
@@ -105,7 +104,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
 
   test("RM3: outputs that fed an attempt whose handler then threw are not replayed on resume, including replayed ones", async () => {
     const runId = await newRun();
-    // Completed before a resume: the throwing attempt replays it, and it keeps its original completed_at.
     const earlier = await createV3Task(sql, runId, "intake", "intake:earlier", "intake", "intake-planner");
     await completeV3Task(sql, earlier.id, { ok: true });
     const result = await withIntake(async (ctx: ResearchRunContext) => {
@@ -142,7 +140,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     ["a spent provider quota", async () => {
       throw new ResearchAgentRunError("Agent attempts exhausted: Provider HTTP 429: GoUsageLimitError", {} as any, { error_type: "quota_exceeded" });
     }],
-    // The real guard: a reservation larger than the run's $10 budget.
     ["an exhausted run budget", async (ctx) => {
       await assertModelBudgetAvailable({ researchRunId: ctx.runId, modelTier: "standard", reserveUsd: 1_000 });
       throw new Error("the budget guard should have stopped this attempt");
@@ -162,7 +159,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     });
   }
 
-  /** A running run whose stages before the business and diagnosis branches are done (skipped, so no team briefs run). */
   async function runAtBranches() {
     const runId = await newRun("running");
     await sql`UPDATE research_stages SET status = 'skipped' WHERE research_run_id = ${runId}
@@ -183,7 +179,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     const result = await withHandlers({
       company_genesis: { stageKey: "company_genesis", execute: async () => { genesisCalls += 1; return {}; }, validate: invalid },
       historical_diagnosis: { stageKey: "historical_diagnosis", execute: async () => {
-        // A lockstep loop could not call company_genesis again until this stage returns.
         for (let waited = 0; genesisCalls < 2 && waited < 5_000; waited += 25) await new Promise((r) => setTimeout(r, 25));
         seenBySlowSibling = genesisCalls;
         throw fatal();
@@ -193,7 +188,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     assert.ok(["needs_more_work", "failed"].includes(result.status), result.failure_reason || result.notes.join("\n"));
   });
 
-  /** A running evidence_extraction stage with a completed batch and founder pass. */
   async function evidenceStageWithFounderPass() {
     const runId = await newRun("running");
     await sql`UPDATE research_stages SET status = 'skipped' WHERE research_run_id = ${runId}
@@ -215,14 +209,12 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     assert.equal((await advanceStage(runId, founderGap, { stageKey: "evidence_extraction", deferNext: true })).action, "retry");
     assert.deepEqual(await taskStates(runId), [["source-reader:batch:b1", null], ["source-reader:role:founder-origin", "invalid"]]);
 
-    // No founder pass left to rerun, or another error: every completed task is invalidated as before.
     assert.equal((await advanceStage(runId, founderGap, { stageKey: "evidence_extraction", deferNext: true })).action, "retry");
     assert.deepEqual(await taskStates(runId), [["source-reader:batch:b1", "invalid"], ["source-reader:role:founder-origin", "invalid"]]);
   });
 
   test("RM6: a founder-gap retry whose attempt skipped the founder pass ignores an earlier attempt's pass", async () => {
     const runId = await evidenceStageWithFounderPass();
-    // This attempt ran no founder pass, so the earlier attempt's valid pass is not what failed.
     const founderGap = { valid: false, errors: [FOUNDER_GAP_ERROR], warnings: [], checkedAt: new Date().toISOString() };
     assert.equal((await advanceStage(runId, founderGap, { stageKey: "evidence_extraction", deferNext: true })).action, "retry");
     assert.deepEqual(await taskStates(runId), [["source-reader:batch:b1", "invalid"], ["source-reader:role:founder-origin", "invalid"]]);
@@ -256,7 +248,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     assert.equal((await stage(runId, "asset_identity")).status, "pending");
   });
 
-  /** A stopped run whose human_review gate was left open: every earlier stage completed, every later one cancelled. */
   async function runStoppedAtReview(runStatus: string, reviewStatus: string) {
     const runId = await newRun(runStatus);
     await sql`UPDATE research_stages SET status = 'completed', completed_at = NOW() WHERE research_run_id = ${runId}
@@ -329,7 +320,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     const run = await runRow(runId);
     assert.equal(run.status, "failed");
     assert.match(String(run.failure_reason), /stopped mid-run 3 times/);
-    // A new job from a person (a resume) starts the count again.
     await sql`UPDATE research_runs SET status = 'running', updated_at = NOW() - INTERVAL '2 minutes' WHERE id = ${runId}`;
     await stale("user", 1);
     assert.deepEqual(await reconcileOrphanedResearchRuns({ runId }), [runId]);
@@ -388,7 +378,6 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     }
   });
 
-  /** A stub stage that waits for its run's abort signal, as a model call does. */
   const waitForAbort = (timeoutMs: number) => (ctx: ResearchRunContext) => new Promise<never>((_, reject) => {
     const timer = setTimeout(() => reject(new Error("abort signal never reached the stage")), timeoutMs);
     ctx.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("Request cancelled by caller")); }, { once: true });

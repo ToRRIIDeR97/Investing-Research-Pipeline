@@ -1,4 +1,3 @@
-// W-1 to W-3: the workbench engine, scenario proposals from the chat, and what a saved scenario keeps.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildScenarioStatements } from "../../../src/lib/research/valuation/engine";

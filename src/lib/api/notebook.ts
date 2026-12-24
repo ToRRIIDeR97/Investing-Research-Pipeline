@@ -44,7 +44,6 @@ export async function readNotebookBody(request: NextRequest): Promise<unknown> {
   try { return JSON.parse(text); } catch { throw new ApiError("Request body must be JSON", 400, "INVALID_JSON"); }
 }
 
-/** The asset must exist; its id is the scope of every notebook row. */
 export async function requireAsset(assetId: string) {
   notebookId(assetId, "Asset");
   const [row] = await db.select({ id: assets.id }).from(assets).where(eq(assets.id, assetId)).limit(1);
@@ -52,7 +51,6 @@ export async function requireAsset(assetId: string) {
   return row.id;
 }
 
-/** A run a note or journal entry names must be one of this asset's runs. */
 async function requireRunOfAsset(runId: string | null | undefined, assetId: string) {
   if (!runId) return;
   const [row] = await db.select({ id: research_runs.id }).from(research_runs)
@@ -93,7 +91,6 @@ export async function createNotebookItem(assetId: string, kind: NotebookKind, bo
     const v = NOTEBOOK_CONTRACTS.annotations.create.parse(body);
     await requireRunOfAsset(v.research_run_id, assetId);
     if (v.anchor_kind === "filing") {
-      // A filing note sits on one of the asset's own filings (the same check the filings routes make).
       await requireFilingOfAsset(assetId, v.source_document_id);
       const [row] = await db.insert(notebook_annotations).values({ asset_id: assetId, anchor_kind: "filing", source_document_id: v.source_document_id,
         research_run_id: v.research_run_id ?? null, section_id: `filing-${v.section_index}`, section_title: v.section_title, section_coverage: [],
@@ -119,7 +116,6 @@ export async function updateNotebookItem(assetId: string, kind: NotebookKind, it
   if (kind === "journal") await requireRunOfAsset(parsed.research_run_id as string | null | undefined, assetId);
   if (kind === "kpis") {
     if ("segment" in parsed) parsed.segment = parsed.segment || null;
-    // The lines must differ as stored, not only within one request.
     const [stored] = await db.select({ bear: notebook_kpis.bear_line, bull: notebook_kpis.bull_line }).from(notebook_kpis)
       .where(and(eq(notebook_kpis.id, itemId), eq(notebook_kpis.asset_id, assetId))).limit(1);
     const bear = "bear_line" in parsed ? parsed.bear_line : stored?.bear, bull = "bull_line" in parsed ? parsed.bull_line : stored?.bull;

@@ -87,7 +87,6 @@ test('headcount observations follow the fiscal calendar and prefer the latest pe
   assert.equal(june.metadata_json.source_locator, 'text-offset:10');
   assert.equal(june.metadata_json.period_type, 'instant');
   assert.deepEqual(unplaced.map(u => u.as_of), ['2026-02-15']);
-  // Headcount is a stock: no trailing-twelve-month sum.
   assert.deepEqual(buildTTMSeries(rows.filter(r => r.periodicity === 'quarterly'), ['employees'], 2024, 4, 2025, 4), []);
 });
 

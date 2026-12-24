@@ -1,4 +1,3 @@
-// Structured output on anthropic-direct: wire schema edge cases, error mapping and pass telemetry. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ProviderError } from "../src/lib/agent-harness/errors";

@@ -3,15 +3,8 @@ import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
 import { ReportVisual, QUANTITATIVE_VISUALS } from './visuals';
 
-/**
- * adaptive-4: six fixed chapters set by code (REPORT_CHAPTERS) with word caps, and a provisional view in place of a
- * withheld one. adaptive-3: section writers return prose only; code builds and places each chapter's exhibits
- * (exhibits.ts), as adaptive-4 does. Reports stored under adaptive-3, adaptive-2 (model-requested flat tables and
- * charts) and adaptive-1 render as before.
- */
 export const STANDARD_VERSION = "asset-framework-2.1-adaptive-4";
 export const ADAPTIVE_3_STANDARD = "asset-framework-2.1-adaptive-3";
-/** The standard whose reports print model-requested tables as flat rows (see flatTable). */
 export const ADAPTIVE_2_STANDARD = "asset-framework-2.1-adaptive-2";
 export const COVERAGE = {
   ownership: "Investor claim, entity structure and value accrual",
@@ -29,14 +22,11 @@ export const COVERAGE = {
 } as const;
 
 const id = z.string().min(1);
-/** A section plan as the outline writer returns it. Code places the exhibits, so the outline plans no chart. */
 const PlanFields = z.object({
   id: id.regex(/^[a-z0-9_-]+$/), title: id, purpose: id,
   coverage: z.array(id), artifact_ids: z.array(id),
-  // Figures this section presents and explains; other sections refer to them instead of repeating them.
   key_figures: z.array(id).optional(),
 });
-/** A stored section plan. Outlines stored before adaptive-3 may carry the chart their writer was asked to draw. */
 export const SectionPlan = PlanFields.extend({
   chart_plan: z.string().max(400).optional(),
 });
@@ -53,38 +43,23 @@ export const Outline = z.object({
   sections: z.array(SectionPlan).min(1).max(24),
   coverage: z.array(CoverageResult).min(1), questions: z.array(Question),
 });
-/** The outline writer's answer: section plans without chart_plan. */
 const OutlineAnswer = Outline.extend({ sections: z.array(PlanFields).min(1).max(24) });
 const Paragraph = z.object({
   kind: z.enum(["fact", "analysis", "assumption", "speculation"]), text: id,
   evidence_ids: z.array(id), artifact_ids: z.array(id),
 });
 const prose = { paragraphs: z.array(Paragraph).min(1), counterevidence: id, implication: id, gaps: z.array(id) };
-/** The visuals a writer may still draw. ReportVisual declares organization and process first. */
 export const QualitativeVisual = z.discriminatedUnion("kind", [ReportVisual.options[0], ReportVisual.options[1]]);
-/** A section as its writer returns it (adaptive-3): plan fields, prose and optional qualitative visuals. */
 export const WrittenSectionAnswer = PlanFields.extend({ ...prose, visuals: z.array(QualitativeVisual).max(2).optional() });
-/**
- * One reason a reader should take away from a conclusion: the claim, why it holds, the one number it rests on and
- * the evidence behind it. The research memo shows them; the Markdown report does not render them.
- */
 export const KeyReason = z.object({ headline: id, explanation: id, figure: id, evidence_ids: z.array(id) });
 export type ReportKeyReason = z.infer<typeof KeyReason>;
-/** Most key reasons a conclusion keeps. Capped in code (storedSection), not the schema, so a fourth costs no repair. */
 export const MAX_KEY_REASONS = 3;
-/** A conclusion section as its writer returns it: a written section with optional key_reasons. */
 export const ConclusionSectionAnswer = WrittenSectionAnswer.extend({ key_reasons: z.array(KeyReason).optional() });
-/**
- * A stored section: a superset that parses every earlier stored section (model-requested tables, every visual kind,
- * chart_plan). Sections written under adaptive-3 store tables as [] and the keys of the exhibits code placed in them.
- */
 export const Section = SectionPlan.extend({
   ...prose,
   tables: z.array(z.object({ title: id, artifact_id: id, path: z.string() })),
   visuals: z.array(ReportVisual).max(2).optional(),
-  // Keys of the code-built exhibits (exhibits.ts EXHIBITS) placed in this chapter, in order. adaptive-3 only.
   exhibits: z.array(id).optional(),
-  // A conclusion's key reasons (at most MAX_KEY_REASONS); absent on every other section and on older reports.
   key_reasons: z.array(KeyReason).optional(),
 });
 export type ReportSection = z.infer<typeof Section>;
@@ -92,14 +67,6 @@ export type ReportOutline = z.infer<typeof Outline>;
 export type ResearchQuestion = z.infer<typeof Question>;
 export type CoverageCheck = z.infer<typeof CoverageResult>;
 
-/**
- * Code repairs the two chapter rules where a coverage label is enough (seen failing in runs 02c8d48b and 81e42ee2):
- * a history/evidence-only section also covers business, and the one valuation section after the opening summary
- * also covers forecasts and downside. Other sections lose the valuation key, and the coverage map follows.
- * An outline it can't fix this way, such as valuation only in the summary, is left for validation.
- * The valuation rule runs first: dropping valuation from a [history, valuation] section leaves it history-only,
- * which the history rule then repairs (SoFi run 3c3fc4ce failed its review on that order).
- */
 export function normalizeOutlineStructure(outline: ReportOutline): ReportOutline {
   const sections = outline.sections.map(s => ({ ...s, coverage: [...s.coverage] }));
   const coverage = outline.coverage.map(c => ({ ...c, section_ids: [...c.section_ids] }));
@@ -118,10 +85,6 @@ export function normalizeOutlineStructure(outline: ReportOutline): ReportOutline
   return { ...outline, sections, coverage };
 }
 
-/**
- * The adaptive-4 report: six chapters in this order, each with fixed coverage. The opening verdict is written last,
- * from the others. `types` are the artifacts a chapter reads when the outline names none for it.
- */
 export const REPORT_CHAPTERS = [
   { id: "verdict", title: "Verdict", coverage: ["conclusion"],
     purpose: "The investment view and its confidence, the value range against the price, the reasons, the main risks and what would change the view.",
@@ -142,16 +105,9 @@ export const REPORT_CHAPTERS = [
     purpose: "The few measures and thresholds that would confirm or break the view, and the catalysts ahead.",
     types: ["monitoring_dashboard", "thesis_breakers", "catalyst_register", "risk_register", "backtest_review"] },
 ] as const;
-/** Most research questions an adaptive-4 outline keeps; framing questions it skipped are added after. */
 export const MAX_REPORT_QUESTIONS = 8;
-/** Most paragraphs a chapter stores; the writers are asked for three to five. */
 export const MAX_SECTION_PARAGRAPHS = 6;
 
-/**
- * The outline on REPORT_CHAPTERS: the model's title, purpose, key figures and artifacts for each chapter id it used,
- * the fixed id and coverage always, and the chapter's artifact types when it named none it may read. Coverage keeps the
- * model's status and rationale, linked to the chapter that owns each key. The structural rules hold by construction.
- */
 export function fitOutlineToChapters(outline: ReportOutline, artifacts: { id: string; artifact_type: string }[]): ReportOutline {
   const known = new Set(artifacts.map(a => a.id));
   const sections = REPORT_CHAPTERS.map(chapter => {
@@ -170,7 +126,6 @@ export function fitOutlineToChapters(outline: ReportOutline, artifacts: { id: st
   return { ...outline, sections, coverage, questions: outline.questions.slice(0, MAX_REPORT_QUESTIONS) };
 }
 
-/** Reports every violation at once and names the sections, so one repair pass can fix them all. */
 export function validateProductOutline(outline:ReportOutline) {
   const errors:string[]=[];
   const standalone=outline.sections.filter(s=>s.coverage.length>0&&s.coverage.every(k=>k==='history'||k==='evidence'));
@@ -180,53 +135,34 @@ export function validateProductOutline(outline:ReportOutline) {
   if(errors.length)throw new Error(errors.join(' '));
 }
 
-/** No chart is planned, or the planned chart is drawn, or a gap says why it is not. */
 const chartPlanMet = (plan: { chart_plan?: string }, section: ReportSection) => !plan.chart_plan?.trim()
   || (section.visuals ?? []).some(v => QUANTITATIVE_VISUALS.includes(v.kind)) || section.gaps.some(g => /\bcharts?\b/i.test(g));
 
-/** The reader-facing gap code added when an adaptive-2 writer dropped its planned chart. */
 export const CHART_PLAN_GAP = "The planned chart is not shown because it could not be built from the stored data.";
 
-/**
- * The adaptive-2 chart-plan rule, kept for sections written under it. Not called for new writes: since adaptive-3
- * outlines plan no chart and code places the exhibits (storedSection).
- */
 export function fillChartPlanGap<S extends ReportSection>(plan: { chart_plan?: string }, section: S): S {
   return chartPlanMet(plan, section) ? section : { ...section, gaps: [...section.gaps, CHART_PLAN_GAP] };
 }
 
-/** The adaptive-2 rule that a planned chart is drawn, or a gap says why it is not. Not called for new writes. */
 export function validateChartPlan(plan: { chart_plan?: string }, section: ReportSection) {
   if (chartPlanMet(plan, section)) return;
   throw new Error(`section_plan.chart_plan plans a chart ("${(plan.chart_plan ?? "").trim()}"). Add it as a history, series, ratio, scenarios or valuation_bridge visual from stored data, or state in gaps why the chart is omitted.`);
 }
 
-/** The visuals code keeps from a writer's answer: valid organization or process visuals, at most two. */
 const qualitativeVisuals = (visuals: unknown) => Array.isArray(visuals)
   ? visuals.filter(v => QualitativeVisual.safeParse(v).success).slice(0, 2) as z.infer<typeof QualitativeVisual>[] : undefined;
 
-/**
- * A section as a writer may send it. Tables, a chart plan, exhibit keys and charts are not part of the writer
- * contract any more; an answer that still carries them is accepted and storedSection strips them.
- */
 export type WriterSection = Omit<ReportSection, "tables" | "visuals" | "exhibits" | "chart_plan" | "key_reasons">
   & { tables?: unknown; chart_plan?: unknown; exhibits?: unknown; visuals?: unknown[]; key_reasons?: unknown };
 
-/** The key reasons kept from a conclusion writer's answer: those with a headline, at most MAX_KEY_REASONS. */
 const keptKeyReasons = (reasons: unknown) => Array.isArray(reasons)
   ? reasons.filter(r => r && typeof r === "object" && typeof r.headline === "string" && r.headline.trim()).slice(0, MAX_KEY_REASONS) as ReportKeyReason[] : undefined;
 
-/**
- * The section stored from a writer's answer (adaptive-3): tables stored as [], no chart plan, no visual other than a
- * valid organization or process visual, and the keys of the exhibits code placed in it.
- */
 export function storedSection(written: WriterSection, exhibitKeys: string[]): ReportSection {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { tables, chart_plan, exhibits, visuals, key_reasons, ...rest } = written;
   const kept = qualitativeVisuals(visuals);
-  // Only a conclusion keeps key reasons; any other section, or one without them, stores exactly as before.
   const reasons = rest.coverage.includes("conclusion") ? keptKeyReasons(key_reasons) : undefined;
-  // adaptive-4 chapters are capped; a writer that runs long loses its last paragraphs rather than costing a repair.
   const paragraphs = Array.isArray(rest.paragraphs) ? rest.paragraphs.slice(0, MAX_SECTION_PARAGRAPHS) : rest.paragraphs;
   return { ...rest, paragraphs, tables: [], ...(kept ? { visuals: kept } : {}), exhibits: [...exhibitKeys], ...(reasons?.length ? { key_reasons: reasons } : {}) };
 }
@@ -238,10 +174,6 @@ export function outputContract(shape: Record<string, z.ZodType>): AgentOutputFor
       parsed.error.issues.map(issue => ({ path: issue.path.join("."), message: issue.message })); } };
 }
 export const OUTLINE_CONTRACT = outputContract({ outline: OutlineAnswer });
-/**
- * A contract over a writer's `section`, validated as storedSection will keep it: visuals other than valid organization
- * or process visuals are ignored, as are tables, chart_plan and exhibits. A section without prose is still rejected.
- */
 export function writerContract(shape: Record<string, z.ZodType>): AgentOutputFormat {
   const base = outputContract(shape);
   return { ...base, validate(value) {
@@ -252,7 +184,6 @@ export function writerContract(shape: Record<string, z.ZodType>): AgentOutputFor
 }
 export const SECTION_CONTRACT = writerContract({ section: WrittenSectionAnswer });
 
-/** What a strong analyst does, beyond format and integrity (RQ-MOD-5). Shared by every doctrine prompt. */
 export const ANALYST_BEHAVIOUR_RULES = [
   "Separate the engines that earn from those that burn: give each segment's operating income, its share of group profit and the burners' losses as a share of the earners' profit, and value them separately.",
   "Place every current metric against its own history: give the median, range or percentile from the computed history, not the latest value alone, and say whether today is typical.",

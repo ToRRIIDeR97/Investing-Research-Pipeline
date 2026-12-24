@@ -1,5 +1,3 @@
-// Fixtures for the independent verification set. Separate from acceptance/: responses come from a
-// queue, and schemas are walked by keyword position. No network, no database.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import type { ModelEvent, ModelRequest } from "../../../src/lib/agent-harness/types";
@@ -46,7 +44,6 @@ export async function scopedEnv<T>(values: Record<string, string | undefined>, b
 
 export interface Sent { url: string; text: string; json: any }
 
-/** Answers fetch calls from a queue of [status, body] pairs; the last entry repeats. */
 export async function queuedFetch<T>(queue: Array<[number, string]>, body: (sent: Sent[]) => Promise<T>): Promise<T> {
   const original = globalThis.fetch;
   const sent: Sent[] = [];
@@ -59,7 +56,6 @@ export async function queuedFetch<T>(queue: Array<[number, string]>, body: (sent
   try { return await body(sent); } finally { globalThis.fetch = original; }
 }
 
-/** Anthropic SSE with the text split across two deltas and a ping in between. */
 export function sse(text: string): string {
   const half = Math.ceil(text.length / 2);
   const events = [
@@ -94,7 +90,6 @@ export const abort = () => new AbortController().signal;
 const SCHEMA_MAPS = ["properties", "$defs", "definitions"];
 const SCHEMA_LISTS = ["anyOf", "allOf", "oneOf"];
 
-/** Visits every schema node (not property-name maps, enum values or defaults). */
 export function eachSchema(node: unknown, visit: (schema: Record<string, any>, path: string) => void, path = "#"): void {
   if (!node || typeof node !== "object" || Array.isArray(node)) return;
   const schema = node as Record<string, any>;

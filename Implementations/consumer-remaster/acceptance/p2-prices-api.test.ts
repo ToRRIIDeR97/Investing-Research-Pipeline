@@ -1,4 +1,3 @@
-// P2: AC-8 the price API validates before touching the database.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

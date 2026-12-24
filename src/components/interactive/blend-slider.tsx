@@ -6,11 +6,6 @@ import { blendValue, formatGap, gapPct, type CaseValues } from "@/lib/ui/chart-m
 import { money } from "./format";
 import styles from "./interactive.module.css";
 
-/**
- * "Your blend": move between cautious (towards bear) and hopeful (towards bull) around the base case. It is the
- * reader's own mix, shown against the price and, when given, the report's weighted value; it is never labelled as
- * the report's number.
- */
 export function BlendSlider({ values, price, reportWeighted, currency = "USD" }: { values: CaseValues; price: number | null | undefined; reportWeighted?: number | null; currency?: string }) {
   const id = useId();
   const [t, setT] = useState(0.5);

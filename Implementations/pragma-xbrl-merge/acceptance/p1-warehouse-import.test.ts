@@ -1,4 +1,3 @@
-// P1: AC-1..AC-3 the XBRL warehouse lives in this repo under services/xbrl, with its history.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,8 +14,6 @@ test("AC-1: warehouse sources are present", () => {
 });
 
 test("AC-1: warehouse history came with it", () => {
-  // Changed after the freeze (see implementation.md, "Test changes"): subtree history keeps the upstream
-  // root paths, so a path-limited log shows only the merge. The upstream commit must be reachable from HEAD.
   const log = git("log", "--format=%s", "HEAD");
   assert.match(log, /Pin the public IFRS 2019 and 2020 taxonomy packages for ESEF/);
   execFileSync("git", ["merge-base", "--is-ancestor", "b0ff599", "HEAD"], { cwd: root });

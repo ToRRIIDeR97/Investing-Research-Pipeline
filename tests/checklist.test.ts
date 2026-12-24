@@ -1,5 +1,3 @@
-// Investment checklist beyond the acceptance set: measure edge cases, evaluating a whole checklist, and the mock
-// model's judgement output passing the same check the route applies.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_CHECKLIST, evaluateChecklist, judgementErrors, measureValue, type ChecklistArtifact } from "../src/lib/research/checklist";

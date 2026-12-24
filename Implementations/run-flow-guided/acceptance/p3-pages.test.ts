@@ -1,4 +1,3 @@
-// P3 to P6: AC-8 to AC-10, source checks on the route and pages.
 import { read } from "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,7 +1,3 @@
-/**
- * Archetype registry for Research OS v3.
- */
-
 import type {
   BusinessArchetype,
   ArchetypeOverlay,

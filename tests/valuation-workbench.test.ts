@@ -1,4 +1,3 @@
-// The workbench form's draft (rates typed in percent) and the chat's scenario proposals.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { draftChange, draftFromChange, draftFromInputs, type WorkbenchInputs } from "../src/lib/research/valuation/workbench-draft";

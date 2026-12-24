@@ -6,8 +6,6 @@
 <title>Financial Metrics</title>
 <link rel="stylesheet" href="base.css">
 <style>
-/* Expanded Financials > Metrics tab. Two variants share one metric engine that computes every
-   value from meta-data.js at load time. Missing inputs stay missing: nothing here is invented. */
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
@@ -35,7 +33,6 @@
 .summary { font-size: 12px; color: var(--muted); margin: 0 0 18px; }
 .empty { padding: 40px 16px; text-align: center; color: var(--muted); }
 
-/* status badges: dot + text so state is never colour alone */
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; border-radius: 20px; padding: 1px 8px; white-space: nowrap; line-height: 1.6; }
 .badge.ok { background: var(--green-bg); color: #2f6a52; }
 .badge.ok::before, .badge.need::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -47,7 +44,6 @@
 .chg.flat { color: var(--muted); }
 .neg { color: var(--red); }
 
-/* ---------- Variant A: grouped tables ---------- */
 .grp { margin-bottom: 12px; overflow: hidden; }
 .grp h2 { margin: 0; font-size: inherit; }
 .grp-h { display: flex; width: 100%; align-items: center; gap: 10px; padding: 12px 16px; background: none; border: 0; text-align: left; }
@@ -74,7 +70,6 @@ td.need button:hover { text-decoration: underline; }
 td.trend svg { display: block; margin-left: auto; }
 td.sel button.cell { background: var(--select); }
 
-/* drawer */
 .scrim { position: fixed; inset: 0; background: rgba(17,17,17,.28); z-index: 60; }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); background: var(--surface); border-left: 1px solid var(--line); z-index: 61; overflow-y: auto; padding: 18px 22px 28px; box-shadow: -10px 0 30px rgba(0,0,0,.08); animation: slide .18s ease-out; }
 @keyframes slide { from { transform: translateX(24px); opacity: 0; } }
@@ -97,7 +92,6 @@ td.sel button.cell { background: var(--select); }
 .alert b { color: var(--amber-ink); }
 .actions { display: flex; gap: 8px; margin-top: 22px; flex-wrap: wrap; }
 
-/* ---------- Variant B: metric cards ---------- */
 .grpB { margin-bottom: 30px; }
 .grpB .gh { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; font: 400 22px/1.2 var(--serif); }
 .grpB .gh span { font: 400 12px var(--sans); color: var(--muted); }
@@ -241,7 +235,6 @@ const LABEL = {
 const FLOW = ['revenue', 'cost_of_revenue', 'rnd', 'sales_marketing', 'g_and_a', 'operating_income', 'pretax_income',
   'income_tax', 'net_income', 'd_and_a', 'sbc', 'operating_cash_flow', 'capex', 'buybacks', 'dividends_paid'];
 
-// ---------- data: copy, then derive a single missing quarter from the fiscal-year total ----------
 function clone(d) {
   const s = {}, der = {};
   for (const k in d.series) { s[k] = d.series[k].slice(); der[k] = s[k].map(() => false); }
@@ -267,7 +260,6 @@ function plab(view, i) {
   return view === 'q' ? p.slice(5) + ' ' + p.slice(0, 4) : 'FY' + p;
 }
 
-// ---------- input resolvers ----------
 function ctx(view, i) {
   const d = data(view), isQ = view === 'q';
   const raw = (k, j) => (j < 0 || j >= d.periods.length ? null : d.s[k][j]);
@@ -315,7 +307,6 @@ function ctx(view, i) {
     }
   };
 }
-// Valuation inputs: one price snapshot, latest diluted shares and latest balance sheet.
 function vctx() {
   const qc = ctx('q', LASTQ);
   return {
@@ -325,7 +316,6 @@ function vctx() {
   };
 }
 
-// ---------- metric catalogue ----------
 const G = [
   ['margins', 'Margins'], ['returns', 'Returns'], ['pershare', 'Per share'], ['sbc', 'Stock-based compensation'],
   ['holders', 'Shareholder returns'], ['leverage', 'Leverage'], ['valuation', 'Valuation'], ['yields', 'Yields'],
@@ -338,7 +328,6 @@ const ICL = 'Invested capital (equity + long-term debt − cash − marketable s
 const mc = (p, s) => p * s;
 
 const M = [
-  // Margins: same-period flows
   { id: 'gm', g: 'margins', name: 'Gross Margin', fmt: 'pct', good: 1, conv: 'period',
     formula: 'Gross profit ÷ revenue. Gross profit = revenue − cost of revenue. Meta reports cost of revenue but no gross profit line, so gross profit is computed here.',
     ins: c => [c.q('revenue'), c.q('cost_of_revenue')], f: (r, x) => (r - x) / r },
@@ -358,7 +347,6 @@ const M = [
   { id: 'ocfm', g: 'margins', name: 'Operating Cash Flow Margin', fmt: 'pct', good: 1, conv: 'period',
     formula: 'Operating cash flow ÷ revenue.', ins: c => [c.q('operating_cash_flow'), c.q('revenue')], f: (o, r) => o / r },
 
-  // Returns: TTM flows over average balances
   { id: 'roa', g: 'returns', name: 'Return On Assets', fmt: 'pct', good: 1, conv: 'ttm-avg',
     formula: 'Net income ÷ average total assets.',
     ins: c => [c.ttm('net_income'), c.avg('Average total assets', [['total_assets', 1]])], f: (n, a) => n / a,
@@ -377,7 +365,6 @@ const M = [
     f: (o, t, p, k) => (o * (1 - t / p)) / k,
     nm: (o, t, p, k) => posNm(p, 'Income before taxes') || posNm(k, 'Invested capital') },
 
-  // Per share
   { id: 'fcfps', g: 'pershare', name: 'Free Cash Flow Per Share', fmt: 'ps', good: 1, conv: 'per-share',
     formula: '(Operating cash flow − capital expenditures) ÷ diluted weighted shares.',
     ins: c => [c.q('operating_cash_flow'), c.q('capex'), c.q('diluted_shares')], f: (o, x, s) => (o - x) / s },
@@ -387,7 +374,6 @@ const M = [
   { id: 'rps', g: 'pershare', name: 'Revenue Per Share', fmt: 'ps', good: 1, conv: 'per-share',
     formula: 'Revenue ÷ diluted weighted shares.', ins: c => [c.q('revenue'), c.q('diluted_shares')], f: (r, s) => r / s },
 
-  // Stock-based compensation
   { id: 'sbcfcf', g: 'sbc', name: 'SBC as a % of FCF', fmt: 'pct', good: -1, conv: 'period',
     formula: 'Stock-based compensation ÷ free cash flow (operating cash flow − capital expenditures).',
     ins: c => [c.q('sbc'), c.q('operating_cash_flow'), c.q('capex')], f: (s, o, x) => s / (o - x),
@@ -398,7 +384,6 @@ const M = [
   { id: 'sbcrev', g: 'sbc', name: 'SBC as a % of Revenue', fmt: 'pct', good: -1, conv: 'period',
     formula: 'Stock-based compensation ÷ revenue.', ins: c => [c.q('sbc'), c.q('revenue')], f: (s, r) => s / r },
 
-  // Shareholder returns
   { id: 'dps', g: 'holders', name: 'Dividends Per Share', sub: 'approx., from cash dividends paid', fmt: 'ps', good: 1, conv: 'dps',
     formula: 'Cash dividends paid ÷ diluted weighted shares. This approximates the declared dividend per share, which is not captured yet.',
     ins: c => [c.q('dividends_paid'), c.q('diluted_shares')], f: (d, s) => d / s },
@@ -410,13 +395,11 @@ const M = [
     formula: 'Dividends paid ÷ net income. Share repurchases are not included.',
     ins: c => [c.q('dividends_paid'), c.q('net_income')], f: (d, n) => d / n, nm: (d, n) => posNm(n, 'Net income') },
 
-  // Leverage
   { id: 'debitda', g: 'leverage', name: 'Debt to EBITDA Ratio', fmt: 'mult', dp: 2, good: -1, conv: 'ttm-end',
     formula: 'Long-term debt ÷ EBITDA. EBITDA = operating income + depreciation and amortization.',
     ins: c => [c.bal('long_term_debt'), c.ttm('operating_income'), c.ttm('d_and_a')], f: (d, o, a) => d / (o + a),
     nm: (d, o, a) => posNm(o + a, 'EBITDA') },
 
-  // Valuation: price history missing, latest period only
   { id: 'mcap', g: 'valuation', kind: 'val', name: 'Market Cap', fmt: 'big', good: 0, conv: 'snapshot',
     formula: 'Share price × diluted weighted shares.', ins: (c, v) => [v.price, v.shares], f: mc },
   { id: 'ev', g: 'valuation', kind: 'val', name: 'Enterprise Value', fmt: 'big', good: 0, conv: 'snapshot',
@@ -452,7 +435,6 @@ const M = [
     ins: (c, v) => [v.price, v.shares, c.ttm('operating_cash_flow'), c.ttm('capex'), c.ttm('sbc')],
     f: (p, s, o, x, b) => mc(p, s) / (o - x - b), nm: (p, s, o, x, b) => posNm(o - x - b, 'Free cash flow excluding SBC') },
 
-  // Yields
   { id: 'fcfy', g: 'yields', kind: 'val', name: 'FCF Excl. SBC Yield', fmt: 'pct', good: 0, conv: 'snapshot',
     formula: '(Free cash flow − stock-based compensation) ÷ market cap.',
     ins: (c, v) => [v.price, v.shares, c.ttm('operating_cash_flow'), c.ttm('capex'), c.ttm('sbc')],
@@ -461,7 +443,6 @@ const M = [
     formula: '(Operating cash flow − stock-based compensation) ÷ market cap.',
     ins: (c, v) => [v.price, v.shares, c.ttm('operating_cash_flow'), c.ttm('sbc')], f: (p, s, o, b) => (o - b) / mc(p, s) },
 
-  // Per employee: no headcount yet
   { id: 'emp', g: 'employee', kind: 'emp', name: 'Total Employees', fmt: 'count', formula: 'Full-time employees at period end, as disclosed in the 10-K (Item 1, Human Capital).' },
   { id: 'rpe', g: 'employee', kind: 'emp', name: 'Revenue per Employee', fmt: 'emp', formula: 'Revenue ÷ total employees.' },
   { id: 'epe', g: 'employee', kind: 'emp', name: 'EBIT per Employee', fmt: 'emp', formula: 'Operating income (EBIT) ÷ total employees.' },
@@ -471,7 +452,6 @@ const M = [
 ];
 const BYID = Object.fromEntries(M.map(m => [m.id, m]));
 
-// ---------- engine ----------
 function calc(m, view, i) {
   const last = data(view).periods.length - 1;
   if (m.kind === 'emp') return { st: 'emp' };
@@ -489,7 +469,6 @@ function calc(m, view, i) {
 const needs = m => !!m.kind;
 const needLabel = m => (m.kind === 'emp' ? 'Needs employee count' : m.kind === 'val' ? 'Needs price history' : '');
 
-// ---------- formatting ----------
 function bigM(a) {
   if (a >= 1e6) return '$' + (a / 1e6).toFixed(2) + 'T';
   if (a >= 1e3) return '$' + (a / 1e3).toFixed(1) + 'B';
@@ -537,7 +516,6 @@ function windowIdx(view, n) {
   return Array.from({ length: k }, (_, j) => len - k + j);
 }
 
-// ---------- charts ----------
 function spark(vals) {
   const w = 84, h = 24, pad = 3;
   const nn = vals.filter(v => v != null);
@@ -579,7 +557,6 @@ function mini(m, view, idxs) {
   return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(m.name)} trend, ${esc(t1)} to ${esc(t2)}">${base}${zero}<path d="${d}" fill="none" stroke="var(--chart-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}<text x="${padx}" y="${h - 3}" font-size="10" fill="var(--muted)">${esc(t1)}</text><text x="${w - padx}" y="${h - 3}" font-size="10" fill="var(--muted)" text-anchor="end">${esc(t2)}</text></svg>`;
 }
 
-// ---------- conventions ----------
 function conventions(m, view) {
   const isQ = view === 'q', out = [];
   switch (m.conv) {
@@ -611,7 +588,6 @@ function conventions(m, view) {
   return out;
 }
 
-// ---------- state ----------
 const S = { variant: 'A', view: 'q', n: 8, q: '', group: 'all', status: 'all', collapsed: new Set(), open: new Set(), sel: null };
 const $ = id => document.getElementById(id);
 
@@ -654,7 +630,6 @@ function render() {
   if (S.variant === 'A') renderA(list); else renderB(list);
 }
 
-// ---------- Variant A ----------
 function cellA(m, i) {
   const r = calc(m, S.view, i), p = plab(S.view, i);
   let inner, cls = '', say;
@@ -701,7 +676,6 @@ function renderA(list) {
   }).join('');
 }
 
-// ---------- drawer ----------
 let lastFocus = null;
 function openDrawer(id, i) {
   const m = BYID[id], view = S.view, r = calc(m, view, i), p = plab(view, i);
@@ -748,7 +722,6 @@ function closeDrawer() {
   (back || lastFocus || document.body).focus();
 }
 
-// ---------- Variant B ----------
 function cardB(m) {
   const view = S.view, last = data(view).periods.length - 1, r = calc(m, view, last), p = plab(view, last);
   const open = S.open.has(m.id);
@@ -795,14 +768,12 @@ function renderB(list) {
   }).join('');
 }
 
-// ---------- toast ----------
 let tt;
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 2600);
 }
 
-// ---------- events ----------
 const NOTE = {
   A: 'Variant A · Grouped table: one collapsible table per group with periods across, a trend line and the year-over-year change. Click any value to see its formula, inputs and conventions.',
   B: 'Variant B · Metric cards: the latest value first, change vs a year earlier and an 8-period trend. Click a card to open its history table and formula in place.'
@@ -845,7 +816,7 @@ document.addEventListener('keydown', e => {
 
 $('wsNote').textContent = NOTE.A;
 render();
-window.__metrics = { M, calc, fmt, Q, A }; // for console inspection in the workshop
+window.__metrics = { M, calc, fmt, Q, A };
 })();
 </script>
 </body>

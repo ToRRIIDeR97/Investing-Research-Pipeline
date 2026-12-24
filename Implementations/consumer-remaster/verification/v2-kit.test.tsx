@@ -1,4 +1,3 @@
-// V2 (P2): edge cases for the maths, the series window and the components.
 import "./v-support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

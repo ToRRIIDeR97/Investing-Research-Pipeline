@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Execute a deterministic grid of moving-average strategies from one price download.
-
-Each parameter combination is independently evaluated and returned with its
-metrics.  The caller persists every result as its own backtest run, preserving
-the audit trail without paying for fifty redundant model/code-generation calls.
-"""
 
 from __future__ import annotations
 

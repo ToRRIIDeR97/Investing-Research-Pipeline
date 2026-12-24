@@ -1,4 +1,3 @@
-"""Print the research stage table from src/lib/workflow/stages.ts as Markdown."""
 import re
 from pathlib import Path
 

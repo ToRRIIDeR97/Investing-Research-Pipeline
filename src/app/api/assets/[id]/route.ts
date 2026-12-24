@@ -23,7 +23,6 @@ export async function GET(
       throw new ApiError("Asset not found", 404, "NOT_FOUND");
     }
 
-    // Independent reads, so one round trip's wait instead of four in a row.
     const [classifications, assetInstruments, assetListings, [profile]] = await Promise.all([
       db.select().from(asset_classifications).where(eq(asset_classifications.asset_id, id)),
       db.select().from(instruments).where(eq(instruments.asset_id, id)),

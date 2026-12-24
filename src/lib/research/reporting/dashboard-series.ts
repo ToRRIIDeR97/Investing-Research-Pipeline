@@ -1,16 +1,6 @@
 import {financialPeriod,label} from './presentation.mjs';
 type Row=Record<string,any>;
 
-/**
- * KPI chart series for the monitoring dashboard.
- *
- * Monitoring items are written by agents with prose labels ("GAAP as reported", "USD millions"),
- * while observations carry normalised labels ("gaap", raw "USD"). Matching compares the meaning of
- * the labels, scales every value into the KPI's display unit, and only splices equivalent metric
- * keys when they agree on the periods they share.
- */
-
-// Equivalent observation keys. The KPI's own key always wins; aliases only fill periods it lacks.
 const aliasGroups=[
   ['total_revenue','revenue','net_revenue','us_gaap_Revenues','us_gaap_RevenueFromContractWithCustomerExcludingAssessedTax'],
   ['income_from_operations','operating_income','us_gaap_OperatingIncomeLoss'],
@@ -27,14 +17,12 @@ export function kpiCandidateKeys(metric:string):string[] {
   return [...new Set([metric,...variants(base),...group.flatMap(variants)])];
 }
 
-/** gaap | non_gaap | ifrs, or null when the label does not say ("as_reported"). */
 export function basisClass(basis:unknown,metricKey=''):string|null {
   const classify=(text:string)=>/non[\s_-]*gaap|adjusted|company[\s_-]*defined|non[\s_-]*ifrs/.test(text)?'non_gaap':/gaap/.test(text)?'gaap':/ifrs/.test(text)?'ifrs':null;
   return classify(String(basis??'').toLowerCase())??classify(metricKey.toLowerCase().replace(/^us_gaap_/,''));
 }
 
 const scales:[RegExp,number][]=[[/\b(thousands?|000s)\b/,1e3],[/\b(millions?|mm|mn)\b/,1e6],[/\b(billions?|bn)\b/,1e9]];
-/** Split a unit label into a comparable base and a scale ("USD_millions" → usd × 1e6). */
 export function parseUnit(unit:unknown):{base:string;scale:number;currency:boolean}|null {
   let text=String(unit??'').toLowerCase().replace(/_/g,' ').trim();
   if(!text)return null;
@@ -45,7 +33,6 @@ export function parseUnit(unit:unknown):{base:string;scale:number;currency:boole
 }
 
 const dimension=(value:unknown)=>String(value??'').replace(/^[^:]*:/,'').replace(/Member$/,'').replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
-/** Same segment, or an undimensioned row whose metric key names the segment (never a consolidated series). */
 function dimensionMatches(row:Row,item:Row,field:'segment'|'geography'):boolean {
   const want=dimension(item[field]),have=dimension(row[field]);
   if(!want)return !have;
@@ -76,7 +63,6 @@ export function kpiSeries(item:Row,observations:Row[],metric:string|null,maxQuar
     &&(!itemBasis||!basisClass(r.reporting_basis,r.metric_key)||basisClass(r.reporting_basis,r.metric_key)===itemBasis)&&parseUnit(r.unit));
   if(!usable.length)return empty(pool.length?'Captured quarterly observations use a different segment or reporting basis.':'No discrete quarterly observations were captured for this KPI.');
 
-  // Display unit: the KPI's own unit; otherwise the primary series' unit, with currency shown in millions.
   const first=usable.find(r=>r.metric_key===metric)??usable[0];
   const declared=parseUnit(item.unit),fallback=parseUnit(first.unit)!;
   const display=declared??(fallback.currency?{...fallback,scale:1e6}:fallback);
@@ -84,7 +70,6 @@ export function kpiSeries(item:Row,observations:Row[],metric:string|null,maxQuar
   const comparable=usable.filter(r=>parseUnit(r.unit)!.base===display.base);
   if(!comparable.length)return empty(`Captured observations are not in ${unit}.`,unit);
 
-  // One value per period per key; a key that disagrees with itself for a period is ambiguous and dropped.
   const byKey=new Map<string,Map<string,{value:number|null;row:Row}>>();
   for(const r of comparable){
     const period=financialPeriod(r)!,raw=Number(r.value_numeric);
@@ -98,7 +83,6 @@ export function kpiSeries(item:Row,observations:Row[],metric:string|null,maxQuar
   for(const key of candidates){
     const series=byKey.get(key);if(!series)continue;
     if([...series.values()].some(p=>Number.isNaN(p.value))){ambiguous=true;continue;}
-    // Splice an alias only when it matches the series already chosen on every shared period.
     const conflict=[...series].some(([p,v])=>chosen.get(p)?.value!=null&&v.value!=null&&!agrees(chosen.get(p)!.value!,v.value));
     if(conflict)continue;
     keys.push(key);
@@ -116,11 +100,6 @@ export function kpiSeries(item:Row,observations:Row[],metric:string|null,maxQuar
   return {metric,keys,unit,points,rows,reason};
 }
 
-/**
- * Annual forecast tables. Agents write money in USD millions by convention, but raw amounts appear
- * too (and raw share counts are required beside *_millions). No single company line reaches
- * 10 trillion in millions, so values at or above 1e7 are raw and are converted to millions.
- */
 const RAW_THRESHOLD=1e7;
 export function forecastUnit(key:string,group:string,currency='USD'):{unit:string;scale:(value:number)=>number} {
   const asIs=(value:number)=>value,millions=(value:number)=>Math.abs(value)>=RAW_THRESHOLD?value/1e6:value;

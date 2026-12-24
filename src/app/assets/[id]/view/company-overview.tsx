@@ -22,21 +22,17 @@ export type OverviewRisk = { name: string; probability: number | null; severity:
 
 const CASES: CaseKey[] = ["bear", "base", "bull"];
 const CASE_NAME: Record<CaseKey, string> = { bear: "Bear", base: "Base", bull: "Bull" };
-/** A gap as signed percent: −32.8%, +14.0%. */
 const pct = (v: number | null) => (v === null || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(1)}%`);
 const tone = (v: number | null) => (v === null ? undefined : v >= 0 ? "good" : "bad");
-/** "2026-11-17" → "17 Nov". */
 const dayMonth = (d: string | null | undefined) => {
   const t = d ? Date.parse(String(d).slice(0, 10) + "T00:00:00Z") : NaN;
   return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
 };
-/** The first sentence when it is short ("Decision withheld."), else null. */
 const leadSentence = (s: string | null) => {
   const m = s ? /^(.{4,60}?[.!?])\s/.exec(s.trim() + " ") : null;
   return m ? m[1] : null;
 };
 
-/** The blend position that gives the report's weighted value (blendValue is linear in t), clamped to 0..1. */
 export function reportBlendT(values: { bear: number | null; base: number | null; bull: number | null }, weighted: number | null): number {
   const { bear, base, bull } = values;
   if (bear === null || base === null || bull === null || weighted === null || bull === bear) return 0.5;
@@ -44,7 +40,6 @@ export function reportBlendT(values: { bear: number | null; base: number | null;
   return Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0.5;
 }
 
-/** A drawer with a count, opened in place (Quant "How it was built"). */
 function Drawer({ title, count, warn, children, defaultOpen = false }: { title: string; count?: ReactNode; warn?: boolean; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   return <div className={styles.drawer} data-open={open ? "" : undefined}>
@@ -55,7 +50,6 @@ function Drawer({ title, count, warn, children, defaultOpen = false }: { title: 
   </div>;
 }
 
-/** A chart card's footer: how to read it on the left, small stats on the right. */
 function Foot({ note, stats }: { note: ReactNode; stats?: { label: string; value: ReactNode }[] }) {
   return <div className={styles.foot}>
     <p>{note}</p>
@@ -67,7 +61,6 @@ const SIGNAL_WORD: Record<MemoSignal["status"], [string, "good" | "warn" | "bad"
   better: ["Better than base", "good"], base: ["In base range", "good"], weaker: ["Below base", "warn"], near_bear: ["Near bear", "bad"],
 };
 
-/** One KPI on a bear-to-bull track (bear left, bull right whichever way the metric improves), with a status word. */
 function SignalRow({ s }: { s: MemoSignal }) {
   const at = (p: number) => `${4 + Math.max(0, Math.min(1, p)) * 92}%`;
   const [word, t] = SIGNAL_WORD[s.status] ?? SIGNAL_WORD.base;
@@ -82,7 +75,6 @@ function SignalRow({ s }: { s: MemoSignal }) {
   </div>;
 }
 
-/** One risk: score (likelihood × impact), name and what to watch, severity as five pips; click to see how it would show up. */
 function RiskRow({ r }: { r: OverviewRisk }) {
   const [open, setOpen] = useState(false);
   const score = r.probability !== null && r.severity !== null ? r.probability * r.severity : null;
@@ -100,12 +92,6 @@ function RiskRow({ r }: { r: OverviewRisk }) {
   </div>;
 }
 
-/**
- * The company overview (SoFi redesign, prototype/workshop/sofi-research-redesign.html): the decision waiting on the
- * reader, what it's worth against today's close (report value, scenario tiles, the reader's blend) beside the price,
- * the report's verdict with what would change it, then KPIs and risks, runs and leadership. Gaps use today's close;
- * the report's own price is labelled with its date. Every number is stored data.
- */
 export function CompanyOverview({ assetId, snapshot, memo, runs, fallbackStatement, risks, missing, monitorNote, onOpenReport, onOpenMemo }: {
   assetId: string;
   snapshot: AssetSnapshot | null;
@@ -143,7 +129,6 @@ export function CompanyOverview({ assetId, snapshot, memo, runs, fallbackStateme
   const values = snapshot?.values ?? { bear: null, base: null, bull: null };
   const reportPrice = snapshot?.price ?? memo?.verdict.price ?? null;
   const reportDay = dayMonth(memo?.verdict.priceDate);
-  // Today's close from the stored daily prices; the report's price until they load.
   const points = prices.state === "ready" ? prices.points : [];
   const live = points.length ? points[points.length - 1].close : reportPrice;
   const liveIsNewer = points.length > 0 && reportPrice !== null && Math.abs((live ?? 0) - reportPrice) > 0.005;
@@ -164,7 +149,6 @@ export function CompanyOverview({ assetId, snapshot, memo, runs, fallbackStateme
   const lo = Math.min(...extent), hi = Math.max(...extent), span = hi - lo || 1;
   const at = (v: number) => ((v - lo) / span) * 100;
 
-  // The decision strip: a run waiting at the final review, from the memo.
   const waiting = memo?.reviewOpen ? bars.runs.find((r) => r.current) ?? null : null;
   const openQs = memo?.openQuestions ?? [];
   const lead = leadSentence(statement);

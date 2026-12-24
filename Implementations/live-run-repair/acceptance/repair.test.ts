@@ -6,8 +6,6 @@ import { ResearchRequest } from "../../../src/lib/research/team";
 import { getAgentConfig } from "../../../src/lib/agent-harness/registry";
 import { context, docId, fact, header, row, source, table, text } from "./fixtures";
 
-// Statements labelled in Spanish with issuer-specific tags: neither headings nor
-// us-gaap fingerprints identify them, so only the repair module can.
 const spanishFiling = (id: string) => ({
   source: source(id, "2026-08-01", "2026-06-30"),
   html: header(2026, "Q2", "2026-06-30", context("i", "", "2026-06-30") + context("q", "2026-04-01", "2026-06-30")) +
@@ -35,7 +33,6 @@ test("AC-7: the repair specialist is registered, on demand, and cannot be reques
   assert.equal(TEAM_ROLES.repair.stage, "historical_record");
   assert.equal(getAgentConfig("repair-agent").name, "repair-agent");
   assert.ok(!BRIEF_ROLES.includes("repair"));
-  // The collector (data) reviews its corpus during discovery instead of writing a brief (team-plan.ts BRIEF_ROLES).
   assert.deepEqual([...BRIEF_ROLES].sort(), ["business", "financials", "report", "valuation"]);
   assert.equal(ResearchRequest.safeParse({ role: "repair", question: "Repair the parser for this filing please",
     material: true, needs_sources: false, source_role: "regulatory_filing" }).success, false);

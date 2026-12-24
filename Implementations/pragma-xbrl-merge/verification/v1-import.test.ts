@@ -1,4 +1,3 @@
-// V1: AC-1..AC-3 boundary checks on the imported warehouse.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +15,6 @@ test("AC-1: the warehouse keeps its own guide and data contract", () => {
 });
 
 test("AC-1: the subtree was added with history, not squashed", () => {
-  // Changed after the freeze (see implementation.md, "Test changes"): count commits reachable from HEAD but not main's base.
   const count = Number(git("rev-list", "--count", "HEAD", "^d82fd63").trim());
   assert.ok(count > 40, `expected the warehouse's commits, got ${count}`);
 });

@@ -53,7 +53,6 @@ test("only a valid, unreviewed staged output is promoted, and only once (S5)", {
     assert.equal((await POST(post(`/api/staging/${valid.stagingId}/accept`), params(valid.stagingId))).status, 409);
     assert.equal(await claims(), 1);
 
-    // Two accepts racing on one row promote it once.
     const raced = await stage(claim);
     const statuses = (await Promise.all([1, 2].map(() => POST(post(`/api/staging/${raced.stagingId}/accept`), params(raced.stagingId)))))
       .map((response) => response.status).sort();

@@ -4,7 +4,6 @@ import { repairStatements } from "../../../src/lib/research/repair/statement-rep
 import { TEAM_ROLES } from "../../../src/lib/research/team-plan";
 import { getAgentConfig } from "../../../src/lib/agent-harness/registry";
 
-// Independent fixtures: a German-language filing, two filings, and a decoy table.
 const id = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`;
 const filing = (n: number, body: string) => ({
   source: { id: id(n), url: `https://sec.example/${n}`, published_at: "2025-08-05", period_end: "2025-06-30", metadata_json: { form: "10-Q" } },

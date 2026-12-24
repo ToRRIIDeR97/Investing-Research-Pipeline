@@ -1,4 +1,3 @@
-// Turns stored source content into ordered blocks (headings, paragraphs, tables, lists).
 import { load } from "cheerio";
 import { balancedHtml, tagAttribute } from "@/lib/html-scan";
 import { decodeHtmlEntities } from "./entities";
@@ -8,10 +7,8 @@ export type BlockType = "heading" | "paragraph" | "table" | "list";
 export interface Block {
   type: BlockType;
   text: string;
-  /** Heading level; lower is outer. */
   level?: number;
   page: number | null;
-  /** How an oversized block may be split: at sentences, or only between lines. */
   splitBy: "sentence" | "line";
 }
 
@@ -36,8 +33,6 @@ const isElement = (node: DomNode) => node.type === "tag" || node.type === "scrip
 
 function skipped(node: DomNode): boolean {
   if (!isElement(node)) return false;
-  // The `hidden` attribute is not treated as hidden: streaming server rendering (React) delivers the
-  // page body inside `<div hidden>` containers that scripts move into place.
   return SKIPPED.has(tag(node)) || styleOf(node).includes("display:none");
 }
 
@@ -54,7 +49,6 @@ function textOf(node: DomNode): string {
   return (node.children || []).map(textOf).join("");
 }
 
-/** Text that is not inside a bold element; empty means the whole node is bold. */
 function plainTextOf(node: DomNode): string {
   if (node.type === "text") return node.data || "";
   if (!isElement(node) || skipped(node) || isBold(node)) return "";
@@ -66,7 +60,6 @@ function containsBlocks(node: DomNode): boolean {
     && (CONTAINERS.has(tag(child)) || HEADING.test(tag(child)) || tag(child) === "table" || containsBlocks(child)));
 }
 
-/** Upper-case text is an outer heading; anything else sits one level below. */
 const headingLevel = (text: string) => /[A-Za-z]/.test(text) && text === text.toUpperCase() ? 1 : 2;
 
 function boldHeading(node: DomNode): string | null {
@@ -81,7 +74,6 @@ function rowsOf(table: DomNode): DomNode[] {
   for (const child of table.children || []) {
     if (!isElement(child) || skipped(child)) continue;
     if (tag(child) === "tr") rows.push(child);
-    // A loop, not a spread: a section can hold more rows than a call takes arguments.
     else if (["tbody", "thead", "tfoot"].includes(tag(child))) for (const row of rowsOf(child)) rows.push(row);
   }
   return rows;
@@ -172,7 +164,6 @@ export function textBlocks(content: string): Block[] {
     let paragraph: string[] = [];
     const flush = (endedByBlank: boolean) => {
       if (!paragraph.length) return;
-      // Rows written by htmlToStructuredText (cells joined by " | ") stay rows, so splits fall between them.
       if (paragraph.every(line => line.includes(" | "))) {
         blocks.push({ type: "table", text: paragraph.map(clean).join("\n"), page, splitBy: "line" });
         paragraph = [];
@@ -210,26 +201,13 @@ export function contentBlocks(content: string, mimeType: string): Block[] {
   return textBlocks(content);
 }
 
-// Implied-end elements that keep their tag when an untrusted page is rebuilt; the parser closes them.
 const FLAT_KEPT = new Set(["p", "li", "dt", "dd", "br", "tr", "td", "th", "thead", "tbody", "tfoot", "caption"]);
-// Table parts whose closing tags the rebuild drops (a caption's is followed by a cell instead), and
-// the elements it follows with an empty cell, which tableText drops.
 const TABLE_PARTS = new Set(["tr", "td", "th", "thead", "tbody", "tfoot", "caption"]);
 const OPENS_CELL = new Set(["table", "tr", "thead", "tbody", "tfoot"]);
-// Rebuilt pages nest at most this many kept elements; deeper ones contribute only their text.
 const MAX_REBUILT_DEPTH = 64;
 
-/**
- * Rebuilds an untrusted page from its balanced tag stream with only what htmlBlocks reads: block
- * tags, headings, tables, bold as a styled span, hidden elements dropped with their content, and
- * no other attributes. The parser then sees well-nested markup with no formatting elements, so
- * its adoption agency, formatting reconstruction and deep scope scans never run on hostile input.
- * Content inside a table always lands in a cell or caption: content between cells is moved in
- * front of the table one node at a time (foster parenting), which is quadratic in the node count.
- */
 function rebuildHtml(html: string): string {
   const out: string[] = [];
-  // Per open element: its end tag, "" when hidden, null when it was not written.
   const closers: (string | null)[] = [];
   let hidden = 0;
   let depth = 0;
@@ -243,7 +221,6 @@ function rebuildHtml(html: string): string {
       if (closer === "") hidden--;
       else if (closer) {
         depth--;
-        // An empty span changes no block, so it is dropped rather than parsed.
         if (closer === "span" && out[out.length - 1]?.startsWith("<span")) out.pop();
         else out.push(`</${closer}>`);
       }
@@ -255,11 +232,8 @@ function rebuildHtml(html: string): string {
       : tag.name === "b" || tag.name === "strong" || /font-weight:(bold|bolder|[6-9]00)/.test(style) ? ' style="font-weight:bold"' : "";
     if (event.type === "flat") {
       if (hidden || !FLAT_KEPT.has(tag.name)) continue;
-      // Terms and descriptions read the same as list items. Kept apart, each nests inside the
-      // other without limit ('<li><dt><li>...'), and every insertion scans that depth.
       const name = tag.name === "dt" || tag.name === "dd" ? "li" : tag.name;
       if (!tag.closing) out.push(`<${name}${kept}>${OPENS_CELL.has(name) ? "<td>" : ""}`);
-      // The next cell, row or section closes the others, so a closing tag never leaves table context.
       else if (name === "caption") out.push("</caption><td>");
       else if (!TABLE_PARTS.has(name)) out.push(`</${name}>`);
     } else if (hidden || SKIPPED.has(tag.name) || kept.includes("display:none")) {
@@ -276,10 +250,6 @@ function rebuildHtml(html: string): string {
   return out.join("");
 }
 
-/**
- * Structured plain text for an untrusted HTML page: headings as Markdown lines, blocks separated
- * by blank lines. Stored web pages stay readable and keep their sections when parsed again.
- */
 export function htmlToStructuredText(html: string): string {
   return htmlBlocks(rebuildHtml(html))
     .map(block => block.type === "heading" ? `${"#".repeat(block.level || 2)} ${block.text}` : block.text)

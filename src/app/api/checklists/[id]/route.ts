@@ -12,7 +12,6 @@ export async function GET(_request: NextRequest, { params }: Params) {
   }
 }
 
-/** Replaces the checklist's name and items. */
 export async function PATCH(request: NextRequest, { params }: Params) {
   try {
     const { id } = await params;

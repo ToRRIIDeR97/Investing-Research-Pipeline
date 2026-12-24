@@ -1,4 +1,3 @@
-/* The research memo: one reading view of a run (Implementations/research-memo). Tokens from src/app/globals.css. */
 .layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px; align-items: start; }
 .toc { position: sticky; top: 76px; font-size: 13px; }
 .tocTitle { font-size: 12px; font-weight: 600; color: var(--ink-2); margin: 0 0 8px 10px; }

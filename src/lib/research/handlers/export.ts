@@ -18,7 +18,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       const inputs = await loadReportInputs(sql, ctx.runId, reportState.cutoff);
       assertReportApproval(reportState.document, reportState.approval, inputs.input_hash);
     }
-    // Load accepted/validated artifacts for the run
     const artifacts = await sql`
       SELECT DISTINCT ON (artifact_type, scope_key) artifact_type, content_json FROM research_artifacts
       WHERE research_run_id = ${ctx.runId}
@@ -26,7 +25,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       ORDER BY artifact_type, scope_key, artifact_version DESC, created_at DESC
     `;
 
-    // Load asset info
     const [asset] = await sql`
       SELECT a.canonical_name, a.slug, a.asset_kind
       FROM assets a
@@ -47,7 +45,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       GROUP BY source_role ORDER BY source_role
     `;
 
-    // Build report data from artifacts — map content_json to typed report data
     const reportData: ResearchReportData = {
       report_document: reportState.required ? reportState.document! : undefined,
       runId: ctx.runId,
@@ -245,7 +242,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
           break;
       }
     }
-    // A withheld valuation has no anchors, paths or returns to print; the report states the reason.
     const withheldReason = withheldValuationReason(artifacts.find((art) => art.artifact_type === "valuation_scenario_set")?.content_json);
     if (withheldReason) {
       reportData.valuation = { terminal_year: reportData.valuation?.terminal_year || 2030, withheld_reason: withheldReason };
@@ -264,9 +260,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       generatedBy: "system-research-os",
     });
 
-    // Keep the durable export index in sync with the report artifact. The
-    // index is the compatibility/read-model surface used by workflow gates
-    // and downstream package builders.
     await sql`
       UPDATE exports SET storage_path = ${result.storagePath},
         content_hash = ${result.contentHash}, generated_at = NOW(),
@@ -288,7 +281,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       )
     `;
 
-    // A retried export supersedes the previous synthetic report.
     const reportArtifact = {
       exportId: result.exportId,
       storagePath: result.storagePath,

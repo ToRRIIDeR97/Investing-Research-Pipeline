@@ -23,16 +23,12 @@ export type PriceChartProps<R extends string = string> = {
   title?: string;
 };
 
-/**
- * Stored closes as a line you can scrub: pointer or arrow keys move a cursor and the big number shows that day's
- * close. Draws only the points it is given; never interpolates or invents a price.
- */
 export function PriceChart<R extends string = string>({ points, currency, valueLine, ranges, range, onRange, title = "Price" }: PriceChartProps<R>) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(SERVER_WIDTH);
   const [rawCursor, setCursor] = useState<number | null>(null);
   const n = points.length;
-  const cursor = rawCursor !== null && rawCursor < n ? rawCursor : null; // a cursor past a shorter new series is dropped
+  const cursor = rawCursor !== null && rawCursor < n ? rawCursor : null;
 
   useEffect(() => {
     const el = box.current;
@@ -73,7 +69,6 @@ export function PriceChart<R extends string = string>({ points, currency, valueL
   const y = (v: number) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
   const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join(" ");
   const area = `M${x(0).toFixed(1)},${bottom} L${line.split(" ").join(" L")} L${x(n - 1).toFixed(1)},${bottom} Z`;
-  // A flat series has one value, so one tick; otherwise the low, middle and high of the data.
   const ticks = flat ? [lo + pad] : [lo + pad, (lo + hi) / 2, hi - pad];
   const first = points[0], last = points[n - 1];
 

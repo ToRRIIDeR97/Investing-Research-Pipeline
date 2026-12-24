@@ -7,8 +7,6 @@ export const refreshScheduleHandler: StageHandler<Record<string, unknown>> = {
   stageKey: "refresh_schedule",
   async execute(ctx: ResearchRunContext): Promise<Record<string, unknown>> {
     const sql = pipelineSql();
-    // Deterministic refresh decision: refresh after 90 days for equity deep dives,
-    // 180 days for quick scans, no automatic refresh for backtest_only.
     const [run] = await sql`
       SELECT run_type FROM research_runs WHERE id = ${ctx.runId} LIMIT 1
     `;
@@ -18,7 +16,6 @@ export const refreshScheduleHandler: StageHandler<Record<string, unknown>> = {
 
     const decision = refreshDays
       ? {
-          // Nothing starts a run on its own: monitor-check reports the refresh as due and a person starts it.
           automatic_refresh: false,
           refresh_after_days: refreshDays,
           refresh_reason: `Refresh due for ${runType} research run; npm run monitor:check reports it, and a person starts the run`,
@@ -31,7 +28,6 @@ export const refreshScheduleHandler: StageHandler<Record<string, unknown>> = {
           next_refresh_at: null,
         };
 
-    // A retried stage supersedes the previous schedule.
     await saveReportArtifact(sql, ctx, "refresh_schedule", `${ctx.assetSlug}-refresh-schedule`, decision);
 
     return decision;

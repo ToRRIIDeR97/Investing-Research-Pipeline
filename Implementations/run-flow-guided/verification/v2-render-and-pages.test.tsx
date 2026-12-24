@@ -1,4 +1,3 @@
-// Verification: rendering and page wiring from other angles (AC-7 to AC-10).
 import { read } from "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

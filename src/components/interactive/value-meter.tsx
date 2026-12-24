@@ -12,10 +12,6 @@ const R = 126, CX = 150, CY = 158;
 const point = (f: number) => { const a = Math.PI * (1 - f); return { x: CX + R * Math.cos(a), y: CY - R * Math.sin(a) }; };
 const TRACK = `M${CX - R} ${CY} A${R} ${R} 0 0 1 ${CX + R} ${CY}`;
 
-/**
- * How far the selected case's value sits from the price, as a navy arc on a half-circle meter: the price is the top
- * of the arc, nothing is the left end, twice the price the right end. The number in the middle is the gap.
- */
 export function ValueMeter({ price, values, selected, currency = "USD" }: { price: number | null | undefined; values: CaseValues; selected: CaseKey; currency?: string }) {
   const value = values[selected];
   const gap = gapPct(value, price);

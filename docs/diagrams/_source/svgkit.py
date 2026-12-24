@@ -1,4 +1,3 @@
-"""Tiny SVG helper for script-free, theme-safe documentation diagrams."""
 from xml.sax.saxutils import escape
 
 FILL = {

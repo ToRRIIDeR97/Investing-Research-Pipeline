@@ -100,11 +100,9 @@ describe("source intelligence v3", () => {
   });
 
   it("C3-T6: Source published after cutoff is excluded from point-in-time packet", () => {
-    // coverage logic does not yet enforce point-in-time; this documents expectation
     const cutoff = new Date("2024-12-31");
     const pubDate = new Date("2025-01-15");
     assert.ok(pubDate > cutoff);
-    // Point-in-time enforcement belongs to the planner/retrieval layer; this test validates the gap is tracked.
     const plan = buildSourcePlan("run-1", "asset-1", [
       { artifact_type: "historical_record", rationale: "regulatory_filing" },
     ]);
@@ -118,7 +116,6 @@ describe("source intelligence v3", () => {
   });
 
   it("C3-T7: Re-run retrieval with same idempotent data does not duplicate coverage rows", () => {
-    // Idempotency is enforced by the unique index on (research_run_id, source_role, artifact_type).
     const plan = buildSourcePlan("run-1", "asset-1", [
       { artifact_type: "historical_record", rationale: "regulatory_filing" },
     ]);
@@ -153,7 +150,6 @@ describe("source intelligence v3", () => {
     assert.ok(required.includes("market_data"));
     assert.ok(required.includes("peer_company_primary"));
     assert.ok(required.includes("industry_primary"));
-    // industry_primary is required because it's in REQUIRED_SOURCE_ROLES_FOR_INITIATION
   });
 
   it("coverage gate passes when all required roles are covered", () => {

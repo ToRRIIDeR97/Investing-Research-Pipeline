@@ -29,7 +29,6 @@ export async function GET(
       .where(eq(valuation_signals.asset_id, assetId))
       .orderBy(desc(valuation_signals.created_at));
 
-    // Transform for chart consumption
     const chartData = signals.map((s) => ({
       signal_name: s.signal_name,
       signal: s.signal,

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Live checks against a running dev server: BASE=http://127.0.0.1:3000 bash live-checks.sh
 set -u
 BASE=${BASE:-http://127.0.0.1:3000}
 fail=0

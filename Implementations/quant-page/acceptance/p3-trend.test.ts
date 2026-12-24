@@ -1,5 +1,3 @@
-// P3: AC-7 Weinstein stage, AC-8 pocket pivots and VCP, rebased performance (ported from Pragma's pragtrend.py and
-// pattern_detector.py).
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,7 +38,6 @@ test("AC-8: a pocket pivot is an up close on volume above the prior 10 sessions'
 
 test("AC-8: VCP reports successive pullback depths and the 30-week check", async () => {
   const { detectVcp } = await import("../../../src/lib/quant/trend/patterns");
-  // A long rise, then three pullbacks of shrinking depth (18%, 9%, 4%) inside the last 26 weeks.
   const rise = ramp(200, 40, 100);
   const leg = (from: number, depth: number, n = 10) => [...ramp(n, from, from * (1 - depth)), ...ramp(n, from * (1 - depth), from)];
   const closes = [...rise, ...leg(100, 0.18), ...leg(100, 0.09), ...leg(100, 0.04), ...ramp(10, 100, 101)];
@@ -53,7 +50,6 @@ test("AC-8: VCP reports successive pullback depths and the 30-week check", async
   assert.ok(r.quality === "FORMING" || r.quality === "TIGHT");
 });
 
-// Parity with Pragma's Python (fixtures/pragma_parity.py runs compute_stage, detect_pocket_pivot, detect_vcp).
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 const fixtures = join(__dirname, "../fixtures");

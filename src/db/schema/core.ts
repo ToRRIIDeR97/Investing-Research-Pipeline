@@ -13,16 +13,11 @@ import {
 import { relations, sql } from "drizzle-orm";
 import { research_profiles } from "./profiles";
 
-// ============================================================
-// assets — §27.4
-// The researched economic asset or investment idea.
-// Do not use ticker as primary identity.
-// ============================================================
 export const assets = pgTable("assets", {
   id: uuid("id").primaryKey().defaultRandom(),
   canonical_name: text("canonical_name").notNull(),
   slug: text("slug").unique().notNull(),
-  asset_kind: text("asset_kind").notNull(), // equity, crypto_asset, commodity, fund, index, private_asset, special_situation
+  asset_kind: text("asset_kind").notNull(),
   base_currency: text("base_currency"),
   home_country: text("home_country"),
   sector: text("sector"),
@@ -34,10 +29,6 @@ export const assets = pgTable("assets", {
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// ============================================================
-// asset_classifications — §27.4
-// Allows one asset to belong to multiple investment categories.
-// ============================================================
 export const asset_classifications = pgTable(
   "asset_classifications",
   {
@@ -59,9 +50,6 @@ export const asset_classifications = pgTable(
   ]
 );
 
-// ============================================================
-// legal_entities — §27.4
-// ============================================================
 export const legal_entities = pgTable("legal_entities", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -75,9 +63,6 @@ export const legal_entities = pgTable("legal_entities", {
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// ============================================================
-// asset_entities — §27.4
-// ============================================================
 export const asset_entities = pgTable("asset_entities", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -90,10 +75,6 @@ export const asset_entities = pgTable("asset_entities", {
   index("asset_entities_asset_id_idx").on(table.asset_id),
 ]);
 
-// ============================================================
-// instruments — §27.4
-// Tradable wrapper or security associated with an asset.
-// ============================================================
 export const instruments = pgTable("instruments", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -104,7 +85,6 @@ export const instruments = pgTable("instruments", {
   cusip: text("cusip"),
   figi: text("figi"),
   contract_specs_json: jsonb("contract_specs_json").notNull().default({}),
-  // Ordinary shares per listed share (an ADS); 1 for an ordinary listing. Needed to value a foreign issuer per ADS.
   depositary_ratio: numeric("depositary_ratio"),
   active_from: date("active_from"),
   active_to: date("active_to"),
@@ -114,10 +94,6 @@ export const instruments = pgTable("instruments", {
   index("instruments_asset_id_idx").on(table.asset_id),
 ]);
 
-// ============================================================
-// listings — §27.4
-// Ticker/venue history for an instrument.
-// ============================================================
 export const listings = pgTable(
   "listings",
   {
@@ -143,9 +119,6 @@ export const listings = pgTable(
   ]
 );
 
-// ============================================================
-// Relations
-// ============================================================
 export const assetsRelations = relations(assets, ({ many }) => ({
   classifications: many(asset_classifications),
   instruments: many(instruments),

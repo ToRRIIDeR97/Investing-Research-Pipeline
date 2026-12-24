@@ -71,11 +71,9 @@ test("SEC quarters of a 52/53-week fiscal year come from fact durations, not cal
     ["2023-10-01", "2023-12-30", 120],
     ["2023-12-31", "2024-03-30", 90],
     ["2024-03-31", "2024-06-29", 86],
-    // Q4 = the fiscal year (from 1 October) less the nine months with the same start.
     ["2024-06-30", "2024-09-28", 95],
   ]);
   assert.match(rows.find((row) => row.period_end === "2024-09-28" && row.metric_key === "revenue")?.formula_or_adjustment || "", /less prior year-to-date q3/);
-  // The fiscal year-end balance is kept; an instant on no fiscal period end is not a quarter.
   assert.deepEqual(rows.filter((row) => row.metric_key === "total_assets").map((row) => row.period_end), ["2024-09-28"]);
   assert.deepEqual(latestSecQuarterlyFact(
     facts, "us-gaap", "WeightedAverageNumberOfDilutedSharesOutstanding", "shares", new Date("2025-01-01")

@@ -1613,7 +1613,6 @@ async function copyBacktestArtifacts(data: ResearchPackageData, absoluteDir: str
 
   for (const artifact of data.backtestArtifacts) {
     const sourcePath = await storedBacktestFile(artifact.storage_path || "");
-    // Missing or out-of-tree artifact files are still listed in backtest_artifacts.csv.
     if (!sourcePath) continue;
     const basename = String(artifact.title || "").toLowerCase();
     const artifactType = String(artifact.artifact_type || "").toLowerCase();
@@ -1647,10 +1646,6 @@ async function copyBacktestArtifacts(data: ResearchPackageData, absoluteDir: str
   return copied;
 }
 
-/**
- * The real path of a stored backtest file, or null when it is missing or resolves, through
- * `..` or a symlink, outside storage/backtests. Backtest results name their own paths (S6).
- */
 export async function storedBacktestFile(storagePath: string): Promise<string | null> {
   try {
     const root = await realpath(join(process.cwd(), "storage", "backtests"));
@@ -1680,9 +1675,6 @@ function csv(rows: Array<Array<unknown>>) {
   return `${rows.map((row) => row.map((value) => csvEscape(value)).join(",")).join("\n")}\n`;
 }
 
-// Excel and Sheets evaluate a cell that starts with = + - @ tab or CR as a formula even when it
-// is quoted, and these cells carry model and source text. Such a cell gets a leading ' unless it
-// is a plain number (S7).
 export function csvEscape(value: unknown) {
   const text = String(value ?? "");
   const safe = /^[=+\-@\t\r]/.test(text) && !Number.isFinite(Number(text)) ? `'${text}` : text;

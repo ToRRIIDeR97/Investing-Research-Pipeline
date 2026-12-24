@@ -10,16 +10,10 @@ export interface DecisionExtras { ack: boolean; conviction: string; whatWouldCha
 
 const CONVICTIONS = ["high", "medium", "low", "speculative"];
 
-/**
- * The final human decision: five option cards, an acknowledgement when approving over serious findings, an optional
- * note, and Record. An option the review route would refuse is marked aria-disabled with its reason; the route still
- * decides and its refusal is shown in `error`.
- */
 export function ReviewDecision({ options, onSubmit, submitting = false, disabled = false, error = null }: {
   options: DecisionOptions;
   onSubmit: (choice: ReviewChoice, extras: DecisionExtras) => Promise<void>;
   submitting?: boolean;
-  /** Nothing can be recorded yet (the report is still loading). */
   disabled?: boolean;
   error?: string | null;
 }) {

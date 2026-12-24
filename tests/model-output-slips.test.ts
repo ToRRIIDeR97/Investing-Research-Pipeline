@@ -6,7 +6,6 @@ import { resolveTable } from "../src/lib/research/reporting/tables";
 test("a single-artifact answer missing its wrapper key is wrapped instead of sent to repair", () => {
   const artifact = { artifact_type: "operating_scenario_set", probability_base: 0.5, scenarios: [] };
   assert.deepEqual(parseStructuredOutput(JSON.stringify(artifact), ["operating_scenario_set"]), { operating_scenario_set: artifact });
-  // Only a matching artifact_type is wrapped; anything else still fails as before.
   assert.throws(() => parseStructuredOutput(JSON.stringify({ artifact_type: "other", x: 1 }), ["operating_scenario_set"]), /missing required keys/);
   assert.throws(() => parseStructuredOutput(JSON.stringify(artifact), ["operating_scenario_set", "notes"]), /missing required keys/);
 });

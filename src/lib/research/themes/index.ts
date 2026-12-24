@@ -1,10 +1,3 @@
-/**
- * Theme research v1 (Implementations/research-workspace P4), after the method in Nanalyze's "How to Invest in the
- * Future of …" videos: a durable demand driver, picks-and-shovels candidates triangulated from independent sources and
- * counted for agreement, exclusions with reasons, a fundamentals scorecard computed from SEC companyfacts, a ranking by
- * the operator's objectives and a shortlist of four. These are the pure parts; `pipeline.ts` makes the model calls and
- * SEC fetches.
- */
 import { z } from "zod";
 
 export const ROLES = ["supplier", "operator", "other"] as const;
@@ -30,7 +23,6 @@ export type Objectives = ThemeRequest["objectives"];
 
 const normal = (ticker: string) => ticker.trim().toUpperCase();
 
-/** How many independent sources name each ticker (once per source), most agreed first, then by ticker. */
 export function countAgreement(sources: { source: string; tickers: string[] }[]): { ticker: string; sources: string[]; count: number }[] {
   const named = new Map<string, string[]>();
   for (const { source, tickers } of sources) {
@@ -45,7 +37,6 @@ export function countAgreement(sources: { source: string; tickers: string[] }[])
 }
 
 export type SecTicker = { ticker: string; title: string; cik_str: number };
-/** Tickers checked against SEC's company_tickers.json: the registrant's name and a 10-digit CIK, or unknown. */
 export function validateTickers(tickers: string[], sec: Record<string, SecTicker>) {
   const byTicker = new Map<string, SecTicker>();
   for (const entry of Object.values(sec)) if (entry && typeof entry.ticker === "string" && Number.isFinite(Number(entry.cik_str))) byTicker.set(normal(entry.ticker), entry);
@@ -60,10 +51,6 @@ export function validateTickers(tickers: string[], sec: Record<string, SecTicker
 
 const roleText: Record<Role, string> = { supplier: "a supplier (picks and shovels)", operator: "an operator of the theme's assets", other: "neither a supplier nor an operator" };
 
-/**
- * Exclusions with reader-facing reasons: a role the operator did not ask for, exposure below the minimum, or no US
- * listing when only US listings are wanted. An unknown exposure is kept and flagged.
- */
 export function excludeCandidates<T extends { ticker: string; role: Role; exposure: number | null; us_listed: boolean }>(candidates: T[],
   prefs: Pick<ThemeRequest, "roles" | "min_exposure" | "us_only">): { kept: (T & { flags: string[] })[]; excluded: { ticker: string; reason: string }[] } {
   const kept: (T & { flags: string[] })[] = [], excluded: { ticker: string; reason: string }[] = [];
@@ -83,7 +70,6 @@ type Facts = { facts?: Record<string, Record<string, { units?: Record<string, Fa
 const DAY = 86_400_000;
 const days = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / DAY;
 
-/** A concept's 10-K fiscal-year values by period end, the latest filing for each end. */
 function annual(companyFacts: Facts, concept: string, unit = "USD", duration = true): Map<string, number> {
   const facts = companyFacts?.facts?.["us-gaap"]?.[concept]?.units?.[unit];
   const best = new Map<string, { filed: string; val: number }>();
@@ -102,7 +88,6 @@ const firstWithData = (companyFacts: Facts, concepts: string[], unit = "USD", du
   for (const c of concepts) { const m = annual(companyFacts, c, unit, duration); if (m.size) return m; }
   return new Map<string, number>();
 };
-/** The value whose period ends about `years` before `end` (within 45 days). */
 function yearsBefore(series: Map<string, number>, end: string, years: number): number | null {
   const target = Date.parse(end) - years * 365.25 * DAY;
   let best: { gap: number; val: number } | null = null;
@@ -114,10 +99,6 @@ const latestEnd = (series: Map<string, number>) => [...series.keys()].sort().at(
 export type ScorecardRow = { fiscal_year_end: string | null; revenue: number | null; revenue_growth_1y: number | null; revenue_cagr_5y: number | null;
   operating_margin: number | null; net_debt: number | null; fcf: number | null; payback_years: number | null; pe_ttm: number | null };
 
-/**
- * A fundamentals row from SEC companyfacts (10-K, fiscal-year facts of 330-400 days, the latest filing per period end),
- * at the latest fiscal year with revenue. Missing inputs give null, never 0.
- */
 export function scorecardRow(companyFacts: unknown, price: number | null): ScorecardRow {
   const cf = (companyFacts ?? {}) as Facts;
   const revenue = firstWithData(cf, ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet"]);
@@ -151,13 +132,11 @@ export function scorecardRow(companyFacts: unknown, price: number | null): Score
 export const FACTORS = ["growth", "quality", "value", "balance_sheet"] as const;
 type FactorRow = { ticker: string; growth: number | null; quality: number | null; value: number | null; balance_sheet: number | null };
 
-/** The ranking inputs: growth = 5-year CAGR (else 1-year growth), quality = operating margin, value = earnings yield, balance sheet = −payback years. */
 export function rankingInputs(ticker: string, row: ScorecardRow): FactorRow {
   return { ticker, growth: row.revenue_cagr_5y ?? row.revenue_growth_1y, quality: row.operating_margin,
     value: row.pe_ttm ? 1 / row.pe_ttm : null, balance_sheet: row.payback_years === null ? null : -row.payback_years };
 }
 
-/** Percentiles within the set: ascending position ÷ (n − 1), ties share their average position, a single value 1, nulls 0. */
 function percentiles(values: (number | null)[]): number[] {
   const present = values.map((v, i) => ({ v, i })).filter((x): x is { v: number; i: number } => x.v !== null && Number.isFinite(x.v)).sort((a, b) => a.v - b.v);
   const out = values.map(() => 0);
@@ -172,7 +151,6 @@ function percentiles(values: (number | null)[]): number[] {
   return out;
 }
 
-/** Each factor as a percentile within the set, weighted by the objectives; score = weighted mean × 100 (one decimal), best first. */
 export function rankCandidates<T extends FactorRow>(rows: T[], objectives: Objectives): (T & { score: number; percentiles: Record<typeof FACTORS[number], number> })[] {
   const p = Object.fromEntries(FACTORS.map((f) => [f, percentiles(rows.map((r) => r[f]))])) as Record<typeof FACTORS[number], number[]>;
   const total = FACTORS.reduce((n, f) => n + objectives[f], 0);
@@ -182,10 +160,6 @@ export function rankCandidates<T extends FactorRow>(rows: T[], objectives: Objec
   }).sort((a, b) => b.score - a.score || a.ticker.localeCompare(b.ticker));
 }
 
-/**
- * The companies EDGAR lists for a SIC code (the browse-edgar company list page): each row's CIK and name. The page is
- * untrusted HTML; only 10-digit CIKs from company links and the plain text of the next cell are read.
- */
 export function parseSicCompanies(html: string): { cik: string; name: string }[] {
   const out = new Map<string, string>();
   const row = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
@@ -200,7 +174,6 @@ export function parseSicCompanies(html: string): { cik: string; name: string }[]
   return [...out.entries()].map(([cik, name]) => ({ cik, name }));
 }
 
-/** Ownership options for the shortlist, as text: an equal-weight basket, the single leader, or a theme ETF. */
 export function ownershipOptions(shortlist: { ticker: string; score: number }[], etfs: string[]) {
   const names = shortlist.map((s) => s.ticker);
   return [

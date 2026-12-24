@@ -8,7 +8,6 @@ import { businessArchetypes } from "../src/lib/research/archetypes/registry";
 test("the evidence target grows with the corpus and keeps the old floor", () => {
   const env = {};
   assert.deepEqual(evidenceTargets("deep_dive", 0, env), { target: 40, floor: 25 });
-  // The META run: 25 filings plus about 8 other documents, previously 12 claims.
   assert.equal(evidenceTargets("full_initiation_report", 33, env).target, 139);
   assert.equal(evidenceTargets("quick_update", 3, env).target, 29);
   assert.equal(evidenceTargets("deep_dive", 500, env).target, 160);
@@ -65,7 +64,6 @@ test("the packet quote is bounded and dropped when it only repeats the claim", (
 });
 
 test("the asset's classification selects headline KPIs without changing the composed archetypes (META 7fa1f00a)", () => {
-  // The META run composed only operating_company_core; its stored industry and SEC SIC 7370 both mean an ad platform.
   assert.deepEqual(kpiArchetypes(["operating_company_core"], { sector: "Communication Services", industry: "Internet Content & Information" }), ["advertising_platform"]);
   assert.deepEqual(kpiArchetypes(["operating_company_core"], { sic: "7370", industry: "Internet Content & Information" }), ["advertising_platform"]);
   assert.deepEqual(kpiArchetypes(["operating_company_core"], { sic: "7370", sicDescription: "Services-Computer Programming, Data Processing, Etc." }), ["operating_company_core"]);
@@ -76,19 +74,14 @@ test("the asset's classification selects headline KPIs without changing the comp
 });
 
 test("the KPI mapping keeps IT services, card networks, gas utilities and computer makers out of the wrong lists", () => {
-  // Airbnb-like: SIC 7370 without ad, social or internet-content wording.
   assert.deepEqual(kpiArchetypes([], { sector: "Consumer Cyclical", industry: "Travel Services", sic: "7370" }), ["operating_company_core"]);
-  // Visa-like: "Credit Services" alone is ambiguous; payment wording makes it payments only.
   assert.deepEqual(kpiArchetypes([], { sector: "Financial Services", industry: "Credit Services", sic: "7389" }), ["lender", "payments_network"]);
   assert.deepEqual(kpiArchetypes([], { industry: "Credit Services", sicDescription: "card network and payment processing" }), ["payments_network"]);
   assert.deepEqual(kpiArchetypes([], { industry: "Consumer Finance" }), ["lender"]);
-  // A regulated gas utility is not a commodity producer.
   assert.deepEqual(kpiArchetypes([], { sector: "Utilities", industry: "Utilities - Regulated Gas", sic: "4923" }), ["operating_company_core"]);
   assert.deepEqual(kpiArchetypes([], { sector: "Energy", industry: "Oil & Gas E&P", sic: "1311" }), ["commodity_producer"]);
-  // Apple: SIC 3571 (computers) is not industrial hardware; its industry makes it a consumer brand.
   assert.deepEqual(kpiArchetypes([], { sector: "Technology", industry: "Consumer Electronics", sic: "3571" }), ["consumer_brand"]);
   assert.deepEqual(kpiArchetypes([], { sic: "3571" }), ["operating_company_core"]);
-  // The Industrials sector alone is not industrial hardware; SIC alone keeps the core list alongside.
   assert.deepEqual(kpiArchetypes([], { sector: "Industrials", industry: "Nuclear energy technology" }), ["operating_company_core"]);
   assert.deepEqual(kpiArchetypes([], { sector: "Industrials", sic: "3531" }), ["industrial_hardware", "operating_company_core"]);
   assert.ok(!kpiPhrases(headlineKpis(["advertising_platform"])).includes("MAP"));
@@ -99,7 +92,6 @@ test("the KPI need searches whole phrases, so generic words never match on their
   for (const phrase of ["daily active people", "DAP", "average revenue per person", "ARPP", "ad impressions", "average price per ad"]) assert.ok(phrases.includes(phrase), phrase);
   assert.ok(!phrases.some((phrase) => ["revenue", "price", "per", "users"].includes(phrase)));
   assert.equal(phraseQuery(["daily active people", "DAP", "average price (per ad)"]), '"daily active people" OR "DAP" OR "average price per ad"');
-  // A leading "-" or a bare OR stays text: unquoted, "-x" would become NOT x and match almost every passage.
   assert.equal(phraseQuery(["-net flows", "OR"]), '"-net flows" OR "OR"');
   const [need] = evidenceNeeds(["earnings_release"], { name: "Meta" }, { kpis: headlineKpis(["advertising_platform"]) });
   assert.equal(need.key, "headline_kpis");
@@ -109,8 +101,6 @@ test("the KPI need searches whole phrases, so generic words never match on their
 test("gap retries go only to batches under half their target", () => {
   assert.deepEqual(gapRetryBatchIndexes([9, 4, 5, 0, 10], 10), [1, 3]);
   assert.deepEqual(gapRetryBatchIndexes([3, 2], 5), [1]);
-  // Worst case for a 25-filing run: 128 passages + 9 founder passages in batches of 8 = 18 batches,
-  // every one retried once, plus the founder pass: 37 calls, with gaps running concurrently like the batches.
   assert.equal(gapRetryBatchIndexes(Array(18).fill(0), 10).length, 18);
 });
 
@@ -121,7 +111,6 @@ test("a far-future period end can't move the recency reference past the run's cu
     { id: "recent", claim_type: "b", confidence: "0.8", evidence_date: "2025-09-30" },
     { id: "old", claim_type: "c", confidence: "0.85", evidence_date: "2021-12-31" },
   ];
-  // Against the 2035 date both real claims would lose all recency; against the cutoff, the recent claim keeps it.
   assert.deepEqual(rankEvidencePacket(rows, 10).map((row) => row.id), ["old", "recent", "future"]);
   assert.deepEqual(rankEvidencePacket(rows, 10, cutoff).map((row) => row.id), ["recent", "old", "future"]);
 });

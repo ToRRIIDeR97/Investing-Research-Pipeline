@@ -3,7 +3,6 @@ import { parseStructuredOutput } from "../src/lib/agent-harness/output-parser";
 import { getProvider } from "../src/lib/agent-harness/providers/provider";
 import { resolveModel } from "../src/lib/agent-harness/latest-model";
 
-/** .env.local, then .env, as the worker reads them: the first value seen wins. */
 function loadEnv() {
   for (const file of [".env.local", ".env"]) {
     if (!existsSync(file)) continue;
@@ -23,14 +22,12 @@ async function main() {
   if (health?.status !== "healthy") throw new Error(`Provider health check failed: ${health?.message || "unknown"}`);
   const configured = process.env.RESEARCH_SMOKE_MODEL || process.env.RESEARCH_CHEAP_MODEL;
   if (!configured) throw new Error("RESEARCH_SMOKE_MODEL or RESEARCH_CHEAP_MODEL is required");
-  // A latest:<family> alias becomes the concrete model, as the runner does.
   const model = await resolveModel(configured, provider);
   const started = Date.now();
   let rawText = "";
   let requestId: string | undefined;
   let outputTokens = 0;
   let completed = false;
-  // One entry per request sent: whether it carried output_config (anthropic-direct with a Claude model).
   const outputConfigSent: boolean[] = [];
   for await (const event of provider.stream({
     model,

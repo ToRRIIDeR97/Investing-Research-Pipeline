@@ -1,4 +1,3 @@
-// P4: AC-14 (labels pinned to UTC since AC-21 made the viewer's zone the default) runs become bars with real costs and plain outcomes.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

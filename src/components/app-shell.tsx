@@ -12,13 +12,11 @@ import styles from "./app-shell.module.css";
 import { InlineLoading } from "@/components/ui/loading";
 import { assetSearchLabel, isSearchShortcut, matchAssets, type SearchableAsset as Asset } from "@/lib/ui/asset-search";
 
-/** Pragma Research chrome: wordmark, the main links as one pill group (current one a white pill), a pill asset search with logos, a navy pill Start research. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  // The nav scrolls sideways on phones, so touch swipes scroll it rather than drag the pill.
   const nav = useSlidingIndicator<HTMLElement>({ dragTouch: false });
   const [assets, setAssets] = useState<Asset[] | null>(null);
   const [searchError, setSearchError] = useState(false);
@@ -32,7 +30,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const pointer = () => { document.documentElement.dataset.input = "pointer"; };
     const keyboard = () => { document.documentElement.dataset.input = "keyboard"; };
     const outside = (event: PointerEvent) => { if (box.current && !box.current.contains(event.target as Node)) setOpen(false); };
-    // "/" or Ctrl/Cmd+K jumps to the asset search from anywhere except a text field ("/" is typed there).
     const shortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
@@ -45,7 +42,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("keydown", shortcut);
     return () => { window.removeEventListener("pointerdown", pointer); window.removeEventListener("keydown", keyboard); window.removeEventListener("pointerdown", outside); window.removeEventListener("keydown", shortcut); };
   }, []);
-  // The review count beside Reviews; refreshed on navigation so a submitted decision lowers it.
   useEffect(() => {
     if (pathname === "/login") return;
     let cancelled = false;

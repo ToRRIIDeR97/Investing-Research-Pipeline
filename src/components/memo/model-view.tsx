@@ -1,7 +1,4 @@
 "use client";
-// The Model tab: how the value is reached (the memo's valuation), the year-end price targets labelled as future
-// prices, the other valuation checks in reader terms, and the workbench. Replaces the Valuation tab's raw signal table,
-// cheapness chart and scenario JSON.
 import { useEffect } from "react";
 import type { AssetSnapshot } from "@/lib/research/asset-snapshot";
 import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
@@ -14,7 +11,6 @@ import styles from "./memo.module.css";
 
 type Row = Record<string, any>;
 const num = (v: unknown) => v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
-/** A check's reading: its stored text unless that is just a raw number, which is rounded like the value. */
 const reading = (text: unknown, value: number | null) => {
   const n = typeof text === "string" && text.trim() ? num(text.trim()) : null;
   const v = n ?? value;

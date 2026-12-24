@@ -8,7 +8,6 @@ export async function GET(
 ) {
   try {
     const { id: runId } = await params;
-    // ?type= limits the response to one artifact type, so a caller need not download every body.
     const artifacts = await getResearchRunArtifacts(runId, request.nextUrl.searchParams.get("type") || undefined);
     if (artifacts === null) throw new ApiError("Research run not found", 404, "NOT_FOUND");
     return successResponse({ artifacts });

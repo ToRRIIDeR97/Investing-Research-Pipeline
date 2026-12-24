@@ -1,5 +1,3 @@
-// Filing passages for analysis and report stages (#54): deterministic selection, byte bounds and the
-// fallback's smaller set; with RUN_DB_INTEGRATION=1, loading from a run's stored filings.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -37,7 +35,6 @@ test("sections and text that explain drivers score high; risk, intro and legal b
   assert.ok(passageScore({ section_path: ["Note 15. Segment Information"], text: "2025 | 2024\n189,458 | 162,355\n(19,190) | (17,729)" }) <= 0, "a number-only table");
 });
 
-// Section shapes from Meta's FY2025 10-K and an FY2022 10-K in run 7fa1f00a.
 test("on real 10-K section shapes, segment, metric and trend discussion wins over intro boilerplate and older filings", () => {
   const items = [
     candidate("p1", ["PART II", "Results of Operations"], "In this section, we discuss the results of our operations for 2025 compared to 2024. For a discussion of 2024 compared to 2023, see our prior Annual Report."),
@@ -159,7 +156,7 @@ test("a run's MD&A and segment passages are loaded with the accepted claims loca
       ["Note 15. Segment Information", "Reportable segments: Family of Apps operating income was 87 billion; Reality Labs operating loss was 17 billion."],
     ]));
     const late = await store("10-Q 2026-12", "2026-12-15", html([["Item 2. Management's Discussion and Analysis", "Revenue increased 30% compared to the prior quarter, driven by pricing."]]));
-    await loadFilingPassages(sql, runId, { maxBytes: 1 }); // indexes the documents into research-memory passages
+    await loadFilingPassages(sql, runId, { maxBytes: 1 });
     const [memory] = await sql`SELECT dc.id, dc.char_start, dc.char_end FROM document_chunks dc JOIN document_parses dp ON dp.id = dc.document_parse_id
       WHERE dc.source_document_id = ${tenK} AND dp.parser_name = 'research-memory' AND dc.text LIKE '%ad impressions%' LIMIT 1`;
     assert.ok(memory, "the 10-K is indexed into research-memory passages");

@@ -1,5 +1,3 @@
-// AC-1: Next.js is on the lowest patched 16.x release (16.4.5) or later in the same major, in package.json, the
-// lockfile and the installed copy; eslint-config-next moves with it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

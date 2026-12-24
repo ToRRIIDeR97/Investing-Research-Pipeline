@@ -1,4 +1,3 @@
-// The valuation workbench's engine: a stored v2 valuation recomputed in code under typed changes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildScenarioStatements } from "../src/lib/research/valuation/engine";

@@ -1,14 +1,8 @@
-/**
- * Run lineage in the database: which earlier run a new run builds on (research_runs.prior_run_id), the
- * prior_research block saved when the run is created, and the version_change_log saved before the report.
- * Everything here is deterministic and makes no model call.
- */
 import type { ResearchRunContext, Sql } from "../run-context";
 import { saveReportArtifact } from "../reporting/store";
 import { buildPriorResearch, type PriorResearch, type PriorResearchInputs } from "./prior-research";
 import { buildVersionChangeLog, type VersionChangeLog } from "./change-log";
 
-/** Prior-run artifacts the lineage reads; everything else stays in the prior run. */
 const LINEAGE_TYPES = ["decision_record", "investment_thesis", "expected_return_matrix", "question_register", "team_requests",
   "valuation_scenario_set", "operating_scenario_set"];
 const APPROVED = ["approved_for_tracking", "approved_for_position"];
@@ -20,10 +14,8 @@ export class PriorRunError extends Error {
   }
 }
 
-/** Runs still executing: their prior_research would be partial. */
 const IN_PROGRESS = ["pending", "running"];
 
-/** The asset's most recent completed, or human-approved and not since cancelled or failed, pipeline-v3 run. */
 export async function defaultPriorRunId(sql: Sql, assetId: string, pipelineVersion = 3): Promise<string | null> {
   const [row] = await sql`SELECT rr.id FROM research_runs rr
     WHERE rr.asset_id = ${assetId} AND rr.pipeline_version = ${pipelineVersion}
@@ -34,10 +26,6 @@ export async function defaultPriorRunId(sql: Sql, assetId: string, pipelineVersi
   return row ? String(row.id) : null;
 }
 
-/**
- * undefined: link the default prior run. null: a fresh start. A run id: that run, which must be a
- * pipeline-v3 run of the same asset.
- */
 export async function resolvePriorRunId(sql: Sql, assetId: string, requested: string | null | undefined, pipelineVersion = 3) {
   if (requested === null) return null;
   if (requested === undefined) return defaultPriorRunId(sql, assetId, pipelineVersion);
@@ -74,7 +62,6 @@ export async function loadPriorResearchInputs(sql: Sql, priorRunId: string): Pro
   };
 }
 
-/** Save the run's prior_research block (called in the run-creation transaction). */
 export async function savePriorResearch(sql: Sql, run: { id: string; asset_id: string; prior_run_id: string }) {
   const [asset] = await sql`SELECT slug FROM assets WHERE id = ${run.asset_id}`;
   const block = buildPriorResearch(await loadPriorResearchInputs(sql, run.prior_run_id));
@@ -86,7 +73,6 @@ export async function savePriorResearch(sql: Sql, run: { id: string; asset_id: s
   return block;
 }
 
-/** The run's stored prior_research block, or null for a fresh start. */
 export async function loadPriorResearch(sql: Sql, runId: string): Promise<PriorResearch | null> {
   const [row] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
     AND artifact_type = 'prior_research' AND status IN ('validated', 'accepted') ORDER BY artifact_version DESC, created_at DESC LIMIT 1`;
@@ -96,7 +82,6 @@ export async function loadPriorResearch(sql: Sql, runId: string): Promise<PriorR
   return block as unknown as PriorResearch;
 }
 
-/** Diff this run against its prior run and save version_change_log; null when the run has no prior. */
 export async function saveVersionChangeLog(sql: Sql, ctx: Pick<ResearchRunContext, "runId" | "assetId" | "assetSlug">): Promise<VersionChangeLog | null> {
   const [run] = await sql`SELECT r.prior_run_id, r.source_cutoff_at, p.source_cutoff_at AS prior_cutoff FROM research_runs r
     LEFT JOIN research_runs p ON p.id = r.prior_run_id WHERE r.id = ${ctx.runId}`;

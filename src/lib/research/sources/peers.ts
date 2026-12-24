@@ -1,9 +1,3 @@
-/**
- * Peers through EDGAR (RQ-SRC-5, RQ-BIZ-6): the approved framing's named peers are resolved against SEC
- * company_tickers.json and one companyfacts download each gives a compact consolidated benchmark (quarterly revenue
- * and operating income, annual cash flow and capex) beside the subject. Private and non-SEC peers become gaps. Fetched
- * JSON is untrusted: only finite numbers from known concepts are read, and responses are capped by fetchCapped.
- */
 import { fetchCapped } from "@/lib/net";
 
 type Row = Record<string, any>;
@@ -17,7 +11,6 @@ const normalizeName = (value: string) => value.toLowerCase().replace(/[.,&']/g, 
   .replace(/\b(inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|the|class [a-z])\b/g, " ")
   .replace(/\s+/g, " ").trim();
 
-/** Ticker first, then an exact normalized-title match. Ambiguous or missing names are not guessed. */
 export function resolvePeers(requests: PeerRequest[], tickers: Record<string, TickerEntry>): { resolved: ResolvedPeer[]; gaps: { name: string; reason: string }[] } {
   const entries = Object.values(tickers).filter((e) => e.cik_str && e.ticker && e.title);
   const resolved: ResolvedPeer[] = [], gaps: { name: string; reason: string }[] = [];
@@ -42,7 +35,6 @@ const OPERATING_INCOME = ["OperatingIncomeLoss"];
 const OCF = ["NetCashProvidedByUsedInOperatingActivities"];
 const CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"];
 
-/** Values by SEC frame (CY2025Q2 for a quarter, CY2025 for a year), filed on or before the cutoff. First concept with data wins. */
 function framed(companyFacts: Row, concepts: string[], pattern: RegExp, cutoff: string): Map<string, number> {
   for (const concept of concepts) {
     const facts: Row[] = companyFacts?.facts?.["us-gaap"]?.[concept]?.units?.USD ?? [];
@@ -60,7 +52,6 @@ function framed(companyFacts: Row, concepts: string[], pattern: RegExp, cutoff: 
 const r4 = (v: number | null) => v === null || !Number.isFinite(v) ? null : Number(v.toFixed(4));
 const r1 = (v: number | undefined) => v === undefined || !Number.isFinite(v) ? null : Number(v.toFixed(1));
 
-/** A peer's last 8 quarters and last 2 fiscal years from companyfacts, in USD millions. */
 export function peerBenchmarkRow(peer: ResolvedPeer, companyFacts: Row, cutoff: string) {
   const quarterPattern = /^CY\d{4}Q[1-4]$/, yearPattern = /^CY\d{4}$/;
   const revenueQ = framed(companyFacts, REVENUE, quarterPattern, cutoff);
@@ -90,10 +81,8 @@ export function peerBenchmarkRow(peer: ResolvedPeer, companyFacts: Row, cutoff: 
 const TICKER_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHED_ROWS = 200;
 let tickerCache: { at: number; map: Record<string, TickerEntry> } | null = null;
-// Only the compact benchmark row is kept (a companyfacts file can be tens of MB), per CIK and cutoff, oldest evicted first.
 const rowCache = new Map<string, ReturnType<typeof peerBenchmarkRow>>();
 
-/** The ticker map is refetched after a day; each peer's compact row is cached per cutoff, at most MAX_CACHED_ROWS. */
 export async function buildPeerBenchmark(requests: PeerRequest[], cutoff: string, fetchImpl: typeof fetchCapped = fetchCapped, now = Date.now()) {
   const note = "Consolidated SEC companyfacts in USD millions; companyfacts has no segment detail, so peers compare on group growth, margin and capex only.";
   if (!requests.length) return { artifact_type: "peer_benchmark", note, peers: [], gaps: [], status: "no_named_peers" };

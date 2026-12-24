@@ -1,12 +1,3 @@
-/**
- * Daily price history per asset: backfill and incremental sync into `market_price_bars`,
- * a Stooq cross-check, period-end closes and market caps, and the valuation-date price.
- *
- * Stored closes are the primary provider's (Yahoo) split-adjusted closes as of `retrieved_at`.
- * Splits stored in `corporate_actions` re-express any close on another split basis, so a
- * later split never invalidates stored rows.
- */
-
 import postgres from "postgres";
 import { pipelineDb } from "@/db/pipeline-sql";
 import type { PriceBar } from "./provider";
@@ -21,7 +12,6 @@ type Row = Record<string, any>;
 export const PRICE_HISTORY_YEARS = 6;
 export const CROSS_CHECK_TOLERANCE_PCT = 0.5;
 export const PRIMARY_PRICE_PROVIDER = "yahoo";
-/** The index beta is measured against. Its bars are stored under a shared reference asset (status `reference`). */
 export const BETA_BENCHMARK = { symbol: "^GSPC", name: "S&P 500 index", provider: PRIMARY_PRICE_PROVIDER, asset_slug: "benchmark-gspc" } as const;
 const MAX_CLOSE_GAP_DAYS = 7;
 const DAY = 86_400_000;
@@ -39,7 +29,6 @@ export type StoredBar = {
   available_at: string;
   verification_status: string;
   verification_json: Row;
-  /** Shares traded that day; null when the provider gave none or the bar predates volume capture. */
   volume?: number | null;
 };
 export type CrossCheck = {
@@ -55,7 +44,6 @@ export type CrossCheck = {
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 
-/** Exchange-local calendar day of a timestamp (YYYY-MM-DD); UTC when the zone is unknown. */
 export function exchangeDay(date: Date, timeZone?: string | null): string {
   if (!timeZone) return isoDay(date);
   try {
@@ -65,11 +53,6 @@ export function exchangeDay(date: Date, timeZone?: string | null): string {
   }
 }
 
-/**
- * Store each bar under its exchange-local trading day (UTC midnight). A close counts as public
- * from the next UTC midnight, which is after every regular session closes; bars that are not
- * final at `now` (today's live bar) are dropped so a provisional close is never stored.
- */
 export function normalizeDailyBars(bars: PriceBar[], now: Date): PriceBar[] {
   const byDay = new Map<string, PriceBar>();
   for (const bar of bars) {
@@ -81,7 +64,6 @@ export function normalizeDailyBars(bars: PriceBar[], now: Date): PriceBar[] {
   return [...byDay.values()].sort((a, b) => a.trading_date.getTime() - b.trading_date.getTime());
 }
 
-/** Re-express a close stored on the split basis of `fromDay` on the split basis of `toDay`. */
 export function closeOnSplitBasis(close: number, tradingDay: string, fromDay: string, toDay: string, splits: SplitEvent[]): number {
   const factor = (basis: string) => splits
     .filter((split) => split.ex_day > tradingDay && split.ex_day <= basis && split.ratio > 0)
@@ -89,21 +71,18 @@ export function closeOnSplitBasis(close: number, tradingDay: string, fromDay: st
   return (close * factor(fromDay)) / factor(toDay);
 }
 
-/** Compare a primary close with the reference close; null leaves the bar unverified. */
 export function crossCheckClose(close: number, adjustedClose: number | null, reference: number | undefined,
   tolerancePct = CROSS_CHECK_TOLERANCE_PCT): CrossCheck | null {
   if (reference === undefined || !(reference > 0) || !(close > 0)) return null;
   const diff = (value: number) => (Math.abs(value - reference) / reference) * 100;
   const base = { provider: "stooq" as const, reference_close: reference, tolerance_pct: tolerancePct };
   if (diff(close) <= tolerancePct) return { ...base, status: "verified", basis: "close", compared_close: close, diff_pct: round(diff(close), 4) };
-  // A source may also adjust history for dividends; agreement on that basis still corroborates the series.
   if (adjustedClose !== null && adjustedClose > 0 && diff(adjustedClose) <= tolerancePct) {
     return { ...base, status: "verified", basis: "adjusted_close", compared_close: adjustedClose, diff_pct: round(diff(adjustedClose), 4) };
   }
   return { ...base, status: "mismatch", basis: "close", compared_close: close, diff_pct: round(diff(close), 4) };
 }
 
-/** Last bar on or before the period end, if it is no more than a week before it. Bars must be sorted by day. */
 export function closeOnOrBefore<T extends { day: string }>(bars: T[], periodEnd: string, maxGapDays = MAX_CLOSE_GAP_DAYS): T | null {
   let found: T | null = null;
   for (const bar of bars) {
@@ -123,10 +102,6 @@ export type ShareCount = {
   inputs: Row[];
 };
 
-/**
- * Shares outstanding at a period end: the non-dimensional `CommonStockSharesOutstanding` fact, or
- * the sum of its share-class facts. Falls back to the latest diluted weighted-average count.
- */
 export function sharesAtPeriodEnd(observations: Row[], periodEnd: string): ShareCount | null {
   const positive = (o: Row) => o.unit === "shares" && Number.isFinite(o.value_numeric) && o.value_numeric > 0;
   const bySegment = new Map<string, Row>();
@@ -173,10 +148,6 @@ export type PeriodEndInput = {
   symbol: string;
 };
 
-/**
- * Quarter-end and fiscal-year-end close and market cap for every reported period up to the cutoff.
- * Periods and fiscal labels come from the filed statements.
- */
 export function periodEndMarketObservations(input: PeriodEndInput): HistoricalObservation[] {
   const cutoffDay = isoDay(input.cutoffAt);
   const bars = input.bars.filter((bar) => Date.parse(bar.available_at) <= input.cutoffAt.getTime()).sort((a, b) => a.day.localeCompare(b.day));
@@ -218,7 +189,6 @@ export function periodEndMarketObservations(input: PeriodEndInput): HistoricalOb
           missing_reason: `No shares outstanding or diluted share count reported for ${period.period_end}.` } }));
       continue;
     }
-    // Filings can restate share counts for a split made before filing; price on the same split basis.
     const shareBasisDay = shares.available_at ? String(shares.available_at).slice(0, 10) : bar.day;
     const priceOnShareBasis = closeOnSplitBasis(bar.close, bar.day, bar.retrieved_day, shareBasisDay, input.splits);
     const availableAt = [bar.available_at.slice(0, 10), shares.available_at ? String(shares.available_at).slice(0, 10) : ""].sort().at(-1)!;
@@ -232,11 +202,9 @@ export function periodEndMarketObservations(input: PeriodEndInput): HistoricalOb
   return rows;
 }
 
-/** Fetch with a timeout and a stable user agent; the shared provider adapters have none (#23). */
 export const timedFetch: typeof fetch = (input, init) =>
   fetch(input, { ...init, headers: { "User-Agent": USER_AGENT, ...(init?.headers as Record<string, string> | undefined) }, signal: AbortSignal.timeout(20_000) });
 
-/** The asset's instrument, created once: runs syncing the shared benchmark at the same time wait on the asset's lock. */
 export async function ensureInstrument(sql: Sql, assetId: string, assetName: string, symbol: string): Promise<string> {
   return sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`instrument:${assetId}`}))`;
@@ -269,16 +237,9 @@ export type PriceHistorySync = {
   error?: string;
 };
 
-/**
- * Backfill ~6 years of daily bars up to the run's market-data cutoff (or now), add splits and
- * dividends, then cross-check unverified closes against Stooq. Never throws: a failure is
- * returned in the summary and the run continues.
- */
 export async function syncAssetPriceHistory(sql: Sql,
   asset: { assetId: string; assetName: string; symbol: string; cutoffAt: Date | null },
   options: { fetchImpl?: typeof fetch; now?: Date; years?: number } = {}): Promise<PriceHistorySync> {
-  // The Drizzle driver rewrites its client's date parsers and serializers, so the service uses the
-  // drizzle pool and the caller's client is left as it was. Raw queries here pass ISO strings.
   const symbol = asset.symbol.toUpperCase();
   const summary: PriceHistorySync = { status: "failed", provider: PRIMARY_PRICE_PROVIDER, provider_symbol: symbol };
   try {
@@ -294,7 +255,6 @@ export async function syncAssetPriceHistory(sql: Sql,
     const history = await service.syncDailyHistory(instrumentId, symbol, start, end, (bars) => normalizeDailyBars(bars, now));
     summary.fetched_from = history.fetchedFrom?.toISOString() ?? null;
     summary.stored_bars = history.storedBars;
-    // Splits after the cutoff are still needed to undo the provider's split adjustment.
     await service.syncCorporateActions(instrumentId, symbol, start, now).catch((error) => {
       summary.corporate_actions_error = error instanceof Error ? error.message : String(error);
     });
@@ -337,7 +297,6 @@ async function crossCheckWithStooq(sql: Sql, instrumentId: string, symbol: strin
     return { verified: count("verified"), mismatch: count("mismatch"), unverified: count("unverified") };
   };
   if (!pending.length) return { provider: "stooq", status: "not_needed", ...(await counts()) };
-  // Stooq blocks for long stretches (HTTP 403 or a browser check); after a failure it is not asked again for a day.
   const [recent] = await sql`
     SELECT status, error_message FROM market_data_fetches
     WHERE instrument_id = ${instrumentId} AND provider = 'stooq' AND request_type = 'cross_check'
@@ -361,7 +320,6 @@ async function crossCheckWithStooq(sql: Sql, instrumentId: string, symbol: strin
   const checked = pending.flatMap((row) => {
     const day = isoDay(new Date(row.trading_date));
     const retrievedDay = isoDay(new Date(row.retrieved_at));
-    // Stooq history is adjusted to today's split basis.
     const rebase = (value: number) => closeOnSplitBasis(value, day, retrievedDay, today, splits);
     const check = crossCheckClose(rebase(Number(row.close)), row.adjusted_close === null ? null : rebase(Number(row.adjusted_close)), stooq.closes.get(day));
     return check ? [{ id: String(row.id), status: check.status, details: { ...check, url: stooq.url, checked_at: now.toISOString() } }] : [];
@@ -373,8 +331,6 @@ async function crossCheckWithStooq(sql: Sql, instrumentId: string, symbol: strin
   return { provider: "stooq", status: "checked", url: stooq.url, ...(await counts()) };
 }
 
-/** Bars available by the cutoff, plus every stored split (needed to rebase closes). */
-/** A market_price_bars row as a StoredBar. */
 export function storedBarFromRow(row: Row): StoredBar {
   const volume = row.volume === null || row.volume === undefined || row.volume === "" ? null : Number(row.volume);
   return {
@@ -402,7 +358,6 @@ export async function loadStoredPriceHistory(sql: Sql, assetId: string, symbol: 
   return { bars, splits };
 }
 
-/** The shared benchmark asset, created on first use. */
 async function ensureBenchmarkAsset(sql: Sql): Promise<string> {
   await sql`
     INSERT INTO assets (canonical_name, slug, asset_kind, base_currency, status, description)
@@ -413,7 +368,6 @@ async function ensureBenchmarkAsset(sql: Sql): Promise<string> {
   return String(row.id);
 }
 
-/** Sync the benchmark's daily bars to the run's market-data cutoff, like the asset's own. Never throws. */
 export async function syncBenchmarkPriceHistory(sql: Sql, cutoffAt: Date | null,
   options: { fetchImpl?: typeof fetch; now?: Date; years?: number } = {}): Promise<PriceHistorySync> {
   try {
@@ -424,7 +378,6 @@ export async function syncBenchmarkPriceHistory(sql: Sql, cutoffAt: Date | null,
   }
 }
 
-/** Benchmark bars available by the cutoff; empty when the benchmark was never synced. */
 export async function loadBenchmarkPriceHistory(sql: Sql, cutoffAt: Date) {
   const [row] = await sql`SELECT id FROM assets WHERE slug = ${BETA_BENCHMARK.asset_slug}`;
   return row ? loadStoredPriceHistory(sql, String(row.id), BETA_BENCHMARK.symbol, cutoffAt) : { bars: [] as StoredBar[], splits: [] as SplitEvent[] };
@@ -443,7 +396,6 @@ export type ValuationPrice = {
   market_price_bar_id: string;
 };
 
-/** The last stored close available by the cutoff, as traded that day; null if older than a week. */
 export function valuationPriceFromBars(bars: StoredBar[], splits: SplitEvent[], cutoffAt: Date): ValuationPrice | null {
   const eligible = bars.filter((bar) => Date.parse(bar.available_at) <= cutoffAt.getTime()).sort((a, b) => a.day.localeCompare(b.day));
   const bar = closeOnOrBefore(eligible, isoDay(cutoffAt));

@@ -1,5 +1,3 @@
-// Research memory phase 2: embedding configuration, citation extraction, and graph edge cases
-// beyond the plan's acceptance tests.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -124,12 +122,10 @@ test("graph-only passages keep a slot when keyword matches fill the limit", { sk
 
 test("graph-only passages take a quarter of the slots, most-cited first, one copy per note", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
-  // The same note restated with another year: only digits differ, so it is one note.
   const logbook = (year: number) => `In ${year} the lighthouse keeper wrote down the wind, the tide and every passing ship in the logbook each evening.`;
   const f = await fixture(sql, [`Logbook\n\n${logbook(2024)}`, "Harbour\n\nThe harbour master counted fishing boats returning before the storm.",
     "Tides\n\nSpring tides flooded the old quay twice that winter.", `Logbook\n\n${logbook(2025)}`], 10);
   try {
-    // Citations per passage: Archive 1, Harbour 2, Tides 3, the first Logbook 3 and its restated copy 4.
     const cites: Array<[string, number, number]> = [["Archive", 0, 1], ["Harbour", 0, 2], ["Tides", 0, 3], ["Logbook", 0, 3], ["Logbook", 1, 4]];
     const claims = cites.flatMap(([title, nth, count]) => Array.from({ length: count }, (_, i) => f.claim(`${title} copy ${"ab"[nth]} fact ${"abcd"[i]}.`, title, nth)));
     await persistEvidence(sql, f.ctx as any, [f.stored], { evidence_claims: claims });

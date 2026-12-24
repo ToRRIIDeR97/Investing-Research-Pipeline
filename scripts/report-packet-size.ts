@@ -1,14 +1,3 @@
-/**
- * Read-only replay of a stored run's report-section prompts with the current packet code: prints each section's
- * prompt bytes, estimated tokens and largest packet keys, next to the input tokens the run logged. Runs that
- * predate financial_analytics get it, the statement summary and report_facts computed in memory.
- *
- * Usage: DATABASE_URL=... npx tsx scripts/report-packet-size.ts <run-id> [--live section-id,section-id]
- * Tokens are estimated from bytes with the run's own logged report-section ratio (input tokens ÷ input bytes).
- * --live (paid, needs RUN_PAID_RESEARCH=1) also sends the named sections, in order, to the configured provider
- * under one cache scope and prints usage, cost and whether each output passes the section contract. Nothing is
- * written to the database.
- */
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { runResearchAgent } from "../src/lib/agent-harness/runner";
@@ -55,7 +44,6 @@ async function main() {
   }
   if (!artifacts.some((a) => a.artifact_type === "report_facts")) synthetic("report_facts", buildReportFacts(artifacts));
   const { shared, packetArtifacts } = splitReportArtifacts(artifacts);
-  // Like the runtime: report packets carry citation tokens, applied to the finished packet.
   const refs = citationRefs(artifacts, inputs.evidence);
   const teamRequests = await getTeamRequests(sql, runId);
   const [run] = await sql`SELECT metadata_json FROM research_runs WHERE id = ${runId}`;
@@ -74,11 +62,9 @@ async function main() {
   console.log(["section", "bytes", "est_tokens", "logged_tokens_max", "largest keys (KB)"].join("\t"));
   let worst = 0;
   const prepared = new Map<string, { section: any; params: Awaited<ReturnType<typeof prepareResearchCall>>["params"]; contract: any; stored: any }>();
-  // Like the runtime: body chapters first, then each conclusion reads every section before it; the last returns coverage.
   const isConclusion = (s: any) => s.coverage?.includes("conclusion");
   const completed: any[] = (document?.sections ?? []).filter((s: any) => !isConclusion(s));
   const lastConclusion = outline.sections.filter(isConclusion).at(-1)?.id;
-  // Like the runtime: code builds the exhibits once and places them in the outline's chapters.
   const exhibits = buildExhibits(artifacts, { cutoff: ctx.cutoffAt.toISOString() });
   const placement = placeExhibits(outline.sections, exhibits);
   const placedIn = (id: string) => (placement[id] ?? []).flatMap((key) => exhibits.filter(isAvailable).filter((e) => e.key === key));
@@ -90,8 +76,6 @@ async function main() {
       promptFactory: (p) => exactJsonPrompt({ agentName: "export-writer", requiredKeys: call.contract.requiredKeys, packet: p, extraRules: call.extraRules }) });
     const written = (document?.sections ?? []).find((s: any) => s.id === section.id);
     if (isConclusion(section) && written) completed.push(written);
-    // The stored section to compare a replay with: the same id, else (for a conclusion of a newer outline) the stored
-    // report's conclusion in the same position.
     const storedConclusions = (document?.sections ?? []).filter(isConclusion);
     const position = outline.sections.filter(isConclusion).findIndex((s: any) => s.id === section.id);
     const stored = written ?? (isConclusion(section) && position >= 0 ? storedConclusions[position] ?? null : null);
@@ -108,12 +92,6 @@ async function main() {
   if (live.length) await sendLive(live, prepared, refs);
 }
 
-/**
- * Sends the named sections to the provider and checks each output the way the report runtime does, minus the full-report
- * assembly: each section's own contract (a conclusion's includes key_reasons), then the runtime's resolve-and-clean step.
- * Prints each section's key reasons and the reader-language findings (checkReportSubstance) of the replayed section next to
- * the stored one. --out <file> also writes the cleaned answers as JSON. Nothing is written to the database.
- */
 async function sendLive(ids: string[], prepared: Map<string, { section: any; params: any; contract: any; stored: any }>, refs: ReturnType<typeof citationRefs>) {
   const scope = `report-replay-${randomUUID()}`;
   const rows: Record<string, unknown>[] = [];

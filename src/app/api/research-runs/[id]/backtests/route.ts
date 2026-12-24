@@ -12,7 +12,6 @@ import { ZodError } from "zod";
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// `?summary=1` returns only the list fields (see BACKTEST_SUMMARY_FIELDS); the run page polls it.
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -23,7 +22,6 @@ export async function GET(
       throw new ApiError("Invalid research run id", 400, "VALIDATION_ERROR");
     }
 
-    // Verify the research run exists
     const [run] = await db
       .select({ id: research_runs.id })
       .from(research_runs)

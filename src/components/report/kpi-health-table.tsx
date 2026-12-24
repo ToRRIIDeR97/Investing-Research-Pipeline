@@ -6,7 +6,6 @@ import styles from './report-panels.module.css';
 import { C } from "@/components/ui/palette";
 type Row=Record<string,any>;
 type Shown=KpiStatus|'stale'|'single'|'none';
-/** A count without a noun ("16M") takes one from the KPI name: members, shares, products, accounts. */
 const nounFor=(value:string,name:string)=>!/^[−-]?[\d,.]+[MBK]?$/.test(value)?'':/member/i.test(name)?'members':/share|dilution/i.test(name)?'shares':/product/i.test(name)?'products':/account/i.test(name)?'accounts':'';
 const shownLabels:Record<Shown,string>={...statusLabels,stale:'Stale',single:'One reading',none:'No reading'};
 const shownTitles:Partial<Record<Shown,string>>={stale:'The latest reading is from an earlier quarter, so it says nothing about now.',single:'Only one reading has been captured, so there is no trend to judge.'};
@@ -23,10 +22,8 @@ export function KpiHealthTable({artifacts,compact=false,onRefresh,refreshing=fal
   const counts=model.groups.flatMap(g=>g.rows).reduce((c,r)=>{const k=shownOf(r);c[k]=(c[k]??0)+1;return c;},{} as Partial<Record<Shown,number>>);
   const order:Shown[]=['healthy','caution','danger','single','stale','none'];
   const all=model.groups.flatMap(g=>g.rows);
-  // A quarter with no reading for any KPI adds a column of dashes; leave it out.
   const keep=model.periods.map((_,j)=>all.some(r=>r.history[j]!=null));
   const periods=model.periods.filter((_,j)=>keep[j]);
-  // Two KPIs with the same series (the run sometimes defines one measure twice) show once.
   const groups=model.groups.map(g=>{const seen=new Map<string,{row:typeof g.rows[number];names:string[]}>();
     for(const r of g.rows){const key=JSON.stringify([r.history,r.latest,r.latestPeriod]);const hit=r.latest!=='–'?seen.get(key):undefined;if(hit)hit.names.push(r.name);else seen.set(r.latest!=='–'?key:`${key}${r.name}`,{row:r,names:[r.name]});}
     return {...g,rows:[...seen.values()].map(x=>({...x.row,also:x.names.slice(1)}))};});

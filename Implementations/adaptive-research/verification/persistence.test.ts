@@ -51,7 +51,6 @@ test("AC-5/8: restart reads immutable report revisions and rejects changed upstr
     await sql`UPDATE research_artifacts SET content_json = '{"changed": true}'::jsonb WHERE id = ${model.id}`;
     const current = await loadReportInputs(sql, runId, "2026-09-01");
     assert.throws(() => assertReportApproval(changed, { report_hash: changed.content_hash, input_hash: changed.input_hash }, current.input_hash), /stale/);
-    // Restore this isolated fixture for visual inspection when explicitly requested by the test command.
     await sql`UPDATE research_artifacts SET content_json = ${sql.json(model.content_json)} WHERE id = ${model.id}`;
     if (process.env.KEEP_ADAPTIVE_QA !== "1") {
       await saveReportArtifact(sql, ctx, "report_review", "review", { report_hash: changed.content_hash, review_verdict: "conditional_pass" });

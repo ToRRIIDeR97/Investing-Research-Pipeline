@@ -1,7 +1,3 @@
-/**
- * The watchlist: stocks starred on the Quant or Research pages (`watchlist_items`). Each item carries the newest
- * Quant snapshot's price, grade and sparkline when one exists, so the list renders without computing anything.
- */
 import type postgres from "postgres";
 import { TICKER_PATTERN } from "@/lib/quant/ticker";
 import { finderSnapshot, type FinderSnapshot } from "@/lib/quant/directory";
@@ -16,7 +12,6 @@ export type WatchlistItem = {
   snapshot: FinderSnapshot | null;
 };
 
-/** An upper-cased ticker the Quant page accepts, or null. */
 export function normalizeWatchTicker(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const t = raw.trim().toUpperCase();
@@ -43,7 +38,6 @@ export async function listWatchlist(sql: Sql): Promise<WatchlistItem[]> {
   }));
 }
 
-/** Adds a ticker (idempotent: a second add keeps the first date and fills a missing name or asset link). */
 export async function addToWatchlist(sql: Sql, input: { ticker: unknown; name?: unknown; asset_id?: unknown }): Promise<WatchlistItem | null> {
   const ticker = normalizeWatchTicker(input.ticker);
   if (!ticker) return null;
@@ -54,7 +48,6 @@ export async function addToWatchlist(sql: Sql, input: { ticker: unknown; name?: 
     if (!found) assetId = null;
   }
   if (!assetId) {
-    // A researched company that lists this ticker (or whose slug is it) links the item to its research.
     const [owned] = await sql`
       SELECT a.id FROM assets a
       WHERE a.status IS DISTINCT FROM 'reference' AND (upper(a.slug) = ${ticker} OR EXISTS (

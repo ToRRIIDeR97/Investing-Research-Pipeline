@@ -5,8 +5,6 @@ import { chooseArtifactVersions, type ArtifactMeta } from '../src/lib/research/r
 const usable = (status: string) => status === 'validated' || status === 'accepted';
 const meta = (artifact_type: string, id: string, artifact_version: number, status: string, created_at: string): ArtifactMeta => ({ artifact_type, id, artifact_version, status, created_at });
 
-// SoFi run 9cd97f72 in the preview database: the report was built on valuation v1 (18 Nov); a re-valuation stored
-// v2 (21 Nov) afterwards. The workbench showed v2 while the report showed v1.
 const sofi = [
   meta('valuation_scenario_set', 'vss-v1', 1, 'validated', '2026-11-18T11:36:00Z'),
   meta('valuation_scenario_set', 'vss-v2', 2, 'validated', '2026-11-21T16:49:00Z'),
@@ -20,7 +18,6 @@ test('a run with a report reads the valuation the report was built from and flag
   assert.equal(out.pinned.valuation_scenario_set, true);
   assert.deepEqual(out.newer.valuation_scenario_set, { artifact_type: 'valuation_scenario_set', id: 'vss-v2', artifact_version: 2, created_at: '2026-11-21T16:49:00.000Z' });
   assert.equal(out.newer.operating_scenario_set, undefined);
-  // Types the report did not record fall back to their latest usable version.
   assert.equal(out.chosen.financial_analytics, 'fa-v1');
   assert.equal(out.pinned.financial_analytics, false);
 });

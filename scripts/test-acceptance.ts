@@ -1,8 +1,3 @@
-// ============================================================
-// End-to-end acceptance test — SOFI full_initiation_report
-// through the current pipeline with mock provider.
-// ============================================================
-
 import postgres from "postgres";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
@@ -29,9 +24,6 @@ function loadEnvFile(fileName: string) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Force settings for deterministic acceptance
-// ---------------------------------------------------------------------------
 loadEnvFile(".env.local");
 loadEnvFile(".env");
 
@@ -47,23 +39,16 @@ const SOFI_QUESTION = [
   "and valuation under bear, base, and bull scenarios.",
 ].join(" ");
 
-// ---------------------------------------------------------------------------
-// Assertion helpers
-// ---------------------------------------------------------------------------
 let failures = 0;
 function pass(msg: string) { console.log(`  ✓ ${msg}`); }
 function fail(msg: string) { console.log(`  ✗ ${msg}`); failures++; }
 
-// ---------------------------------------------------------------------------
-// Main test
-// ---------------------------------------------------------------------------
 async function main() {
   const sql = postgres(process.env.DATABASE_URL!);
   const runId = crypto.randomUUID();
   console.log(`\n🔬 SOFI E2E acceptance test — run ${runId}\n`);
 
   try {
-    // ---- 1. Find SOFI asset ----
     const assetRows = await sql`
       SELECT a.id, a.canonical_name, a.slug, a.primary_profile_id, rp.version AS profile_version, l.symbol
       FROM assets a
@@ -76,7 +61,6 @@ async function main() {
     const asset = assetRows[0];
     if (!asset) throw new Error("SOFI asset not found — seed database first (npx tsx src/db/seed.ts)");
 
-    // ---- 2. Create run ----
     const cutoffAt = "2024-10-30T00:00:00Z";
     await sql`
       INSERT INTO research_runs (
@@ -96,11 +80,9 @@ async function main() {
       ) VALUES (${asset.id}, ${runId}, ${asset.primary_profile_id}, 'test', 'test-harness', '1.0', 'active')
     `;
 
-    // ---- 3. Create stages & run ----
     await createStagesForRun(runId);
     let result = await runSystemResearchPipeline(runId);
 
-    // Approve research_plan if needed
     const [planStage] = await sql`
       SELECT status FROM research_stages
       WHERE research_run_id = ${runId} AND stage_key = 'research_plan'
@@ -111,14 +93,12 @@ async function main() {
       result = await runSystemResearchPipeline(runId);
     }
 
-    // Approve human_review if needed
     const [hrStage] = await sql`
       SELECT status FROM research_stages
       WHERE research_run_id = ${runId} AND stage_key = 'human_review'
     `;
     if (result.status === "waiting_for_human" && hrStage?.status === "waiting_for_human") {
       console.log("  → Inserting review decision and approving human review gate...");
-      // Insert a review_decision (required by approveHumanReview)
       await sql`
         INSERT INTO review_decisions (research_run_id, asset_id, status, reviewed_by, reviewed_at)
         VALUES (${runId}, (SELECT asset_id FROM research_runs WHERE id = ${runId}), 'approved_for_tracking', 'test-harness', NOW())
@@ -127,7 +107,6 @@ async function main() {
       result = await runSystemResearchPipeline(runId);
     }
 
-    // ---- 4. Verify pipeline status ----
     console.log("\n📋 Stage verification:");
     const stages = await sql`
       SELECT stage_key, status, failure_reason, completed_at
@@ -148,14 +127,12 @@ async function main() {
       console.log(`  ${mark} ${s.stage_key.padEnd(28)} ${status.padEnd(12)} ${s.failure_reason ? `(${s.failure_reason})` : ""}`);
     }
 
-    // Check all required stages
     for (const key of applicableKeys) {
-      if (skippedKeys.has(key)) continue; // Stage filtered by run_type
+      if (skippedKeys.has(key)) continue;
       if (!completedStages.has(key)) fail(`Stage ${key} should be completed`);
       else pass(`Stage ${key} completed`);
     }
 
-    // Check export ran last (export should be the last completed stage)
     const completedKeys = (stages as any[]).filter((s: any) => s.status === "completed").map((s: any) => s.stage_key);
     if (completedKeys.length > 0) {
       const lastStage = completedKeys[completedKeys.length - 1];
@@ -164,7 +141,6 @@ async function main() {
       else fail(`Unexpected final stage: ${lastStage} (expected export or refresh_schedule)`);
     }
 
-    // ---- 5. Verify artifacts ----
     console.log("\n📦 Artifact verification:");
     const artifacts = await sql`
       SELECT artifact_type, status, scope_key, created_at
@@ -195,14 +171,12 @@ async function main() {
       else fail(`Artifact ${at} missing`);
     }
 
-    // Verify all artifacts are "validated" or "accepted"
     for (const a of artifacts as any[]) {
       if (a.status !== "validated" && a.status !== "accepted") {
         fail(`Artifact ${a.artifact_type} has unexpected status: ${a.status}`);
       }
     }
 
-    // Verify synthetic_report has export metadata
     const [synthetic] = await sql`
       SELECT content_json FROM research_artifacts
       WHERE research_run_id = ${runId} AND artifact_type = 'synthetic_report'
@@ -230,7 +204,6 @@ async function main() {
     if (Number(backtestCounts?.robust || 0) === 50) pass("All backtests contain IS/OOS, excess-return, and stability evidence");
     else fail(`Only ${backtestCounts?.robust || 0}/50 backtests contain robustness evidence`);
 
-    // ---- 6. Final run status ----
     const [run] = await sql`
       SELECT status, actual_cost_usd, failure_reason
       FROM research_runs
@@ -246,7 +219,6 @@ async function main() {
     await sql.end();
   }
 
-  // ---- Report ----
   console.log(`\n${"=".repeat(50)}`);
   if (failures === 0) {
     console.log("✅ ALL checks passed — SOFI E2E acceptance test PASSED");
@@ -254,9 +226,6 @@ async function main() {
     console.log(`❌ ${failures} check(s) FAILED`);
   }
   console.log("=".repeat(50) + "\n");
-
-  // Sanitize test data (optional — keep for debugging)
-  // await cleanup(sql, runId);
 
   process.exitCode = failures > 0 ? 1 : 0;
 }

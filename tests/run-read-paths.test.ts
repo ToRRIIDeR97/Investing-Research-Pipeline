@@ -1,4 +1,3 @@
-// Polled run read paths must not load the stored task packets or send artifact bodies more than once.
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -12,7 +11,6 @@ if (!process.env.DATABASE_URL && existsSync(".env.local")) {
   if (line) process.env.DATABASE_URL = line.slice("DATABASE_URL=".length).trim().replace(/^['"]|['"]$/g, "");
 }
 
-// The run route uses the app's shared clients; close them so the test process can exit.
 after(async () => {
   if (skip) return;
   const { db, sqlClient } = await import("../src/db");
@@ -142,7 +140,6 @@ test("a summary report leaves out large bodies and the report document's artifac
     const artifact = (type: string, content: unknown) => sql`INSERT INTO research_artifacts
       (research_run_id, asset_id, artifact_type, scope_key, status, content_json, validation_result_json, created_by)
       VALUES (${f.runId}, ${f.assetId}, ${type}, 'run', 'validated', ${sql.json(content as any)}, ${sql.json({ ok: true })}, 'test')`;
-    // Random hex barely compresses, so these bodies stay over the stored-size limit.
     const large = () => randomBytes(100_000).toString("hex");
     await artifact("financial_statement_set", { tables: [large()] });
     await artifact("investment_thesis", { thesis: large() });
@@ -194,7 +191,6 @@ test("the workbench and the memo read the valuation the report was built from, a
     assert.equal(report?.memo?.verdict.values.base, 8.8);
     assert.equal(report?.memo?.newerValuation?.version, 2);
 
-    // Without a report document the latest validated valuation is read and nothing is flagged.
     await sql`DELETE FROM research_artifacts WHERE research_run_id = ${f.runId} AND artifact_type = 'report_document'`;
     const unpinned = await loadWhatIfData(sql, f.runId);
     assert.equal(unpinned.valuation?.label, "later");

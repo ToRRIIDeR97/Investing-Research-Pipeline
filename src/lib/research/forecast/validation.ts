@@ -1,7 +1,3 @@
-/**
- * Validators for forecast, operating model, and scenario engine.
- */
-
 import {
   DriverTree,
   OperatingScenarioSet,
@@ -24,7 +20,6 @@ export function validateDriverTree(content: unknown): ValidationResult {
   const warnings: string[] = [];
   const data = parsed.data;
 
-  // C10-T1: Revenue CAGR entered without driver decomposition
   for (const driver of data.drivers) {
     const isRevenue = driver.driver_key.toLowerCase().includes("revenue");
     const noDecomposition = !driver.formula_decomposition ||
@@ -46,7 +41,6 @@ export function validateOperatingScenarioSet(content: unknown): ValidationResult
   const warnings: string[] = [];
   const data = parsed.data;
 
-  // C10-T3: Scenario probabilities total 0.95 or 1.05
   const totalProb = data.probability_bear + data.probability_base + data.probability_bull;
   if (Math.abs(totalProb - 1.0) > 1e-5) {
     errors.push(`Scenario probabilities must total exactly 1.0, but got ${totalProb}.`);
@@ -57,7 +51,6 @@ export function validateOperatingScenarioSet(content: unknown): ValidationResult
   const bull = data.scenarios.find((s) => s.scenario_type === "bull");
 
   if (bear && base && bull) {
-    // C10-T2: Bear case is base case minus 20% on all lines (blanket percentage changes)
     if (bear.revenue_cagr && base.revenue_cagr && bear.operating_margin && base.operating_margin) {
       const revRatio = bear.revenue_cagr / base.revenue_cagr;
       const marginRatio = bear.operating_margin / base.operating_margin;
@@ -66,7 +59,6 @@ export function validateOperatingScenarioSet(content: unknown): ValidationResult
       }
     }
 
-    // C10-T7: Bull case assumes stronger moat and lower maintenance spend without evidence
     const bullMoatStronger = bull.moat_state.toLowerCase().includes("stronger") || bull.moat_state.toLowerCase().includes("expanding");
     if (bullMoatStronger && bull.maintenance_spend !== undefined && base.maintenance_spend !== undefined) {
       if (bull.maintenance_spend < base.maintenance_spend) {
@@ -87,7 +79,6 @@ export function validateOperatingModel(content: unknown): ValidationResult {
   const warnings: string[] = [];
   const data = parsed.data;
 
-  // C10-T4: Segment revenue does not equal consolidated revenue. Only checkable when every segment has revenue.
   const missingRevenue = data.segments.filter((s) => s.forecast_revenue === null).map((s) => s.segment_name);
   if (missingRevenue.length) {
     warnings.push(`Segment revenue is not disclosed for ${missingRevenue.join(", ")}; revenue reconciliation skipped.`);
@@ -98,7 +89,6 @@ export function validateOperatingModel(content: unknown): ValidationResult {
     }
   }
 
-  // C10-T6: Growth requires credit capital but no balance-sheet effect exists
   if (data.credit_capital_required > 0 && !data.balance_sheet_effect_present) {
     errors.push("Operating model requires credit capital but models no corresponding balance-sheet effect.");
   }
@@ -115,7 +105,6 @@ export function validateTopDownBottomUpReconciliation(content: unknown): Validat
   const warnings: string[] = [];
   const data = parsed.data;
 
-  // C10-T5: Forecast exceeds TAM or customer budget
   if (data.tam_limit !== null && data.bottom_up_forecast_total > data.tam_limit) {
     errors.push(`Bottom-up forecast (${data.bottom_up_forecast_total}) exceeds the TAM limit (${data.tam_limit}).`);
   }

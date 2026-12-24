@@ -1,4 +1,3 @@
-// P2: AC-4..AC-9 companyfacts from the XBRL warehouse, with SEC fallback.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -53,11 +53,9 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
 
 const TICK={fontSize:11,fill:C.ink3};
 const SCENARIO_COLORS=[C.criticalMid,C.navy,C.positiveMid];
-// Amber marks pending or qualified status in the report, so charts leave it out.
 const REPORT_COLORS=SERIES_COLORS.filter(c=>c!==C.cautionMid);
 const compact=(v:number)=>Number(v).toLocaleString('en-US',{notation:'compact',maximumFractionDigits:1});
 const zeroDomain:[(v:number)=>number,(v:number)=>number]=[v=>Math.min(0,v),v=>Math.max(0,v)];
-/** Series, ratio, scenario and bridge charts. Every number comes from buildVisual; exact values sit in the table below. */
 function ChartFigure({visual,chart}:{visual:ChartVisual;chart:BuiltVisual}) {
   const colors=visual.kind==='scenarios'&&chart.display==='lines'?SCENARIO_COLORS:visual.kind==='ratio'?[C.ink2]:REPORT_COLORS;
   return <figure className={styles.figure}>
@@ -71,7 +69,6 @@ function ChartFigure({visual,chart}:{visual:ChartVisual;chart:BuiltVisual}) {
   </figure>;
 }
 
-/** The legend and chart of a built visual, without caption or data table. Also draws the code-built report exhibits. */
 export function ChartPlot({chart,title,colors=REPORT_COLORS}:{chart:BuiltVisual;title:string;colors?:string[]}) {
   const waterfall=chart.display==='waterfall',percent=chart.unit==='%';
   const data=chart.points.map(p=>({period:p.period,base:p.base,...Object.fromEntries(p.values.map((v,i)=>[`s${i}`,v==null?null:waterfall?Math.abs(v):v]))}));

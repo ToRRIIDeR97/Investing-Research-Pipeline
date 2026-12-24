@@ -5,17 +5,10 @@ import {X,ArrowUp} from 'lucide-react';
 import {safeUrl} from '@/lib/research/reporting/presentation.mjs';
 import styles from './research-chat.module.css';
 type Row=Record<string,any>;
-/** A report passage attached to the next question ("Ask about this" in the notebook panel). */
 export type ChatPassage={quote:string;section_id:string;section_title?:string};
-/** Window event the notebook panel sends to open the chat with a passage attached. */
 export const RESEARCH_CHAT_ASK='research-chat:ask';
-/** Window event the chat sends after it saves an answer, so the workbench can show new scenario proposals. */
 export const RESEARCH_CHAT_ANSWERED='research-chat:answered';
 export function askResearchChat(passage:ChatPassage){window.dispatchEvent(new CustomEvent<ChatPassage>(RESEARCH_CHAT_ASK,{detail:passage}));}
-/**
- * The research chat. `workbenchHref` turns a scenario proposal's reference ("<message>.<proposal>") into a link to
- * the Workbench tab, which applies that proposal from the stored conversation.
- */
 export function ResearchChat({runId,evidence,workbenchHref}:{runId:string;evidence:Row[];workbenchHref?:(proposal:string)=>string}){
  const dialog=useRef<HTMLDialogElement>(null);const field=useRef<HTMLTextAreaElement>(null);
  const [messages,setMessages]=useState<Row[]>([]),[input,setInput]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[enabled,setEnabled]=useState(true),[passage,setPassage]=useState<ChatPassage|null>(null);
@@ -26,7 +19,6 @@ export function ResearchChat({runId,evidence,workbenchHref}:{runId:string;eviden
    setPassage({quote:String(detail.quote).slice(0,300),section_id:String(detail.section_id),section_title:detail.section_title?String(detail.section_title):undefined});
    if(!dialog.current?.open)dialog.current?.showModal();void load();window.setTimeout(()=>field.current?.focus(),0);};
   window.addEventListener(RESEARCH_CHAT_ASK,onAsk);return ()=>window.removeEventListener(RESEARCH_CHAT_ASK,onAsk);
-  // load reads runId only; the listener is re-attached when the run changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[runId]);
  async function send(e:React.FormEvent){e.preventDefault();if(!input.trim()||busy)return;setBusy(true);setError('');try{const res=await fetch(`/api/research-runs/${runId}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:input,...(passage?{passage:{quote:passage.quote,section_id:passage.section_id}}:{})})});const data=await res.json();if(!res.ok)throw new Error(data.error||'Unable to answer.');setMessages(data.messages);setInput('');setPassage(null);window.dispatchEvent(new Event(RESEARCH_CHAT_ANSWERED));}catch(e){setError(e instanceof Error?e.message:'Unable to answer.');}finally{setBusy(false);}}

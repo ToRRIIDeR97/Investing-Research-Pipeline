@@ -1,4 +1,3 @@
-// Pure routing rules: system answers (AC-1, AC-2), stage roots (AC-5), reset planning (AC-6), next round (AC-8).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dependentStages } from "../../../src/lib/research/team-plan";
@@ -11,8 +10,6 @@ const fred = { sourceId: "source-fred-dgs10", csv: fredCsv("8f0c2a51-0000-4000-8
 const completed = STAGE_CONFIGS.map(s => ({ stage_key: s.key, status: "completed" }));
 const rerun = (request: Record<string, unknown>, artifact: string) => ({ ...request,
   response: { status: "answered", answer: "The owner's artifact must be recomputed from the corrected inputs.", evidence_ids: [], artifact_ids: [artifact], requires_rerun: true } });
-// pipeline-simplification: only code's rework requests (rework_stage, with code's requires_rerun answer) rerun a stage;
-// an owner's requires_rerun (rerun above) reruns nothing.
 const rework = (request: Record<string, unknown>, stage: string) => ({ ...request, rework_stage: stage,
   response: { status: "answered", answer: `Code sent ${stage} back for rework.`, evidence_ids: [], artifact_ids: [], resolved_by: "system:rework", requires_rerun: true } });
 const sorted = (values: string[]) => [...values].sort();
@@ -33,7 +30,6 @@ test("AC-1: the 1d427f3f price-history request is answered from the stored marke
 test("AC-1: without a market_price_history artifact the market request is not answered from market history", () => {
   const systemAnswer = exported(TEAM, "systemAnswer");
   assert.equal(systemAnswer(REQUEST_1_3, {}) ?? null, null);
-  // The same question names DGS10, so the FRED series answers it when that is the only fact on hand.
   assert.equal(systemAnswer(REQUEST_1_3, { fred })?.resolved_by, "system:fred");
 });
 
@@ -66,15 +62,12 @@ test("AC-5: data and source requests never reopen source_discovery; only code's 
   assert.deepEqual(requestStageRoots([{ ...REQUEST_1_4, needs_sources: true }]), [], "an unanswered request that needs sources");
   assert.deepEqual(requestStageRoots([rerun(REQUEST_1_3, "a0")]), [], "role data contributes no root");
   const answered = { ...REQUEST_1_2, response: { status: "answered", answer: "Verified.", evidence_ids: ["e1"], artifact_ids: [] } };
-  // pipeline-simplification: an owner's requires_rerun names no root (was ["asset_valuation"]); code's rework does.
   assert.deepEqual(requestStageRoots([answered, rerun(REQUEST_1_4, "a1"), rerun(REQUEST_1_3, "a0")]), []);
   assert.deepEqual(requestStageRoots([answered, rework(REQUEST_1_4, "asset_valuation"), rerun(REQUEST_1_3, "a0")]), ["asset_valuation"]);
 });
 
-// Counts follow architecture-9 P1: the backtests depend only on the plan, so analysis re-runs leave them alone.
 test("AC-6: the first valuation re-run (2 analysis stages) is planned as automatic", () => {
   const requestResetPlan = exported(TEAM, "requestResetPlan");
-  // pipeline-simplification: the rerun now comes from code's rework (was the owner's requires_rerun).
   const plan = requestResetPlan([rework(REQUEST_1_4, "asset_valuation")], completed, { autoResetUsed: false });
   assert.equal(plan.mode, "auto");
   assert.deepEqual(sorted(plan.stages), sorted(dependentStages(["asset_valuation"])));
@@ -83,13 +76,10 @@ test("AC-6: the first valuation re-run (2 analysis stages) is planned as automat
   assert.deepEqual(plan.request_ids, ["request-1-4"]);
 });
 
-// pipeline-simplification: nothing waits for approval. A reset over the limit, or after the automatic one, is "none" and
-// its rework requests are declined (was mode "approval" with the stages listed).
 test("AC-6: a financials re-run (9 analysis stages) or a second automatic reset reruns nothing and is declined", () => {
   const requestResetPlan = exported(TEAM, "requestResetPlan");
   const financials = requestResetPlan([rework(REQUEST_1_2, "historical_record")], completed, { autoResetUsed: false });
   assert.equal(financials.mode, "none");
-  // Genesis, business and moat read the financial_analytics digest, so they would re-run with the record: 9 stages.
   assert.match(financials.declined.reason, /9 analysis stages, over the automatic limit of 6/);
   assert.deepEqual(financials.declined.request_ids, ["request-1-2"]);
   const used = requestResetPlan([rework(REQUEST_1_4, "asset_valuation")], completed, { autoResetUsed: true });
@@ -107,8 +97,6 @@ test("AC-6: answers without requires_rerun reset nothing", () => {
   assert.deepEqual(plan.request_ids, []);
 });
 
-// pipeline-simplification: one round per run, so there is no next round to carry source_escalated into (was: round 2
-// inherited it, and a third round was refused).
 test("AC-8: after the run's one round no next round is created, so an escalation can't be used again", () => {
   const nextRequestBatch = exported(TEAM, "nextRequestBatch");
   const unavailable = { status: "unavailable", answer: "Not in the corpus.", evidence_ids: [], artifact_ids: [] };

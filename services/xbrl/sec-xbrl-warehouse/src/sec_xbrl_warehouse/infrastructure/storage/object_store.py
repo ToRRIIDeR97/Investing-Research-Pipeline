@@ -21,8 +21,6 @@ def _validate_max_bytes(max_bytes: int | None) -> None:
 
 
 class LocalObjectStore:
-    """Filesystem implementation with the same immutable-key contract as S3."""
-
     def __init__(self, root: Path, bucket: str = "sec-xbrl") -> None:
         self.root = root
         self.bucket = bucket
@@ -142,7 +140,6 @@ class LocalObjectStore:
         self._path(key).unlink(missing_ok=True)
 
     def list_objects(self, prefix: str = "") -> Iterator[tuple[str, int]]:
-        """Yield `(key, size_bytes)` for every object under `prefix`, in key order."""
         root = self.bucket_root
         if not root.is_dir():
             return
@@ -164,8 +161,6 @@ class LocalObjectStore:
 
 
 class S3ObjectStore:
-    """S3-compatible immutable object store adapter."""
-
     def __init__(self, settings: Settings) -> None:
         self.bucket = settings.object_store_bucket
         self.client = boto3.client(
@@ -333,7 +328,6 @@ class S3ObjectStore:
         self.client.delete_object(Bucket=self.bucket, Key=key)
 
     def list_objects(self, prefix: str = "") -> Iterator[tuple[str, int]]:
-        """Yield `(key, size_bytes)` for every object under `prefix`, in key order."""
         paginator = self.client.get_paginator("list_objects_v2")
         for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
             for item in page.get("Contents", []):
@@ -342,7 +336,6 @@ class S3ObjectStore:
     def _put_file_once(
         self, source: Path, key: str, metadata: dict[str, str], checksum: str
     ) -> None:
-        """Atomically create an immutable key, including files over PutObject's limit."""
         upload_id: str | None = None
         try:
             if source.stat().st_size <= 5 * 1024**3:

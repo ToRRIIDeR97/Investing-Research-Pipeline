@@ -1,4 +1,3 @@
-// Verification: the notice and the User-Agent never leak operator or environment details.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

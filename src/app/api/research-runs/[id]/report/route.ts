@@ -3,7 +3,6 @@ import { handleApiError, successResponse, ApiError } from "@/lib/api/errors";
 import { getResearchRunReport } from "@/lib/research/artifacts/read-model";
 import { sqlClient } from "@/db";
 
-// `?summary=1` returns the report without large artifact bodies; see getResearchRunReport.
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

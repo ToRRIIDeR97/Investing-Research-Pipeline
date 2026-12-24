@@ -13,21 +13,12 @@ import { FilingsPanel } from "./filings-panel";
 import { ChecklistPanel } from "./checklist-panel";
 
 type Row = Record<string, any>;
-/**
- * A passage the reader selected: in the report (its chapter and the paragraph or exhibit it sits in), or in a filing
- * opened in the panel's Filings tab (`filing` set; `sectionId` is then "filing-<n>").
- */
 export type Highlight = { text: string; sectionId: string; paragraphIndex: number | null; exhibitKey: string | null;
   filing: { documentId: string; documentTitle: string; sectionIndex: number; sectionTitle: string } | null };
 
 const MAX_QUOTE = 300;
-/** The report chapter in the address (#report-<id>), when the report is open. */
 const chapterInHash = () => { try { return decodeURIComponent(window.location.hash.slice(1)).replace(/^report-/, "") || null; } catch { return null; } };
 
-/**
- * Reads a selection inside the report's chapter body or a filing section: the report marks its chapter, paragraphs
- * and exhibits with data attributes, and the Filings tab marks the filing and section the same way.
- */
 function readHighlight(): Highlight | null {
   const selection = window.getSelection();
   const text = selection?.toString().replace(/\s+/g, " ").trim() ?? "";
@@ -50,13 +41,8 @@ function readHighlight(): Highlight | null {
     paragraphIndex: paragraph ? Number(paragraph.getAttribute("data-paragraph")) : null, exhibitKey: exhibit ? exhibit.getAttribute("data-exhibit-key") : null, filing: null };
 }
 
-/** Dispatch on window to open the notebook drawer (the asset page header's Notebook button). */
 export const NOTEBOOK_OPEN_EVENT = "pragma:notebook-open";
 
-/**
- * The notebook as a panel that slides in from the right on every view of a stock: jot a thought (saved to the
- * journal), or select a line in the report and keep a note on it (saved as an annotation on that chapter).
- */
 export function NotebookDrawer({ api, assetId, document, runId, artifacts, notebookHref, assetName }: {
   api: NotebookApi; assetId: string; document: ReportDocument | null; runId: string | null; artifacts: Row[]; notebookHref: string; assetName: string;
 }) {
@@ -92,11 +78,9 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
   const chapterNotes = current && placed ? placed.bySection(current.id) : [];
 
   function noteHighlight() { setPending(highlight); setSaved(null); setOpen(true); }
-  /** Opens the research chat with the passage attached (ResearchChat listens for the research-chat:ask event). */
   function askAbout(passage: Highlight) {
     askResearchChat({ quote: passage.text, section_id: passage.sectionId, section_title: sections.find((s) => s.id === passage.sectionId)?.title });
   }
-  // The chat takes a report passage; a filing passage is noted only.
   const canAsk = Boolean(runId && document);
   const askable = (h: Highlight | null): h is Highlight => Boolean(h && !h.filing && canAsk);
   function noteFilingPassage(h: Highlight) { setPending(h); setSaved(null); setTab("notes"); }
@@ -120,7 +104,6 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
   }
 
   return <>
-    {/* The page header's Notebook button opens the drawer (NOTEBOOK_OPEN_EVENT); the edge tab only appears to note a selection. */}
     {!open && highlight && <button type="button" className={styles.tab} onClick={noteHighlight} aria-expanded={false} aria-controls="notebook-drawer">
       <NotebookPen size={15} aria-hidden="true" />Note this
     </button>}

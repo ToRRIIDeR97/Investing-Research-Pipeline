@@ -20,7 +20,6 @@ const ROWS: (Case | "weighted")[] = ["bear", "base", "bull", "weighted"];
 const caseLabel = (c: string) => c === "weighted" ? "Probability-weighted" : c.charAt(0).toUpperCase() + c.slice(1);
 const fieldLabel: Record<string, string> = { discount_rate: "Discount rate %", terminal_growth: "Terminal growth %", ronic: "RONIC %", fade_years: "Fade years",
   revenue_growth: "Revenue growth %", operating_margin: "Operating margin %" };
-/** A valuation stored after the report's: the workbench says so and keeps to the report's valuation. */
 function NewerValuation({ source }: { source: Source }) {
   const newer = source.newer_valuation;
   if (!newer) return null;
@@ -38,17 +37,11 @@ async function readJson(res: Response) {
   return body;
 }
 
-/** Proposals the chat made for this run, newest first, each referenced as "<message index>.<proposal index>". */
 function chatProposals(messages: Record<string, any>[]): Proposal[] {
   return messages.flatMap((m, i) => Array.isArray(m?.scenario_proposals) ? m.scenario_proposals.map((p: Record<string, any>, j: number) =>
     ({ ref: `${i}.${j}`, name: String(p?.name ?? ""), rationale: String(p?.rationale ?? ""), change: (p?.change ?? {}) as WorkbenchChange })) : []).reverse();
 }
 
-/**
- * The valuation workbench: edit the valuation sets, each case's yearly growth and margin, and the case weights; the
- * server recomputes the stored valuation in code (no model call) and the results compare with the stored values.
- * Named scenarios are saved per run; the chat's scenario proposals apply with one click.
- */
 export function ValuationWorkbench({ runId, proposalRef }: { runId: string; proposalRef: string | null }) {
   const [workbench, setWorkbench] = useState<Workbench | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,12 +63,10 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
       setLoadError(null);
       setWorkbench(bench as Workbench);
       setProposals(chatProposals(Array.isArray(chat.messages) ? chat.messages : []));
-      // A (re)load resets the form, so a linked proposal is applied again on top of it.
       if (bench.available) { setDraft(draftFromInputs(bench.inputs)); setResult(bench.baseline); setAppliedRef(null); }
     } catch (error) { setLoadError(error instanceof Error ? error.message : "The workbench could not load."); }
   }, [runId]);
   useEffect(() => { void load(); }, [load]);
-  // A new chat answer may carry new proposals: the chat announces each answer it saves.
   useEffect(() => {
     const refresh = () => void fetch(`/api/research-runs/${runId}/chat`).then(readJson)
       .then((chat) => setProposals(chatProposals(Array.isArray(chat.messages) ? chat.messages : []))).catch(() => undefined);
@@ -86,10 +77,8 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
   const inputs = workbench?.available ? workbench.inputs : null;
   const pending = useMemo(() => inputs ? draftChange(inputs, draft) : null, [inputs, draft]);
   const unchanged = !pending || (pending.change !== null && isEmpty(pending.change));
-  // A draft that is not a number is reported as typed; a change the engine refuses, by the server's reason.
   const problem = pending?.error ?? (unchanged ? null : computeProblem);
 
-  // Recompute shortly after each edit; only the latest request's answer is shown.
   useEffect(() => {
     if (!pending || pending.change === null || isEmpty(pending.change)) return;
     const change = pending.change;
@@ -115,8 +104,6 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
     setStatus(from ? `Applied “${from.name}”.` : null);
   }
 
-  // A chat link ("Open in workbench") names one proposal; it is applied once, when the workbench and the
-  // conversation have loaded (state adjusted during render, as React recommends for a changed prop).
   const linked = inputs && proposalRef && appliedRef !== proposalRef ? proposals.find((p) => p.ref === proposalRef) : undefined;
   if (linked && proposalRef) {
     setAppliedRef(proposalRef);

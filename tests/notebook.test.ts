@@ -1,5 +1,3 @@
-// The investing notebook's pure parts: request contracts, pin and KPI readings from a run's artifacts, and where a
-// report annotation lands on the report it was written on and on a newer one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { annotationCreate, journalCreate, kpiCreate, pinCreate, pinUpdate, type NotebookAnnotation, type NotebookKpi, type NotebookPin } from "../src/lib/research/notebook/contracts";
@@ -95,16 +93,12 @@ test("a note stays put on its own report and follows its exhibit or chapter to a
     { id: "ops", coverage: ["business", "moat"], exhibits: ["cash_conversion"] },
     { id: "valuation", coverage: ["forecasts", "valuation", "downside"], exhibits: ["valuation_matrix"] },
   ] } as any;
-  // Written on this run, on a chapter that exists.
   assert.equal(placeAnnotation(note({ section_id: "ops", paragraph_index: 2 }), document, RUN).state, "attached");
   assert.equal(placeAnnotation(note({ section_id: "ops", paragraph_index: 2 }), document, RUN).paragraph_index, 2);
-  // From an older run: the exhibit leads, wherever the newer report shows it.
   const byExhibit = placeAnnotation(note({ research_run_id: OLD_RUN, section_id: "old_chapter", exhibit_key: "valuation_matrix" }), document, RUN);
   assert.deepEqual([byExhibit.state, byExhibit.section_id, byExhibit.exhibit_key], ["carried", "valuation", "valuation_matrix"]);
-  // Same chapter id; a paragraph anchor drops to the chapter.
   const byId = placeAnnotation(note({ research_run_id: OLD_RUN, section_id: "ops", paragraph_index: 3 }), document, RUN);
   assert.deepEqual([byId.state, byId.section_id, byId.paragraph_index], ["carried", "ops", null]);
-  // Coverage overlap, never the opening conclusion.
   const byCoverage = placeAnnotation(note({ research_run_id: OLD_RUN, section_id: "gone", section_coverage: ["business", "history"] }), document, RUN);
   assert.deepEqual([byCoverage.state, byCoverage.section_id], ["carried", "ops"]);
   const lost = placeAnnotation(note({ research_run_id: OLD_RUN, section_id: "gone", section_coverage: ["management"] }), document, RUN);

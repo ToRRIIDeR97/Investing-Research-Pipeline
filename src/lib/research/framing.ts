@@ -1,9 +1,3 @@
-/**
- * Research framing: framework Stage 1 ("Define the Asset") as one model call at the research-plan stage. It names the
- * central question, what the investor owns, the economic engines and how each is valued, the key questions with
- * falsifiers, named peers and priority documents, and proposes archetypes. Everything in it is an unverified
- * hypothesis until the human approves the plan; the approved framing then rides in every analysis packet.
- */
 import { z } from "zod/v4";
 import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import { businessArchetypes, archetypeOverlays } from "./archetypes/registry";
@@ -50,13 +44,10 @@ export const FRAMING_RULES = [
   "archetypes and overlays choose from the listed registry keys only, with operating_company_core as the base for operating companies. human_plan_feedback, when present, is the reviewer's instruction for this redraft: follow it and keep what it does not change.",
 ];
 
-/** Added to every analysis prompt whose packet carries the approved framing. */
 export const FRAMING_RULE = "research_framing is the human-approved framing of this investment: central question, engines, key questions with falsifiers, named peers and management axes. They are hypotheses to test, not findings. Answer the key_questions your stage can answer, keep the named engines separate, and say when evidence contradicts a framing hypothesis.";
 
-/** Task types that never get the framing: deterministic normalization and the framing call itself. */
 export const FRAMING_EXCLUDED_TASKS = new Set(["metric_normalization", "research_framing"]);
 
-/** The framing as packets carry it: the approved content without proposal metadata. */
 export function packetFraming(framing: ResearchFraming, researchQuestion: string) {
   const rest: Partial<ResearchFraming> = { ...framing };
   delete rest.archetypes;
@@ -66,20 +57,12 @@ export function packetFraming(framing: ResearchFraming, researchQuestion: string
 
 export interface AssetClassification { sector?: string | null; industry?: string | null; sic?: string | number | null; sicDescription?: string | null; assetKind?: string | null }
 
-/**
- * Archetypes from the asset's stored classification (sector, industry, SEC SIC): operating_company_core plus any specific
- * archetypes the KPI classification maps to. Financial profiles keep bank and lender. Only registry archetypes count.
- */
 export function classificationArchetypes(profileKey: string | null, classification: AssetClassification): string[] {
   if (profileKey === "financials") return ["bank", "lender"];
   const specific = kpiArchetypes([], classification).filter((key) => key !== "operating_company_core" && ARCHETYPE_KEYS.includes(key) && key !== "etf_fund");
   return ["operating_company_core", ...specific.slice(0, 3)];
 }
 
-/**
- * The framing's archetype proposals added to the current composition, keeping only a combination that composes
- * without a conflict. Returns null when nothing changes.
- */
 export function mergeFramingArchetypes(current: { archetypes: string[]; overlays: string[] }, framing: ResearchFraming, assetId: string) {
   const archetypes = [...new Set([...current.archetypes, ...framing.archetypes.map((a) => a.key)])];
   const overlays = [...new Set([...current.overlays, ...framing.overlays.map((o) => o.key)])];
@@ -88,7 +71,6 @@ export function mergeFramingArchetypes(current: { archetypes: string[]; overlays
   return errors.length ? null : { archetypes, overlays };
 }
 
-/** Reviewer edits at the gate: a complete framing, and archetypes and overlays that compose without errors. */
 export function checkGateEdits(edits: { framing?: unknown; archetypes?: unknown; overlays?: unknown }, assetId: string) {
   const framing = edits.framing === undefined ? undefined : ResearchFraming.parse(edits.framing);
   const list = (value: unknown, keys: string[], label: string) => {

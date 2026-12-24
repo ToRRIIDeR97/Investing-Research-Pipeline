@@ -1,9 +1,3 @@
-/**
- * Current levels for the monitoring dashboard, set by code. A KPI is matched by its metric_key (and segment),
- * never by its name: first against the financial_analytics pack, which also supplies the 20-quarter median and
- * percentile, then against the latest consolidated reported observation with the same key. Values are scaled
- * into the KPI's own unit; a KPI whose unit or sign convention does not fit keeps the model's level.
- */
 import { analyticsMetrics, type AnalyticsMetric, type FinancialAnalytics } from "../history/analytics";
 import { parseUnit } from "../reporting/dashboard-series";
 
@@ -27,7 +21,6 @@ const canonical = (key: string) => {
   return SYNONYMS[k] ?? k;
 };
 
-/** The pack metric a KPI names: an exact pack key, or its key with suffixes stripped, synonyms mapped and the segment found. */
 export function analyticsMetricFor(item: Row, metrics: Map<string, AnalyticsMetric>): AnalyticsMetric | null {
   const key = String(item.metric_key ?? "");
   if (metrics.has(key)) return metrics.get(key)!;
@@ -40,7 +33,6 @@ export function analyticsMetricFor(item: Row, metrics: Map<string, AnalyticsMetr
   return metrics.get(segment ? `segment.${segment}.${rest}` : rest) ?? null;
 }
 
-/** A value in the KPI's unit, or null when the units do not correspond. */
 function inUnit(value: number, kind: AnalyticsMetric["kind"] | "reported", from: string | null, unit: unknown, currency: string | null): number | null {
   const to = parseUnit(unit);
   if (!to) return null;
@@ -58,7 +50,6 @@ function inUnit(value: number, kind: AnalyticsMetric["kind"] | "reported", from:
 const sameSign = (current: unknown, value: number) => current === null || current === undefined || Number(current) === 0 || value === 0
   || Math.sign(Number(current)) === Math.sign(value);
 
-/** Fill monitoring items in place; returns the metric_keys that code set. */
 export function fillMonitoringLevels(items: Row[], inputs: { analytics: FinancialAnalytics | null; latestReported: Row[] }): string[] {
   const metrics = inputs.analytics ? analyticsMetrics(inputs.analytics) : new Map<string, AnalyticsMetric>();
   const reported = new Map(inputs.latestReported.filter((r) => !r.segment && !r.geography && Number.isFinite(Number(r.value_numeric)))

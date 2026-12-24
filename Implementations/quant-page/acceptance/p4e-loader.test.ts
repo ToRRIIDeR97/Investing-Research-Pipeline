@@ -1,12 +1,9 @@
-// Review round 4 (AC-1, AC-2, AC-9): loadQuantInputs end to end, with SEC and Yahoo stubbed and the database calls
-// replaced by an in-memory QuantIo, so the wiring from each upstream outcome to `transient` and the error codes is
-// exercised through the real loader, then through getQuantSnapshot's cache rule.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stubFetch } from "./support";
 
-delete process.env.XBRL_WAREHOUSE_URL; // companyfacts comes from the stubbed SEC endpoint
+delete process.env.XBRL_WAREHOUSE_URL;
 
 const DAY = 86_400_000;
 function storedBars(n: number, symbol: string) {
@@ -99,7 +96,6 @@ test("AC-9: SEC submissions down after the CIK resolved is 503 before any price 
 });
 
 test("AC-1: a non-filer is partial (Value unavailable) and an ETF listing is refused before any storage call", async () => {
-  // Since quant-intl-watchlist-settings P3 a non-filer's statements come from Yahoo Finance; here Yahoo has none.
   const foreign = await load({}, [[/company_tickers/, { 0: { cik_str: 1, ticker: "OTHER" } }], [/finance\/search/, { quotes: [] }], [/fundamentals-timeseries/, { timeseries: { result: [] } }]]);
   assert.equal(foreign.inputs.cik, null);
   assert.equal(foreign.inputs.fundamentals_reason, "Yahoo Finance has no annual statements for this listing.");

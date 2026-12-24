@@ -50,7 +50,6 @@ test("AC-8: the model-facing format still rejects an answer that leaves a regist
 
 test("AC-9: the exported report never prints placeholder returns", async () => {
   const { finalizeDecisionOutput } = await loadFinalize();
-  // Valuation complete but no market price, so no returns can be computed.
   const { output } = finalizeDecisionOutput(rawDecision(), { ...completeInputs(), terminalReturns: null, marketPrice: null });
   assert.equal(output.expected_return_matrix.status, "unavailable");
   const report = generateMarkdownReport({

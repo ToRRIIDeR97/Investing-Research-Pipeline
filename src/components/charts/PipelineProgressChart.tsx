@@ -56,7 +56,6 @@ const STAGE_LABELS: Record<string, string> = {
 export function PipelineProgressChart({ data }: PipelineProgressChartProps) {
   if (!data || data.length === 0) return <p className="py-8 text-sm text-[var(--ink-3)]">No pipeline data yet.</p>;
 
-  // Sort by stage_order and build chart data
   const sorted = [...data].sort((a, b) => a.stage_order - b.stage_order);
   const chartData = sorted.map((s) => ({
     name: STAGE_LABELS[s.stage_key] ?? s.stage_key.replace(/_/g, " "),
@@ -71,7 +70,6 @@ export function PipelineProgressChart({ data }: PipelineProgressChartProps) {
 
   return (
     <div className="flex flex-col" style={{ height: Math.max(220, data.length * 28 + 40) }}>
-      {/* Summary line */}
       <div className="flex items-center justify-between px-1 mb-2">
         <span className="text-xs text-[var(--ink-3)] font-medium">
           {completedCount}/{totalRelevant} stages complete

@@ -1,4 +1,3 @@
-// AC-8: the report view reads a chapter's exhibits from one shared helper; legacy documents keep their own exhibits.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chapterExhibits } from "../../../src/lib/research/reporting/exhibits";

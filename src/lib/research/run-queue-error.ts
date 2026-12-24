@@ -1,4 +1,3 @@
-/** The research run queue's error, with an HTTP status and code for the API error handler. Dependency-free. */
 export class ResearchRunQueueError extends Error {
   constructor(
     message: string,

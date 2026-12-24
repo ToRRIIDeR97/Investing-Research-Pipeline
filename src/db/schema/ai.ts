@@ -12,10 +12,6 @@ import {
 import { relations } from "drizzle-orm";
 import { research_runs, research_stages, research_tasks } from "./workflow";
 
-// ============================================================
-// agent_output_staging — §27.13
-// Quarantine zone for AI outputs before acceptance.
-// ============================================================
 export const agent_output_staging = pgTable("agent_output_staging", {
   id: uuid("id").primaryKey().defaultRandom(),
   research_run_id: uuid("research_run_id").notNull().references(() => research_runs.id),
@@ -40,10 +36,6 @@ export const agent_output_staging = pgTable("agent_output_staging", {
   index("agent_output_staging_task_id_idx").on(table.task_id),
 ]);
 
-// ============================================================
-// model_call_logs — §27.13
-// Every model call is logged for cost tracking and audit.
-// ============================================================
 export const model_call_logs = pgTable(
   "model_call_logs",
   {
@@ -75,10 +67,6 @@ export const model_call_logs = pgTable(
   ]
 );
 
-// ============================================================
-// model_budget_limits — §27.13 / §3509
-// Declarative model spend caps by run, stage, task, user, project, or tier.
-// ============================================================
 export const model_budget_limits = pgTable(
   "model_budget_limits",
   {
@@ -101,10 +89,6 @@ export const model_budget_limits = pgTable(
   ]
 );
 
-// ============================================================
-// model_budget_ledger — §27.13 / §3525
-// Spend ledger used for budget enforcement and audit.
-// ============================================================
 export const model_budget_ledger = pgTable(
   "model_budget_ledger",
   {
@@ -126,10 +110,6 @@ export const model_budget_ledger = pgTable(
   ]
 );
 
-// ============================================================
-// agent_traces — §27.13
-// Tool calls made by agents.
-// ============================================================
 export const agent_traces = pgTable("agent_traces", {
   id: uuid("id").primaryKey().defaultRandom(),
   research_run_id: uuid("research_run_id").references(() => research_runs.id),
@@ -145,17 +125,11 @@ export const agent_traces = pgTable("agent_traces", {
   index("agent_traces_task_id_idx").on(table.task_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const agentOutputStagingRelations = relations(agent_output_staging, ({ one }) => ({
-  // These relations are to workflow tables; defined in workflow schema
 }));
 
 export const modelCallLogsRelations = relations(model_call_logs, ({ one }) => ({
-  // Relations to workflow tables
 }));
 
 export const agentTracesRelations = relations(agent_traces, ({ one }) => ({
-  // Relations to workflow tables
 }));

@@ -1,7 +1,4 @@
 "use client";
-// The final human gate, on the memo. Reject, watchlist and "needs more work" are recorded here through the same
-// review endpoint as the Reviews page. Approval opens the full review form, where the reviewer reads and acknowledges
-// open review findings and rates the report: the gate stays explicit and unchanged.
 import { useState } from "react";
 import Link from "next/link";
 import styles from "./memo.module.css";

@@ -4,7 +4,6 @@ import { createNotebookItem, notebookKind, readNotebookBody, requireAsset } from
 
 type Params = { params: Promise<{ id: string; kind: string }> };
 
-/** Adds a pin, KPI, annotation or journal entry (kind: pins | kpis | annotations | journal). */
 export async function POST(request: NextRequest, { params }: Params) {
   try {
     const { id, kind } = await params;

@@ -2,12 +2,6 @@ import { z } from "zod/v4";
 
 type JsonSchema = Record<string, unknown>;
 
-/**
- * JSON Schema for a model output contract. It goes to providers as the structured-output format and into repair
- * prompts, so its shape is part of the model request. Zod 4.6 writes discriminated unions as `oneOf` and nullable
- * primitives as `type: [t, "null"]`; both are rewritten to `anyOf`, the form Anthropic structured outputs list as
- * supported and the one the unions limit in `anthropic-schema.ts` counts.
- */
 export function contractJsonSchema(schema: z.ZodType, options: Parameters<typeof z.toJSONSchema>[1]): JsonSchema {
   return normalize(z.toJSONSchema(schema, options)) as JsonSchema;
 }

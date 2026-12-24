@@ -11,7 +11,6 @@ import { getAgentConfig } from "@/lib/agent-harness/registry";
 import { discoverRoleSources } from "@/lib/research/sources/role-discovery";
 import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
-// Re-exported for existing callers; the lookup lives in its own module so code-only callers (Quant) skip this file's imports.
 export { resolveSecCik };
 import { isResultsRelease } from "@/lib/research/history/press-release";
 import { dominantCurrency, reportingTaxonomy } from "@/lib/research/history/sec-companyfacts";
@@ -51,8 +50,6 @@ interface SourcePayload {
   chunkTitle: string;
 }
 
-// No document text: source discovery keeps these for its whole stage, and a slice of a filing body would keep the
-// full body alive. Readers fetch passages or chunks by id.
 export interface StoredSource {
   sourceId: string;
   parseId: string;
@@ -67,7 +64,6 @@ export interface StoredSourceCorpus {
   sources: StoredSource[];
   deterministicMetrics: Record<string, unknown>;
   priceHistory: PriceHistorySync;
-  /** The S&P 500 bars behind the regression beta; null in test mode, which fetches no benchmark. */
   benchmarkPriceHistory: PriceHistorySync | null;
 }
 
@@ -156,7 +152,6 @@ export function mergeGroupOutputs(groups: Array<Record<string, any> | string>): 
   return merged;
 }
 
-/** One source-reader packet chunk: a retrieved passage with its provenance and the need that selected it. */
 function packetChunk(passage: RetrievedPassage, sourceType: string, need: string) {
   return {
     source_id: passage.source_id, document_parse_id: passage.parse_id, document_chunk_id: passage.passage_id,
@@ -167,13 +162,6 @@ function packetChunk(passage: RetrievedPassage, sourceType: string, need: string
   };
 }
 
-/**
- * The source-reader corpus: each source role present asks the research memory for its own
- * need, so long documents contribute the sections that answer it, not their opening pages.
- * A role whose need matches nothing contributes its documents' first passages instead,
- * except founder history, which reports the gap rather than reading a cover page.
- * The passage budget grows with the number of documents; `kpis` adds a headline-KPI need over filings and earnings material.
- */
 export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: StoredSource[], options: { kpis?: string[] } = {}) {
   const sourceIds = [...new Set(sources.filter((source) => !source.sourceId.startsWith("candidate-")).map((source) => source.sourceId))];
   if (!sourceIds.length) return [];
@@ -184,8 +172,6 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
     rolePassages: await rolePassageCounts(sql, ctx.runId, documents) });
   const roleless = documents.filter((doc) => !doc.role).map((doc) => doc.id);
   if (roleless.length) needs.push({ key: "general", query: `${ctx.assetName} business revenue growth risk strategy`, sourceIds: roleless, maxPassages: 4 });
-  // With embeddings configured, every passage the packet can draw on gets a vector first. Only run documents
-  // are retrieved from, so the companyfacts context (left out of them) is not indexed into XBRL fragments here.
   const embeddings = getEmbeddingProvider();
   if (embeddings) for (const sourceId of sourceIds) {
     if (typeOf.has(sourceId)) await ensureDocumentIndexed(sql, { sourceId, runId: ctx.runId, embeddings });
@@ -549,7 +535,6 @@ function deterministicMetricOutput(ctx: RunContext, secContext: Record<string, u
   };
 }
 
-/** Record a gap as open, reopening it when an earlier pass resolved or superseded it. */
 export async function openSourceGap(sql: Sql, gap: { assetId: string; runId: string; gapKey: string; description: string; severity: string; owner: string }) {
   const reopened = await sql`UPDATE source_gaps SET description = ${gap.description}, severity = ${gap.severity}, status = 'open',
       resolved_at = NULL, resolution_note = NULL
@@ -601,16 +586,13 @@ type SecFiling = {
   filingFamily?: string;
 };
 
-/** Quarters of history the historical record covers; the 10-Qs selected cover this window. */
 const HISTORY_QUARTERS = 20;
 const OWNERSHIP_FORM = /^(SC 13[DG]|SCHEDULE 13[DG])(\/A)?$/;
 
-/** The 10-Qs whose period ends inside the HISTORY_QUARTERS window ending at the newest 10-K or 10-Q period (filing dates when no period is given). */
 function windowQuarterlyReports(periodic: SecFiling[], quarterly: SecFiling[]) {
   const end = (filing: SecFiling) => String(filing.reportDate || filing.filingDate || "").slice(0, 10);
   const newest = periodic.map(end).filter(Boolean).sort().at(-1);
   if (!newest) return quarterly.slice(0, HISTORY_QUARTERS);
-  // A 52/53-week fiscal quarter can end a few days off the calendar date, so the boundary moves forward 15 days.
   const start = new Date(`${newest}T00:00:00Z`);
   start.setUTCMonth(start.getUTCMonth() - HISTORY_QUARTERS * 3);
   start.setUTCDate(start.getUTCDate() + 15);
@@ -643,8 +625,6 @@ export function selectResearchFilings(filings: SecFiling[], earliestDate: string
       .filter((filing) => filing.form === "8-K" && /(^|,)2\.02(,|$)/.test(String(filing.items || "")))
       .slice(0, MAX_EARNINGS_RELEASES)
       .map((filing) => ({ ...filing, filingFamily, semanticRole: "earnings_release" }));
-    // Governance: the newest proxy statement and up to three beneficial-ownership schedules (SC 13D/G, renamed
-    // SCHEDULE 13D/G in December 2024). Foreign issuers report the same in 20-F Items 6-7.
     const governance = [
       ...eligible.filter((filing) => filing.form === "DEF 14A").slice(0, 1),
       ...eligible.filter((filing) => OWNERSHIP_FORM.test(filing.form)).slice(0, 3),
@@ -652,18 +632,13 @@ export function selectResearchFilings(filings: SecFiling[], earliestDate: string
     return [...annual, ...quarterly, ...earningsUpdates, ...governance];
   }
 
-  // A 6-K's description and reportDate say nothing about its content (JD files every 6-K as "FORM 6-K" dated on
-  // filing), so every 6-K in the window is a candidate; fetchSecFilingPayloads keeps only results releases, judged
-  // from the cover's exhibit index and the Ex-99.1 title.
   const selectedSixKs = eligible.filter((filing) => filing.form === "6-K").slice(0, MAX_FOREIGN_UPDATES)
     .map((filing) => ({ ...filing, filingFamily, semanticRole: "foreign_issuer_update" }));
   return [...annual, ...selectedSixKs];
 }
 
-/** 6-Ks examined per run: a frequent filer files several a month, and results come once a quarter. */
 export const MAX_FOREIGN_UPDATES = 90;
 
-/** A 6-K cover whose exhibit index names a results release ("99.1 Press Release—... Announces First Quarter ... Results"). */
 export function isResultsCover(html: string): boolean {
   const text = html.slice(0, 200_000).replace(/<[^<>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ");
   return /exhibit\s+(?:index|no\.?)[\s\S]{0,600}?(?:announces?|reports?)[^.]{0,120}(?:quarter|interim|annual|full[- ]year|fiscal)[^.]{0,60}results/i.test(text)
@@ -671,11 +646,9 @@ export function isResultsCover(html: string): boolean {
 }
 
 const SEC_USER_AGENT = "ResearchOS/0.1 research-pipeline-test@example.com";
-/** Every results release (8-K item 2.02) in the 20-quarter window, plus one: releases carry the KPI and segment tables. Stored once, reused by later runs. */
 export const MAX_EARNINGS_RELEASES = 21;
 
 const IR_HOST = /\b((?:investors?|ir)\.[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b/gi;
-/** Issuer investor-relations hosts named in an earnings exhibit (for example investor.atmeta.com), most mentioned first. */
 export function irHostsFromText(text: string): string[] {
   const counts = new Map<string, number>();
   for (const match of text.matchAll(IR_HOST)) {
@@ -686,10 +659,6 @@ export function irHostsFromText(text: string): string[] {
   return [...counts].sort((a, b) => b[1] - a[1]).map(([host]) => host).slice(0, 2);
 }
 
-/**
- * IR seeds from the newest stored earnings exhibit of this asset (SEC submissions often carry no website). The first
- * run of an asset has none stored yet; later runs seed discovery with the issuer's own IR site ahead of aggregators.
- */
 async function storedIrSeedUrls(sql: Sql, assetId: string): Promise<string[]> {
   const rows = await sql`SELECT string_agg(dc.text, ' ' ORDER BY dc.chunk_index) AS text FROM document_chunks dc
     WHERE dc.source_document_id = (SELECT sd.id FROM source_documents sd WHERE sd.asset_id = ${assetId} AND sd.source_type = 'sec_filing_8-k'
@@ -698,7 +667,6 @@ async function storedIrSeedUrls(sql: Sql, assetId: string): Promise<string[]> {
 }
 const SUBMISSIONS_PAGE_NAME = /^CIK\d{10}-submissions-\d{3}\.json$/;
 
-/** Turn one columnar submissions block (`filings.recent` or an older page) into rows. */
 function submissionRows(block: Record<string, any> | undefined): SecFiling[] {
   return (block?.form || []).map((form: string, index: number) => ({
     form,
@@ -711,12 +679,6 @@ function submissionRows(block: Record<string, any> | undefined): SecFiling[] {
   }));
 }
 
-/**
- * `filings.recent` holds only the latest ~1,000 filings, which for issuers with heavy Form 4
- * traffic can be under two years. Older filings sit in pages listed in `filings.files`. Fetch the
- * pages that overlap the research window, newest first and one at a time, until the rows reach
- * back to `earliestDate`. Rows are returned newest first without duplicate accessions.
- */
 export async function loadSubmissionFilings(
   submissions: Record<string, any>, earliestDate: string, cutoffDate: string, fetchImpl: typeof fetch = fetch,
 ): Promise<SecFiling[]> {
@@ -832,9 +794,7 @@ async function fetchSecContext(ctx: RunContext) {
   if (!submissionsRes.ok) throw new Error(`SEC submissions failed: ${submissionsRes.status}`);
   const submissions = await submissionsRes.json();
   const cutoffDate = ctx.marketDataCutoffAt?.slice(0, 10) || new Date().toISOString().slice(0, 10);
-  // The XBRL warehouse (XBRL_WAREHOUSE_URL) supplies companyfacts when it holds the newest periodic filing; else SEC.
   const { companyFacts, origin: companyFactsOrigin } = await loadCompanyFacts({ cik, submissions, cutoffDate, userAgent: SEC_USER_AGENT });
-  // Five years and a half: the oldest 10-Q of the 20-quarter window can be filed up to a quarter before cutoff - 5 years.
   const earliestDate = new Date(cutoffDate);
   earliestDate.setMonth(earliestDate.getMonth() - 66);
   const earliestDateText = Number.isNaN(earliestDate.getTime())
@@ -863,7 +823,6 @@ async function fetchSecContext(ctx: RunContext) {
     entityName: companyFacts.entityName || submissions.name || null,
     website: submissions.website || null,
     investorWebsite: submissions.investorWebsite || null,
-    // Foreign issuers report in their own currency (CNY for JD); the valuation converts with an FX series.
     reportingCurrency: dominantCurrency(companyFacts),
     reportingTaxonomy: reportingTaxonomy(companyFacts),
     sic: submissions.sic || null,
@@ -909,7 +868,6 @@ function filingSourcePayload(ctx: RunContext, cik: string, filing: Record<string
       filingFamily: filing.filingFamily,
       semanticRole: filing.semanticRole,
       attachmentType: filing.attachmentType,
-      // Proxy statements and ownership schedules are read as governance sources, not as financial filings.
       ...(semanticRole === "proxy_and_governance" ? { source_role: "proxy_and_governance" } : {}),
     },
     chunkTitle: `${form} filing ${reportDate || filingDate}`,
@@ -918,18 +876,12 @@ function filingSourcePayload(ctx: RunContext, cik: string, filing: Record<string
 
 const MACRO_RECENT_ROWS = 260;
 
-/** FRED returns the whole series from 1962. Keep the latest year of observations up to the cutoff. */
 export function recentFredObservations(csv: string, cutoffDate: string, rows = MACRO_RECENT_ROWS): string {
   const [header, ...lines] = csv.trim().split(/\r?\n/);
   const kept = lines.filter((line) => line.slice(0, 10) <= cutoffDate).slice(-rows);
   return [header, ...kept].join("\n");
 }
 
-/**
- * The FRED FX series that converts a non-USD reporting currency to the USD listing price (DEXCHUS for CNY). The
- * valuation reads its latest value on or before the cutoff from this document (`series_id`); without it a
- * foreign-currency valuation is withheld. Mock runs fetch nothing.
- */
 export async function fxSourcePayload(ctx: RunContext, reportingCurrency: string, fetchImpl: typeof fetchCapped = fetchCapped): Promise<SourcePayload | null> {
   const series = reportingCurrency && reportingCurrency !== "USD" ? fxSeriesFor(reportingCurrency, "USD") : null;
   if (!series || process.env.RESEARCH_ACCEPTANCE_PROVIDER === "mock" || process.env.RESEARCH_TEST_MODE === "1") return null;
@@ -965,7 +917,6 @@ async function macroSourcePayload(ctx: RunContext): Promise<SourcePayload | null
     const retrievedAt = new Date().toISOString();
     return {
       sourceType: "macro_context",
-      // Asset-neutral: identical FRED content is one document shared by every asset's runs.
       title: "US 10-year Treasury yield (FRED DGS10)",
       publisher: "Federal Reserve Bank of St. Louis (FRED)",
       url,
@@ -981,12 +932,6 @@ async function macroSourcePayload(ctx: RunContext): Promise<SourcePayload | null
   }
 }
 
-/**
- * EDGAR Archives documents (accession path and file name) never change, so a filing an earlier run stored is read
- * back instead of downloaded. SEC appends a randomised bot-manager script to each response, so a new download
- * hashes differently and was stored as another full copy on every run. Only rows this fetcher wrote are reused:
- * uploads can set source_type, url and MIME type but not metadata_json, so they never stand in for a download.
- */
 export async function storedSecFiling(sql: Sql, url: string): Promise<string | null> {
   const rows = await sql`SELECT storage_path, file_hash FROM source_documents
     WHERE url = ${url} AND source_type LIKE 'sec\\_filing\\_%' AND mime_type = 'text/html'
@@ -995,7 +940,6 @@ export async function storedSecFiling(sql: Sql, url: string): Promise<string | n
   for (const row of rows) {
     try {
       const bytes = await readStoredFile(join(process.cwd(), String(row.storage_path)));
-      // A missing or truncated file falls through to the next copy, then to a download.
       if (createHash("sha256").update(bytes).digest("hex") === row.file_hash) return bytes.toString("utf8");
     } catch {
       // As above.
@@ -1093,13 +1037,6 @@ export async function fetchSecFilingPayloads(sql: Sql, ctx: RunContext, secConte
   return payloads;
 }
 
-/**
- * A source-plan search result is not evidence.  For MELI, collect a small,
- * primary regional-demand dataset instead: internet adoption is an observable
- * input to e-commerce and fintech addressable-market assumptions.  This is
- * deliberately separate from company filings so an analyst can distinguish
- * company-reported KPIs from the external context that frames them.
- */
 async function industrySourcePayload(ctx: RunContext): Promise<SourcePayload | null> {
   const isMeli = ctx.symbol.toUpperCase() === "MELI" || /mercado\s+libre/i.test(ctx.assetName);
   if (ctx.profileKey === "financials") {
@@ -1361,7 +1298,6 @@ async function fetchSecEarningsAttachments(cik: string, accessionNumber: string,
   }
 }
 
-/** A stored EDGAR document, or a fresh capped download; null when it can't be read. Mock runs fetch nothing. */
 async function secDocument(sql: Sql, url: string): Promise<string | null> {
   const stored = await storedSecFiling(sql, url);
   if (stored !== null) return stored;
@@ -1372,11 +1308,6 @@ async function secDocument(sql: Sql, url: string): Promise<string | null> {
   } catch { return null; }
 }
 
-/**
- * A foreign issuer's 6-K becomes sources only when it is a results release: the cover's exhibit index must name
- * one, and each Ex-99 exhibit is kept only if its own opening announces results. Other 6-Ks (notices, buyback
- * reports, interim-report duplicates) are not stored. Releases stored by an earlier run are read back.
- */
 async function foreignResultsPayloads(sql: Sql, ctx: RunContext, cik: string, filing: Record<string, unknown>): Promise<SourcePayload[]> {
   const accession = textValue(filing.accessionNumber), primary = textValue(filing.primaryDocument);
   const cover = await secDocument(sql, secArchiveUrl(cik, accession, primary));
@@ -1594,8 +1525,6 @@ async function fetchExorIssuerContext(ctx: RunContext) {
   };
 }
 
-// resolveSecCik lives in ./sec-cik (imported and re-exported at the top of this file).
-
 async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayload): Promise<StoredSource> {
   const content = payload.content;
   const hash = createHash("sha256").update(content).digest("hex");
@@ -1603,7 +1532,6 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
   await mkdir(storageDir, { recursive: true });
   const extension = payload.mimeType.includes("html") ? "html" : payload.mimeType.includes("csv") ? "csv" : "json";
   const storagePath = `storage/sources/${hash}.${extension}`;
-  // The file is named by its content hash, so an existing file already holds these bytes.
   await writeFile(join(process.cwd(), storagePath), content, { encoding: "utf8", flag: "wx" }).catch((error) => {
     if (error?.code !== "EEXIST") throw error;
   });
@@ -1676,8 +1604,6 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
     }
   }
 
-  // Passages for retrieval sit next to the raw chunks, which valuation reads verbatim. The companyfacts
-  // context is read only from its raw payload, so it gets no passages.
   if (payload.sourceType !== "primary_source_context") try {
     await indexDocumentContent(sql, { sourceId, content, mimeType: payload.mimeType, title: payload.title });
   } catch (error) {
@@ -1695,7 +1621,6 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
   };
 }
 
-/** Store follow-up documents without re-collecting the run's base corpus. */
 export async function storeDiscoveredSources(sql: Sql, ctx: RunContext, discovered: SourcePayload[]): Promise<StoredSource[]> {
   const stored: StoredSource[] = [];
   for (const payload of discovered) stored.push(await storeSourcePayload(sql, ctx, payload));
@@ -1759,7 +1684,6 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
     content: JSON.stringify(secContext, null, 2),
     mimeType: "application/json",
     qualityScore: "0.95",
-    // The SIC code selects the run's headline KPIs (`kpiArchetypes`).
     metadata: { system_generated: true, source: publisher, ...(context.sic ? { sic: String(context.sic), sic_description: nullableText(context.sicDescription) } : {}) },
     chunkTitle: "SEC API context",
   };
@@ -1778,8 +1702,6 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
     metadata: objectValue(source.metadata),
     chunkTitle: textValue(source.chunkTitle, "Profile source"),
   }));
-  // Search/source-plan candidates are useful agent context, but are not source documents
-  // and must never satisfy source-depth quality gates.
   const externalCandidates = externalSourcePayloads(ctx);
   const payloads = [
     basePayload,
@@ -1837,7 +1759,6 @@ export async function persistEvidence(
   ctx: RunContext,
   sources: StoredSource[],
   output: Record<string, unknown>,
-  /** Raised by evidence extraction to its target, so a large corpus is not cut at the default. */
   minCap = 0,
 ) {
   const evidenceCap = Math.max(25, minCap, Number(process.env.RESEARCH_PIPELINE_EVIDENCE_CAP || 40));
@@ -1908,7 +1829,6 @@ export async function persistEvidence(
     `;
       persisted += 1;
     }
-    // Contradictions name claims by text; only pairs from this output that are stored become edges.
     await recordContradictions(tx, {
       runId: ctx.runId,
       claimTexts: claims.map((claim) => textValue(claim.claim_text || claim.text || claim.claim, "")).filter(Boolean),
@@ -1920,17 +1840,9 @@ export async function persistEvidence(
   });
 }
 
-/** Longest supporting quote an evidence packet carries per claim. */
 export const EVIDENCE_QUOTE_CHARS = 280;
 const RECENCY_WINDOW_MS = 5 * 365 * 86_400_000;
 
-/**
- * Orders claims for an analysis packet. Each claim scores its confidence plus up to 0.2 for recency (its period, or
- * its source's date, against the newest such date in the set, over five years). Claims are then taken round-robin
- * across claim types, best first, so one topic cannot fill the packet; source-inventory claims come last.
- * `evidence_date` is read for ranking only. The reference date is capped at `asOf` (the run's cutoff), so a far-future
- * period end can't push every other claim down. Ties break on id, so the same claims give the same order.
- */
 export function rankEvidencePacket<T extends Record<string, any>>(rows: T[], limit: number, asOf: number | null = null): T[] {
   const time = (row: T) => {
     const value = row.evidence_date instanceof Date ? row.evidence_date.getTime() : Date.parse(String(row.evidence_date ?? ""));
@@ -1961,14 +1873,12 @@ export function rankEvidencePacket<T extends Record<string, any>>(rows: T[], lim
   return [...ranked, ...inventory].slice(0, limit);
 }
 
-/** The supporting quote, bounded; none when the stored quote only repeats the claim. */
 export function evidenceQuote(quote: unknown, claimText: unknown): string | null {
   const text = String(quote ?? "").replace(/\s+/g, " ").trim();
   if (!text || text === String(claimText ?? "").replace(/\s+/g, " ").trim()) return null;
   return text.length > EVIDENCE_QUOTE_CHARS ? `${text.slice(0, EVIDENCE_QUOTE_CHARS - 1)}…` : text;
 }
 
-/** Accepted claims for analysis stages, ranked by `rankEvidencePacket`, each with its best-supported location and quote. */
 export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
   const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 120));
   const rows = await sql`
@@ -2041,10 +1951,6 @@ export function deterministicEvidenceFallback(
   };
 }
 
-/**
- * Statements about the supplied excerpt itself ("The supplied passage does not name the founder")
- * describe what the reader saw, not the company; they belong in source gaps, never in evidence.
- */
 export const SOURCE_META_CLAIM = /\b(?:supplied|provided)\s+(?:source\s+)?(?:chunk|passage|excerpt|corpus|document|text)s?\b|\b(?:the|this)\s+(?:source\s+)?(?:chunk|excerpt)s?\b/i;
 
 function usableEvidenceClaims(output: Record<string, unknown>) {
@@ -2087,8 +1993,6 @@ export async function persistMetrics(sql: Sql, ctx: RunContext, sourceId: string
       const periodEndValue = obs.period_end || obs.as_of_date || claim?.period_end || claim?.as_of_date;
       const availableValue = sourceRows[0]?.published_at || obs.available_at || sourceRows[0]?.retrieved_at;
       const availableAt = availableValue ? new Date(availableValue).toISOString() : null;
-      // A reporting period is not a publication date. Keep unverified or out-of-window
-      // observations in the task audit, and expose the exclusion as a source gap.
       if (!sourceRows.length || !periodEndValue || !availableAt ||
           (ctx.marketDataCutoffAt && new Date(availableAt) > new Date(ctx.marketDataCutoffAt))) {
         const gapKey = `metric_lineage_${metricKey}_${textValue(obs.period || periodEndValue)}`.slice(0, 96);

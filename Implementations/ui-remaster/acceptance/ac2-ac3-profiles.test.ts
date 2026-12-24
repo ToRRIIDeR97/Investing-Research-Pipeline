@@ -1,4 +1,3 @@
-// AC-2 and AC-3: company profiles from Wikidata and Wikipedia (stubbed, no network) and the profile cache.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCompanyName, profileKey, resolveCompanyProfile } from "../../../src/lib/company-profiles/resolve";

@@ -1,4 +1,3 @@
-/* Research list (consumer remaster): stage filter pills with counts, then search, type and layout toggles. */
 .toolbar { display: grid; gap: 12px; margin-bottom: 18px; }
 .stages { display: flex; flex-wrap: wrap; gap: 6px; }
 .stages button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: var(--radius-pill); background: var(--tile); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink-2); }

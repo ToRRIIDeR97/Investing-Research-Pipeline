@@ -3,7 +3,6 @@ import { requestResearchPlanChanges } from "@/lib/workflow/orchestrator";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 import { enqueueResearchRun } from "@/lib/research/run-queue";
 
-/** POST /api/research-runs/:id/request-plan-changes: record the feedback and queue the plan redraft. */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

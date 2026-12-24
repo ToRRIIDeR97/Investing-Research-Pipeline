@@ -1,8 +1,3 @@
-/**
- * Resolves `latest:<family>` model aliases against the provider's own model list, so a new release is used without
- * a config change. The list is cached per provider endpoint for RESEARCH_MODEL_LIST_TTL_MS (default one hour); when a
- * refresh fails the last good list is used. Concrete model IDs pass through untouched.
- */
 import { ProviderError } from "./errors";
 import { latestAliasWords, pickLatest, type ListedModel } from "./model-family";
 import type { ModelProvider } from "./types";
@@ -18,7 +13,6 @@ function ttlMs() {
 
 const cacheKey = (provider: ModelProvider) => `${provider.id}|${provider.endpoint ?? ""}`;
 
-/** The provider's models, from cache when fresh. Falls back to a stale list when a refresh fails. */
 export async function providerModels(provider: ModelProvider, now = Date.now()): Promise<ListedModel[]> {
   if (!provider.listModels) throw new ProviderError(`${provider.id} cannot list its models, so latest: aliases can't be resolved`, "invalid_request");
   const key = cacheKey(provider);
@@ -38,25 +32,21 @@ export async function providerModels(provider: ModelProvider, now = Date.now()):
   }
 }
 
-/** A concrete model ID for `model`: the alias's newest family member, or `model` itself when it is not an alias. */
 export async function resolveModel(model: string, provider: ModelProvider): Promise<string> {
   const words = latestAliasWords(model);
   if (!words) return model;
-  // The mock provider answers any model name; nothing to look up.
   if (provider.id === "mock") return model;
   const found = pickLatest(words, await providerModels(provider));
   if (!found) throw new ProviderError(`No model the provider lists matches ${model.trim()}`, "invalid_request");
   return found.id;
 }
 
-/** Resolves every candidate in order (repeats kept: they are the attempt sequence), looking each alias up once. */
 export async function resolveModels(models: string[], provider: ModelProvider): Promise<string[]> {
   const resolved = new Map<string, string>();
   for (const model of new Set(models)) resolved.set(model, await resolveModel(model, provider));
   return models.map((model) => resolved.get(model)!);
 }
 
-/** Tests only. */
 export function clearModelListCache() {
   cache.clear();
   inflight.clear();

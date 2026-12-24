@@ -1,4 +1,3 @@
-// V4: AC-13..AC-15 wiring edges: missing inputs, unverified data, version selection, empty trend.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

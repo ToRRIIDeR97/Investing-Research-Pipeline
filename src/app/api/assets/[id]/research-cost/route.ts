@@ -12,7 +12,6 @@ export async function GET(
   try {
     const { id: assetId } = await params;
 
-    // Get all research run IDs for this asset
     const runs = await db
       .select({ id: research_runs.id })
       .from(research_runs)
@@ -24,7 +23,6 @@ export async function GET(
 
     const runIds = runs.map((r) => r.id);
 
-    // Aggregate cost by model tier across all runs for this asset
     const costByTier = await db
       .select({
         tier: model_call_logs.model_tier,

@@ -1,11 +1,6 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 import { z } from "zod";
 
-// ============================================================
-// Staging service — §9.2
-// Agent outputs flow through staging → validation → accept/reject → final tables.
-// ============================================================
-
 export const evidenceClaimPayloadSchema = z.object({
   claim_text: z.string().min(1),
   claim_type: z.string().min(1),
@@ -73,9 +68,6 @@ const SCHEMA_MAP: Record<string, z.ZodType> = {
   valuation_signal: valuationSignalPayloadSchema,
 };
 
-/**
- * Stage an agent output for validation.
- */
 export async function stageOutput(params: {
   runId: string;
   stageId: string;
@@ -88,7 +80,6 @@ export async function stageOutput(params: {
 }): Promise<{ stagingId: string; validationStatus: string; errors: string[] }> {
   const sql = pipelineSql();
 
-  // Validate against schema
   const schema = SCHEMA_MAP[params.outputSchemaKey];
   const errors: string[] = [];
 
@@ -119,9 +110,6 @@ export async function stageOutput(params: {
   return { stagingId: rows[0].id, validationStatus, errors };
 }
 
-/**
- * Validate a staged output: schema validation + source link check.
- */
 export async function validateStagedOutput(stagingId: string): Promise<{
   valid: boolean;
   errors: string[];
@@ -139,7 +127,6 @@ export async function validateStagedOutput(stagingId: string): Promise<{
   const staging = rows[0];
   const errors: string[] = [...(staging.validation_errors_json || [])];
 
-  // Additional validation: source link check for evidence claims
   if (staging.output_schema_key === "evidence_claim") {
     const payload = staging.payload_json;
     if (
@@ -157,7 +144,6 @@ export async function validateStagedOutput(stagingId: string): Promise<{
 
   const valid = errors.length === 0;
 
-  // Update validation status
   await sql`
     UPDATE agent_output_staging
     SET validation_status = ${valid ? "valid" : "invalid"},
@@ -168,18 +154,12 @@ export async function validateStagedOutput(stagingId: string): Promise<{
   return { valid, errors };
 }
 
-/**
- * Accept a staged output and promote it to the target table. Only an output that passed
- * validation and is not yet accepted or rejected is promoted, and only once: the claim, the
- * insert and the final status share one transaction. Returns null when no such row exists.
- */
 export async function acceptStagedOutput(
   stagingId: string
 ): Promise<{ recordId: string } | null> {
   const sql = pipelineSql();
 
   return await sql.begin(async (tx) => {
-    // The claim locks the row, so a concurrent accept waits and then finds it accepted.
     const [staging] = await tx`
       UPDATE agent_output_staging
       SET review_status = 'accepting'
@@ -273,7 +253,6 @@ export async function acceptStagedOutput(
         break;
       }
       case "metric_observation": {
-        // Look up metric_definition_id from metric_key
         const metricDef = await tx`
           SELECT id FROM metric_definitions WHERE metric_key = ${payload.metric_key}
         `;
@@ -337,7 +316,6 @@ export async function acceptStagedOutput(
         throw new Error(`Unsupported schema key: ${staging.output_schema_key}`);
     }
 
-    // Mark staging as accepted
     await tx`
       UPDATE agent_output_staging
       SET validation_status = 'accepted',
@@ -351,9 +329,6 @@ export async function acceptStagedOutput(
   });
 }
 
-/**
- * Reject a staged output.
- */
 export async function rejectStagedOutput(
   stagingId: string,
   reason: string

@@ -23,12 +23,6 @@ async function getJson<T>(url: string): Promise<T> {
   return body as T;
 }
 
-/**
- * The notebook panel's Filings tab: the asset's stored filings from the last two years, each opened as a compressed
- * outline (section titles, sizes, previews); a section expands to its full text, where a selected passage can be
- * noted. Text is rendered as plain text only. The view marks the filing and section with data attributes, which the
- * panel's selection reader uses as it uses the report's.
- */
 export function FilingsPanel({ assetId, api, highlight, onNote }: {
   assetId: string; api: NotebookApi; highlight: Highlight | null; onNote: (highlight: Highlight) => void;
 }) {

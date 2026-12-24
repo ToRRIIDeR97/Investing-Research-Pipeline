@@ -1,6 +1,3 @@
-// P2 (added in review, AC-4): 400 seeded mutations of the parity fixtures, each checked against Pragma's own
-// PulseValue result (fixtures/pragma_fuzz.py). Covers what the eight fixtures do not: credit z, short histories,
-// nulls and negatives, quarterly margins, forward EPS, the single-metric fallback and weighted-median ties.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,3 @@
-// Notebook routes against PostgreSQL: create, list, update and delete each kind, scoped to one asset, with the
-// request contracts enforced. Brings its own asset and run and removes them afterwards.
 import assert from "node:assert/strict";
 import test from "node:test";
 import postgres from "postgres";
@@ -28,7 +26,6 @@ test("notebook API keeps pins, KPIs, annotations and journal entries per asset",
         VALUES (${id}, ${asset}, 'full_initiation_report', 'completed', 'Notebook test question.', 'notebook-test', ${profile.id},
           ${Number(profile.version || 1)}, '2026-06-30T00:00:00Z', '2026-06-30T00:00:00Z', '0', 3, ${sql.json({})})`;
 
-    // Empty to start; an unknown asset or section is a 404.
     assert.deepEqual(await (await notebook.GET(request(`/api/assets/${assetId}/notebook`, "GET"), at(assetId))).json(), { pins: [], kpis: [], annotations: [], journal: [] });
     assert.equal((await notebook.GET(request("/api/assets/x/notebook", "GET"), at(crypto.randomUUID()))).status, 404);
     assert.equal((await post(assetId, "nonsense", {})).status, 404);
@@ -70,7 +67,6 @@ test("notebook API keeps pins, KPIs, annotations and journal entries per asset",
     assert.equal((await item.DELETE(request("/", "DELETE"), at(assetId, "pins", pin.id))).status, 404);
     assert.equal((await item.DELETE(request("/", "DELETE"), at(assetId, "pins", "not-a-uuid"))).status, 404);
 
-    // Deleting the run keeps the note and the entry, without their run.
     await sql`DELETE FROM research_runs WHERE id = ${runId}`;
     const after = await (await notebook.GET(request(`/api/assets/${assetId}/notebook`, "GET"), at(assetId))).json();
     assert.deepEqual([after.annotations[0].research_run_id, after.journal[0].research_run_id], [null, null]);

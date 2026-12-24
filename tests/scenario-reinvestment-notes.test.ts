@@ -8,7 +8,6 @@ test("a sourced capex forecast is stated as copied, never called a zero placehol
     assert.match(text, /115000 USD millions/);
     assert.doesNotMatch(text, /placeholder/);
   }
-  // No working-capital forecast: the model's text is kept and the gap is recorded.
   assert.equal(notes.baseWorkingCapital, null);
   assert.equal(notes.sourceGaps.length, 1);
 });

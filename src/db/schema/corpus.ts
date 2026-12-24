@@ -14,10 +14,6 @@ import { relations, sql } from "drizzle-orm";
 import { assets } from "./core";
 import { research_runs } from "./workflow";
 
-// ============================================================
-// source_documents — §27.7
-// Immutable raw source files with content hash.
-// ============================================================
 export const source_documents = pgTable(
   "source_documents",
   {
@@ -50,9 +46,6 @@ export const source_documents = pgTable(
   ]
 );
 
-// A raw document may support many research runs. The legacy research_run_id on
-// source_documents is retained for v1 compatibility; v2 uses this association
-// instead of moving a shared document to the latest run that encountered it.
 export const research_run_sources = pgTable(
   "research_run_sources",
   {
@@ -73,8 +66,6 @@ export const research_run_sources = pgTable(
   ]
 );
 
-// Makes filing indexes, exhibits, amendments, translations, and other derived
-// documents navigable without encoding lineage only in JSON metadata.
 export const source_document_relations = pgTable(
   "source_document_relations",
   {
@@ -99,10 +90,6 @@ export const source_document_relations = pgTable(
   ]
 );
 
-// ============================================================
-// document_parses — §27.7
-// Versioned parse outputs for a source document.
-// ============================================================
 export const document_parses = pgTable(
   "document_parses",
   {
@@ -127,10 +114,6 @@ export const document_parses = pgTable(
   ]
 );
 
-// ============================================================
-// document_chunks — §27.7
-// Text chunks from parsed documents with FTS index.
-// ============================================================
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
 export const document_chunks = pgTable(
@@ -148,25 +131,18 @@ export const document_chunks = pgTable(
     text: text("text").notNull(),
     token_count: integer("token_count"),
     metadata_json: jsonb("metadata_json").notNull().default({}),
-    // Research-memory passages only: section path weighted A, text weighted B. Raw payload chunks stay null.
     search_tsv: tsvector("search_tsv"),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index("document_chunks_parse_idx").on(table.document_parse_id, table.chunk_index),
-    // Valuation's share-count lookup and the source detail view filter chunks by document.
     index("document_chunks_source_document_idx").on(table.source_document_id),
-    // GIN full-text search index — §27.7
     index("document_chunks_text_fts_idx")
       .using("gin", sql`to_tsvector('english', ${table.text})`),
     index("document_chunks_search_tsv_idx").using("gin", table.search_tsv).where(sql`${table.search_tsv} IS NOT NULL`),
   ]
 );
 
-// ============================================================
-// document_embeddings — §27.7
-// Separate from chunks so embedding models can change.
-// ============================================================
 export const document_embeddings = pgTable(
   "document_embeddings",
   {
@@ -174,7 +150,7 @@ export const document_embeddings = pgTable(
     document_chunk_id: uuid("document_chunk_id").notNull().references(() => document_chunks.id),
     embedding_model: text("embedding_model").notNull(),
     embedding_dimension: integer("embedding_dimension").notNull(),
-    embedding: jsonb("embedding").notNull(), // stored as array; pgvector type added via raw SQL in migration
+    embedding: jsonb("embedding").notNull(),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -185,9 +161,6 @@ export const document_embeddings = pgTable(
   ]
 );
 
-// ============================================================
-// extracted_tables — §27.7
-// ============================================================
 export const extracted_tables = pgTable("extracted_tables", {
   id: uuid("id").primaryKey().defaultRandom(),
   source_document_id: uuid("source_document_id").notNull().references(() => source_documents.id),
@@ -206,10 +179,6 @@ export const extracted_tables = pgTable("extracted_tables", {
   index("extracted_tables_source_document_id_idx").on(table.source_document_id),
 ]);
 
-// ============================================================
-// source_locations — §27.7
-// Precise references to passages, pages, tables, cells, charts.
-// ============================================================
 export const source_locations = pgTable("source_locations", {
   id: uuid("id").primaryKey().defaultRandom(),
   source_document_id: uuid("source_document_id").notNull().references(() => source_documents.id),
@@ -231,9 +200,6 @@ export const source_locations = pgTable("source_locations", {
   index("source_locations_extracted_table_id_idx").on(table.extracted_table_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const sourceDocumentsRelations = relations(source_documents, ({ many }) => ({
   parses: many(document_parses),
   chunks: many(document_chunks),

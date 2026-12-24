@@ -1,5 +1,3 @@
-// Storage cleanup (audit M10 and the RMEM3 duplicates): the plan only reads; apply repoints SEC copies that differ
-// only by SEC's bot script and deletes entries no database references. Runs against a throwaway storage folder.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";

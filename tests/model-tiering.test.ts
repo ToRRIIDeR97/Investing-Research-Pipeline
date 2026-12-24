@@ -1,5 +1,3 @@
-// Model tiering and effort: model precedence, effort per tier, per-task limits and reserves, and the request body each
-// adapter sends. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveTaskEffort, resolveTaskModel } from "../src/lib/agent-harness/registry";
@@ -44,7 +42,6 @@ test("task model precedence: override, stage, tier, all agents, agent, default",
     assert.deepEqual(resolve(), { model: "claude-sonnet-5-5", source: "stage", fallbackModel: null });
     assert.equal(resolve("premium", "decision_synthesis", "claude-haiku-5-5").model, "claude-haiku-5-5", "an explicit override wins");
   });
-  // A stage model never inherits its tier's fallback; only its own stage fallback applies.
   await withEnv({ RESEARCH_STAGE_DECISION_SYNTHESIS_MODEL: "claude-sonnet-5-5", RESEARCH_PREMIUM_FALLBACK_MODEL: "claude-opus-5-5" }, () =>
     assert.equal(resolve().fallbackModel, null));
   await withEnv({ RESEARCH_STAGE_DECISION_SYNTHESIS_MODEL: "claude-sonnet-5-5", RESEARCH_PREMIUM_FALLBACK_MODEL: "claude-opus-5-5",
@@ -68,11 +65,9 @@ test("per-task limits: 65,536 output tokens for long stages, the premium timeout
   await withEnv({ RESEARCH_PREMIUM_MODEL: "claude-opus-5-5", RESEARCH_CHEAP_MODEL: "claude-haiku-5-5" }, () => {
     const decision = taskExecution({ agentName: "asset-analyst", modelTier: "premium", stageKey: "decision_synthesis" });
     assert.deepEqual(decision.policy, { effort: "high", maxOutputTokens: LONG_OUTPUT_TOKENS, totalTimeoutMs: PREMIUM_TIMEOUT_MS });
-    // 100,001-token prompt at $4 + 65,536 output at $20 per MTok.
     assert.equal(decision.reserveUsd, Number((RESERVE_PROMPT_TOKENS * 4 / 1e6 + 65_536 * 20 / 1e6).toFixed(4)));
     const cheap = taskExecution({ agentName: "asset-analyst", modelTier: "cheap", stageKey: "team_requests" });
     assert.deepEqual(cheap.policy, { effort: "low" });
-    // Haiku 5.5 above 100K prompt tokens bills $0.50/$2.50: 100,001 x 0.5 + 32,768 x 2.5 per MTok, above the $0.10 floor.
     assert.equal(cheap.reserveUsd, Number((RESERVE_PROMPT_TOKENS * 0.5 / 1e6 + 32_768 * 2.5 / 1e6).toFixed(4)));
     assert.ok(cheap.reserveUsd > 0.1);
     assert.equal(taskExecution({ agentName: "asset-analyst", modelTier: "mid", stageKey: "operating_scenarios" }).policy.maxOutputTokens, LONG_OUTPUT_TOKENS);
@@ -100,8 +95,6 @@ test("the effective config records the provider host and settings, never keys or
     }
   });
 });
-
-// ---------------------------------------------------------------- request bodies per adapter
 
 const anthropicSse = [
   { type: "message_start", message: { id: "msg", usage: { input_tokens: 5 } } },
@@ -202,7 +195,6 @@ test("a merged decision that fails on the cached thesis invalidates the thesis o
   });
   assert.deepEqual(log, ["thesis", "registers:1", "invalidate", "thesis", "registers:2"]);
   assert.deepEqual(raw, { investment_thesis: { version: 2 }, risk_register: { risks: [] } });
-  // A failure the registers own propagates without touching the thesis, and a second thesis failure is not retried again.
   await assert.rejects(runDecisionCalls({ thesis: async () => ({}), registers: async () => { throw new Error("registers"); },
     thesisBlamed: () => false, invalidateThesis: async () => { throw new Error("must not invalidate"); } }), /registers/);
   let invalidations = 0;

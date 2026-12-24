@@ -1,7 +1,3 @@
-/**
- * Archetype type definitions for Research OS v3 composable research profiles.
- */
-
 export type SourceRoleRequirement = {
   role: string;
   required: boolean;

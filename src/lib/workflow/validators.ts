@@ -3,24 +3,14 @@ import { getStageOutputContract, validateArtifactContent } from "@/lib/research/
 import { getStageConfig } from "./stages";
 import { evaluateResearchQuality, VALUATION_WITHHELD_KEY } from "./quality-gates";
 
-// ============================================================
-// Validators — deterministic checks on stage / run completion.
-// These are application-level rules, not AI judgments.
-// ============================================================
-
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
   warnings: string[];
   checkedAt: string;
-  /** evidence_extraction only: the founder-pass task key this attempt ran, if any. */
   founderPassTaskKey?: string;
 }
 
-/**
- * Validate that a stage's required outputs exist and pass
- * stage-specific checks.
- */
 export async function validateStageCompletion(
   runId: string,
   stageKey: string
@@ -41,7 +31,6 @@ export async function validateStageCompletion(
     };
   }
 
-  // Fetch the run to know asset_id and profile
   const runs = await sql`
     SELECT id, asset_id, run_type, profile_id
     FROM research_runs
@@ -57,7 +46,6 @@ export async function validateStageCompletion(
   }
   const run = runs[0];
 
-  // Stage-specific output checks
   for (const output of config.requiredOutputs) {
     switch (output) {
       case "profile_assignment": {
@@ -161,7 +149,6 @@ export async function validateStageCompletion(
       }
 
       case "analysis_sections": {
-        // Analysis sections stored as tasks with task_type = 'analysis'
         const rows = await sql`
           SELECT COUNT(*) as cnt FROM research_tasks
           WHERE research_run_id = ${runId}
@@ -280,11 +267,6 @@ export async function validateStageCompletion(
   return result;
 }
 
-/**
- * Validate that all accepted evidence claims have source links,
- * unless the claim is an assumption or carries an explicit
- * no_source_reason.
- */
 export async function validateSourceLinks(
   runId: string
 ): Promise<ValidationResult> {
@@ -292,7 +274,6 @@ export async function validateSourceLinks(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // Find claims that lack source links and are not assumptions / no_source_reason
   const unlinked = await sql`
     SELECT ec.id, ec.claim_text, ec.claim_category, ec.no_source_reason
     FROM evidence_claims ec
@@ -309,7 +290,6 @@ export async function validateSourceLinks(
     );
   }
 
-  // Warn about assumptions that have no source (acceptable but worth noting)
   const assumptionsNoSource = await sql`
     SELECT ec.id, ec.claim_text
     FROM evidence_claims ec
@@ -391,7 +371,6 @@ export async function validateValuationDepth(
   runId: string
 ): Promise<ValidationResult> {
   const quality = await evaluateResearchQuality(runId);
-  // A withheld valuation passes this stage as a warning; the completion gate still reports it.
   const valuationItems = quality.missingCoverage.filter(
     (item) => item.area === "valuation depth" || item.area === "valuation anchors" || item.area === "valuation artifact"
   ).map((item) => item.key === VALUATION_WITHHELD_KEY ? { ...item, requiredForCompletion: false } : item);
@@ -417,8 +396,6 @@ export async function validateReviewOutcome(
   const quality = await evaluateResearchQuality(runId);
   const reviewItems = reviewCoverageItems(quality.missingCoverage, "AI review");
 
-  // A missing review or an unparsed verdict fails the stage; a failing verdict (ai_review_outcome) is advisory and
-  // only warns, so the run reaches human_review with the review's findings.
   return {
     valid: reviewItems.filter((item) => item.requiredForCompletion).length === 0,
     errors: reviewItems
@@ -449,12 +426,6 @@ export function reviewCoverageItems<T extends { area: string }>(items: T[], area
   return items.filter((item) => item.area === area);
 }
 
-/**
- * Validate the asset profile constraints:
- * - Forbidden methods were not used in valuation signals
- * - Required modules were attempted (tasks exist)
- * - Required valuation lenses have signals
- */
 export async function validateAssetProfile(
   runId: string
 ): Promise<ValidationResult> {
@@ -462,7 +433,6 @@ export async function validateAssetProfile(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // Get run + profile
   const runs = await sql`
     SELECT rr.asset_id, rr.profile_id, rr.pipeline_version
     FROM research_runs rr
@@ -478,7 +448,6 @@ export async function validateAssetProfile(
   }
   const { profile_id, pipeline_version } = runs[0];
 
-  // Fetch profile config
   const profiles = await sql`
     SELECT
       required_modules_json,
@@ -504,9 +473,6 @@ export async function validateAssetProfile(
   const requiredLenses: string[] =
     (profile.required_valuation_lenses_json as string[]) || [];
 
-  // Check forbidden methods are not used in valuation signals
-  // §28.2: Forbidden methods should be recorded as not_applicable with reason,
-  // not used as actual valuation signals. Only flag actual usage, not not_applicable.
   if (forbiddenMethods.length > 0) {
     const methodRows = await sql`
       SELECT DISTINCT vm.method_key, vs.signal
@@ -525,9 +491,6 @@ export async function validateAssetProfile(
     }
   }
 
-  // Check required modules — at least one task per module should exist. A
-  // needs_more_work/failed task still proves that the module was attempted;
-  // module completion is enforced separately by the v2 analysis gate.
   if (requiredModules.length > 0) {
     const taskRows = await sql`
       SELECT DISTINCT task_key
@@ -566,7 +529,6 @@ export async function validateAssetProfile(
     }
   }
 
-  // Check required valuation lenses have signals
   if (requiredLenses.length > 0) {
     const lensRows = await sql`
       SELECT lens_family, signal, current_value_text
@@ -580,7 +542,6 @@ export async function validateAssetProfile(
           `Required valuation lens "${lens}" has no valuation signals for this run`
         );
       } else if (lensRows.filter((r) => r.lens_family === lens).every((r) => r.signal === "not_applicable")) {
-        // A lens the valuation could not compute is a visible gap, not a pass.
         const reason = lensRows.find((r) => r.lens_family === lens)?.current_value_text;
         warnings.push(`Required valuation lens "${lens}" was not computed${reason ? `: ${reason}` : ""}`);
       }
@@ -595,12 +556,6 @@ export async function validateAssetProfile(
   };
 }
 
-/**
- * End-to-end completion check:
- * - All required stages are in completed status
- * - Expected artifacts exist
- * - Source gaps are recorded
- */
 export async function validateCompletionCriteria(
   runId: string
 ): Promise<ValidationResult> {
@@ -608,7 +563,6 @@ export async function validateCompletionCriteria(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // Get run type
   const runs = await sql`
     SELECT run_type FROM research_runs WHERE id = ${runId}
   `;
@@ -621,7 +575,6 @@ export async function validateCompletionCriteria(
     };
   }
 
-  // All non-skipped stages must be completed
   const incompleteStages = await sql`
     SELECT stage_key, status
     FROM research_stages
@@ -636,8 +589,6 @@ export async function validateCompletionCriteria(
     );
   }
 
-  // Check that key artifacts exist
-  // Evidence claims
   const claimCount = await sql`
     SELECT COUNT(*) as cnt FROM evidence_claims
     WHERE research_run_id = ${runId}
@@ -646,7 +597,6 @@ export async function validateCompletionCriteria(
     errors.push("No evidence claims exist for this run");
   }
 
-  // Metric observations
   const metricCount = await sql`
     SELECT COUNT(*) as cnt FROM metric_observations
     WHERE research_run_id = ${runId}
@@ -655,7 +605,6 @@ export async function validateCompletionCriteria(
     warnings.push("No metric observations exist for this run");
   }
 
-  // Thesis
   const thesisCount = await sql`
     SELECT COUNT(*) as cnt FROM theses
     WHERE research_run_id = ${runId}
@@ -664,7 +613,6 @@ export async function validateCompletionCriteria(
     errors.push("No thesis exists for this run");
   }
 
-  // Source gaps should be recorded
   const gapCount = await sql`
     SELECT COUNT(*) as cnt FROM source_gaps
     WHERE research_run_id = ${runId}
@@ -675,7 +623,6 @@ export async function validateCompletionCriteria(
     );
   }
 
-  // Export artifact should exist
   const exportCount = await sql`
     SELECT COUNT(*) as cnt FROM exports
     WHERE research_run_id = ${runId}
@@ -703,15 +650,6 @@ export async function validateCompletionCriteria(
   };
 }
 
-/**
- * Point-in-time validation — §28.3
- * Ensures backtest inputs don't use future data.
- * Checks:
- * - available_at is not after the market_data_cutoff_at
- * - Revised values are handled explicitly
- * - Market data cutoff is recorded
- * - Data provider is recorded for metric observations
- */
 export async function validatePointInTime(
   runId: string
 ): Promise<ValidationResult> {
@@ -719,7 +657,6 @@ export async function validatePointInTime(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  // Get the run's market data cutoff
   const runs = await sql`
     SELECT market_data_cutoff_at, source_cutoff_at
     FROM research_runs WHERE id = ${runId}
@@ -735,14 +672,12 @@ export async function validatePointInTime(
 
   const run = runs[0];
 
-  // Check market data cutoff is recorded
   if (!run.market_data_cutoff_at) {
     warnings.push(
       "market_data_cutoff_at is not set — point-in-time compliance cannot be fully verified"
     );
   }
 
-  // Check metric observations don't use data after the cutoff
   if (run.market_data_cutoff_at) {
     const futureData = await sql`
       SELECT id, metric_definition_id, available_at, as_of_date
@@ -774,7 +709,6 @@ export async function validatePointInTime(
     }
   }
 
-  // Check that metric observations with available_at have data_provider
   const noProvider = await sql`
     SELECT id, metric_definition_id
     FROM metric_observations
@@ -802,7 +736,6 @@ export async function validatePointInTime(
     );
   }
 
-  // Check revised values are handled
   const revisedObs = await sql`
     SELECT id, metric_definition_id, is_revised, revision_number, supersedes_id
     FROM metric_observations
@@ -824,15 +757,6 @@ export async function validatePointInTime(
     checkedAt: new Date().toISOString(),
   };
 }
-
-// ============================================================
-// Research OS v3 stage artifact validators.
-//
-// Each v3 analytical stage declares a deterministic validation rule in
-// STAGE_CONFIGS. These validators load the accepted typed artifacts for
-// the run and apply the module-level contract validators. Unknown or
-// missing artifacts fail closed.
-// ============================================================
 
 export async function validateStageArtifacts(runId: string, stageKey: string): Promise<ValidationResult> {
   const contract = getStageOutputContract(stageKey);
