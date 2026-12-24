@@ -6,7 +6,6 @@
 <title>How it was built workshop</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* Workshop for the Quant Value tab's "How it was built" card (NEM data). Tokens from src/app/globals.css. */
 :root {
   --page:#F8F8F4; --tile:#FFFFFF; --soft:#F5F4EF; --hover:#F3F2EC; --line:#E7E5DF; --line-soft:#EEEDE7; --line-strong:#D6D3CC;
   --ink:#0D1B2A; --ink-2:#44403C; --ink-3:#78716C; --ink-4:#A8A29E; --navy:#0A2642; --navy-soft:#EEF1F5; --navy-2:#B4C0CC; --navy-3:#3D5A78;
@@ -34,7 +33,6 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .chip.miss { background:var(--bad-bg); color:var(--critical); text-decoration:line-through; text-decoration-thickness:1px; }
 .chip.warn { background:var(--caution-bg); color:var(--caution-ink); }
 
-/* H1 Pipeline: five steps across; pick one to read its detail below, with a sliding marker */
 .steps { position:relative; display:grid; grid-template-columns:repeat(5,1fr); gap:6px; padding:5px; border-radius:18px; background:var(--hover); }
 .steps button { position:relative; z-index:1; display:grid; gap:2px; padding:10px 12px; border-radius:14px; }
 .steps button b { font:700 13.5px var(--display); }
@@ -45,7 +43,6 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .detail .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:14px; margin-bottom:10px; }
 @keyframes fade { from { opacity:0; transform:translateY(4px); } }
 
-/* H2 Ledger: three labelled sections, warnings as amber callouts, everything visible */
 .ledger { display:grid; gap:18px; }
 .ledger section { display:grid; grid-template-columns:120px 1fr; gap:16px; padding-top:16px; border-top:1px solid var(--line-soft); }
 .ledger section:first-child { border-top:0; padding-top:0; }
@@ -57,7 +54,6 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .note { font-size:12.5px; color:var(--ink-2); }
 .note + .note { margin-top:6px; }
 
-/* H3 Weights and drawers: the metric weights as one stacked bar, then accordion drawers with counts */
 .wbar { display:flex; height:30px; border-radius:10px; overflow:hidden; gap:2px; }
 .wbar div { display:grid; place-items:center; font-size:11.5px; font-weight:700; color:#fff; transition:flex-grow .4s var(--spring), filter .2s; }
 .wbar div:hover { filter:brightness(1.15); }
@@ -73,7 +69,6 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .drawer .body > div { overflow:hidden; }
 .drawer .body > div > div { padding:0 2px 14px 26px; }
 
-/* H4 Confidence first: the score and what moves it, as plus and minus lines, sources as a footer */
 .conf { display:grid; grid-template-columns:200px 1fr; gap:24px; align-items:start; }
 .ring { position:relative; width:150px; height:150px; }
 .ring svg { transform:rotate(-90deg); }
@@ -157,7 +152,6 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 </section>
 
 <script>
-// H1 steps
 const steps = [
   { b: "Filings", s: "5 fiscal years", flag: true, d: `<div class="grid"><div><div class="k">Source</div><div class="v">SEC companyfacts</div></div><div><div class="k">Years</div><div class="v">FY2021 to FY2025</div></div><div><div class="k">Currency</div><div class="v">USD</div></div></div><div style="display:flex;flex-wrap:wrap;gap:6px"><span class="k" style="align-self:center;margin-right:4px">Not reported</span><span class="chip miss">Gross profit</span><span class="chip miss">EBIT</span><span class="chip miss">Interest expense</span><span class="chip miss">Intangibles</span></div>` },
   { b: "Engine F", s: "Energy and mining", flag: true, d: `<p class="note">Mid-cycle normalised. Core yield 0.0%, FCF yield 7.0%.</p><div class="callout" style="margin-top:10px"><b>!</b>Fewer than three years of EBIT, so the mid-cycle view is unreliable.</div>` },
@@ -178,12 +172,10 @@ steps.forEach((st, i) => {
   sb.append(b);
 });
 sb.querySelectorAll("button")[1].click();
-// H3 weights
 const W = [["EV/EBIT", 30, "#0A2642"], ["P/FCF", 25, "#3D5A78"], ["EV/EBITDA", 20, "#6B8199"], ["P/OCF", 15, "#9AAABB"], ["P/S", 10, "#B4C0CC"]];
 document.getElementById("wbar").innerHTML = W.map(([n, w, c]) => `<div style="flex:${w};background:${c}" title="${n} ${w}%">${w}%</div>`).join("");
 document.getElementById("wkey").innerHTML = `<span class="k" style="margin-right:4px">Metric weights</span>` + W.map(([n, w, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
 document.querySelectorAll(".drawer > button").forEach((b) => b.onclick = () => b.parentElement.toggleAttribute("data-open"));
-// H4 ring
 requestAnimationFrame(() => setTimeout(() => { document.getElementById("arc").style.strokeDasharray = `${0.45 * 2 * Math.PI * 62} 400`; }, 200));
 </script>
 </body>

@@ -3,12 +3,10 @@ import type { saved_charts } from "@/db/schema/saved-charts";
 import { ApiError } from "@/lib/api/errors";
 import { savedChartDefinition, type SavedChart } from "@/lib/research/reporting/saved-charts";
 
-/** Upper bound on saved charts; the instance has no authentication, so writes are bounded. */
 export const MAX_SAVED_CHARTS = 200;
 const MAX_BODY_BYTES = 16_384;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A stored row as API output; a row whose definition no longer validates is skipped. */
 export function toSavedChart(row: typeof saved_charts.$inferSelect): SavedChart | null {
   const definition = savedChartDefinition.safeParse(row.definition_json);
   if (!definition.success) return null;

@@ -120,7 +120,6 @@ describe("v3 report export (Component 15)", () => {
 
     const report = generateMarkdownReport(data);
 
-    // Verify all canonical headings exist and are in order
     const headings = [
       "## 1. Executive conclusion",
       "## 2. Company genesis and strategic identity",
@@ -166,13 +165,12 @@ describe("v3 report export (Component 15)", () => {
         slug: "meli",
         asset_kind: "equity",
       },
-      // genesis omitted
     };
 
     const report = generateMarkdownReport(data);
     assert.ok(report.includes("Incomplete Section"));
     assert.ok(report.includes("Missing Company Genesis"));
-    assert.equal(report.includes("Galperin"), false); // no filler Marcos Galperin info
+    assert.equal(report.includes("Galperin"), false);
   });
 
   it("C15-T4: Price-target path with non-monotonic bear case renders accurately", () => {
@@ -187,8 +185,8 @@ describe("v3 report export (Component 15)", () => {
         terminal_year: 2027,
         price_target_paths: [
           { fiscal_year: 2025, scenario_type: "bear", price_target: 80 },
-          { fiscal_year: 2026, scenario_type: "bear", price_target: 70 }, // non-monotonic (declining)
-          { fiscal_year: 2027, scenario_type: "bear", price_target: 90 }, // recovering
+          { fiscal_year: 2026, scenario_type: "bear", price_target: 70 },
+          { fiscal_year: 2027, scenario_type: "bear", price_target: 90 },
         ],
       },
     };

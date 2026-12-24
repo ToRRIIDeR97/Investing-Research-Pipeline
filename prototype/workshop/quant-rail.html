@@ -6,7 +6,6 @@
 <title>Quant rail workshop</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* Workshop for the Quant page's summary rail (SoFi). Tokens from src/app/globals.css. */
 :root {
   --page:#F8F8F4; --tile:#FFFFFF; --soft:#F5F4EF; --hover:#F3F2EC; --line:#E7E5DF; --line-soft:#EEEDE7;
   --ink:#0D1B2A; --ink-2:#44403C; --ink-3:#78716C; --ink-4:#A8A29E; --navy:#0A2642; --navy-soft:#EEF1F5; --navy-3:#3D5A78;
@@ -64,7 +63,6 @@ hr { border:0; border-top:1px solid var(--line-soft); }
 <p class="lede">SoFi (SOFI) at $13.09. Same data in each; the order and grouping change. Today's rail stacks ten things at equal weight, so nothing leads.</p>
 <div class="row">
 
-<!-- R1 -->
 <div>
   <div class="vhead"><b><span class="tag">R1</span>Verdict block</b><span>Compact header, price with its 3-month move, then one block that holds the grade and the PulseScore together. Trend signals as a 2×2 stat grid.</span></div>
   <div class="rail">
@@ -86,7 +84,6 @@ hr { border:0; border-top:1px solid var(--line-soft); }
   </div>
 </div>
 
-<!-- R2 -->
 <div>
   <div class="vhead"><b><span class="tag">R2</span>Labelled sections</b><span>Three quiet headed sections (Price, Value, Trend) split by rules. Calm and scannable; little colour outside the grade.</span></div>
   <div class="rail">
@@ -107,7 +104,6 @@ hr { border:0; border-top:1px solid var(--line-soft); }
   </div>
 </div>
 
-<!-- R3 -->
 <div>
   <div class="vhead"><b><span class="tag">R3</span>Grade badge</b><span>The grade becomes a badge beside the price, so price and verdict read together. Signals as chips; research status rides on the button.</span></div>
   <div class="rail">
@@ -127,7 +123,6 @@ hr { border:0; border-top:1px solid var(--line-soft); }
   </div>
 </div>
 
-<!-- R4 -->
 <div>
   <div class="vhead"><b><span class="tag">R4</span>Scoreboard</b><span>Identity and price on top; below, a two-column scoreboard where every signal is a labelled tile with its colour, then the actions.</span></div>
   <div class="rail">
@@ -147,7 +142,6 @@ hr { border:0; border-top:1px solid var(--line-soft); }
 
 </div>
 <script>
-// A downtrending three-month line like SoFi's, drawn once into every sparkline.
 const pts = [18.8,19.2,18.1,17.9,17.0,17.8,18.5,18.2,18.0,17.3,17.2,17.3,17.6,17.1,16.8,16.7,16.9,16.2,15.8,16.1,15.6,15.2,15.5,15.9,16.4,15.7,15.1,14.6,14.9,14.4,13.8,14.2,13.6,13.09];
 const lo = Math.min(...pts), hi = Math.max(...pts);
 const d = pts.map((p, i) => `${i ? "L" : "M"}${(i / (pts.length - 1) * 250).toFixed(1)},${(4 + (1 - (p - lo) / (hi - lo)) * 36).toFixed(1)}`).join(" ");

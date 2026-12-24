@@ -20,7 +20,7 @@ describe("operating forecasts and scenarios (Component 10)", () => {
       drivers: [
         {
           driver_key: "Marketplace Revenue",
-          formula_decomposition: "CAGR", // direct CAGR
+          formula_decomposition: "CAGR",
           historical_metric_key: "marketplace_revenue",
           historical_diagnosis_key: "diag-1",
           process_node_key: "node-1",
@@ -57,8 +57,8 @@ describe("operating forecasts and scenarios (Component 10)", () => {
           working_capital: "Deteriorating",
           balance_sheet: "Leveraged",
           resulting_financial_statements_json: {},
-          revenue_cagr: 0.08, // 8% is exactly 0.8 * 10%
-          operating_margin: 0.16, // 16% is exactly 0.8 * 20%
+          revenue_cagr: 0.08,
+          operating_margin: 0.16,
         },
         {
           scenario_type: "base",
@@ -104,7 +104,7 @@ describe("operating forecasts and scenarios (Component 10)", () => {
       artifact_type: "operating_scenario_set",
       probability_bear: 0.15,
       probability_base: 0.70,
-      probability_bull: 0.10, // sums to 0.95
+      probability_bull: 0.10,
       scenarios: [
         {
           scenario_type: "bear",
@@ -165,7 +165,7 @@ describe("operating forecasts and scenarios (Component 10)", () => {
         { segment_name: "Commerce", forecast_revenue: 100, forecast_operating_income: 15 },
         { segment_name: "Fintech", forecast_revenue: 80, forecast_operating_income: 10 },
       ],
-      consolidated_revenue: 200, // segment sum is 180, doesn't match 200
+      consolidated_revenue: 200,
       consolidated_operating_income: 25,
       credit_capital_required: 0,
       balance_sheet_effect_present: false,
@@ -196,7 +196,7 @@ describe("operating forecasts and scenarios (Component 10)", () => {
     const recon: TopDownBottomUpReconciliation = {
       artifact_type: "top_down_bottom_up_reconciliation",
       top_down_forecast_total: 100,
-      bottom_up_forecast_total: 150, // exceeds TAM and budget
+      bottom_up_forecast_total: 150,
       tam_limit: 120,
       customer_budget_limit: 110,
     };
@@ -215,8 +215,8 @@ describe("operating forecasts and scenarios (Component 10)", () => {
       ],
       consolidated_revenue: 200,
       consolidated_operating_income: 25,
-      credit_capital_required: 50, // requires credit capital
-      balance_sheet_effect_present: false, // but no balance-sheet effect modeled
+      credit_capital_required: 50,
+      balance_sheet_effect_present: false,
     };
     const result = validateOperatingModel(model);
     assert.equal(result.valid, false);
@@ -269,13 +269,13 @@ describe("operating forecasts and scenarios (Component 10)", () => {
           competitive_response: "None",
           capacity: "Growing",
           pricing_mix: "Strong",
-          moat_state: "Stronger brand", // stronger moat
+          moat_state: "Stronger brand",
           margin_formation: "Leverage",
           reinvestment: "High",
           working_capital: "Strong",
           balance_sheet: "Strong",
           resulting_financial_statements_json: {},
-          maintenance_spend: 50, // but lower maintenance spend than base
+          maintenance_spend: 50,
         },
       ],
     };

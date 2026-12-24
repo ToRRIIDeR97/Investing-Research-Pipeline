@@ -1,7 +1,4 @@
 "use client";
-// The Memo tab: one reading view of a run, top to bottom in a fixed order (verdict, why, what would change it, how the
-// value was reached, risks, the business now, open questions). Every number comes from the server-built memo
-// (src/lib/research/reporting/research-memo.ts); this file only lays it out.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { AssetSnapshot } from "@/lib/research/asset-snapshot";
@@ -24,7 +21,6 @@ const SECTIONS = [["verdict", "Verdict"], ["why", "Why"], ["change", "What would
 const signed = (r: number | null | undefined, digits = 0) => r == null ? "—" : `${r > 0 ? "+" : ""}${percent(r, digits)}`;
 const shorten = (text: string, max = 130) => text.length <= max ? text : `${text.slice(0, text.lastIndexOf(" ", max)).replace(/[,;:]$/, "")}…`;
 
-/** The memo's case values in the shape ValueRuler draws. */
 function rulerSnapshot(memo: ResearchMemo): AssetSnapshot {
   const v = memo.verdict, p = v.price;
   const gap = (x: number | null) => x != null && p ? x / p - 1 : null;
@@ -89,7 +85,6 @@ function Bridge({ bridge, price: market, currency }: { bridge: MemoBridge; price
   </div>;
 }
 
-/** How the value is reached: the bridge, the case table and the discount rate. Shared by the Memo and Model tabs. */
 export function MemoValuation({ memo, modelHref }: { memo: ResearchMemo; modelHref?: string }) {
   const v = memo.verdict, c = memo.currency, val = memo.valuation;
   return <>
@@ -126,7 +121,6 @@ export function MemoValuation({ memo, modelHref }: { memo: ResearchMemo; modelHr
   </>;
 }
 
-/** The verdict sentence, the four headline facts and the value ruler. Shared by the Memo tab and the review page. */
 export function MemoVerdict({ memo }: { memo: ResearchMemo }) {
   const v = memo.verdict, c = memo.currency;
   return <>
@@ -143,7 +137,6 @@ export function MemoVerdict({ memo }: { memo: ResearchMemo }) {
   </>;
 }
 
-/** The conclusion's key reasons with their source chips, then the other side. */
 export function MemoReasons({ memo, onOpen }: { memo: ResearchMemo; onOpen: (ids: string[], id: string) => void }) {
   return <>
     <div className={styles.reasons}>{memo.reasons.map((r) => <div key={r.headline} className={`${styles.reason} ${r.figure ? styles.withFigure : ""}`}><div>

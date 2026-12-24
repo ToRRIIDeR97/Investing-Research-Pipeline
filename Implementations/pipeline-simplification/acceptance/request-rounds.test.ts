@@ -1,6 +1,3 @@
-// Worker-visible acceptance tests for Implementations/pipeline-simplification (AC-3, AC-4, AC-5, AC-6, AC-7).
-// Run: npx tsx --test Implementations/pipeline-simplification/acceptance/request-rounds.test.ts
-// Expectations come from implementation.md, not from the implementation. Don't weaken or skip them.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { nextRequestBatch, requestResetPlan, reworkAnswer, reworkRequests, type TeamRequest } from "../../../src/lib/research/team";
@@ -10,8 +7,6 @@ const ask = (id: string, role: string, question: string, extra: Record<string, u
 const stages = ["historical_record", "operating_scenarios", "asset_valuation", "decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"]
   .map(stage_key => ({ stage_key, status: "completed" }));
 const proposal = [{ role: "financials", question: "Restate Q3 2026 segment income.", material: true, needs_sources: false, source_role: "regulatory_filing" }] as any[];
-
-// ---------- AC-4: one pre-draft round ----------
 
 test("AC-4: the first pre-draft proposal opens round 1", () => {
   const batch = nextRequestBatch(null, proposal, "pre_draft");
@@ -25,8 +20,6 @@ test("AC-4: after one pre-draft round, no further pre-draft round is created", (
   assert.equal(nextRequestBatch(answered as any, [{ ...proposal[0], question: "Another question." }], "pre_draft"), null);
 });
 
-// ---------- AC-3: no post-review round ----------
-
 test("AC-3: asking for a post-review round never creates one", () => {
   const first = nextRequestBatch(null, proposal, "pre_draft")!;
   const answered = { ...first, state: "answered" as const };
@@ -35,8 +28,6 @@ test("AC-3: asking for a post-review round never creates one", () => {
   const fresh = nextRequestBatch(null, proposal, "post_review" as any);
   assert.ok(fresh === null || !(fresh as any).post_review_round, "not even as the run's first round");
 });
-
-// ---------- AC-5 / AC-6 / AC-7: who can rerun a stage ----------
 
 const ownerRerun = () => ask("request-1-2", "valuation", "Recheck the valuation.",
   { response: { status: "answered", answer: "The 2026 tax rate is wrong.", evidence_ids: [], artifact_ids: ["a1"], requires_rerun: true } });

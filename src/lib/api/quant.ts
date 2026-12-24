@@ -1,8 +1,3 @@
-/**
- * The Quant page's snapshot (Implementations/quant-page P4): PragValue and PragTrend for one ticker, cached per
- * ticker and day in `quant_snapshots`. Built by code from SEC facts and stored prices; no model calls, and nothing
- * here writes research artifacts.
- */
 import postgres from "postgres";
 import { ApiError } from "@/lib/api/errors";
 import { loadQuantInputs, QuantInputError, TICKER_PATTERN, type QuantInputs } from "@/lib/quant/inputs";
@@ -25,11 +20,8 @@ export type QuantSnapshot = {
   sector_etf: string | null;
   as_of: string;
   price: number;
-  /** The listing's trading currency (prices and per-share values are in it). Older snapshots lack it: USD. */
   currency?: string;
-  /** The market index trend and RS are measured against (the S&P 500 for US listings). */
   benchmark?: { symbol: string; name: string };
-  /** Weekly closes (last close of each week) over the last five years, for the Value tab's price-and-value chart. */
   price_history_5y: { day: string; close: number }[];
   value: PragValue | null;
   value_reason: string | null;
@@ -56,13 +48,11 @@ export function sqlSnapshotStore(sql: Sql): SnapshotStore {
         INSERT INTO quant_snapshots (ticker, as_of_day, status, snapshot_json, computed_at)
         VALUES (${snapshot.ticker}, ${day}, ${status}, ${sql.json(snapshot as never)}, NOW())
         ON CONFLICT (ticker, as_of_day) DO UPDATE SET status = EXCLUDED.status, snapshot_json = EXCLUDED.snapshot_json, computed_at = NOW()`;
-      // Only the newest day is ever read (the finder and a same-day cache hit), so older days of this ticker go.
       await pruneQuantSnapshots(sql, snapshot.ticker);
     },
   };
 }
 
-/** Deletes every snapshot older than its ticker's newest day (one ticker, or all). Returns the rows removed. */
 export async function pruneQuantSnapshots(sql: Sql, ticker?: string): Promise<number> {
   const rows = ticker
     ? await sql`DELETE FROM quant_snapshots s WHERE s.ticker = ${ticker}
@@ -71,7 +61,6 @@ export async function pruneQuantSnapshots(sql: Sql, ticker?: string): Promise<nu
   return rows.length;
 }
 
-/** The snapshot from loaded inputs. Pure: no I/O. */
 export function buildQuantSnapshot(inputs: QuantInputs, research: QuantSnapshot["research"], now: Date): QuantSnapshot {
   const notes = [...inputs.notes];
   let value: PragValue | null = null;
@@ -93,14 +82,12 @@ export function buildQuantSnapshot(inputs: QuantInputs, research: QuantSnapshot[
     }
   }
   const computed = computePragTrend(inputs.bars, inputs.benchmark.bars, inputs.sector_etf);
-  // Weeks are keyed by their Friday; the current week is labelled with its last real trading day, not a future date.
   const trend = { ...computed, stage_history: computed.stage_history.map((w) => (w.week > inputs.as_of ? { ...w, week: inputs.as_of } : w)) };
   return {
     ticker: inputs.ticker, name: inputs.name, cik: inputs.cik, sic: inputs.sic, sic_description: inputs.sic_description,
     sector: inputs.sector.sector, industry: inputs.sector.industry, sector_etf: inputs.sector.etf,
     as_of: inputs.as_of, price: inputs.bars[inputs.bars.length - 1].close,
     currency: inputs.currency, benchmark: inputs.benchmark_index,
-    // Weeks are keyed by their Friday; the current week is labelled with its last real trading day, not a future date.
     price_history_5y: weeklyCloses(inputs.bars.slice(-1260)).map((w) => ({ day: w.week > inputs.as_of ? inputs.as_of : w.week, close: w.close })),
     value, value_reason: value ? null : valueReason ?? "PragValue unavailable.", trend,
     fundamentals: inputs.fundamentals ? {
@@ -115,7 +102,6 @@ const ERROR_STATUS: Record<QuantInputError["code"], [number, string]> = {
   invalid_ticker: [400, "INVALID_TICKER"], unknown_ticker: [404, "UNKNOWN_TICKER"], not_equity: [422, "NOT_EQUITY"], no_prices: [404, "NO_PRICES"],
   upstream_unavailable: [503, "UPSTREAM_UNAVAILABLE"],
 };
-/** A refresh within this window of the cached snapshot returns the cached one (no new SEC or Yahoo calls). */
 export const REFRESH_MIN_INTERVAL_MS = 5 * 60 * 1000;
 
 export async function getQuantSnapshot(rawTicker: string, deps: {
@@ -141,19 +127,16 @@ export async function getQuantSnapshot(rawTicker: string, deps: {
     throw error;
   }
   const snapshot = buildQuantSnapshot(inputs, await deps.research(inputs), now);
-  // A snapshot built while SEC or Yahoo was failing is served but not cached, so the next request retries.
   if (!inputs.transient?.length) await deps.store.put(snapshot, day, snapshot.value ? "ok" : "partial");
   return { snapshot, cached: false };
 }
 
-/** The asset's latest research run, when the ticker belongs to a researched asset. */
 export async function researchFor(sql: Sql, inputs: QuantInputs): Promise<QuantSnapshot["research"]> {
   if (!inputs.asset.researched) return null;
   const [run] = await sql`SELECT id, status FROM research_runs WHERE asset_id = ${inputs.asset.id} ORDER BY created_at DESC LIMIT 1`;
   return { asset_id: inputs.asset.id, run_id: run ? String(run.id) : null, status: run ? String(run.status) : null };
 }
 
-/** Production wiring: the SQL store, the network loader and the research lookup. */
 export async function quantSnapshotFor(sql: Sql, ticker: string, refresh = false) {
   return getQuantSnapshot(ticker, {
     store: sqlSnapshotStore(sql),

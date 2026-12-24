@@ -21,7 +21,6 @@ const STAGES = [["review", "Needs your decision"], ["plan", "Needs plan approval
 
 const greeting = (hour: number) => hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
-/** Home: what needs a decision, the newest valuation up front, then every asset as a card. */
 export default function HomePage() {
   const [assets, setAssets] = useState<AssetOverview[]>([]);
   const [queue, setQueue] = useState<ReviewItem[]>([]);
@@ -36,7 +35,6 @@ export default function HomePage() {
       const [assetsRes, queueRes] = await Promise.all([fetch("/api/assets/overview"), fetch("/api/review/queue?summary=0")]);
       if (!assetsRes.ok || !queueRes.ok) throw new Error();
       setAssets(await assetsRes.json());
-      // One decision per company: older waiting runs of a company (replaced_by) are not counted or listed.
       const queueData = await queueRes.json();
       setQueue(Array.isArray(queueData) ? currentReviews(queueData as (ReviewItem & { replaced_by?: string | null })[]) : []);
     } catch { setError("Unable to load your workspace."); }
@@ -44,12 +42,10 @@ export default function HomePage() {
   }
   useEffect(() => { setNow(new Date()); void load(); }, []);
 
-  // The featured asset: the newest valuation, so the first thing on screen is a real number.
   const featured = [...assets].filter((a) => a.snapshot?.values.base != null)
     .sort((a, b) => String(b.snapshot_run?.created_at).localeCompare(String(a.snapshot_run?.created_at)))[0] ?? null;
   const fs = featured?.snapshot ?? null;
   const featuredReview = featured ? queue.find((item) => item.asset_id === featured.id) : undefined;
-  // Final reviews and plans to approve: everything a run is waiting on the person for.
   const waiting = waitingOnYou(queue, assets);
   const decisions = waiting.length;
   const reviewing = new Set(queue.map((item) => item.asset_id));
@@ -91,7 +87,6 @@ export default function HomePage() {
             : <Card><p className={ui.empty}>No assets yet. Start research to add one.</p></Card>}
         </section>
         <aside className={styles.side}>
-          {/* Each column opens with a section heading outside its card, so the first cards on both sides line up. */}
           <section aria-labelledby="waiting-title">
           <div className={styles.sectionHead}><h2 id="waiting-title">Waiting on you</h2><Link href="/review" className={ui.textLink}>Open queue</Link></div>
           <Card>

@@ -14,18 +14,13 @@ import { assets } from "./core";
 import { research_runs } from "./workflow";
 import { source_locations } from "./corpus";
 
-// ============================================================
-// evidence_claims — §27.8
-// Claims with traceable evidence chain.
-// claim_category: fact, estimate, assumption, opinion
-// ============================================================
 export const evidence_claims = pgTable("evidence_claims", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
   research_run_id: uuid("research_run_id").references(() => research_runs.id),
   claim_text: text("claim_text").notNull(),
   claim_type: text("claim_type").notNull(),
-  claim_category: text("claim_category").notNull(), // fact, estimate, assumption, opinion
+  claim_category: text("claim_category").notNull(),
   polarity: text("polarity"),
   period_start: date("period_start"),
   period_end: date("period_end"),
@@ -38,17 +33,12 @@ export const evidence_claims = pgTable("evidence_claims", {
   no_source_reason: text("no_source_reason"),
   metadata_json: jsonb("metadata_json").notNull().default({}),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  supersedes_id: uuid("supersedes_id"), // Self-ref FK added via migration (circular dep at schema level)
+  supersedes_id: uuid("supersedes_id"),
 }, (table) => [
   index("evidence_claims_run_review_idx").on(table.research_run_id, table.review_status),
   index("evidence_claims_asset_id_idx").on(table.asset_id),
 ]);
 
-// ============================================================
-// evidence_links — §27.8
-// Links claims to precise source locations.
-// support_type: supports, contradicts, context, calculation_source
-// ============================================================
 export const evidence_links = pgTable("evidence_links", {
   id: uuid("id").primaryKey().defaultRandom(),
   evidence_claim_id: uuid("evidence_claim_id").notNull().references(() => evidence_claims.id),
@@ -62,21 +52,18 @@ export const evidence_links = pgTable("evidence_links", {
   index("evidence_links_source_location_id_idx").on(table.source_location_id),
 ]);
 
-// ============================================================
-// claim_relationships — §27.8
-// ============================================================
 export const claim_relationships = pgTable(
   "claim_relationships",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     from_claim_id: uuid("from_claim_id").notNull().references(() => evidence_claims.id),
     to_claim_id: uuid("to_claim_id").notNull().references(() => evidence_claims.id),
-    relationship_type: text("relationship_type").notNull(), // supports, contradicts, updates, derives_from, duplicates
+    relationship_type: text("relationship_type").notNull(),
     confidence: numeric("confidence"),
-    extractor: text("extractor"), // agent that proposed the edge, e.g. source-reader
+    extractor: text("extractor"),
     extractor_version: text("extractor_version"),
     evidence_location_ids: jsonb("evidence_location_ids").notNull().default([]),
-    review_status: text("review_status").notNull().default("unreviewed"), // unreviewed, accepted, rejected
+    review_status: text("review_status").notNull().default("unreviewed"),
     description: text("description"),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -86,10 +73,6 @@ export const claim_relationships = pgTable(
   ]
 );
 
-// ============================================================
-// source_gaps — §27.8
-// Known gaps in source coverage.
-// ============================================================
 export const source_gaps = pgTable("source_gaps", {
   id: uuid("id").primaryKey().defaultRandom(),
   asset_id: uuid("asset_id").notNull().references(() => assets.id),
@@ -107,9 +90,6 @@ export const source_gaps = pgTable("source_gaps", {
   index("source_gaps_research_run_id_idx").on(table.research_run_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const evidenceClaimsRelations = relations(evidence_claims, ({ many }) => ({
   links: many(evidence_links),
 }));

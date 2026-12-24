@@ -1,10 +1,3 @@
-/**
- * Annual fundamentals for the Quant page, read from SEC companyfacts (or the XBRL warehouse's rebuild of it).
- *
- * PragValue was written against yfinance statements. This maps each field it reads to SEC/XBRL concepts, in
- * priority order. Flows are fiscal-year facts (330-400 day durations from annual forms); balances are instants at
- * those fiscal-year ends. The latest filing wins for a period. A field with no fact is null with a reason, never 0.
- */
 type Row = Record<string, any>;
 type Fact = { start?: string; end?: string; val?: number; accn?: string; fy?: number; fp?: string; form?: string; filed?: string };
 
@@ -17,16 +10,10 @@ export type Field = typeof FIELDS[number];
 const ANNUAL_FORMS = new Set(["10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A", "10-KT"]);
 const DAY = 86_400_000;
 
-/**
- * Concepts per field and taxonomy, in priority order. Debt: a combined total, else long-term debt (total, or
- * noncurrent + current) plus short-term borrowings and commercial paper. Cash adds current marketable securities.
- */
 type ConceptMap = {
   flow: Partial<Record<Field, string[]>>;
   instant: Partial<Record<Field, string[]>>;
-  /** Totals that already include short-term borrowings. */
   debtCombined: string[];
-  /** A long-term total (current portion included), else its parts. */
   debtLongTerm: string[];
   debtLongTermParts: string[];
   debtShortTerm: string[];
@@ -99,11 +86,9 @@ export type AnnualFundamentals = {
   years: AnnualRow[];
   missing: Partial<Record<Field, string>>;
   shares_outstanding: { value: number; as_of: string; concept: string } | null;
-  /** The latest four fiscal quarters with both revenue and operating income, newest first (Q4 = year − Q1..Q3). */
   quarters: { period_end: string; revenue: number; ebit: number }[];
 };
 
-/** Discrete quarters (80–100 day facts, latest filing wins) plus Q4 derived from the year less its three quarters. */
 function quarterly(facts: Row, taxonomy: string, concepts: string[], unit: string, cutoff: string | null): Map<string, number> {
   const out = new Map<string, number>();
   for (const concept of concepts) {
@@ -141,7 +126,6 @@ function usable(f: Fact, cutoff: string | null): boolean {
     && (!cutoff || (f.filed <= cutoff && f.end <= cutoff));
 }
 
-/** Latest-filed annual duration value per period end. */
 function annualFlows(facts: Row, taxonomy: string, concept: string, unit: string, cutoff: string | null): Map<string, number> {
   const best = new Map<string, Fact>();
   for (const f of unitRows(facts, taxonomy, concept, unit)) {
@@ -154,7 +138,6 @@ function annualFlows(facts: Row, taxonomy: string, concept: string, unit: string
   return new Map([...best].map(([end, f]) => [end, f.val!]));
 }
 
-/** Latest-filed annual-form instant value per date. */
 function annualInstants(facts: Row, taxonomy: string, concept: string, unit: string, cutoff: string | null): Map<string, number> {
   const best = new Map<string, Fact>();
   for (const f of unitRows(facts, taxonomy, concept, unit)) {
@@ -177,14 +160,12 @@ function dominantCurrency(facts: Row, taxonomy: string): string {
 
 export function annualFundamentals(companyFacts: unknown, options: { years?: number; cutoff?: string | null } = {}): AnnualFundamentals {
   const facts = (companyFacts as Row)?.facts ?? {};
-  // IFRS filers (20-F, 40-F) report in ifrs-full; a filer with both is read as us-gaap.
   const taxonomy: "us-gaap" | "ifrs-full" = facts["us-gaap"] ? "us-gaap" : "ifrs-full";
   const C = CONCEPTS[taxonomy];
   const currency = dominantCurrency(facts, taxonomy);
   const cutoff = options.cutoff ?? null;
   const unitFor = (field: Field) => (field === "diluted_shares" ? "shares" : currency);
 
-  // Fiscal year ends: annual revenue or operating-income periods.
   const ends = new Set<string>();
   for (const concept of [...C.flow.revenue!, ...C.flow.ebit!]) {
     for (const end of annualFlows(facts, taxonomy, concept, currency, cutoff).keys()) ends.add(end);
@@ -246,8 +227,6 @@ export function annualFundamentals(companyFacts: unknown, options: { years?: num
     }
   }
 
-  // Shares outstanding: dei lists one fact per share class with no dimension (GOOGL, BRK), so the classes reported
-  // on the latest date in the latest filing are summed.
   const sharesRows = unitRows(facts, "dei", "EntityCommonStockSharesOutstanding", "shares")
     .filter((f) => typeof f.val === "number" && !!f.end && (!cutoff || (f.filed ?? f.end) <= cutoff));
   const latestEnd = sharesRows.reduce((m, f) => (f.end! > m ? f.end! : m), "");

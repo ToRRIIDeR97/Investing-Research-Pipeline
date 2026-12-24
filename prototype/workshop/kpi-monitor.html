@@ -6,8 +6,6 @@
 <title>KPI Monitoring Variants</title>
 <link rel="stylesheet" href="base.css">
 <style>
-/* Workshop prototype: three ways to show chapter 11 (monitoring thresholds and thesis breakers).
-   Data comes from meta-data.js (window.META). Light theme only, like the app. */
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); }
@@ -24,7 +22,6 @@
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .sw { display: inline-grid; place-items: center; min-width: 18px; height: 16px; border-radius: 3px; font-size: 10px; padding: 0 3px; border: 1px solid var(--line); }
 
-/* zone tints (never color alone: each carries a glyph and screen-reader text) */
 .z-bear { background: var(--red-bg); }
 .z-near { background: var(--amber-bg); }
 .z-bull { background: var(--green-bg); }
@@ -49,7 +46,6 @@
 .chg.good { color: var(--green); }
 .chg.bad { color: var(--red-ink); }
 
-/* table */
 .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); -webkit-overflow-scrolling: touch; }
 table.data.kpi { min-width: 100%; }
 table.data.kpi th.sticky, table.data.kpi td.sticky { position: sticky; left: 0; z-index: 2; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
@@ -79,7 +75,6 @@ table.data.kpi tr.detail td { white-space: normal; text-align: left; background:
 
 #tip { position: fixed; z-index: 100; max-width: 340px; background: #1b1d21; color: #f1f1ee; font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 5px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 
-/* variant B */
 .bands { display: grid; gap: 10px; }
 .brow { padding: 14px 16px; display: grid; grid-template-columns: 220px minmax(0, 1fr) 250px; gap: 16px 22px; align-items: start; }
 .brow .nm { font-weight: 500; }
@@ -97,7 +92,6 @@ table.data.kpi tr.detail td { white-space: normal; text-align: left; background:
 @media (max-width: 980px) { .brow { grid-template-columns: 1fr 1fr; } .brow .chartcell { grid-column: 1 / -1; grid-row: 2; } }
 @media (max-width: 560px) { .brow { grid-template-columns: 1fr; } .brow .chartcell { grid-row: auto; } }
 
-/* variant C */
 .summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .summary .chip { cursor: pointer; font-size: 13px; padding: 5px 12px; }
 .summary .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -166,7 +160,6 @@ table.data.kpi tr.detail td { white-space: normal; text-align: left; background:
 
 <script src="meta-data.js"></script>
 <script>
-// ===== LOGIC START (pure functions; verified in node) =====
 const M = window.META;
 const Q = M.quarterly;
 const P = Q.periods;
@@ -181,7 +174,6 @@ const SERIES_KEY = {
   us_gaap_ResearchAndDevelopmentExpense: "rnd",
 };
 const FCF_KEY = "free_cash_flow_company_defined_non_gaap";
-// Segment KPIs: no captured history. Q2 2026 values from the 10-Q segment note.
 const SEGMENT_CURRENT = {
   family_of_apps_revenue: 60370,
   family_of_apps_income_from_operations_gaap: 23394,
@@ -202,7 +194,6 @@ const NAME = {
   us_gaap_CostOfRevenue: "Cost of revenue",
   us_gaap_ResearchAndDevelopmentExpense: "R&D expense",
 };
-// Plain-English source notes where the stored text describes an extraction gap.
 const SOURCE_OVERRIDE = {
   family_of_apps_income_from_operations_gaap: "Q2 2026 value (23,394) taken from the Form 10-Q segment note. The research run captured this segment only up to Q1 2026, so no history is shown.",
   reality_labs_income_from_operations_gaap: "Q2 2026 loss (−4,619) taken from the Form 10-Q segment note. The research run captured this segment only up to Q1 2026, so no history is shown.",
@@ -222,7 +213,6 @@ function pillarOf(node) {
   return s || "Other";
 }
 
-// "60,000 to 61,600", "-5,000 to -3,500", "−5,000 to −3,500" -> [lo, hi]
 function parseRange(s) {
   const t = String(s == null ? "" : s).replace(/−/g, "-");
   const m = t.match(/-?\d[\d,]*(?:\.\d+)?/g) || [];
@@ -271,8 +261,6 @@ function buildKpi(k, i) {
   };
 }
 
-// Zones: bear (at/worse than bear), bull (at/better than bull), near (within 5% of bear, on the
-// bear side of the base midpoint), base otherwise. "none" when there is no value.
 function zoneOf(v, k) {
   if (v == null || !Number.isFinite(v)) return "none";
   const hb = k.higherBetter;
@@ -289,14 +277,13 @@ const inRange = (v, k) => v != null && k.range && v >= k.range[0] && v <= k.rang
 function change(cur, prev) {
   if (cur == null || prev == null) return null;
   if (prev > 0) return { pct: (cur - prev) / prev * 100, d: cur - prev };
-  return { pct: null, d: cur - prev }; // negative or zero base: show the absolute change
+  return { pct: null, d: cur - prev };
 }
 function qoq(k, idx = k.latestIdx) { return k.series && idx > 0 ? change(k.series[idx], k.series[idx - 1]) : null; }
 function yoy(k, idx = k.latestIdx) { return k.series && idx > 3 ? change(k.series[idx], k.series[idx - 4]) : null; }
 
-// Thesis breakers: each mapped by reading its threshold text. Watching = within 10% of the trigger.
 const WATCH = 0.10;
-function headroom(v, trig, dir) { // dir "below": triggers when v < trig; "above": when v > trig
+function headroom(v, trig, dir) {
   const h = dir === "below" ? (v - trig) / Math.abs(trig) : (trig - v) / Math.abs(trig);
   return h;
 }
@@ -344,7 +331,6 @@ function evalBreakers(kpis, breakers) {
   });
 }
 
-// formatting: plain numbers in USD millions, minus sign for negatives
 function fmt(v) {
   if (v == null || !Number.isFinite(v)) return "—";
   const s = Math.abs(Math.round(v)).toLocaleString("en-US");
@@ -372,9 +358,7 @@ const BSTAT = {
 };
 const KPIS = M.kpis.map(buildKpi);
 const BREAKERS = evalBreakers(KPIS, M.breakers);
-// ===== LOGIC END =====
 
-// ===== rendering =====
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const view = document.getElementById("view");
 const state = { v: "a", nA: 8, nB: 8, filter: "all", openA: new Set(), openC: new Set(), openHist: new Set(), openConseq: new Set() };
@@ -414,7 +398,6 @@ function detailHTML(k) {
   </dl></div>`;
 }
 
-// shared KPI table (variant A, and compact in C)
 function kpiTable(opts) {
   const { n, rows, id, open, showPeriodsLabel = true } = opts;
   const idx = windowIdx(n);
@@ -466,7 +449,6 @@ function seg(name, current, options, label) {
     `<button type="button" data-seg="${name}" data-val="${v}" aria-pressed="${String(current) === String(v)}">${t}</button>`).join("")}</div>`;
 }
 
-// ---- Variant A ----
 function viewA() {
   return `<div class="toolbar">
       ${seg("nA", state.nA, [[4, "4 quarters"], [8, "8 quarters"], ["all", "All 14"]], "Quarters shown")}
@@ -477,7 +459,6 @@ function viewA() {
     <p class="foot">Thresholds set Oct 2026, applied to history for context: older quarters will often sit in a bear or bull zone simply because the business was smaller. QoQ and YoY compare the latest reported quarter. Free cash flow is operating cash flow minus capex and may differ slightly from the company's definition.</p>`;
 }
 
-// ---- Variant B ----
 function scaleY(vals, H, top, bottom) {
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1;
@@ -583,7 +564,6 @@ function viewB() {
     <p class="foot">Thresholds set Oct 2026, applied to history for context. Gaps marked n/a are quarters the filings did not report on a discrete basis.</p>`;
 }
 
-// ---- Variant C ----
 function sparkSVG(k, trig, n = 8) {
   const W = 300, H = 46, L = 4, R = 4, T = 6, B = 6;
   if (!k.hasHistory) {
@@ -662,7 +642,6 @@ function render() {
   view.innerHTML = state.v === "a" ? viewA() : state.v === "b" ? viewB() : viewC();
 }
 
-// ---- events ----
 document.querySelector(".ws .tabs").addEventListener("click", e => {
   const b = e.target.closest("button[data-v]"); if (!b) return;
   state.v = b.dataset.v; try { history.replaceState(null, "", "#" + state.v); } catch (_) {}
@@ -692,7 +671,6 @@ view.addEventListener("click", e => {
 function toggleSet(set, v) { if (set.has(v)) { set.delete(v); return false; } set.add(v); return true; }
 function focusSel(sel) { const el = view.querySelector(sel); if (el) el.focus(); }
 
-// definition tooltip on row hover / focus
 const tip = document.getElementById("tip");
 function showTip(row, px, py) {
   const k = KPIS[+row.dataset.k]; if (!k) return;

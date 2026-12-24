@@ -1,23 +1,10 @@
-/**
- * Short reference tokens for report model calls. A report packet carries `ev<n>` for evidence, `ar<n>` for artifacts
- * and `id<n>` for any other UUID instead of the stored ids, and an answer's citation arrays are mapped back to the
- * stored ids in code. Tokens live only in model requests and raw answers; stored rows keep UUIDs.
- */
-
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const EVIDENCE_TOKEN = /^ev\d+$/i;
 const ARTIFACT_TOKEN = /^ar\d+$/i;
 
 export interface CitationRefs {
-  /** A deep copy of `value` in which every UUID-shaped substring (in keys or strings) is replaced by its token. */
   packet<T>(value: T): T;
-  /**
-   * A copy of `value` in which every `evidence_ids` array keeps only evidence and every `artifact_ids` array only
-   * artifacts, as stored ids, in order and without duplicates; anything else is removed and its raw value added to
-   * `dropped`. A string under `artifact_id` that is a known artifact token is mapped too. Any depth.
-   */
   resolve<T>(value: T, dropped?: Set<string>): T;
-  /** The token for a stored id, when it has one. */
   token(id: string): string | undefined;
 }
 

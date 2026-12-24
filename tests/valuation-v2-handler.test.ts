@@ -1,5 +1,3 @@
-// The asset_valuation stage on an operating company with the mock provider: valuation v2 end to end, and a foreign
-// listing withheld without an FX rate and depositary ratio.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -45,7 +43,6 @@ async function seed(sql: postgres.Sql, run: Run, currency: string) {
     mimeType: "application/json", qualityScore: "0.9", publishedAt: "2026-10-01", periodEnd: null, metadata: { system_generated: true }, chunkTitle: "snapshot" }] as any);
 }
 
-/** The run's context on the seeded operating_company profile, whose required lenses are dcf, multiple and cash_flow. */
 async function context(sql: postgres.Sql, run: Run) {
   const [profile] = await sql`SELECT id FROM research_profiles WHERE profile_key = 'operating_company' LIMIT 1`;
   assert.ok(profile, "the operating_company profile must be seeded");
@@ -80,7 +77,6 @@ test("an operating company is valued with v2: three sets, the case x set matrix,
     assert.equal(path.currency, path.market_price_currency);
     const signals = await sql`SELECT lens_family, signal, current_value_text FROM valuation_signals WHERE research_run_id = ${run.runId}`;
     assert.ok(signals.some((s) => s.lens_family === "scenario_valuation"));
-    // DCF is computed; with no analytics pack the multiple and cash-flow lenses are not applicable, with the reason.
     const lens = Object.fromEntries(signals.map((s) => [s.lens_family, s]));
     assert.notEqual(lens.dcf.signal, "not_applicable");
     assert.equal(Number(lens.dcf.current_value_text), Number(set.lens_values[0].value_per_share));
@@ -109,7 +105,6 @@ test("statements in RMB are valued per ADS in USD once the DEXCHUS series and th
   const run = await createRun(sql);
   try {
     await seed(sql, run, "CNY");
-    // As source discovery stores it for a CNY reporter (fxSourcePayload): FRED CSV with series_id metadata.
     await storeDiscoveredSources(sql, { runId: run.runId, runType: "deep_dive", assetId: run.assetId, assetName: run.assetName, assetSlug: run.assetSlug,
       symbol: run.symbol, profileId: "", profileKey: "", requiredModules: [], requiredLenses: [], marketDataCutoffAt: null, pipelineVersion: 3 } as any, [{
       sourceType: "macro_context", title: "CNY per USD exchange rate (FRED DEXCHUS)", publisher: "FRED", url: `https://fixture.example/fred/${randomUUID()}`,

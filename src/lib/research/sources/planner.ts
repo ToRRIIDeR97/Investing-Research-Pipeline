@@ -1,7 +1,3 @@
-/**
- * Source planning: map artifact needs to source roles.
- */
-
 import {
   SOURCE_ROLES,
   type SourceRole,
@@ -51,7 +47,6 @@ export function buildSourcePlan(
 ): SourcePlan {
   const items: SourcePlanItem[] = [];
 
-  // Extract roles referenced by required artifacts.
   const artifactRequiredRoles = new Set<SourceRole>();
   for (const artifact of requiredArtifacts) {
     const normalizedRationale = normalizeRationale(artifact.rationale);

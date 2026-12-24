@@ -1,4 +1,3 @@
-// The engine note split into code, audience, method and figures (src/components/quant/engine-note.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseEngineNote } from "../src/components/quant/engine-note";

@@ -6,11 +6,6 @@ import { isPriceRange, pricePoints, RANGES, type PricePoint } from "@/lib/market
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Read-only price history for the company price chart: the asset's stored daily closes from `market_price_bars`,
- * rebased onto the latest bar's split basis (so the last point is the as-traded close the valuation uses), windowed
- * by `range`. Never calls a market-data provider; an asset with no stored bars returns an empty series.
- */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -21,7 +16,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const sql = pipelineSql();
     const [asset] = await sql`SELECT base_currency FROM assets WHERE id = ${id}`;
     if (!asset) throw new ApiError("Asset not found.", 404, "NOT_FOUND");
-    // The symbol of the asset's most recent stored primary bar; none means no history yet.
     const [latest] = await sql`
       SELECT b.provider_symbol FROM market_price_bars b JOIN instruments i ON i.id = b.instrument_id
       WHERE i.asset_id = ${id} AND b.provider = ${PRIMARY_PRICE_PROVIDER}

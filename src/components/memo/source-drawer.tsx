@@ -1,6 +1,4 @@
 "use client";
-// Where a memo claim comes from: the cited passage, its source and a link to the document. Opened from a citation
-// chip; replaces the Evidence and Sources tabs as the first way to check a claim.
 import { useEffect, useRef } from "react";
 import type { MemoEvidence } from "@/lib/research/reporting/research-memo";
 import { safeUrl } from "@/lib/research/reporting/presentation.mjs";

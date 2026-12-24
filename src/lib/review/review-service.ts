@@ -1,10 +1,5 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 
-// ============================================================
-// Review Service — §16, §27.11
-// Human review decisions are first-class structured data.
-// ============================================================
-
 interface CreateReviewDecisionInput {
   assetId: string;
   runId: string;
@@ -18,9 +13,6 @@ interface CreateReviewDecisionInput {
   reviewedBy: string;
 }
 
-/**
- * Create a review decision for a research run.
- */
 export async function createReviewDecision(
   input: CreateReviewDecisionInput
 ): Promise<string> {
@@ -46,9 +38,6 @@ export async function createReviewDecision(
   return rows[0].id;
 }
 
-/**
- * Get the review queue — pending review items across all assets.
- */
 export async function getReviewQueue(filters?: {
   assetId?: string;
   status?: string;
@@ -56,7 +45,6 @@ export async function getReviewQueue(filters?: {
 }) {
   const sql = pipelineSql();
 
-  // Get runs that need review (completed or waiting_for_human)
   const runs = await sql`
     SELECT
       rr.id as run_id,
@@ -85,9 +73,6 @@ export async function getReviewQueue(filters?: {
   return runs;
 }
 
-/**
- * Update an existing review decision.
- */
 export async function updateReviewDecision(
   id: string,
   updates: Partial<CreateReviewDecisionInput>

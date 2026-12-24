@@ -1,10 +1,5 @@
 import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-// ============================================================
-// saved_charts — the Financials "My charts" board.
-// A definition names line-item and metric keys, not values, so a chart refills with any
-// asset's observations. Not scoped to a user: the app has no authentication (#8).
-// ============================================================
 export const saved_charts = pgTable(
   "saved_charts",
   {

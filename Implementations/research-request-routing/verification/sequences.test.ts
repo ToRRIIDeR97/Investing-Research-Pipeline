@@ -1,4 +1,3 @@
-// Independent database sequences for request routing (AC-1..AC-4, AC-6..AC-8). Skipped unless RUN_DB_INTEGRATION=1.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -151,9 +150,6 @@ test("AC-4: with an empty corpus a needs_sources request is answered from the ne
   } finally { model.restore(); web.restore(); await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-// pipeline-simplification: an owner's requires_rerun never reruns a stage (was: the first one reran automatically, and
-// a second for the same stage became "Not rerun: ... was already rerun"). Nothing reruns or pauses, and the answer is
-// kept with its status and text but without the flag.
 test("AC-6: an owner's requires_rerun reruns nothing, even the first time", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);
@@ -183,11 +179,6 @@ test("AC-6: an owner's requires_rerun reruns nothing, even the first time", { sk
   } finally { model.restore(); await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-/**
- * pipeline-simplification: new code never pauses for a re-run, so this builds the state the old code left: a pending
- * approval row for a business re-run (11 analysis stages), the batch processing, and the run and report stage waiting.
- * Legacy rows must still be decidable (was: the owner's requires_rerun answer paused the run through drain).
- */
 async function pauseOnBusinessRerun(sql: postgres.Sql, run: Awaited<ReturnType<typeof createRun>>) {
   const genesis = await saveReportArtifact(sql, run, "company_genesis", `${run.assetSlug}-genesis`, { artifact_type: "company_genesis", fixture: run.runId });
   const request = ask("request-1-1", "business", "founder_and_company_history", "Reconcile the founding year across the history sources.");
@@ -210,18 +201,16 @@ test("AC-7: after skip the report continues; the decision cannot be applied twic
   const run = await createRun(sql);
   try {
     await pauseOnBusinessRerun(sql, run);
-    await assert.rejects(() => approveRequestReset(run.runId, { decision: "approve", actor: "qa" }));  // an unknown decision
+    await assert.rejects(() => approveRequestReset(run.runId, { decision: "approve", actor: "qa" }));
     assert.ok((await runState(sql, run.runId)).requestReset, "a rejected decision leaves the pause in place");
     await approveRequestReset(run.runId, { decision: "skip", actor: "qa" });
-    await assert.rejects(() => approveRequestReset(run.runId, { decision: "rerun", actor: "qa" }));  // nothing is pending any more
+    await assert.rejects(() => approveRequestReset(run.runId, { decision: "rerun", actor: "qa" }));
     assert.equal((await stageStatuses(sql, run.runId)).company_genesis, "completed");
     const model = scriptModel(packet => packet.output_contract === "team_requests" ? { requests: [] } : undefined);
     try {
       assert.equal(await processResearchRequests(sql, stageCtx(run)), false, "an answered batch needs no work");
       await requestMissingResearch(sql, stageCtx(run));
       assert.equal(model.answers().length, 0, "the skipped request is not asked again");
-      // pipeline-simplification: the run's one round is used, so no planner call follows (was: the planner saw the skipped
-      // request in previous_requests).
       assert.equal(model.calls.filter(c => c.contract === "team_requests").length, 0, "no further round");
       assert.equal((await getTeamRequests(sql, run.runId))!.requests[0].response?.status, "unavailable", "the skipped request stays open");
     } finally { model.restore(); }
@@ -229,8 +218,6 @@ test("AC-7: after skip the report continues; the decision cannot be applied twic
   } finally { await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-// pipeline-simplification: new code creates no approval row and asks no second round, so the approved re-run is a legacy
-// row and the later automatic one comes from code's rework request (was: an owner's requires_rerun in a second round).
 test("AC-6, AC-7: an approved re-run does not use up the run's automatic reset", { skip }, async () => {
   const approveRequestReset = exported(ORCHESTRATOR, "approveRequestReset");
   const sql = postgres(process.env.DATABASE_URL!);
@@ -252,7 +239,6 @@ test("AC-6, AC-7: an approved re-run does not use up the run's automatic reset",
     await drain(sql, run);
     assert.equal((await getTeamRequests(sql, run.runId))?.state, "answered", "the owner answered again after the approved re-run");
     assert.equal((await runState(sql, run.runId)).autoReset ?? null, null, "the approved re-run is not the automatic one");
-    // Code's valuation rework, the only automatic re-run a run has, is still available.
     await saveBatch(sql, run, [{ ...ask("request-1-2", "valuation", "regulatory_filing", "Rework asset_valuation: the valuation check flagged it."),
       rework_stage: "asset_valuation" }]);
     await drain(sql, run);
@@ -291,8 +277,6 @@ test("AC-7: the route refuses a run that is not paused on a request reset", { sk
   } finally { await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-// pipeline-simplification: one round per run, so no round 2 follows to inherit the escalation (was: round 2 carried
-// source_escalated and its needs_sources answer ended unavailable without a search). The batch keeps the flag.
 test("AC-8: after an escalated round no further round is asked, and no second escalation search runs", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);

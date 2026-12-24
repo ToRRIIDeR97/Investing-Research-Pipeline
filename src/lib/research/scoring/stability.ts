@@ -1,7 +1,3 @@
-/**
- * Stability across repeated runs of one asset (RQ-EVAL-7). The tails carry the instability, so each case gets
- * its own coefficient of variation, beside the model-chosen terminal multiples and discount rates.
- */
 import { latest, type RunSnapshot } from "./load";
 
 type Row = Record<string, any>;
@@ -9,7 +5,6 @@ const CASES = ["bear", "base", "bull"] as const;
 const columnRows = (table: any): Row[] => Array.isArray(table?.columns) && Array.isArray(table?.rows)
   ? table.rows.map((row: unknown[]) => Object.fromEntries(table.columns.map((c: string, i: number) => [c, row[i]]))) : [];
 
-/** Sample coefficient of variation; null below two finite values or at a zero mean. */
 export function coefficientOfVariation(values: (number | null | undefined)[]) {
   const xs = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   if (xs.length < 2) return null;

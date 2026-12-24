@@ -1,7 +1,3 @@
-/**
- * Historical record normalizer: build a twenty-quarter normalized record.
- */
-
 import type { HistoricalObservation, HistoricalCoverageMatrix, HistoricalRecord } from "./contracts";
 import { STOCK_METRICS, buildTTMSeries, computeHistoricalStatistics } from "./diagnostics";
 import { reconcileRecord } from "./reconciliation";
@@ -20,9 +16,7 @@ export type BuildHistoricalRecordInput = {
   asset_id: string;
   run_id?: string;
   observations: HistoricalObservation[];
-  /** Coverage keys: plan metric families ("income_statement") or metric keys. */
   requiredMetricKeys: string[];
-  /** Keys that get TTM rows and statistics; by default ttmMetricKeys(). */
   ttmMetricKeys?: string[];
   endFiscalYear: number;
   endFiscalQuarter: number;
@@ -85,11 +79,6 @@ export function buildHistoricalRecord(input: BuildHistoricalRecordInput): Histor
 
 const CORE_FLOW_KEYS = ["revenue", "operating_income", "net_income", "operating_cash_flow", "capex"].flatMap((name) => BASE_INPUTS[name].aliases);
 
-/**
- * Consolidated flow keys that get TTM rows: the core statement lines present, plus planned keys that are
- * themselves observed flow keys. Plan families ("income_statement", "cash_flow") are coverage groups, not
- * metric keys, and summing every key in a family would add stocks and per-share values.
- */
 export function ttmMetricKeys(observations: HistoricalObservation[], planned: string[]): string[] {
   const flows = new Set(observations.filter((o) => o.periodicity === "quarterly" && !o.segment && !o.geography
     && /^[A-Z]{3}$/.test(o.unit ?? "") && o.metadata_json?.metric_category !== "balance_sheet" && !STOCK_METRICS.has(o.metric_key))
@@ -97,9 +86,6 @@ export function ttmMetricKeys(observations: HistoricalObservation[], planned: st
   return [...new Set([...CORE_FLOW_KEYS, ...planned])].filter((key) => flows.has(key));
 }
 
-// Research plans require metric families ("income_statement", "share_count"); observations carry
-// line-item keys ("revenue", "us_gaap_WeightedAverageNumberOfDilutedSharesOutstanding"). A family is
-// present in a quarter when any observation for that quarter belongs to it.
 const FAMILY_PATTERNS: Record<string, RegExp> = {
   income_statement: /revenue|net_?income|operating_?income|gross_?profit|cost_?of|expense|earnings|eps/i,
   balance_sheet: /assets|liabilities|equity|cash_and/i,

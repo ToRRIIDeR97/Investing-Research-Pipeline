@@ -6,9 +6,6 @@
 <title>Agent Loop Variants</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: mirrors /assets/[id]/view exactly (white header band, 1600px container, white
-   rounded-lg cards on the off-white page). Each variant renders the same page with the live
-   run surfaced in a different place. Single light theme on purpose: the app has no dark mode. */
 :root {
   --page: #fbfbf9;
   --white: #ffffff;
@@ -34,7 +31,6 @@ svg.i.s16 { width: 16px; height: 16px; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--sky500); outline-offset: 2px; }
 
-/* ---------- workshop bar (not part of the app) ---------- */
 .ws { background: var(--s950); color: #fff; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; }
 .ws b { font-size: 13px; }
 .ws .hint { font-size: 12px; color: var(--s400); }
@@ -42,7 +38,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--sky500); outlin
 .ws nav button { background: transparent; border: 1px solid rgba(255,255,255,.18); color: #e2e8f0; border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 600; }
 .ws nav button[aria-selected="true"] { background: #fff; color: var(--s950); border-color: #fff; }
 
-/* ---------- app chrome ---------- */
 header.app { background: var(--white); border-bottom: 1px solid var(--s200); }
 .container { max-width: 1600px; margin: 0 auto; padding-inline: 20px; }
 @media (min-width: 1024px) { .container { padding-inline: 32px; } }
@@ -79,7 +74,6 @@ h1 { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -.02e
 .search svg { position: absolute; left: 12px; top: 13px; color: var(--s400); }
 main.app { padding-block: 24px 48px; display: flex; flex-direction: column; gap: 20px; }
 
-/* ---------- shared components ---------- */
 .pill { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border: 1px solid; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; }
 .pill.sm { font-size: 11px; padding: 2px 8px; }
 .pill.amber { border-color: var(--am200); background: var(--am50); color: var(--am700); }
@@ -118,7 +112,6 @@ tr.inflight td { background: var(--am50); }
 .bar i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--s400); }
 @media (prefers-reduced-motion: reduce) { .live, .caret { animation: none !important; } }
 
-/* ---------- A ---------- */
 .livecard { background: var(--white); border: 1px solid var(--am200); border-radius: 8px; box-shadow: var(--shadow); display: grid; }
 @media (min-width: 1024px) { .livecard { grid-template-columns: minmax(0, 1fr) 300px; } }
 .livecard .main { padding: 16px; display: grid; gap: 12px; min-width: 0; }
@@ -139,7 +132,6 @@ tr.inflight td { background: var(--am50); }
 .kv span { color: var(--s500); }
 .kv b { font-weight: 600; }
 
-/* ---------- B ---------- */
 .gantt-scroll { overflow-x: auto; margin-top: 16px; }
 .gantt { min-width: 720px; }
 .gantt svg { display: block; width: 100%; height: auto; }
@@ -151,7 +143,6 @@ tr.inflight td { background: var(--am50); }
 .flight { display: grid; gap: 12px; margin-top: 16px; }
 .flight .panel { padding: 14px; display: grid; gap: 8px; }
 
-/* ---------- C ---------- */
 .sesslist { margin-top: 16px; border: 1px solid var(--s200); border-radius: 8px; overflow: hidden; }
 .sess { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--s100); background: var(--white); padding: 12px 16px; }
 .sess:last-child { border-bottom: 0; }
@@ -175,7 +166,6 @@ tr.inflight td { background: var(--am50); }
 .meter { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; font: 12px var(--mono); color: var(--s500); }
 .meter b { color: var(--s950); }
 
-/* ---------- D ---------- */
 .passes { margin-top: 16px; display: grid; gap: 0; }
 .pass { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; padding-block: 14px; border-bottom: 1px solid var(--s100); }
 .pass:last-child { border-bottom: 0; }
@@ -198,7 +188,6 @@ tr.inflight td { background: var(--am50); }
 @media (max-width: 900px) { .verdict { margin-left: 0; } }
 .verdict b { color: var(--s950); }
 
-/* ---------- workshop notes (not part of the app) ---------- */
 .notes { border: 1px dashed var(--s300); border-radius: 8px; padding: 14px 16px; background: transparent; display: grid; gap: 10px; }
 .notes .h { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--s500); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .notes .cols { display: grid; gap: 12px 24px; }
@@ -261,18 +250,16 @@ tr.inflight td { background: var(--am50); }
 <main class="app container" id="main"></main>
 
 <script>
-// ===== real data, SoFi run dd02bb41 (SGT) =====
 const T = s => { const [h, m, x] = s.split(":").map(Number); return h * 3600 + m * 60 + x; };
 const STAGES = ["intake","asset_identity","archetype_composition","research_plan","source_discovery","source_ingestion","evidence_extraction","historical_record","company_genesis","historical_diagnosis","business_process_analysis","moat_analysis","operating_model","operating_scenarios","asset_valuation","indicator_design","strategy_design","backtest_execution","backtest_review","decision_synthesis","ai_reviewer","human_review","export","refresh_schedule"];
 const PHASES = [["Setup",0,4],["Sources",4,7],["History",7,11],["Analysis",11,15],["Strategy",15,19],["Decision",19,24]];
-// pass 1: 16:07:55 → ai_reviewer done 16:41:45; pass 2 restarted at source_discovery
 const P1 = { intake:["16:07:55","16:07:55"], asset_identity:["16:07:55","16:07:56"], archetype_composition:["16:07:56","16:07:56"], research_plan:["16:07:57","16:11:57"],
   source_discovery:["16:11:57","16:15:54"], source_ingestion:["16:15:54","16:17:26"], evidence_extraction:["16:17:26","16:22:14"], historical_record:["16:22:15","16:25:11"],
   company_genesis:["16:22:15","16:25:11"], historical_diagnosis:["16:25:11","16:26:59"], business_process_analysis:["16:25:11","16:26:59"], moat_analysis:["16:26:59","16:29:05"],
   operating_model:["16:29:05","16:33:08"], operating_scenarios:["16:33:08","16:36:48"], asset_valuation:["16:36:48","16:38:26"], indicator_design:["16:38:26","16:38:28"],
   strategy_design:["16:38:28","16:38:28"], backtest_execution:["16:38:28","16:38:29"], backtest_review:["16:38:29","16:38:30"], decision_synthesis:["16:38:30","16:40:23"], ai_reviewer:["16:40:23","16:41:45"] };
 const P2 = { source_discovery:["16:41:45","16:44:38"], source_ingestion:["16:44:38","16:44:38"], evidence_extraction:["16:44:39","16:48:30"], historical_record:["16:48:30",null], company_genesis:["16:48:30",null] };
-const CALLS = [ // stage, agent, in, out, cost, latency ms, finished
+const CALLS = [
   ["source_discovery","source-discovery-agent",3219,2121,.000373,11227,"16:12:44"],["source_discovery","source-discovery-agent",3832,5338,.000714,25678,"16:14:15"],["source_discovery","source-discovery-agent",4539,6524,.000868,30607,"16:15:54"],
   ["evidence_extraction","source-reader",7720,10128,.001358,41735,"16:18:12"],["evidence_extraction","source-reader",3970,5932,.00074,24957,"16:18:37"],["evidence_extraction","source-reader",4090,9080,.001061,38013,"16:19:15"],
   ["evidence_extraction","source-reader",4504,7820,.000955,30421,"16:19:45"],["evidence_extraction","source-reader",8265,17366,.00204,68111,"16:20:53"],["evidence_extraction","source-reader",1767,7831,.00082,34480,"16:21:28"],
@@ -285,7 +272,7 @@ const CALLS = [ // stage, agent, in, out, cost, latency ms, finished
   ["evidence_extraction","source-reader",6074,8170,.001063,32252,"16:47:04"],["evidence_extraction","source-reader",5402,7521,.000884,30917,"16:47:35"],["evidence_extraction","source-reader",3804,7174,.00085,28270,"16:48:03"],
   ["evidence_extraction","source-reader",5370,6096,.000751,26681,"16:48:30"]
 ];
-const LIVE = [ // two stages running in parallel right now
+const LIVE = [
   { stage: "historical_record", agent: "metric-normalizer", typical: 114, max: 114 },
   { stage: "company_genesis", agent: "asset-analyst", typical: 176, max: 242 },
 ];
@@ -299,7 +286,6 @@ const dur = s => s >= 60 ? `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).
 const money = c => "$" + c.toFixed(4);
 const totalCost = () => CALLS.reduce((a, c) => a + c[4], 0);
 
-// lucide icon paths
 const ICON = {
   report: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/>',
   overview: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
@@ -328,7 +314,6 @@ function renderTabs(extra, active) {
     `<button class="tab ${k === active ? "on" : ""}" type="button">${ic(k in ICON ? k : "report")}${l}${live ? '<span class="dot" aria-label="live"></span>' : ""}</button>`).join("");
 }
 
-// ---------- report body (shared, abbreviated) ----------
 const reportBody = `
   <section class="card">${cardHead("book", "Canonical decision", "1")}
     <p style="margin:8px 0 0;font-size:15px;line-height:1.6;color:var(--s950)">SoFi is a deposit-funded lender with GAAP profitability and expanding fee revenue, but the accepted terminal FCFE DCF values the equity far below the $15.84 market price: base $3.99, bear $1.53 and bull $9.38 per share, producing terminal returns of -74.8%, -90.3% and -40.8% by FY2027.</p>
@@ -338,14 +323,12 @@ const reportBody = `
     <div class="panel" style="margin-top:12px"><div class="plabel">Why the company started</div><p>Not documented. No supplied evidence claim states the problem SoFi's founders set out to solve. The only product-level evidence is an accounting classification of fiscal 2022 loan products…</p></div>
   </section>`;
 
-// ---------- notes ----------
 function notes(effort, needs, build) {
   return `<div class="notes"><div class="h"><span>Design notes, not part of the app</span><span>${effort}</span></div>
     <div class="cols"><div><div class="plabel" style="margin-bottom:4px">Data</div><ul>${needs.map(n => `<li>${n}</li>`).join("")}</ul></div>
     <div><div class="plabel" style="margin-bottom:4px">Build</div><ul>${build.map(n => `<li>${n}</li>`).join("")}</ul></div></div></div>`;
 }
 
-// ================= A · header strip =================
 function liveRowsHTML() {
   return LIVE.map(l => {
     const pct = Math.min(100, elapsed / l.max * 100), typ = l.typical / l.max * 100;
@@ -389,7 +372,6 @@ function tickA() {
   document.getElementById("a-hb").textContent = (elapsed % 9 + 1) + "s";
 }
 
-// ================= B · live run tab =================
 const NS = "http://www.w3.org/2000/svg";
 const sv = (n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
 function drawGantt() {
@@ -403,7 +385,6 @@ function drawGantt() {
     svg.appendChild(sv("line", { x1: xx, x2: xx, y1: TOP - 6, y2: HH, stroke: "#f1f5f9" }));
     svg.appendChild(sv("text", { x: xx, y: 12, "text-anchor": "middle", fill: "#94a3b8", "font-size": 10, "font-family": "ui-monospace, Menlo, monospace" }, `${Math.floor(tt / 3600)}:${String(Math.floor(tt % 3600 / 60)).padStart(2, "0")}`));
   }
-  // pass boundary
   const bx = x(T("16:41:45"));
   svg.appendChild(sv("rect", { x: bx, y: TOP - 6, width: W - bx, height: HH - TOP + 6, fill: "#f0f9ff", opacity: .6 }));
   svg.appendChild(sv("text", { x: bx + 4, y: TOP + 2, fill: "#0369a1", "font-size": 10, "font-weight": 600, "font-family": "Inter, sans-serif" }, "pass 2"));
@@ -476,7 +457,6 @@ function tickB() {
   document.querySelectorAll(".b-el").forEach(e => e.textContent = mmss(elapsed));
 }
 
-// ================= C · agents tab =================
 let sel = "genesis";
 const SESS = {
   genesis: { group: "Running", stage: "company_genesis", agent: "asset-analyst", pill: "amber", label: "running" },
@@ -550,7 +530,6 @@ function tickC() {
   if (SESS[sel].pill === "amber") document.getElementById("steps").innerHTML = stepsHTML();
 }
 
-// ================= D · research loop card =================
 function phaseHTML(pass) {
   return PHASES.map(([name, a, b]) => {
     const keys = STAGES.slice(a, b);
@@ -590,7 +569,6 @@ function tickD() {
   document.getElementById("d-el").textContent = dur(LIVE_START - T("16:41:45") + elapsed);
 }
 
-// ================= switcher =================
 const VIEWS = { a: viewA, b: viewB, c: viewC, d: viewD };
 let cur = "a";
 function show(v) {

@@ -1,4 +1,3 @@
-// Analysis-stage packets are fitted to ANALYSIS_PACKET_BYTES so no call crosses the 100K-token long-prompt rate.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ANALYSIS_PACKET_BYTES, ANALYSIS_PACKET_STAGES, PER_CALL_RESERVE_BYTES, fitAnalysisPacket, fitCallPacket, tabulateRows } from "../src/lib/research/call-packet";
@@ -51,7 +50,6 @@ test("then claims lose their quotes, then the lowest-ranked claims go, never bel
   assert.ok(fewer.evidence_claims.length >= 20 && fewer.evidence_claims.length < 100);
   assert.deepEqual(fewer.evidence_claims.map((c: any) => c.id), packet.evidence_claims.slice(0, fewer.evidence_claims.length).map(c => c.id));
   assert.equal(fewer.packet_cap.omitted_claims, 100 - fewer.evidence_claims.length);
-  // The most claims that fit: one more would not.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const oneMore = { ...fewer, evidence_claims: packet.evidence_claims.slice(0, fewer.evidence_claims.length + 1).map(({ quote, ...c }) => c) };
   assert.ok(size(oneMore) > 25_000);

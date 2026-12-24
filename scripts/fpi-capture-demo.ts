@@ -1,11 +1,3 @@
-/**
- * Deterministic foreign-issuer capture demo, no database or network: reads stored JD.com fixtures (6-K results
- * releases, a 6-K cover per kind, trimmed submissions and companyfacts) and prints what the pipeline would capture:
- * which 6-Ks it keeps, the quarterly table with segment economics, quarter coverage against the 12-quarter minimum,
- * the ADS ratio, the reporting currency and the FX series the valuation would use.
- *
- *   npx tsx scripts/fpi-capture-demo.ts [fixture-dir]     (default tests/fixtures/jd)
- */
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { extractReleaseStatements, depositaryRatioFromText, isResultsRelease } from "../src/lib/research/history/press-release";
@@ -57,7 +49,6 @@ const checks = reconcileFiledBalances(tables);
 console.log(`\nQuarter coverage: ${coverage.quarters} quarters (${coverage.first} to ${coverage.last}); minimum ${coverage.minimum}: ${coverage.quarters >= coverage.minimum ? "passes" : "fails"}.`);
 console.log(`Balance checks: ${checks.filter((c) => c.status === "passed").length} passed, ${checks.filter((c) => c.status !== "passed").length} unconfirmed (a release can omit a line the filed balance sheet has).`);
 
-// The equity bridge the valuation would use, per ADS in the reporting currency (FX is applied in the valuation).
 const inputs = valuationFinancialInputs({ statementObservations: observations, cutoff: new Date("2026-09-30"), foreignIssuer: true });
 const bridge = equityBridge(inputs);
 const diluted = companyFacts.facts["us-gaap"].WeightedAverageNumberOfDilutedSharesOutstanding?.units?.shares?.filter((x: any) => x.form === "20-F").at(-1);

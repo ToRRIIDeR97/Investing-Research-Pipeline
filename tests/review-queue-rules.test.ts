@@ -68,8 +68,6 @@ test("reviewBody carries a null hash through and refusalWords explains each rout
   assert.equal(refusalWords(undefined), "The decision couldn't be saved. Try again.");
 });
 
-// pipeline-simplification: the AI verdict is advisory, so REPORT_REVIEW_FAILED now means no finished review, and the
-// review's label shows the actual verdict rather than "Passed for tracking".
 test("REPORT_REVIEW_FAILED says the AI review is missing, and the outcome label shows the actual verdict", () => {
   const words = refusalWords("REPORT_REVIEW_FAILED", "raw");
   assert.match(words, /missing or hasn't finished/);

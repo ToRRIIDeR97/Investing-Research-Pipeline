@@ -8,7 +8,6 @@ import { C } from "@/components/ui/palette";
 
 const TICK = { fontSize: 11, fill: C.ink3 };
 
-/** Bars and lines over fiscal periods; missing values are gaps, never zero. */
 export function SeriesChart({ chart, height = 230, compact = false, dashedRight = false, empty = 'Nothing to chart yet.' }: { chart: BuiltChart; height?: number; compact?: boolean; dashedRight?: boolean; empty?: string }) {
   if (!chart.series.length) return <div className={styles.chartEmpty} style={{ height }}>{empty}</div>;
   const negative = chart.series.some((s) => s.axis === 'left' && s.values.some((v) => v !== null && v < 0));
@@ -44,7 +43,6 @@ export function SeriesChart({ chart, height = 230, compact = false, dashedRight 
   </div>;
 }
 
-/** Legend swatches; right-axis series are labelled. */
 export function ChartLegend({ chart }: { chart: BuiltChart }) {
   return <ul className={styles.legend}>{chart.series.map((s) => <li key={s.key}>
     <span aria-hidden="true" style={{ background: s.color, borderRadius: s.as === 'line' ? '50%' : 2 }} />{s.label}{s.axis === 'right' && chart.left ? <small> (right axis)</small> : null}

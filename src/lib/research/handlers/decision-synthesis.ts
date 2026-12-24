@@ -18,11 +18,6 @@ import { buildStockRating, splitAdjustedCloses } from "../rating/build";
 
 type Sql = ReturnType<typeof postgres>;
 
-/**
- * Write the code-built `stock_rating` (Pragma's grade bands and trend conditions, `src/lib/research/rating`)
- * from the accepted valuation, the run's market_price_history and the stored daily bars by the market-data
- * cutoff. The rating is information, not a gate: if building it throws, a withheld rating records why.
- */
 async function saveStockRating(sql: Sql, ctx: ResearchRunContext, valuation: Record<string, any> | null, historicalRecord: Record<string, any> | null) {
   const cutoffAt = ctx.marketDataCutoffAt || ctx.cutoffAt;
   let content: Record<string, unknown>;
@@ -66,11 +61,6 @@ async function saveStockRating(sql: Sql, ctx: ResearchRunContext, valuation: Rec
   });
 }
 
-/**
- * Write the thesis, risks and catalysts tables from this attempt's output in one transaction.
- * A retry or re-run replaces the earlier attempt's rows: the thesis is updated in place (thesis_drivers
- * reference it), and risks and catalysts, which nothing references, are deleted and rewritten.
- */
 export async function persistDecisionRows(sql: Sql, ctx: Pick<ResearchRunContext, "runId" | "assetId">, output: Record<string, any>) {
   const thesis = output.investment_thesis as any || {};
   const riskAssessment = output.risk_register as any || output.risk_assessment as any || {};
@@ -91,7 +81,6 @@ export async function persistDecisionRows(sql: Sql, ctx: Pick<ResearchRunContext
     `;
     await tx`DELETE FROM risks WHERE research_run_id = ${ctx.runId}`;
     for (const r of risks) {
-      // A name repeated within one answer is stored once.
       await tx`
         INSERT INTO risks (
           asset_id, research_run_id, risk_name, risk_type, description, severity, probability,
@@ -129,16 +118,10 @@ export async function persistDecisionRows(sql: Sql, ctx: Pick<ResearchRunContext
   });
 }
 
-/** True when a merged-decision check fails on a key the thesis call owns, so retrying the registers alone cannot fix it. */
 export function decisionErrorsBlameThesis(errors: { path: string }[]): boolean {
   return errors.some((error) => (DECISION_THESIS_KEYS as readonly string[]).includes(String(error.path).split(".")[0]));
 }
 
-/**
- * The two decision calls. When the registers call fails and its last merged check blamed the thesis (a cached thesis
- * the registers cannot repair), the thesis task is invalidated once and both calls run again; any other failure, or
- * a second failure, propagates to the stage's normal retry.
- */
 export async function runDecisionCalls(steps: {
   thesis: () => Promise<Record<string, unknown>>;
   registers: (thesis: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -210,7 +193,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
     `;
     const analyticsParse = FinancialAnalytics.safeParse(computedRows.find((row) => row.artifact_type === "financial_analytics")?.content_json);
     const statementSummary = computedRows.find((row) => row.artifact_type === "financial_statement_summary")?.content_json ?? null;
-    // Consolidated rows only: a share-class or segment row is not the company total.
     const latestMetrics = Object.values((Array.isArray(historicalRecord?.content_json?.observations)
       ? historicalRecord.content_json.observations.filter((o: any) => !o.segment && !o.geography) : [] as any[])
       .reduce((latest: Record<string, any>, observation: any) => {
@@ -320,7 +302,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
     const promptFactory = (keys: readonly string[], rules: string[]) => (p: Record<string, unknown>) => exactJsonPrompt({
       agentName: "asset-analyst", requiredKeys: [...keys], packet: p, extraRules: [...decisionRules, ...rules] });
 
-    // 1. Premium: the thesis, the confidence assessment and the decision record.
     const thesisFormat = {
       requiredKeys: [...DECISION_THESIS_KEYS], schema: DECISION_THESIS_CONTRACT.schema,
       validate(value: unknown) {
@@ -338,7 +319,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
       outputFormat: thesisFormat,
     }), DECISION_THESIS_KEYS);
 
-    // 2. Cheap: the registers, built from the accepted thesis. The merged answer is judged as one decision.
     let lastRegisterErrors: { path: string; message: string }[] = [];
     const registersFormat = (thesis: Record<string, unknown>) => ({
       requiredKeys: [...DECISION_REGISTER_KEYS], schema: DECISION_REGISTERS_CONTRACT.schema,
@@ -359,24 +339,20 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
     const raw = await runDecisionCalls({
       thesis: runThesis, registers: runRegisters,
       thesisBlamed: () => decisionErrorsBlameThesis(lastRegisterErrors),
-      // The cached thesis is what fails the merged check: invalidate it so the next thesis call generates afresh.
       invalidateThesis: async () => {
         await sql`UPDATE research_tasks SET status = 'failed', validation_status = 'invalid', updated_at = NOW(),
             failure_reason = 'The merged decision failed on the thesis; regenerating it'
           WHERE research_run_id = ${ctx.runId} AND task_key LIKE ${`${taskKey}:thesis:%`} AND status = 'completed'`;
       },
     });
-    // The model-facing format already judged a finalized copy; finalizing again yields the same output.
     const { output, adjustments, gaps, errors } = finalizeDecisionOutput(stripCodeOwnedFields(raw), finalizeInputs);
     if (adjustments.dropped_citation_ids.length) {
       console.warn(`decision synthesis dropped citations outside the accepted packet: ${adjustments.dropped_citation_ids.join(", ")}`);
     }
-    // Captured current levels replace the model's, matched by metric_key against the analytics pack and the reported history.
     const monitoringItems = output.monitoring_dashboard?.items;
     if (Array.isArray(monitoringItems)) {
       fillMonitoringLevels(monitoringItems, { analytics: analyticsParse.success ? analyticsParse.data : null, latestReported: latestMetrics as any[] });
     }
-    // Check everything before the first write, so an invalid answer never leaves partial rows.
     const problems = [...errors, ...(DECISION_SYNTHESIS_CONTRACT.validate?.(output) || [])];
     if (problems.length) {
       throw new Error(`Decision synthesis output is invalid: ${problems.map((p) => `${p.path}: ${p.message}`).join("; ")}`);
@@ -384,7 +360,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
 
     await persistDecisionRows(sql, ctx, output);
 
-    // Persist generated sub-artifacts
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
     const subKeys = DECISION_SYNTHESIS_CONTRACT.requiredKeys;
@@ -407,8 +382,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
     }
     await saveStockRating(sql, ctx, acceptedValuation.valuation_scenario_set ?? null, historicalRecord?.content_json ?? null);
 
-    // Source-gap and uncited risks are evidence gaps, not operating risks. Gaps an earlier attempt
-    // opened and this one no longer produces are resolved, so a re-run converges.
     await reconcileSourceGaps(sql, v2RunContext(ctx), { source_gaps: gaps }, DECISION_GAP_OWNER);
 
     return output;

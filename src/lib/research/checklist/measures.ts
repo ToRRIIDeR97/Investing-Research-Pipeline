@@ -1,9 +1,4 @@
-/**
- * Checklist measures: figures code reads from a run's stored artifacts (`financial_analytics`, `report_facts`), in
- * display units. A measure that the run's data cannot give returns a reason instead of a number, never a guess.
- */
 type Row = Record<string, any>;
-/** A stored artifact as the routes read it; the newest `artifact_version` of each type is used. */
 export type ChecklistArtifact = { artifact_type: string; artifact_version?: number | null; content_json: unknown };
 
 export const MEASURE_KEYS = ["revenue_yoy_median", "operating_margin_median", "fcf_margin_median", "roic_median", "net_debt_payback_years",
@@ -30,14 +25,12 @@ export type MeasureResult = { value: number; display: string } | { value: null; 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const round = (n: number, digits: number) => Number(n.toFixed(digits));
 
-/** The newest version of each artifact type. */
 function latest(artifacts: ChecklistArtifact[], type: string): Row | null {
   let best: ChecklistArtifact | null = null;
   for (const a of artifacts) if (a.artifact_type === type && (!best || Number(a.artifact_version ?? 0) > Number(best.artifact_version ?? 0))) best = a;
   return best && best.content_json && typeof best.content_json === "object" ? best.content_json as Row : null;
 }
 
-/** A columnar table ({ columns, rows }) or an array of objects, as objects. */
 function rows(table: unknown): Row[] {
   if (Array.isArray(table)) return table.filter((r) => r && typeof r === "object") as Row[];
   const t = table as { columns?: unknown; rows?: unknown } | null;
@@ -57,7 +50,6 @@ const none = (reason: string): MeasureResult => ({ value: null, reason });
 
 const STATISTIC: Partial<Record<MeasureKey, string>> = { revenue_yoy_median: "revenue_yoy", operating_margin_median: "operating_margin", fcf_margin_median: "fcf_margin", roic_median: "roic" };
 
-/** A measure's value in display units (percent for "%"), or why the run's data cannot give it. */
 export function measureValue(key: MeasureKey, artifacts: ChecklistArtifact[]): MeasureResult {
   if (!(key in MEASURES)) return none(`Unknown measure ${String(key)}.`);
   const statistic = STATISTIC[key];

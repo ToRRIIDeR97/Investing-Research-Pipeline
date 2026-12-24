@@ -168,7 +168,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     sections.push("");
   };
 
-  // Header
   sections.push(`# Investment Research Report: ${data.asset.canonical_name}`);
   sections.push(`**Asset Slug**: ${data.asset.slug} | **Kind**: ${data.asset.asset_kind} | **Run ID**: ${data.runId}`);
   sections.push(`**Generated**: ${new Date().toISOString()}`);
@@ -180,7 +179,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     sections.push("");
   }
 
-  // 1. Executive conclusion
   addHeading(1, "Executive conclusion");
   if (data.decision?.thesis_statement) {
     sections.push(`### Investment thesis drafted before human review`);
@@ -194,7 +192,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
   }
   if (data.review_verdict) sections.push(`**AI review verdict**: ${data.review_verdict}`, "");
 
-  // 2. Company genesis and strategic identity
   addHeading(2, "Company genesis and strategic identity");
   if (data.genesis) {
     sections.push(`**Strategic Identity**: ${data.genesis.strategic_identity || "N/A"}`);
@@ -207,14 +204,12 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Company Genesis");
   }
 
-  // 3. Asset definition
   addHeading(3, "Asset definition");
   sections.push(`- **Canonical Name**: ${data.asset.canonical_name}`);
   sections.push(`- **Ticker / Slug**: ${data.asset.slug}`);
   sections.push(`- **Asset Category**: ${data.asset.asset_kind}`);
   sections.push("");
 
-  // 4. Evidence and source-role map
   addHeading(4, "Evidence and source-role map");
   if (data.source_roles?.length) {
     sections.push("| Source role | Covered | Gaps |", "|---|---:|---:|");
@@ -224,7 +219,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
   }
   sections.push("");
 
-  // 5. Twenty-quarter historical record
   addHeading(5, "Twenty-quarter historical record");
   if (data.historical_coverage) {
     sections.push(`Required metric-quarter coverage: ${data.historical_coverage.present}/${data.historical_coverage.required}.`);
@@ -242,7 +236,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Historical Record");
   }
 
-  // 6. Historical diagnosis
   addHeading(6, "Historical diagnosis");
   if (data.diagnosis?.diagnoses && data.diagnosis.diagnoses.length > 0) {
     sections.push("| Metric | Trend | Inflection z-score | Forecast implication |");
@@ -255,7 +248,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Historical Diagnosis");
   }
 
-  // 7. Segment and value-chain map
   addHeading(7, "Segment and value-chain map");
   if (data.business_process?.segments && data.business_process.segments.length > 0) {
     sections.push("| Segment | Revenue Model | Customer Type |");
@@ -268,7 +260,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Segment Map");
   }
 
-  // 8. Customer decision processes
   addHeading(8, "Customer decision processes");
   if (data.business_process?.customer_decisions && data.business_process.customer_decisions.length > 0) {
     sections.push("| Decision Maker | Primary Need |");
@@ -281,7 +272,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Customer Decision Processes");
   }
 
-  // 9. Operational process and bottlenecks
   addHeading(9, "Operational process and bottlenecks");
   if (data.business_process?.process_maps && data.business_process.process_maps.length > 0) {
     sections.push("| Process Name | Key Bottleneck |");
@@ -294,7 +284,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Operational Process / Bottlenecks");
   }
 
-  // 10. Competitive response
   addHeading(10, "Competitive response");
   if (data.competitive_responses?.length) {
     for (const response of data.competitive_responses) sections.push(`- ${response}`);
@@ -303,7 +292,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
   }
   sections.push("");
 
-  // 11. Moat proof, attacks, and no-moat counterfactual
   addHeading(11, "Moat proof, attacks, and no-moat counterfactual");
   if (data.moat) {
     sections.push(`**Moat Strength**: ${data.moat.strength || "N/A"}`);
@@ -323,7 +311,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Moat Assessment");
   }
 
-  // 12. Driver tree and operating model
   addHeading(12, "Driver tree and operating model");
   if (data.forecast?.operating_model_summary) {
     sections.push(data.forecast.operating_model_summary);
@@ -332,19 +319,16 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Operating Model");
   }
 
-  // 13. Top-down/bottom-up reconciliation
   addHeading(13, "Top-down/bottom-up reconciliation");
   if (data.reconciliation) sections.push(data.reconciliation);
   else addMissingSection("Top-Down/Bottom-Up Reconciliation");
   sections.push("");
 
-  // 14. Reinvestment economics
   addHeading(14, "Reinvestment economics");
   if (data.reinvestment) sections.push(data.reinvestment);
   else addMissingSection("Reinvestment Model");
   sections.push("");
 
-  // 15. Operating scenarios
   addHeading(15, "Operating scenarios");
   if (data.forecast?.scenarios && data.forecast.scenarios.length > 0) {
     sections.push("| Scenario | Probability | Revenue change vs base |");
@@ -357,7 +341,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Operating Scenario Set");
   }
 
-  // 16. Valuation scenario matrix
   const valuationWithheld = data.valuation?.withheld_reason;
   const addWithheldSection = () => {
     sections.push(`> **Valuation withheld**: ${valuationWithheld}`);
@@ -377,7 +360,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Valuation Scenario Set");
   }
 
-  // 17. Annual bear/base/bull price-target table
   addHeading(17, "Annual bear/base/bull price-target table");
   if (valuationWithheld) {
     addWithheldSection();
@@ -396,8 +378,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     for (const [fiscalYear, row] of [...years.entries()].sort(([a], [b]) => a - b)) {
       sections.push(`| ${fiscalYear} | ${row.bear ?? "N/A"} | ${row.base ?? "N/A"} | ${row.bull ?? "N/A"} |`);
     }
-    // Keep the original scenario rows in a non-primary audit comment for
-    // downstream consumers that still inspect the stored path records.
     sections.push("<!-- Stored scenario rows (audit):");
     for (const row of data.valuation.price_target_paths) {
       sections.push(`${row.fiscal_year} | ${row.scenario_type} | ${row.price_target}`);
@@ -408,7 +388,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Annual Price Target Paths");
   }
 
-  // 18. Reverse valuation
   addHeading(18, "Reverse valuation");
   if (valuationWithheld) {
     addWithheldSection();
@@ -423,7 +402,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Reverse Valuations");
   }
 
-  // 19. Expected-return matrix
   addHeading(19, "Expected-return matrix");
   if (valuationWithheld) {
     addWithheldSection();
@@ -439,12 +417,11 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Expected Return Matrix");
   }
 
-  // 20. Risks and catalysts
   addHeading(20, "Risks and catalysts");
   if (data.decision?.risks && data.decision.risks.length > 0) {
     sections.push("#### Risks:");
     for (const row of data.decision.risks) {
-      if (row.is_source_gap_only) continue; // ignore source gaps misclassified as operating risks
+      if (row.is_source_gap_only) continue;
       sections.push(`- **${row.risk_name}** (Severity: ${row.severity}): ${row.causal_mechanism}`);
     }
     sections.push("");
@@ -460,7 +437,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Risks & Catalysts");
   }
 
-  // 21. Thesis breakers
   addHeading(21, "Thesis breakers");
   if (data.decision?.breakers && data.decision.breakers.length > 0) {
     sections.push("| Thesis Breaker | Threshold |");
@@ -473,7 +449,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Thesis Breakers");
   }
 
-  // 22. Monitoring dashboard
   addHeading(22, "Monitoring dashboard");
   if (data.decision?.monitoring && data.decision.monitoring.length > 0) {
     sections.push("| KPI | Affected Model Input |");
@@ -486,7 +461,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Monitoring Dashboard");
   }
 
-  // 23. Backtesting evidence and confidence assessment
   addHeading(23, "Backtesting evidence and confidence assessment");
   if (data.backtest?.framework_gate) {
     const gate = data.backtest.framework_gate;
@@ -524,7 +498,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Backtest Review");
   }
 
-  // 24. Human decision
   addHeading(24, "Human decision");
   if (data.decision?.decision_record) {
     const dec = data.decision.decision_record;
@@ -535,7 +508,6 @@ export function generateMarkdownReport(data: ResearchReportData): string {
     addMissingSection("Human Decision Record");
   }
 
-  // 25. Limitations and open research
   addHeading(25, "Limitations and open research");
   if (data.review_summary) sections.push("The AI review below was written before the human decision recorded in section 24.", "", data.review_summary, "");
   if (data.limitations?.length) {

@@ -1,6 +1,3 @@
-// F-5 and F-6: the filings library routes and filing notes against PostgreSQL. Only the asset's own stored filings
-// are listed and served, as outlines, sections and plain text built from document_chunks; a filing note is kept on
-// its filing and outlives the document. Brings its own assets, runs and documents and removes them afterwards.
 import assert from "node:assert/strict";
 import test from "node:test";
 import postgres from "postgres";
@@ -48,7 +45,6 @@ test("filings routes serve only the asset's stored filings, and filing notes sta
     await doc(ids.other, otherRunId, { source_type: "sec_filing_10-q", title: "Other Co 10-Q", url: "https://www.sec.gov/Archives/other.htm", published: daysAgo(30), metadata: { form: "10-Q" } });
     await doc(ids.bare, runId, { source_type: "sec_filing_8-k", title: "Filings Co 8-K earnings", url: "https://www.sec.gov/Archives/8k-2.htm", published: daysAgo(90), metadata: { form: "8-K" } });
 
-    // The 10-Q's passages: a raw parse and the research-memory parse, which the library prefers.
     const parse = async (docId: string, parser: string, version: string, chunks: [number, string | null, string][]) => {
       const [p] = await sql`INSERT INTO document_parses (source_document_id, parser_name, parser_version, status, completed_at)
         VALUES (${docId}, ${parser}, ${version}, 'completed', NOW()) RETURNING id`;
@@ -63,8 +59,6 @@ test("filings routes serve only the asset's stored filings, and filing notes sta
     ]);
     await parse(ids.other, "research-memory", "2", [[0, "Business", "Another company's text."]]);
 
-    // List: the asset's filings from the last two years, one per URL, newest first; not the peer's, the failed
-    // download, the old 10-K or another asset's filing.
     const listed = await (await list.GET(request(`/api/assets/${assetId}/filings`), at(assetId))).json();
     assert.deepEqual(listed.map((f: { id: string }) => f.id), [ids.q, ids.bare, ids.k]);
     assert.deepEqual(listed.map((f: { form: string }) => f.form), ["10-Q", "8-K", "10-K"]);
@@ -72,7 +66,6 @@ test("filings routes serve only the asset's stored filings, and filing notes sta
     assert.equal((await list.GET(request("/"), at(crypto.randomUUID()))).status, 404);
     assert.equal((await list.GET(request("/"), at("not-a-uuid"))).status, 404);
 
-    // Outline from the research-memory passages; sections expand to their text.
     const view = await (await outline(assetId, ids.q)).json();
     assert.equal(view.filing.form, "10-Q");
     assert.equal(view.has_text, true);
@@ -87,12 +80,10 @@ test("filings routes serve only the asset's stored filings, and filing notes sta
     const empty = await (await outline(assetId, ids.k)).json();
     assert.deepEqual([empty.has_text, empty.sections.length, empty.filing.url], [false, 0, "javascript:alert(1)"], "the URL is data; the UI links it only through safeUrl");
 
-    // Ownership: another asset's filing, a peer document and a failed download are not served.
     for (const [asset, docId] of [[assetId, ids.other], [otherAssetId, ids.q], [assetId, ids.peer], [assetId, ids.failed], [assetId, crypto.randomUUID()], [assetId, "x"]])
       assert.equal((await outline(asset, docId)).status, 404, `${asset === assetId ? "asset" : "other asset"} / ${docId}`);
     assert.equal((await (await outline(otherAssetId, ids.other)).json()).sections.length, 1);
 
-    // Plain-text download.
     const download = await text.GET(request(`/api/assets/${assetId}/filings/${ids.q}/text`), at(assetId, ids.q));
     assert.equal(download.status, 200);
     assert.equal(download.headers.get("content-type"), "text/plain; charset=utf-8");
@@ -104,7 +95,6 @@ test("filings routes serve only the asset's stored filings, and filing notes sta
     assert.equal((await text.GET(request("/"), at(assetId, ids.k))).status, 404, "no stored text");
     assert.equal((await text.GET(request("/"), at(otherAssetId, ids.q))).status, 404);
 
-    // Filing notes: kept on one of the asset's filings, listed with their anchor, never on another asset's filing.
     const post = (asset: string, payload: unknown) => notes.POST(request(`/api/assets/${asset}/notebook/annotations`, "POST", payload), at(asset));
     const created = await post(assetId, { anchor_kind: "filing", source_document_id: ids.q, section_index: 1, section_title: "Risk Factors",
       quote: "Credit losses may rise", body: "Watch charge-offs.\u0000" });
@@ -121,7 +111,6 @@ test("filings routes serve only the asset's stored filings, and filing notes sta
     const all = await (await notebook.GET(request(`/api/assets/${assetId}/notebook`), at(assetId))).json();
     assert.deepEqual(all.annotations.map((a: { anchor_kind: string }) => a.anchor_kind).sort(), ["filing", "report"]);
 
-    // Deleting the filing keeps the note, without its document.
     await sql`DELETE FROM document_chunks WHERE source_document_id = ${ids.q}`;
     await sql`DELETE FROM document_parses WHERE source_document_id = ${ids.q}`;
     await sql`DELETE FROM research_run_sources WHERE source_document_id = ${ids.q}`;

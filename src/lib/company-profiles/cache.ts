@@ -1,7 +1,3 @@
-// The profile cache in front of resolveCompanyProfile: fresh rows are served as they are, missing or stale keys are
-// resolved (at most four at a time) and written back as each finishes. A failed lookup is cached briefly and never
-// throws, so a page asking for logos always gets an answer: a profile, or null and a monogram. A transient refusal
-// (Wikimedia's rate limit) is not cached at all; the key is simply asked again later.
 import { profileKey, type CompanyProfile, type CompanySubject } from "./resolve";
 
 export type CacheStatus = "resolved" | "not_found" | "failed";
@@ -11,9 +7,7 @@ export interface CacheDeps {
   write: (rows: CacheRow[]) => Promise<void>;
   resolve: (subject: CompanySubject) => Promise<CompanyProfile | null>;
   now?: () => Date;
-  /** False with COMPANY_PROFILES=off: no lookups, cached profiles only. */
   enabled?: boolean;
-  /** Errors that mean "not now" (rate limits): nothing is written for them. */
   transient?: (error: unknown) => boolean;
 }
 
@@ -23,7 +17,6 @@ const CONCURRENCY = 4;
 
 export const profilesEnabled = () => process.env.COMPANY_PROFILES !== "off";
 
-/** Pending lookups are slow (about 30 s a company) only while they run unidentified, without WIKIMEDIA_CONTACT. */
 export const lookupThrottled = (pending: readonly string[], identified: boolean) => pending.length > 0 && !identified;
 
 interface Started { out: Map<string, CompanyProfile | null>; pending: Set<string>; done: Promise<void> }
@@ -34,7 +27,6 @@ function start(subjects: CompanySubject[], deps: CacheDeps): Started {
   const bySubject = new Map<string, CompanySubject>();
   for (const subject of subjects) { const key = profileKey(subject); if (!bySubject.has(key)) bySubject.set(key, subject); }
   const keys = [...bySubject.keys()];
-  // Every key counts as pending until the cache has been read.
   for (const key of keys) { out.set(key, null); pending.add(key); }
   const done = (async () => {
     if (!keys.length) return;
@@ -46,7 +38,6 @@ function start(subjects: CompanySubject[], deps: CacheDeps): Started {
     const queue: string[] = [];
     for (const key of keys) {
       const row = rows.get(key);
-      // A failed refresh keeps the last good profile in its row, so it is served too.
       if (row?.profile) out.set(key, row.profile);
       if (deps.enabled !== false && (!row || !fresh(row))) queue.push(key);
       else pending.delete(key);
@@ -74,17 +65,12 @@ function start(subjects: CompanySubject[], deps: CacheDeps): Started {
   return { out, pending, done };
 }
 
-/** One profile (or null) per distinct subject key, after every lookup has finished. */
 export async function getCompanyProfiles(subjects: CompanySubject[], deps: CacheDeps): Promise<Map<string, CompanyProfile | null>> {
   const started = start(subjects, deps);
   await started.done;
   return started.out;
 }
 
-/**
- * The same, but answers by `deadlineMs`: profiles known by then, plus the keys still being looked up. The lookups
- * carry on in the background and land in the cache, so asking again later returns them.
- */
 export async function getCompanyProfilesWithin(subjects: CompanySubject[], deps: CacheDeps, deadlineMs: number) {
   const started = start(subjects, deps);
   let timer: ReturnType<typeof setTimeout> | undefined;

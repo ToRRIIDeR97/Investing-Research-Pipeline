@@ -6,7 +6,6 @@ import styles from "./interactive.module.css";
 
 export type RunBar = { id: string; label: string; outcome: string; cost: number; current?: boolean; detail?: string };
 
-/** Every run as a bar of its real cost, with a dashed budget line when a budget is given; press a bar to read it. */
 export function RunsBars({ runs, budget }: { runs: readonly RunBar[]; budget?: number | null }) {
   const [selected, setSelected] = useState<number | null>(null);
   if (!runs.length) return <div className={styles.block}><p className={styles.empty}>No runs yet</p></div>;

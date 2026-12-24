@@ -69,7 +69,6 @@ describe("valuation annual price paths (Component 11)", () => {
 
   it("C11-T5: Missing intermediate forecast year fails", () => {
     const path = baseTargetPath();
-    // remove 2025 to create a gap if we had 2024 and 2026
     path.price_target_path = [
       {
         fiscal_year: 2024,
@@ -107,13 +106,12 @@ describe("valuation annual price paths (Component 11)", () => {
     const path = baseTargetPath();
     const scenarioSet = {
       terminal_year: 2026,
-      terminal_anchor_bear: 100, // path final-year bear is 90
+      terminal_anchor_bear: 100,
       terminal_anchor_base: 150,
       terminal_anchor_bull: 200,
       uses_adjusted_fcf: true,
       segments_reconciled: true,
     };
-    // Make sure we have base and bull final year entries too
     path.price_target_path.push(
       {
         fiscal_year: 2026,
@@ -158,14 +156,14 @@ describe("valuation annual price paths (Component 11)", () => {
   it("C11-T9: Bear case declines then recovers is accepted (non-monotonicity allowed)", () => {
     const path = baseTargetPath();
     path.price_target_path[0].price_target = 80;
-    path.price_target_path[1].price_target = 70; // declines, which is allowed
+    path.price_target_path[1].price_target = 70;
     const result = validateAnnualPriceTargetPath(path);
     assert.equal(result.valid, true);
   });
 
   it("C11-T10: Scenario currency differs from market price currency fails", () => {
     const path = baseTargetPath();
-    path.currency = "BRL"; // differs from USD
+    path.currency = "BRL";
     const result = validateAnnualPriceTargetPath(path);
     assert.equal(result.valid, false);
     assert.ok(result.errors.some((e) => e.includes("differs from market price currency")));
@@ -179,7 +177,7 @@ describe("valuation annual price paths (Component 11)", () => {
       terminal_anchor_bear: 90,
       terminal_anchor_base: 150,
       terminal_anchor_bull: 200,
-      uses_adjusted_fcf: false, // unadjusted FCF used
+      uses_adjusted_fcf: false,
       segments_reconciled: true,
     };
     const result = validateAnnualPriceTargetPath(path, scenarioSet);
@@ -196,7 +194,7 @@ describe("valuation annual price paths (Component 11)", () => {
       terminal_anchor_base: 150,
       terminal_anchor_bull: 200,
       uses_adjusted_fcf: true,
-      segments_reconciled: false, // not reconciled
+      segments_reconciled: false,
     };
     const result = validateAnnualPriceTargetPath(path, scenarioSet);
     assert.equal(result.valid, false);

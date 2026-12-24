@@ -1,16 +1,12 @@
-// Filing passages for analysis and report writing: the passages of the run's newest filings and earnings
-// materials that explain why figures moved (MD&A, segment and metric trends, results discussion).
 import type postgres from "postgres";
 import { openingPassages, runDocuments, type RetrievedPassage, type RunDocument } from "./retrieve";
 
-/** Model tasks whose packet carries `filing_passages`. */
 export const FILING_PASSAGE_TASKS = new Set(["business_process_analysis", "moat_analysis", "operating_model", "report_section"]);
 
 export const DEFAULT_FILING_PASSAGE_BYTES = 24_000;
 const MAX_PER_SOURCE = 6;
 const MAX_PASSAGE_CHARS = 3_000;
 const FILING_ROLES = ["regulatory_filing", "earnings_release", "earnings_exhibit", "earnings_transcript"];
-/** A form whose newest copy is this much older than the newest filing is left out (an old annual report fetched from the web). */
 const STALE_DAYS = 730;
 
 export interface FilingPassage {
@@ -19,24 +15,16 @@ export interface FilingPassage {
   title: string;
   section: string;
   text: string;
-  /** Accepted evidence claims located in this passage, which the model cites for it. */
   claim_ids: string[];
 }
 
 export type FilingPassageCandidate = Pick<RetrievedPassage, "passage_id" | "source_id" | "title" | "section_path" | "chunk_index" | "text">
-  & { claim_ids?: string[]; /** 0 for the newest document; ties go to newer documents. */ document_rank?: number };
+  & { claim_ids?: string[]; document_rank?: number };
 
 const docDate = (doc: Pick<RunDocument, "periodEnd" | "publishedAt">) => doc.periodEnd || doc.publishedAt || "";
 
-/**
- * The newest document of each form (source type and role) among the run's filings and earnings materials,
- * newest first: the latest 10-K, 10-Q and earnings release rather than every year's copy of the same
- * discussion. All documents sharing a form's newest date are kept (an 8-K and its release exhibit).
- * Documents published after the cutoff are left out; undated documents stay in.
- */
 export function latestFilings(documents: RunDocument[], cutoff?: string): RunDocument[] {
   const eligible = documents.filter(doc => doc.role && FILING_ROLES.includes(doc.role) && !(cutoff && doc.publishedAt && doc.publishedAt > cutoff));
-  // A form is its source type and role: the newest 8-K about a board change must not hide the newest earnings 8-K.
   const form = (doc: RunDocument) => `${doc.sourceType}|${doc.role}`;
   const newest = new Map<string, string>();
   for (const doc of eligible) if (!newest.has(form(doc)) || docDate(doc) > newest.get(form(doc))!) newest.set(form(doc), docDate(doc));
@@ -46,23 +34,13 @@ export function latestFilings(documents: RunDocument[], cutoff?: string): RunDoc
     .sort((a, b) => docDate(b).localeCompare(docDate(a)) || a.sourceType.localeCompare(b.sourceType) || a.id.localeCompare(b.id));
 }
 
-/**
- * Risk-factor text that states who controls the company or names its competitors ("ten votes per share",
- * "competitive products and services, such as TikTok"). The filing often says this nowhere else.
- */
 const OWNERSHIP_OR_COMPETITION = /dual[- ]class|votes? per share|voting power|controlled company|controlling (?:stock|share)holder|variable interest entit|depositary shares?|\bcompet\w*\b[^.]{0,120}\bsuch as\b/i;
 
-/**
- * Section titles that discuss drivers or operating metrics rank first; risk and legal boilerplate ranks last.
- * A risk passage whose `text` states ownership, voting control or named competitors ranks as a driver section.
- */
 export function sectionScore(sectionPath: string[], text = ""): number {
   const section = sectionPath.join(" / ").toLowerCase();
-  // 10-Q risk subsections sit under "Part II" without "Risk Factors" in their path ("Risks Related to Our Business Operations and Financial Results").
   if (/risk factors|risks related to/.test(section) && OWNERSHIP_OR_COMPETITION.test(text)) return 3;
   if (/risk factors|risks related to|forward-looking|exhibit|signature|table of contents|cover page|legal proceedings|limitations of/.test(section)) return -4;
   let score = 0;
-  // The business section on competition and the equity note on share classes.
   if (/\bcompetition\b|common stock|stockholders.? equity/.test(section)) score += 2;
   if (/trends in/.test(section)) score += 4;
   if (/metrics/.test(section)) score += 2;
@@ -77,11 +55,6 @@ const DRIVER = /\b(?:driven (?:primarily |mainly |largely )?by|primarily due to|
 const CHANGE = /\b(?:increase[ds]?|decrease[ds]?|grew|growth|declined?|rose|fell|up|down)\b[^.%]{0,60}?\d+(?:\.\d+)?\s?%/gi;
 const BOILERPLATE = /in this section,? we (?:discuss|provide)|the following discussion|should be read in conjunction|for a discussion of|forward-looking statements/i;
 
-/**
- * How much a passage explains why figures moved: driver phrases ("driven by", "primarily due to",
- * "compared to") and stated changes ("increased 22%"), plus its section title. Introductory and legal
- * boilerplate and number-only tables score low.
- */
 export function passageScore(passage: Pick<FilingPassageCandidate, "section_path" | "text">): number {
   const text = passage.text;
   const letters = (text.match(/\p{L}/gu) || []).length;
@@ -91,13 +64,6 @@ export function passageScore(passage: Pick<FilingPassageCandidate, "section_path
 
 const passageBytes = (passage: FilingPassage) => Buffer.byteLength(JSON.stringify(passage));
 
-/**
- * Deterministic selection within a byte budget (the JSON size of the chosen passages): highest
- * passageScore first, then the newer document, then document order. A passage scoring 0 or less (no
- * driver language, no driver section) is never chosen. Each passage is cut to 3,000
- * characters, a document gives at most six passages, a section title already chosen (the 10-Q's copy
- * of a 10-K section) is not repeated, and a passage that would overflow the budget is skipped.
- */
 export function selectFilingPassages(candidates: FilingPassageCandidate[], maxBytes: number): FilingPassage[] {
   const unique = [...new Map(candidates.map(c => [c.passage_id, c])).values()];
   const scores = new Map(unique.map(c => [c.passage_id, passageScore(c)]));
@@ -122,18 +88,11 @@ export function selectFilingPassages(candidates: FilingPassageCandidate[], maxBy
   return chosen;
 }
 
-/** Byte budget from RESEARCH_FILING_PASSAGE_BYTES; 0 turns the passages off. */
 export function filingPassageBudget(env: Record<string, string | undefined> = process.env): number {
   const value = Number(env.RESEARCH_FILING_PASSAGE_BYTES);
   return env.RESEARCH_FILING_PASSAGE_BYTES?.trim() && Number.isFinite(value) && value >= 0 ? Math.floor(value) : DEFAULT_FILING_PASSAGE_BYTES;
 }
 
-/**
- * Filing passages for a run: every passage of the newest filings and earnings materials
- * (`latestFilings`), ranked by `selectFilingPassages`, each with the accepted claims located in it.
- * `claimIds` limits those to the claims the packet carries, so every citable ID is one the stage's
- * validators accept.
- */
 export async function loadFilingPassages(sql: postgres.Sql, runId: string,
   options: { cutoff?: Date; claimIds?: string[]; maxBytes?: number } = {}): Promise<FilingPassage[]> {
   const maxBytes = options.maxBytes ?? filingPassageBudget();

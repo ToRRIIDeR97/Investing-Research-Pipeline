@@ -1,6 +1,3 @@
-// W-4: the workbench routes against PostgreSQL. A run with a stored v2 valuation is recomputed in code, scenarios are
-// saved with a summary the server recomputes, and nothing writes research_artifacts. Brings its own asset and runs
-// and removes them afterwards.
 import assert from "node:assert/strict";
 import test from "node:test";
 import postgres from "postgres";
@@ -51,7 +48,6 @@ test("workbench API recomputes the stored valuation and keeps named scenarios pe
       VALUES (${runId}, ${assetId}, 'valuation_scenario_set', 'workbench-test', 'validated', ${sql.json(valuation as never)}, 'workbench-test')`;
     const before = await artifactState();
 
-    // GET: available, with the stored valuation reproduced; a run with no valuation says why; bad ids are 404.
     const page = await (await bench.GET(request(`/api/research-runs/${runId}/workbench`, "GET"), at(runId))).json();
     assert.equal(page.available, true);
     assert.equal(page.baseline.value_today.base, Number(Number(valuation.value_today_base).toFixed(2)));
@@ -65,7 +61,6 @@ test("workbench API recomputes the stored valuation and keeps named scenarios pe
     assert.equal((await bench.GET(request("/", "GET"), at("not-a-uuid"))).status, 404);
     assert.equal((await bench.GET(request("/", "GET"), at(crypto.randomUUID()))).status, 404);
 
-    // POST: a change recomputes; a broken rule is a 422 with a reason; the shape is checked; the body is bounded.
     const higher = await bench.POST(request("/", "POST", { change: { sets: { base: { discount_rate: 0.095 }, conservative: { discount_rate: 0.105 } } } }), at(runId));
     assert.equal(higher.status, 200);
     assert.ok((await higher.json()).value_today.base < page.baseline.value_today.base);
@@ -78,7 +73,6 @@ test("workbench API recomputes the stored valuation and keeps named scenarios pe
     assert.equal((await bench.POST(request("/", "POST", { change: { drivers: { base: [] } }, pad: "x".repeat(40_000) }), at(runId))).status, 413);
     assert.equal((await bench.POST(request("/", "POST", { change: {} }), at(bareRunId))).status, 422, "a run that cannot be recomputed");
 
-    // Scenarios: saved with the server's own summary, whatever the client claims; duplicate names are 409.
     const change = { probabilities: { bear: 0.2, base: 0.5, bull: 0.3 } };
     const created = await save(runId, { name: "  Bull tilt\u0007 ", rationale: "More weight on the bull case.", change, result: { value_today: { base: 999 } } });
     assert.equal(created.status, 400, "a client-supplied result is refused");
@@ -105,20 +99,16 @@ test("workbench API recomputes the stored valuation and keeps named scenarios pe
     assert.deepEqual(listed.scenarios.map((s: { name: string }) => s.name), ["Bull tilt", "Margin squeeze"]);
     assert.deepEqual(await (await scenarios.GET(request("/", "GET"), at(bareRunId))).json(), [], "scoped to its run");
 
-    // Delete: scoped to the run; a second delete and bad ids are 404.
     assert.equal((await scenario.DELETE(request("/", "DELETE"), at(bareRunId, row.id))).status, 404, "another run cannot delete it");
     assert.equal((await scenario.DELETE(request("/", "DELETE"), at(runId, row.id))).status, 204);
     assert.equal((await scenario.DELETE(request("/", "DELETE"), at(runId, row.id))).status, 404);
     assert.equal((await scenario.DELETE(request("/", "DELETE"), at(runId, "not-a-uuid"))).status, 404);
 
-    // At most 50 per run.
     for (let i = 0; i < 49; i++) await sql`INSERT INTO valuation_scenarios (research_run_id, name, change_json, result_json) VALUES (${runId}, ${`filler ${i}`}, ${sql.json({})}, ${sql.json({})})`;
     assert.equal((await save(runId, { name: "One too many", change: {} })).status, 409);
 
-    // Nothing above wrote research_artifacts.
     assert.deepEqual(await artifactState(), before);
 
-    // Deleting the run removes its scenarios.
     await sql`DELETE FROM research_artifacts WHERE research_run_id = ${runId}`;
     await sql`DELETE FROM research_runs WHERE id = ${runId}`;
     assert.equal((await sql`SELECT count(*)::int AS n FROM valuation_scenarios WHERE research_run_id = ${runId}`)[0].n, 0);

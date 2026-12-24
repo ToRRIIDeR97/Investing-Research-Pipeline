@@ -1,7 +1,3 @@
-// C-6: checklist and evaluation routes against PostgreSQL. Checklists are validated and bounded; an evaluation measures
-// from the run's newest stored artifacts, leaves judgement items unknown with a reason when no model call is made, and
-// keeps a snapshot that survives editing or deleting its checklist. (A model-judged evaluation on a full mock run is in
-// tests/sofi-research-e2e.test.ts.) Brings its own assets, runs and checklists and removes them afterwards.
 import assert from "node:assert/strict";
 import test from "node:test";
 import postgres from "postgres";
@@ -36,7 +32,6 @@ test("checklist routes keep checklists and score evaluations from stored data", 
           ${Number(profile.version || 1)}, '2026-06-30T00:00:00Z', '2026-06-30T00:00:00Z', '0', 3, ${sql.json({})})`;
     const artifact = (type: string, version: number, content: unknown) => sql`INSERT INTO research_artifacts (research_run_id, asset_id, artifact_type, scope_key,
         artifact_version, status, content_json, created_by) VALUES (${runId}, ${assetId}, ${type}, ${`checklist-${type}`}, ${version}, 'validated', ${sql.json(content as never)}, 'checklist-test')`;
-    // Version 1 is stale; the measures must read version 2.
     await artifact("financial_analytics", 1, { statistics: table(["metric", "median"], [["revenue_yoy", 0.01]]) });
     await artifact("financial_analytics", 2, {
       statistics: table(["metric", "n", "median"], [["revenue_yoy", 20, 0.12], ["operating_margin", 20, 0.18]]),
@@ -44,12 +39,10 @@ test("checklist routes keep checklists and score evaluations from stored data", 
       capital_allocation: { quarterly: table(["period", "net_cash", "shares_yoy"], [["2026Q2", -2000, 0.01]]) },
     });
 
-    // The default checklist is seeded on the first listing and listed first.
     const listed = await (await lists.GET()).json();
     assert.equal(listed[0].is_default, true);
     assert.equal(listed[0].name, DEFAULT_CHECKLIST.name);
 
-    // Create, validate, rename, bound.
     const items = [
       { id: "growth", label: "Growth at least 10%", weight: 2, kind: "measure", measure: "revenue_yoy_median", op: ">=", threshold: 10 },
       { id: "debt", label: "Net debt repaid in 1.5 years", weight: 1, kind: "measure", measure: "net_debt_payback_years", op: "<=", threshold: 1.5 },
@@ -72,7 +65,6 @@ test("checklist routes keep checklists and score evaluations from stored data", 
     assert.equal((await one.GET(request("/"), at("not-a-uuid"))).status, 404);
     assert.equal((await one.PATCH(request("/", "PATCH", { name: "x", items }), at(crypto.randomUUID()))).status, 404);
 
-    // An evaluation needs a run with a report unless a run is named; a named run must be the asset's.
     assert.equal((await evaluate(assetId, { checklist_id: mine.id })).status, 409);
     assert.equal((await evaluate(assetId, { checklist_id: mine.id, research_run_id: otherRunId })).status, 400);
     assert.equal((await evaluate(assetId, { checklist_id: crypto.randomUUID(), research_run_id: runId })).status, 404);
@@ -80,7 +72,6 @@ test("checklist routes keep checklists and score evaluations from stored data", 
     assert.equal((await evals.POST(new NextRequest(`http://localhost/api/assets/${assetId}/checklist-evaluations`, { method: "POST",
       headers: { origin: "https://unrelated.example", "content-type": "application/json" }, body: JSON.stringify({ checklist_id: mine.id, research_run_id: runId }) }), at(assetId))).status, 403);
 
-    // Measures from the newest analytics; P/E missing (no report facts); the judgement unknown: this run has no report.
     const scored = await evaluate(assetId, { checklist_id: mine.id, research_run_id: runId });
     assert.equal(scored.status, 201);
     const evaluation = await scored.json();
@@ -94,7 +85,6 @@ test("checklist routes keep checklists and score evaluations from stored data", 
     assert.match(byId.pure.reason, /no report/);
     assert.deepEqual([evaluation.score, evaluation.max, evaluation.percent, evaluation.unknown], [2, 3, 66.7, 2]);
 
-    // Without the paid gate, judgement items say so.
     const saved = { RUN_PAID_RESEARCH: process.env.RUN_PAID_RESEARCH, RESEARCH_MODEL_PROVIDER: process.env.RESEARCH_MODEL_PROVIDER };
     delete process.env.RUN_PAID_RESEARCH; delete process.env.RESEARCH_MODEL_PROVIDER;
     try {
@@ -105,7 +95,6 @@ test("checklist routes keep checklists and score evaluations from stored data", 
       for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     }
 
-    // Listing is per asset, newest first; deleting the checklist keeps the evaluations' snapshot.
     assert.equal((await (await evals.GET(request("/"), at(assetId))).json()).length, 2);
     assert.deepEqual(await (await evals.GET(request("/"), at(otherAssetId))).json(), []);
     assert.equal((await one.DELETE(request("/", "DELETE"), at(mine.id))).status, 204);
@@ -113,7 +102,6 @@ test("checklist routes keep checklists and score evaluations from stored data", 
     const kept = await (await evals.GET(request("/"), at(assetId))).json();
     assert.deepEqual([kept[0].checklist_id, kept[0].checklist.name, kept[0].results.length], [null, `Mine renamed ${suffix}`, 4]);
 
-    // Nothing above wrote research_artifacts beyond the fixture's two rows.
     assert.equal((await sql`SELECT count(*)::int AS n FROM research_artifacts WHERE research_run_id = ${runId}`)[0].n, 2);
   } finally {
     await sql`DELETE FROM checklist_evaluations WHERE asset_id = ANY(${[assetId, otherAssetId]}::uuid[])`;

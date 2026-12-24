@@ -1,5 +1,3 @@
-// Team requests retrieve their passages once, and search first when the question names a period the run lacks (RMEM9).
-// The owner's own artifacts seed graph retrieval, so passages holding the claims they cite reach its packet (RMEM11).
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -12,7 +10,6 @@ import { cleanup, createRun, loadEnv, saveBatch, scriptModel, skipDb as skip, st
 loadEnv();
 process.env.RESEARCH_ACCEPTANCE_PROVIDER = "mock";
 
-/** Counts keyword retrievals (one websearch_to_tsquery query per retrievePassages call) made through this connection. */
 function countingRetrievals(sql: postgres.Sql) {
   const state = { retrievals: 0 };
   const counted = new Proxy(sql, { apply(target, thisArg, args) {
@@ -89,8 +86,6 @@ test("an owner's packet carries the passages its own artifacts cite, which anoth
   } finally { model.restore(); await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-// GAP-3-3 / RQ-SRC-8: a governance request tagged proxy_and_governance searched zero documents although the 10-K
-// states the voting control, and its web search was the question prose.
 test("a request for a role the run lacks searches its named document, then reads the issuer's own filings", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);

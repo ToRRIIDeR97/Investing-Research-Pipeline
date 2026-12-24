@@ -1,6 +1,3 @@
-// An analysis stage's artifacts written in several smaller calls instead of one (business_process_analysis, moat_analysis,
-// company_genesis, operating_model). One call for every artifact spent most of its output on reasoning and was often
-// cut off: on four paid SoFi runs, 11 of 29 such calls hit the output limit (model_call_logs, November 2026).
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
 
 type ValidationError = { path: string; message: string };
@@ -9,29 +6,19 @@ import { callResearchAgent, exactJsonPrompt } from "../run-context";
 
 type Row = Record<string, any>;
 
-/** One call of a split stage. */
 export type StagePart = {
-  /** Appended to the stage's task key and output contract, so each call is stored and reused on its own. */
   name: string;
-  /** The stage contract's artifacts this call writes. */
   contract: AgentOutputFormat;
-  /** Rules for this call, before the stage's shared rules. */
   rules: string[];
-  /** Earlier parts whose accepted artifacts this call is given, under accepted_artifacts. */
   after?: string[];
-  /** Extra packet keys for this call only. */
   extra?: Row;
-  /** Code-owned fixes applied before the contract checks the answer (accepted: earlier parts' artifacts). */
   normalize?: (value: Row, accepted: Row) => Row;
-  /** Checks against artifacts written by earlier parts (accepted), after the contract's own checks pass. */
   validate?: (value: Row, accepted: Row) => ValidationError[];
 };
 
 export type SplitStageInput = Pick<ResearchCallParams, "sql" | "ctx" | "stageKey" | "taskType" | "agentName" | "modelTier"> & {
   taskKey: string;
-  /** Packet keys every call shares. */
   packet: Row;
-  /** Rules every call gets, after its own. */
   rules: string[];
   parts: StagePart[];
 };
@@ -43,7 +30,6 @@ export function scopeRule(part: StagePart, later: string[]) {
   return `This call writes only ${own}.${part.after?.length ? " accepted_artifacts holds artifacts already accepted for this stage: build on them and do not restate or change them." : ""}${later.length ? ` Other calls write ${later.join(", ")}.` : ""}`;
 }
 
-/** The call a part makes, as runSplitStage sends it. Exported for a citation repair that reruns one part. */
 export function partCall(input: SplitStageInput, part: StagePart, accepted: Row, overrides: { taskKey?: string; taskType?: string; extra?: Row } = {}) {
   const others = input.parts.filter((other) => other !== part).flatMap((other) => other.contract.requiredKeys);
   const given = part.after?.length ? { accepted_artifacts: pick(accepted, input.parts.filter((other) => part.after!.includes(other.name))
@@ -64,11 +50,6 @@ export function partCall(input: SplitStageInput, part: StagePart, accepted: Row,
   } satisfies ResearchCallParams;
 }
 
-/**
- * Runs the parts in waves: a part starts once every part it comes after has finished, and parts in the same wave run
- * side by side. Each wave settles before an error is raised, so a stage retry never overlaps a call still in flight;
- * a finished call is reused by its task key on the retry. Returns the merged artifacts.
- */
 export async function runSplitStage(input: SplitStageInput): Promise<Row> {
   const accepted: Row = {};
   const done = new Set<string>();

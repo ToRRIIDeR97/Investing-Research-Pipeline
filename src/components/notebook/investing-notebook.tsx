@@ -26,10 +26,6 @@ function Status({ status }: { status: KpiReading["status"] }) {
   return status ? <Tag tone={TONE[status]}>{statusText[status]}</Tag> : <span className={styles.meta}>No line set</span>;
 }
 
-/**
- * The operator's notebook for one asset: their KPIs, pinned report exhibits and metrics, journal and report notes.
- * Every value is drawn from the latest run's stored artifacts in code; the notebook stores only references and text.
- */
 export function InvestingNotebook({ api, assetId, artifacts, document, runId, runDate, reportHref }: {
   api: NotebookApi; assetId: string; artifacts: Row[]; document: ReportDocument | null; runId: string | null; runDate: string | null; reportHref: (sectionId: string) => string;
 }) {
@@ -58,7 +54,6 @@ export function InvestingNotebook({ api, assetId, artifacts, document, runId, ru
 
 function KpiPanel({ api, readings, observations }: { api: NotebookApi; readings: KpiReading[]; observations: Row[] }) {
   const reported = useMemo(() => [...new Set(observations.filter((o) => o.periodicity === "quarterly" && !o.segment).map((o) => String(o.metric_key)))]
-    // Named KPI keys only; raw XBRL concepts (us_gaap_Revenues, sofi_LoanFees) are reachable through the Financials metrics.
     .filter((k) => !/^[a-z]+_[A-Z]/.test(k)).sort().slice(0, 120), [observations]);
   const [form, setForm] = useState({ label: "", metric_key: "metric:operating_margin", bear: "", bull: "" });
   async function add(event: FormEvent) {

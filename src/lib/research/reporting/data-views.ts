@@ -8,22 +8,18 @@ export function researchObservations(artifacts:Row[]):Row[] {
   return mergeObservations(artifactContent(artifacts,'financial_statement_set').observations??[],
     artifactContent(artifacts,'historical_record').observations??[],artifactContent(artifacts,'market_price_history').observations??[]);
 }
-/** Filed statement rows first; history and market rows only fill series and periods the filings lack. */
 export function mergeObservations(filed:Row[],historical:Row[],market:Row[]):Row[] {
   const signature=(r:Row)=>JSON.stringify([r.metric_key,r.periodicity,r.fiscal_year,r.fiscal_quarter,r.unit,r.currency,r.reporting_basis,r.segment??'',r.geography??'']);
   const keys=new Set(filed.map(signature));const rows=[...filed,...historical.filter((r:Row)=>!keys.has(signature(r)))];
   const all=new Set(rows.map(signature));return [...rows,...market.filter((r:Row)=>!all.has(signature(r)))];
 }
-/** Period-end share price and market cap rows (from market_price_history) for the Metrics view. */
 export function marketMetrics(observations:Row[],frequency:string):Row[] {
   return observations.filter(r=>r.periodicity===frequency&&r.metadata_json?.metric_category==='market_data'&&['period_end_share_price','market_cap'].includes(r.metric_key));
 }
-/** The Financials metric catalogue (39 metrics) replaces the earlier six-ratio table. */
 export {METRICS,METRIC_GROUPS,MetricBook,evaluateMetric,metricCatalogue,observedPeriods} from './metric-catalogue';
 export function kpiMetricKey(item:Row,observations:Row[]):string|null {
   if(item.metric_key)return item.metric_key;
   if(item.kpi==='Diluted shares'&&observations.some(r=>r.metric_key==='us_gaap_WeightedAverageNumberOfDilutedSharesOutstanding'))return 'us_gaap_WeightedAverageNumberOfDilutedSharesOutstanding';
-  // Legacy reports explicitly name metric keys in source_role; do not fuzzy-match financial definitions.
   const keys=[...new Set(observations.map(r=>r.metric_key as string))];
   const matches=keys.filter(k=>String(item.source_role??'').split(/[^a-zA-Z0-9_]+/).includes(k));
   if(matches.length===1)return matches[0];

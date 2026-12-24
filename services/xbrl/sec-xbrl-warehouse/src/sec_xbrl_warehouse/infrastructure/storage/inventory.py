@@ -1,9 +1,3 @@
-"""Read-only object-store inventory: usage by kind and reclaimable legacy objects.
-
-Nothing here deletes or writes objects. Retention of legacy loose bronze members
-and uncompressed extraction checkpoints is an operator decision.
-"""
-
 from __future__ import annotations
 
 import re
@@ -15,7 +9,6 @@ from typing import Any, Protocol
 from sec_xbrl_warehouse.config import Settings
 from sec_xbrl_warehouse.domain.models import FilingPackageManifest
 
-# `bronze/<source>/filings/<entity key>/<filing key>/...` (SEC: `bronze/sec/...`).
 _FILING = r"^bronze/[a-z][a-z0-9]{1,15}/filings/\d+/[^/]+/"
 _PACKAGE = re.compile(_FILING + r"packages/sha256=[0-9a-f]{64}/package\.zip$")
 _LOOSE = re.compile(_FILING + r"sha256=[0-9a-f]{64}/.+$")
@@ -61,17 +54,6 @@ def classify(key: str) -> str:
 
 
 def storage_report(store: ListableObjectStore, settings: Settings) -> dict[str, Any]:
-    """Inventory every object and list reclaimable legacy objects (dry run only).
-
-    Reclaimable:
-
-    - `loose_members_in_archives`: loose bronze members that a stored manifest
-      records inside a package archive which exists (materialization reads the
-      archive, so the loose copy is redundant);
-    - `json_checkpoints_with_zst`: uncompressed extraction checkpoints whose
-      accession and revision also have a `.json.zst` checkpoint. Completed jobs may
-      still point at the JSON key; see docs/OPERATIONS.md before deleting.
-    """
     usage: dict[str, list[int]] = {kind: [0, 0] for kind in KINDS}
     sizes: dict[str, int] = {}
     manifests: list[str] = []
@@ -111,7 +93,6 @@ def storage_report(store: ListableObjectStore, settings: Settings) -> dict[str, 
 def _archived_member_keys(
     store: ListableObjectStore, settings: Settings, manifests: Iterable[str], sizes: dict[str, int]
 ) -> Iterator[str]:
-    """Loose member keys that a manifest records inside an existing package archive."""
     from sec_xbrl_warehouse.ingestion.filing_downloader import filing_object_key
 
     with tempfile.TemporaryDirectory(dir=settings.temp_dir) as directory:

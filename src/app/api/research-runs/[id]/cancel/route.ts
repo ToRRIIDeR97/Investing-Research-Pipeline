@@ -2,11 +2,6 @@ import { NextRequest } from "next/server";
 import { ApiError, handleApiError, requireSameOrigin, successResponse } from "@/lib/api/errors";
 import { cancelRun } from "@/lib/workflow/orchestrator";
 
-/**
- * POST /api/research-runs/:id/cancel  { actor? }
- * Cancel a run that has not completed. Cancelled is terminal: the run cannot be queued again. A worker running it
- * aborts its in-flight model call within about 10 seconds, when its lease renewal finds the job closed.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

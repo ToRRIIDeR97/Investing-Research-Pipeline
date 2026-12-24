@@ -4,7 +4,6 @@ import { filingDownload, requireFilingsAsset } from "@/lib/api/filings";
 
 type Params = { params: Promise<{ id: string; docId: string }> };
 
-/** The filing as plain text (no HTML), as a download. */
 export async function GET(_request: NextRequest, { params }: Params) {
   try {
     const { id, docId } = await params;

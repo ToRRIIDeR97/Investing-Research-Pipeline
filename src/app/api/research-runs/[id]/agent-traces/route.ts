@@ -4,7 +4,6 @@ import { agent_traces } from "@/db/schema/ai";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 import { eq, desc } from "drizzle-orm";
 
-// The fields the run page's timeline shows. Tool input and output JSON are most of a row's size.
 const summaryFields = {
   id: agent_traces.id,
   task_id: agent_traces.task_id,
@@ -14,7 +13,6 @@ const summaryFields = {
   created_at: agent_traces.created_at,
 };
 
-// `?summary=1` returns only summaryFields; the run page polls it.
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

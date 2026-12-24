@@ -1,7 +1,3 @@
-// Worker-visible acceptance tests for Implementations/pipeline-simplification (AC-1, AC-4, AC-5, AC-7), database-backed.
-// Run: RUN_DB_INTEGRATION=1 RESEARCH_MODEL_PROVIDER=mock RESEARCH_ACCEPTANCE_PROVIDER=mock DATABASE_URL=<test db> \
-//        npx tsx --test --test-concurrency=1 Implementations/pipeline-simplification/acceptance/stage-flow.db.test.ts
-// Use a test database (research_os_lean_test), never one a research worker polls. Don't weaken or skip these.
 import test from "node:test";
 import assert from "node:assert/strict";
 import postgres from "postgres";
@@ -26,8 +22,6 @@ async function reviewTask(sql: postgres.Sql, run: Run, verdict: string) {
 }
 const resets = (sql: postgres.Sql, runId: string) => sql`SELECT kind, status FROM research_run_resets WHERE research_run_id = ${runId}`;
 
-// ---------- AC-1: the review verdict doesn't fail the review stage ----------
-
 test("AC-1: a needs_more_work review validates the review stage, with the verdict as a warning", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql, at("ai_reviewer"));
@@ -48,15 +42,12 @@ test("AC-1: a missing review still fails the review stage", { skip }, async () =
   } finally { await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
 
-// ---------- AC-5 / AC-7: an owner's answer never reruns a stage or pauses the run ----------
-
 async function ownerAsksRerun(sql: postgres.Sql, run: Run, capture?: string[]) {
   const valuation = await saveReportArtifact(sql, run, "valuation_scenario_set", `${run.assetSlug}-valuation`,
     { artifact_type: "valuation_scenario_set", fixture: run.runId });
   const model = scriptModel(packet => packet.output_contract !== "team_answer" ? undefined : { status: "answered",
     answer: "The 2026 tax rate of 9% conflicts with the nine-month rate of 21.8%.", evidence_ids: [], artifact_ids: [String((valuation as any).id)], requires_rerun: true });
   if (capture) {
-    // Rules travel in request.system (cached prefix) as well as request.prompt: record both for the owner's call.
     const scripted = MockProvider.prototype.stream;
     MockProvider.prototype.stream = function (this: any, request: any, signal: AbortSignal) {
       capture.push(`${request.system ?? ""}\n${request.prompt ?? ""}`);
@@ -117,8 +108,6 @@ test("AC-7: with the automatic rerun already used, the same answer still never p
     assert.equal(stagesNow.report_draft, "running", "the report stage is not paused");
   } finally { await cleanup(sql, [run.runId], [run.assetId]); await sql.end(); }
 });
-
-// ---------- AC-4: one pre-draft planner round per run ----------
 
 test("AC-4: a second pre-draft request call makes no planner call and adds no round", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);

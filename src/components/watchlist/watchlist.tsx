@@ -1,8 +1,4 @@
 "use client";
-/**
- * The watchlist's row of cards on Home and the Quant finder (workshop quant-intl-round, W1). The store and the star
- * live in watch-star.tsx.
- */
 import Link from "next/link";
 import { CompanyLogo } from "@/components/company/company";
 import { Sparkline } from "@/components/quant/quant-charts";
@@ -36,7 +32,6 @@ function WatchCard({ item }: { item: WatchlistItem }) {
   </div>;
 }
 
-/** The "Watchlist" section: a heading and a row of cards. Hidden while empty unless `showEmpty`. */
 export { WatchStar };
 
 export function WatchlistSection({ showEmpty = false, headingClass, headClass }: { showEmpty?: boolean; headingClass?: string; headClass?: string }) {

@@ -74,14 +74,13 @@ describe("market data provider", () => {
   it("C4-T3: Cutoff on weekend selects prior trading day", async () => {
     const lastBar = bars[bars.length - 1];
     const weekend = new Date(lastBar.trading_date);
-    weekend.setDate(weekend.getDate() + 2); // advance to Sunday if lastBar was Friday
+    weekend.setDate(weekend.getDate() + 2);
     if (weekend.getDay() !== 0) {
-      // Find next Sunday
       weekend.setDate(weekend.getDate() + (7 - weekend.getDay()) % 7);
     }
     const quote = await provider.getQuote("MELI", weekend);
     assert.ok(quote.asOf.getTime() <= weekend.getTime());
-    assert.equal(quote.asOf.getDay(), 5); // Friday
+    assert.equal(quote.asOf.getDay(), 5);
   });
 
   it("C4-T4: Response contains a split; raw and adjusted series remain distinguishable", async () => {
@@ -90,7 +89,6 @@ describe("market data provider", () => {
     const history = await provider.getPriceHistory("MELI", start, end, "1d");
     const splitBar = history.find((h) => h.trading_date.toISOString().startsWith("2020-01-15"));
     assert.ok(splitBar);
-    // In mock fixture adjusted_close equals close; real split would differ
   });
 
   it("C4-T5: Currency differs from reporting currency is preserved", async () => {

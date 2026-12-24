@@ -1,10 +1,5 @@
 import { money, plainLabel } from './plain-english';
 
-/**
- * Reader text for the Audit and Financials views: metric values in their stored unit, provider and source-type
- * names, and backtest results. Readers never see snake_case keys, raw floats or JSON.
- */
-
 type Row = Record<string, any>;
 const num = (v: unknown): number | null => {
   if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -14,7 +9,6 @@ const num = (v: unknown): number | null => {
 const trim = (n: number, places: number) => Number(n.toFixed(places)).toLocaleString('en-US', { maximumFractionDigits: places });
 const signedPct = (r: number, places = 1) => `${r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(places)}%`;
 
-/** Words for a key: "basis_points_change" → "Basis points change". */
 export function words(value: unknown): string {
   const text = String(value ?? '').trim();
   if (!text) return '—';
@@ -43,7 +37,6 @@ export function sourceTypeLabel(value: unknown): string {
   return web ? `${web[1].charAt(0).toUpperCase()}${web[1].slice(1)} (web)` : text;
 }
 
-/** A metric value in its stored unit: USD amounts as money, percentages, basis points, scaled currency units. */
 export function metricValue(value: unknown, unit: unknown, currency?: unknown): string {
   const v = num(value);
   if (v == null) return typeof value === 'string' && value.trim() ? value : '—';
@@ -61,10 +54,8 @@ export function metricValue(value: unknown, unit: unknown, currency?: unknown): 
   return `${trim(v, Math.abs(v) < 10 ? 2 : 1)}${u ? ` ${words(u).toLowerCase()}` : ''}`;
 }
 
-/** A metric's reader name: the definition's display name, else its key in plain words. */
 export function metricName(row: Row): string {
   const display = typeof row.metric_display_name === 'string' ? row.metric_display_name.trim() : '';
-  // Some definitions store their key as the display name ("total_loans_gross"); those read as words too.
   if (display && !/^[a-z0-9_]+$/.test(display)) return display;
   const key = display || row.metric_key;
   return key ? plainLabel(key) : 'Unnamed metric';
@@ -80,7 +71,6 @@ const backtestMeasures: [string, string, (v: number) => string][] = [
   ['volatility', 'Volatility', (v) => signedPct(v, 0)],
   ['number_of_trades', 'Trades', (v) => trim(v, 0)],
 ];
-/** A backtest's results with the in-sample and out-of-sample split side by side, when stored. */
 export function backtestLines(metrics: unknown): { lines: BacktestLine[]; splitDate: string | null; verdict: string | null } {
   const m = metrics && typeof metrics === 'object' && !Array.isArray(metrics) ? metrics as Row : {};
   const ins = m.in_sample && typeof m.in_sample === 'object' ? m.in_sample as Row : null;

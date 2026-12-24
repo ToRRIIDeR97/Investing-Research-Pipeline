@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { extractFilingStatements, statementObservations } from "../../../src/lib/research/history/filing-statements";
 
-// Independent fixtures: different issuer, periods, tags and layouts than acceptance.
 const src = (n: number, published = "2025-05-10", end = "2025-03-31") =>
   ({ id: `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`, url: `https://sec.example/${n}`, published_at: published, period_end: end, metadata_json: { form: "10-Q" } });
 const ctx = (id: string, start: string, end: string, member = "") =>

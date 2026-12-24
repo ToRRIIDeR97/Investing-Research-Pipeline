@@ -1,4 +1,3 @@
-// Independent fixtures for the research-memory verification tests. Kept self-contained on purpose.
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -8,7 +7,6 @@ import { STAGE_CONFIGS } from "../../../src/lib/workflow/stages";
 export const skipDb = process.env.RUN_DB_INTEGRATION !== "1";
 
 export function loadEnv() {
-  // Tests pass explicit embedding and OCR providers; never reach a configured paid endpoint.
   delete process.env.RESEARCH_EMBEDDING_PROVIDER;
   delete process.env.RESEARCH_OCR_URL;
   if (process.env.DATABASE_URL || !existsSync(".env.local")) return;
@@ -56,7 +54,6 @@ export const source = (title: string, content: string, mimeType: string, role: s
   qualityScore: "0.9", publishedAt: "2026-08-01", periodEnd: null, metadata: { source_role: role, system_generated: true, ...extra }, chunkTitle: title,
 });
 
-/** Plain-text sections as "Title\n\nBody" separated by blank lines. */
 export const sections = (entries: Array<[string, string]>) => entries.map(([title, body]) => `${title}\n\n${body}`).join("\n\n");
 
 export async function removeRuns(sql: postgres.Sql, runs: Run[]) {
@@ -85,7 +82,6 @@ export async function removeRuns(sql: postgres.Sql, runs: Run[]) {
   await sql`DELETE FROM assets WHERE id = ANY(${assetIds}::uuid[])`.catch(() => undefined);
 }
 
-/** A minimal PDF; an empty string makes a page without a text layer. */
 export function pdf(pages: string[]): Uint8Array {
   const stream = (s: string) => `<< /Length ${Buffer.byteLength(s)} >>\nstream\n${s}\nendstream`;
   const ids = pages.map((_, i) => 4 + i * 2);

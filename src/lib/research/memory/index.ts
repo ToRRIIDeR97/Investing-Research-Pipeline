@@ -1,4 +1,3 @@
-// Research memory: structured passages, embeddings, run-scoped retrieval, the evidence graph and the needs that use them.
 export { decodeHtmlEntities } from "./entities";
 export { htmlToStructuredText, type BlockType } from "./blocks";
 export { documentPassages, parseDocument, DEFAULT_PASSAGE_CHARS, type Passage, type ParsedDocument } from "./passages";

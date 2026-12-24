@@ -9,7 +9,6 @@ type Row = Record<string, any>;
 export interface FramingEdits { framing?: Row; archetypes?: string[]; overlays?: string[] }
 
 const ENGINE_ROLES = ["earner", "burner", "growth_investment", "option", "unclear"];
-/** The list fields edited as rows of inputs, one input per field, so no separator can collide with the text. */
 const LISTS: { key: "engines" | "key_questions" | "named_peers"; label: string; fields: { key: string; label: string; options?: string[] }[]; blank: Row }[] = [
   { key: "engines", label: "Engines", blank: { name: "", role: "unclear", value_treatment: "" },
     fields: [{ key: "name", label: "Engine" }, { key: "role", label: "Role", options: ENGINE_ROLES }, { key: "value_treatment", label: "How it is valued" }] },
@@ -27,10 +26,6 @@ const STRING_LISTS: { key: "priority_documents" | "management_axes"; label: stri
   { key: "priority_documents", label: "Priority documents (one per line)" }, { key: "management_axes", label: "Management axes (one per line)" },
 ];
 
-/**
- * The plan gate's first block: the drafted framing as structured fields, the archetypes as checkboxes, and the
- * feedback already given. The server validates every edit; `onChange` reports only what the reviewer changed.
- */
 export function FramingEditor({ plan, disabled, onChange }: { plan: Row; disabled: boolean; onChange: (edits: FramingEdits) => void }) {
   const original: Row | null = plan.framing ?? null;
   const [framing, setFraming] = useState<Row | null>(original);
@@ -43,7 +38,6 @@ export function FramingEditor({ plan, disabled, onChange }: { plan: Row; disable
       edits.archetypes = archetypes; edits.overlays = overlays;
     }
     onChange(edits);
-    // onChange is a setter from the parent; original and plan come from the same render as the state they seed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [framing, archetypes, overlays]);
   const set = (key: string, value: unknown) => setFraming({ ...framing, [key]: value });

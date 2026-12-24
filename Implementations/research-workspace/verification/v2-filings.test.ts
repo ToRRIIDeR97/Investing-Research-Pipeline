@@ -1,4 +1,3 @@
-// Independent checks for P2 (F-1 to F-4).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compressFiling, filingForm, filingText, recentFilings, sectionText } from "../../../src/lib/research/filings/library";

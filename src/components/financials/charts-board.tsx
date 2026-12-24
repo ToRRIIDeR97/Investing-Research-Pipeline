@@ -17,10 +17,6 @@ const TYPES: [ChartType, string][] = [['bars', 'Bars'], ['stacked', 'Stacked'], 
 const rangeText = (range: ChartRange, frequency: Frequency) => range === 'all' ? 'all periods' : `last ${RANGE_PERIODS[range]} ${frequency === 'annual' ? 'years' : 'quarters'}`;
 const periodsFor = (all: PeriodRef[], range: ChartRange) => (range === 'all' ? all : all.slice(-RANGE_PERIODS[range]));
 
-/**
- * Saved charts filled with the current asset's observations. The page frequency applies to
- * every card; each card keeps its own chart type.
- */
 export function ChartsBoard({ observations, frequency, book, periods, saved, options }: {
   observations: Row[]; frequency: Frequency; book: MetricBook; periods: PeriodRef[]; saved: SavedChartsApi; options: SeriesOptionGroup[];
 }) {

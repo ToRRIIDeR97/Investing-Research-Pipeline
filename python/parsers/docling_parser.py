@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
-"""
-Docling Parser Wrapper for Research OS.
-
-Usage: python3 docling_parser.py <file_path>
-
-Outputs JSON with: chunks[], tables[], metadata{}, warnings[]
-Falls back to basic text extraction if Docling is not installed.
-"""
 
 import json
 import sys
 import os
 
 def parse_with_docling(file_path: str) -> dict:
-    """Parse document using Docling."""
     try:
         from docling.document_converter import DocumentConverter
 
@@ -25,7 +16,6 @@ def parse_with_docling(file_path: str) -> dict:
         tables = []
         warnings = []
 
-        # Extract text chunks
         chunk_index = 0
         char_offset = 0
         for item in doc.texts:
@@ -34,7 +24,7 @@ def parse_with_docling(file_path: str) -> dict:
                 chunks.append({
                     "chunkIndex": chunk_index,
                     "text": text,
-                    "tokenCount": len(text.split()) * 4 // 3,  # rough estimate
+                    "tokenCount": len(text.split()) * 4 // 3,
                     "sectionTitle": getattr(item, 'label', None),
                     "pageStart": getattr(item, 'prov', [{}])[0].get('page_no') if hasattr(item, 'prov') and item.prov else None,
                     "charStart": char_offset,
@@ -43,7 +33,6 @@ def parse_with_docling(file_path: str) -> dict:
                 chunk_index += 1
                 char_offset += len(text)
 
-        # Extract tables
         for i, table in enumerate(doc.tables):
             try:
                 table_df = table.export_to_dataframe()
@@ -75,7 +64,6 @@ def parse_with_docling(file_path: str) -> dict:
 
 
 def parse_basic(file_path: str) -> dict:
-    """Basic text extraction fallback."""
     with open(file_path, 'r', errors='replace') as f:
         content = f.read()
 
@@ -110,10 +98,8 @@ def main():
         print(json.dumps({"error": f"File not found: {file_path}"}))
         sys.exit(1)
 
-    # Try Docling first
     result = parse_with_docling(file_path)
 
-    # Fall back to basic extraction
     if result is None:
         result = parse_basic(file_path)
 

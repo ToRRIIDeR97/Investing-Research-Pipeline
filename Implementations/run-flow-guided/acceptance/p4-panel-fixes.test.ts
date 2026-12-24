@@ -1,11 +1,9 @@
-// Added after the review panel (round 1). The frozen tests are unchanged; these check AC-9 and AC-10 more strictly.
 import { read } from "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const run = () => read("src/app/assets/[id]/run/page.tsx");
 
-/** The body of `async function name(...) { ... }`, by brace matching. */
 function fnBody(src: string, name: string): string {
   const start = src.indexOf(`async function ${name}(`);
   assert.ok(start >= 0, `${name} exists`);
@@ -18,7 +16,6 @@ function fnBody(src: string, name: string): string {
   throw new Error(`unbalanced ${name}`);
 }
 
-/** Every `useEffect(...)` call's full text, by parenthesis matching. */
 function effects(src: string): string[] {
   const out: string[] = [];
   for (let at = src.indexOf("useEffect("); at >= 0; at = src.indexOf("useEffect(", at + 1)) {

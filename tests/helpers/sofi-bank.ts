@@ -1,9 +1,3 @@
-/**
- * SoFi inputs from paid run 7c70364e-21b6-4cc4-8659-187024f4d405 (cutoff 2026-11-25): the operating scenarios' yearly
- * drivers and numeric assumptions (average loan growth, SoFi Bank CET1), the base case's operating-model first year,
- * the SEC companyfacts extract, the 14.9% SoFi Bank CET1 metric, the 1,357.811m reported diluted shares, the 12.86
- * close on 2026-11-24, the 0.1267 CAPM cost of equity and the 0.0492 risk-free rate.
- */
 import { readFileSync } from "node:fs";
 import { buildScenarioStatements, type Scenario } from "../../src/lib/research/valuation/engine";
 import { bankCapitalBase, currentCet1Ratio, defaultBankAssumptions, type ScenarioInput } from "../../src/lib/research/valuation/bank";

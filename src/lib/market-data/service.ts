@@ -1,7 +1,3 @@
-/**
- * Market-data service: persist, derive, and retrieve market data for Research OS v3.
- */
-
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type {
   MarketDataProvider,
@@ -151,13 +147,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
       return defaultProvider.getInstrumentMetadata(symbol);
     },
 
-    /**
-     * Backfill [start, end] once, then fetch only from shortly before the latest stored bar in it.
-     * Coverage is judged inside the window: a window with a gap of more than a week (left by
-     * runs with other cutoffs) is fetched again in full. `normalize` maps provider bars to stored
-     * bars (trading day, availability) and drops bars that are not final yet; stored rows are
-     * never overwritten.
-     */
     async syncDailyHistory(
       instrumentId: string,
       symbol: string,
@@ -193,7 +182,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
       const first = range?.first ? new Date(range.first) : null;
       const last = range?.last ? new Date(range.last) : null;
       const storedAfter = latest !== null && new Date(latest).getTime() > end.getTime();
-      // Allow a week of holidays at the start of the window and between bars before treating it as uncovered.
       const covered = first !== null && first.getTime() <= start.getTime() + 7 * day && Number(range?.maxGap ?? 0) <= 7;
       const coversEnd = last !== null && (last.getTime() + day >= end.getTime() || (storedAfter && end.getTime() - last.getTime() <= 7 * day));
       if (covered && coversEnd) return { fetchedFrom: null, storedBars: 0 };
@@ -212,7 +200,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
       return { fetchedFrom, storedBars: normalized.length };
     },
 
-    /** Fetch splits and dividends for the window and insert the ones not stored yet. */
     async syncCorporateActions(instrumentId: string, symbol: string, start: Date, end: Date): Promise<CorporateActionEvent[]> {
       const fetchStart = Date.now();
       let actions: CorporateActionEvent[];
@@ -351,7 +338,6 @@ export function createMarketDataService(config: MarketDataServiceConfig) {
 
 export type MarketDataService = ReturnType<typeof createMarketDataService>;
 
-/** Map provider bars to `market_price_bars` rows. A bar without `available_at` is available at its trading date. */
 export function priceBarRows(instrumentId: string, provider: string, symbol: string, bars: PriceBar[], retrievedAt: Date) {
   return bars.map((b) => ({
     instrument_id: instrumentId,

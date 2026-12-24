@@ -1,4 +1,3 @@
-// P1: AC-1..AC-3 fundamentals from companyfacts, volume on stored bars, SIC to Pragma sector and industry.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +24,6 @@ const companyFacts = {
       LongTermDebt: usd(years.map((e, i) => inst(e, 90, `a${i}`))),
       StockholdersEquity: usd(years.map((e, i) => inst(e, 60, `a${i}`))),
       Goodwill: usd(years.map((e, i) => inst(e, 5, `a${i}`))),
-      // A quarterly fact must not be read as a year.
       ResearchAndDevelopmentExpense: usd([{ start: "2025-06-29", end: "2025-09-27", val: 7, accn: "q", fy: 2025, fp: "Q4", form: "10-Q", filed: "2025-10-30" }]),
     },
     dei: { EntityCommonStockSharesOutstanding: { units: { shares: [inst("2025-10-17", 15000, "a4")] } } },

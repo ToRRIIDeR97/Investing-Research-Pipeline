@@ -10,11 +10,6 @@ import type { Sql } from "@/lib/research/run-context";
 import { reviewGate } from "@/lib/research/reporting/depth";
 import { parseRubricRatings } from "@/lib/research/scoring/rubric";
 
-/**
- * Persist the final human decision before approving the workflow stage.
- * The stage row is locked during the insert so duplicate submissions are
- * idempotent and cannot create two effective transitions.
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -71,8 +66,6 @@ export async function POST(
         const current = await loadReportInputs(tx as unknown as Sql, runId, report.cutoff);
         if (current.input_hash !== report.document.input_hash) throw new ApiError("Research inputs changed. Regenerate and review the report.", 409, "STALE_REPORT_INPUTS");
         const gate = reviewGate(report.review);
-        // The AI verdict is advisory (pipeline-simplification): tracking needs only a completed review; a position also
-        // needs the effective verdict and no withheld conclusion (below).
         if (!gate.trackable) throw new ApiError("The report has no completed AI review. Request more work before approving.", 422, "REPORT_REVIEW_FAILED");
         if (status === "approved_for_position" && !gate.positionable) throw new ApiError(`Review findings block position approval: ${gate.blocking.join("; ")}. Request more work or approve for tracking.`, 422, "REVIEW_BLOCKS_POSITION");
         if (status === "approved_for_position" && report.document.conclusion_status === "withheld") throw new ApiError("Material research gaps prevent position approval. Request more work or approve for tracking.", 422, "RESEARCH_INCOMPLETE");
@@ -113,7 +106,6 @@ export async function POST(
         RETURNING *
       `;
       if (!rows[0]) throw new ApiError("Unable to persist human review", 500, "REVIEW_NOT_SAVED");
-      // Ratings belong to the report version they judged; eval:score reads them beside its own checks.
       if (rubric) await tx`UPDATE research_runs SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object' THEN metadata_json ELSE '{}'::jsonb END)
         || ${tx.json({ review_rubric: { ratings: rubric, report_hash: report.document?.content_hash ?? null, decision_id: rows[0].id,
           rated_by: parsed.reviewed_by, rated_at: new Date().toISOString() } })} WHERE id = ${runId}`;
@@ -169,9 +161,6 @@ export async function POST(
 
     const approval = await approveHumanReview(runId, parsed.reviewed_by);
     if (!approval.success) {
-      // A second identical request may arrive after the first request already
-      // approved the stage. Treat that settled state as idempotent. That request may have
-      // failed to queue the export, so queue it now; enqueue returns any active job.
       if (approvedEarlier) {
         const job = await enqueueResearchRun(runId, parsed.reviewed_by);
         return successResponse({ decision, workflow: approval, jobId: job.id, job });

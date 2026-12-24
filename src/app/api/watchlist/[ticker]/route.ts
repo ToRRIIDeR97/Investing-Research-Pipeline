@@ -1,7 +1,6 @@
 import { NextRequest } from "next/server";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 
-/** DELETE /api/watchlist/:ticker — unstar a stock. */
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ ticker: string }> }) {
   try {
     const { ticker: raw } = await params;

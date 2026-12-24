@@ -1,13 +1,6 @@
 import { NextRequest } from "next/server";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 
-/**
- * GET /api/quant-finder?q= — the Quant finder's data. Always the recently computed tickers with their grades; with
- * `q`, up to 8 SEC directory matches plus Yahoo Finance's non-US listings (BBCA.JK for "BBCA" or "Bank Central Asia"),
- * each with its newest snapshot when there is one. Read-only, no model calls. When SEC's directory can't be fetched,
- * `directory` is "unavailable" (Yahoo results and any typed ticker still work). Database failures degrade the same
- * way: no recent list and no grades, but search still works.
- */
 export async function GET(request: NextRequest) {
   try {
     const q = (request.nextUrl.searchParams.get("q") ?? "").slice(0, 60);

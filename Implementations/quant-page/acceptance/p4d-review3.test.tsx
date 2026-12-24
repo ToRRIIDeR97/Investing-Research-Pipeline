@@ -1,5 +1,3 @@
-// Review round 3 (AC-4, AC-5, AC-9, AC-10): benchmark sync outcomes, SIC table determinism, negative zero, the refresh
-// alert, chart labels at data extremes, and the stage strip's non-colour cues.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -63,7 +61,6 @@ test("AC-10: axis labels mark the data's own high and low; the stage strip has n
   assert.match(path, />\$40\.00<\/text>/);
   const weeks = ["2025-01-03", "2025-01-10", "2025-01-17", "2025-01-24"].map((week, i) => ({ week, stage_number: i < 2 ? 1 : 2 }));
   const strip = renderToStaticMarkup(<c.StageStrip weeks={weeks} />);
-  // Round 4: each number carries a per-stage ink colour (STAGE_INK) for contrast.
   assert.equal((strip.match(/<b aria-hidden="true"[^>]*>/g) ?? []).length, 2, "a number where the stage changes");
   assert.match(strip, /2025-01-03<\/span><span>2025-01-24/);
 });

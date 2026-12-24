@@ -1,4 +1,3 @@
-// P4 (added in review, AC-16): the report document keeps stock_rating, but no model packet carries it.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

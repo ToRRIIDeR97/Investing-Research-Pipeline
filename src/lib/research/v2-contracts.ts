@@ -72,7 +72,6 @@ const fintechOverlay: Partial<ResearchProfileContract> = {
   valuationModelKeys: ["fintech_platform_sotp"],
 };
 
-/** Compatibility for v2 test runs written before the NIMAL typo was corrected. */
 export function canonicalResearchKey(key: string) {
   return key === "nimal" ? "net_interest_margin_after_losses" : key;
 }

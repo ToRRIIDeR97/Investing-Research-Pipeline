@@ -25,10 +25,10 @@ class _Warehouse:
             return [{"accession": A, "revision": 3}, {"accession": B, "revision": 2}]
         if "FROM xbrl_facts " in sql:
             return [
-                {"accession": A, "revision": 1, "n": 10},  # superseded, saved: retired
-                {"accession": A, "revision": 3, "n": 12},  # published: kept
-                {"accession": B, "revision": 1, "n": 5},  # superseded, not saved: kept
-                {"accession": B, "revision": 4, "n": 7},  # unpublished: kept
+                {"accession": A, "revision": 1, "n": 10},
+                {"accession": A, "revision": 3, "n": 12},
+                {"accession": B, "revision": 1, "n": 5},
+                {"accession": B, "revision": 4, "n": 7},
             ]
         return []
 

@@ -1,9 +1,4 @@
 "use client";
-/**
- * Settings: model providers and models (workshop prototype/workshop/quant-intl-round, T1). Two cards: Providers (saved
- * providers, one active, add or edit) and Models (per tier, then per agent in a drawer). Saved to the gitignored
- * .env.settings.local through /api/settings/models; keys are write-only. Research runs take changes from their next job.
- */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import ui from "@/components/research-ui.module.css";
 import { Card, Tag } from "@/components/ui/primitives";
@@ -16,7 +11,6 @@ type View = {
   env: Record<string, string>;
   env_secrets: Record<string, boolean>;
   ignored: boolean;
-  /** What each latest:<family> alias in use resolves to with the provider in effect. */
   latest: Record<string, { model: string | null; error?: string }>;
   provider_types: string[];
   efforts: string[];
@@ -96,7 +90,6 @@ export default function SettingsPage() {
     if (draft.type === "mock") clear.push(`${p}BASE_URL`, `${p}ALLOWED_HOSTS`);
     else {
       set[`${p}BASE_URL`] = draft.base_url.trim();
-      // A remote provider's host must be allowed explicitly (src/lib/net.ts); a local one runs on loopback.
       if (draft.type !== "local-openai-compatible" && hostOf(draft.base_url)) set[`${p}ALLOWED_HOSTS`] = hostOf(draft.base_url);
     }
     if (draft.api_key.trim()) set[`${p}API_KEY`] = draft.api_key.trim();
@@ -119,7 +112,6 @@ export default function SettingsPage() {
     void save(set, clear, "Models saved.");
   };
   const hint = (key: string) => view.env[key] ? `From your env files: ${view.env[key]}` : "Not set: the agent's default applies";
-  /** "latest:haiku is claude-haiku-5-5 now" under a field whose saved or env value is an alias. */
   const resolved = (key: string) => {
     const value = (view.values[key] ?? view.env[key] ?? "").trim();
     const hit = view.latest?.[value];

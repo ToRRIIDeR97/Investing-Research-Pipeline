@@ -38,7 +38,6 @@ nav .ct{display:inline-grid;place-items:center;min-width:18px;height:18px;margin
 .seg button.on{background:#fff;color:var(--navy-ink);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .demo{display:inline-block;font:500 10.5px var(--fm);color:#a8a29e;border:1px dashed #d6d3d1;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:2px}
 
-/* hero */
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
 .who{display:flex;align-items:center;gap:14px}
 .logoC{width:56px;height:56px;border-radius:18px;background:linear-gradient(135deg,#0A2642,#1B3C5A);color:#fff;display:grid;place-items:center;font:400 24px var(--fd);box-shadow:0 8px 20px -8px rgba(10,38,66,.6)}
@@ -72,7 +71,6 @@ nav .ct{display:inline-grid;place-items:center;min-width:18px;height:18px;margin
 .answer{margin-top:16px;padding:14px 16px;border-radius:var(--r-md);background:#F5F4EF;color:#44403c;line-height:1.55;font-size:13.5px}
 .answer b{color:var(--navy-ink)}
 
-/* row 2 */
 .sec{display:flex;align-items:baseline;gap:12px;margin:34px 4px 14px}
 .sec h2{font:400 26px var(--fd);color:var(--navy-ink)}
 .sec span{font-size:13.5px;color:#78716c}
@@ -113,7 +111,6 @@ nav .ct{display:inline-grid;place-items:center;min-width:18px;height:18px;margin
 .blocked b{color:var(--navy-ink);display:flex;align-items:center;gap:8px}
 .blocked ul{margin:6px 0 0 18px;color:#44403c;line-height:1.6;font-size:13.5px}
 
-/* row 3 */
 .row3{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;align-items:start}
 .says{padding:24px 26px}
 .quote{font:400 21px/1.45 var(--fd);color:var(--navy-ink);margin-top:12px}
@@ -148,7 +145,6 @@ nav .ct{display:inline-grid;place-items:center;min-width:18px;height:18px;margin
 @media (max-width:980px){.heroGrid,.row2,.row3{grid-template-columns:1fr}.decide{position:static}.search{display:none}}
 @media (max-width:640px){.wrap{padding:18px 16px 0}.hd{padding:10px 16px}nav{display:none}.brand{white-space:nowrap;font-size:17px}.hd .pbtn{height:36px;padding:0 14px;font-size:13px;white-space:nowrap}.priceRow .big{font-size:44px}.donutWrap{grid-template-columns:1fr;justify-items:center}.top{flex-direction:column;align-items:flex-start}}
 
-/* consumer-finance type */
 :root{--fd:'Plus Jakarta Sans',Inter,system-ui,sans-serif;--fm:'Inter',system-ui,sans-serif}
 body{font-feature-settings:"tnum" 1,"cv11" 1}
 .big,.who h1,.sec h2,.decide h3,.sc span,.logoC,.brand,.donut .ctr .big{font-family:var(--fd);font-weight:700;letter-spacing:-.03em}
@@ -271,7 +267,6 @@ const $=id=>document.getElementById(id);
 const fmt=v=>'$'+v.toFixed(2);
 const pct=v=>(v>0?'+':v<0?'−':'')+Math.abs(v*100).toFixed(1)+'%';
 
-/* placeholder price path: deterministic random walk ending at the real 17 Nov close */
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const N=260, raw=[10.2];for(let i=1;i<N;i++)raw.push(raw[i-1]*(1+(rnd()-.47)*0.045));
 const k=PRICE/raw[N-1]; const prices=raw.map(v=>v*k);
@@ -315,14 +310,13 @@ function drawChart(){
 }
 document.querySelectorAll('#ranges button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#ranges button').forEach(x=>x.classList.remove('on'));b.classList.add('on');range=+b.dataset.n;drawChart()});
 
-/* value meter + scenario toggle */
 const words={bear:"Worst case: $1.04 a share.",base:"Worth $8.80 a share, against a $14.28 price.",bull:"Best case: $14.92, just above the price."};
 function setScen(s){scen=s;
   document.querySelectorAll('.sc').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
   const v=SC[s], g=v/PRICE-1, max=PRICE*1.25;
   $('arc').setAttribute('stroke-dasharray',`${Math.min(100,v/max*100)} 100`);
   $('arc').setAttribute('stroke','#0A2642');
-  const a=Math.PI*(1-PRICE/max), cx=150,cy=158; // price tick on the arc
+  const a=Math.PI*(1-PRICE/max), cx=150,cy=158;
   $('pmark').setAttribute('x1',cx+112*Math.cos(a));$('pmark').setAttribute('y1',cy-112*Math.sin(a));$('pmark').setAttribute('x2',cx+140*Math.cos(a));$('pmark').setAttribute('y2',cy-140*Math.sin(a));
   countTo($('gap'),g*100,v=>(v>0?'+':v<0?'−':'')+(Math.abs(g*100)<10?Math.abs(v).toFixed(1):Math.abs(Math.round(v)))+'%');
   $('gap').style.color='var(--navy-ink)';
@@ -334,7 +328,6 @@ document.querySelectorAll('.sc').forEach(b=>b.onclick=()=>setScen(b.dataset.s));
 function countTo(el,to,f){if(location.search.includes('static')){el.dataset.v=to;el.textContent=f(to);return}const from=parseFloat(el.dataset.v||0),t0=performance.now();el.dataset.v=to;
   const step=t=>{const p=Math.min(1,(t-t0)/500),e=1-Math.pow(1-p,3);el.textContent=f(from+(to-from)*e);if(p<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 
-/* weighting slider */
 function lean(){const t=$('lean').value/100, wb=.5*(1-t), wu=.5*t, wm=.5;
   const v=wb*SC.bear+wm*SC.base+wu*SC.bull;
   $('wv').textContent=fmt(v);
@@ -346,7 +339,6 @@ function lean(){const t=$('lean').value/100, wb=.5*(1-t), wu=.5*t, wm=.5;
 }
 $('lean').oninput=lean;
 
-/* findings donut */
 const CH=[{n:'Valuation',h:5,m:0,l:0,c:'#0A2642'},{n:'Downside',h:2,m:1,l:0,c:'#3D5A78'},{n:'Ownership',h:1,m:3,l:0,c:'#7B8FA3'},{n:'Credit',h:1,m:1,l:0,c:'#B4C0CC'},{n:'15 more',h:7,m:40,l:1,c:'#E2DFD8'}];
 (function(){const R=78,C=2*Math.PI*R,tot=CH.reduce((a,c)=>a+c.h,0);let off=0,s='',list='';
   CH.forEach((c,i)=>{const n=c.h,len=n/tot*C;s+=`<circle class="s" data-i="${i}" cx="95" cy="95" r="${R}" fill="none" stroke="${c.c}" stroke-width="22" stroke-dasharray="${Math.max(0,len-3)} ${C}" stroke-dashoffset="${-off}"/>`;off+=len;
@@ -358,7 +350,6 @@ const CH=[{n:'Valuation',h:5,m:0,l:0,c:'#0A2642'},{n:'Downside',h:2,m:1,l:0,c:'#
   document.querySelectorAll('#donut .s,.chap').forEach(e=>{e.onmouseenter=()=>hl(e.dataset.i);e.onmouseleave=()=>hl(null);e.onclick=()=>hl(e.dataset.i)});
 })();
 
-/* runs bar chart (real runs) */
 const RUNS=[['23 Sep','Superseded',0.52,'An older version of the 18 Nov report; no decision needed.'],['24 Sep','Completed',2.68,'Finished and exported; no decision was recorded.'],['25 Sep','Superseded',1.42,'An older version of the 18 Nov report; no decision needed.'],['27 Sep','Stopped',5.07,'Ended without a report ready to decide; no reason was recorded.'],['18 Nov 13:27','Stopped',0.12,'Not enough evidence on the company\'s founding history.'],['18 Nov 13:49','Stopped',9.21,'The report writer\'s output failed validation after every retry.'],['18 Nov 19:05','Needs your decision',4.86,'Report ready: $8.80 a share. This is the report you\'re deciding on.'],['18 Nov 21:12','Stopped',9.74,'Went over its $10 budget while checking its report. Don\'t rely on its draft.']];
 const RC={'Superseded':'#EEECE6','Completed':'#9AA9B8','Stopped':'#D6D3CC','Needs your decision':'#0A2642'};
 (function(){const W=640,H=170,P={l:6,r:62,t:16,b:22},bw=(W-P.l-P.r)/RUNS.length,y=v=>P.t+(11-v)*(H-P.t-P.b)/11;let s='';
@@ -373,7 +364,6 @@ const RC={'Superseded':'#EEECE6','Completed':'#9AA9B8','Stopped':'#D6D3CC','Need
   pick(6);
 })();
 
-/* decision */
 let choice=null;
 document.querySelectorAll('.opt').forEach(o=>o.onclick=()=>{if(o.getAttribute('aria-disabled')==='true'){$('hint').textContent='Blocked by the AI review';return}
   choice=o.dataset.v;document.querySelectorAll('.opt').forEach(x=>x.classList.toggle('on',x===o));

@@ -31,7 +31,6 @@ test("pickLatest takes the newest plain family member", () => {
   assert.equal(pickLatest(["haiku"], anthropic)?.id, "claude-haiku-5-5");
   assert.equal(pickLatest(["opus"], anthropic)?.id, "claude-opus-5-5");
   assert.equal(pickLatest(["fable"], anthropic), null);
-  // A newer release wins as soon as it is listed.
   assert.equal(pickLatest(["haiku"], [...anthropic, { id: "claude-haiku-6-0", created: 4 }])?.id, "claude-haiku-6-0");
 
   const opencode = ids("deepseek-v4-flash", "deepseek-v4.1-flash", "deepseek-v4-pro", "qwen3.7-plus", "qwen3.7-max",
@@ -39,7 +38,6 @@ test("pickLatest takes the newest plain family member", () => {
   assert.equal(pickLatest(["deepseek", "flash"], opencode)?.id, "deepseek-v4.1-flash");
   assert.equal(pickLatest(["deepseek", "pro"], opencode)?.id, "deepseek-v4-pro");
   assert.equal(pickLatest(["qwen", "plus"], opencode)?.id, "qwen3.7-plus");
-  // A variant with an extra word (preview) loses to the plain model even when its version is higher.
   assert.equal(pickLatest(["kimi", "code"], opencode)?.id, "kimi-k2.7-code");
   assert.equal(pickLatest(["glm"], [...opencode, { id: "glm-5.3" }])?.id, "glm-5.3");
 });
@@ -105,7 +103,6 @@ test("the runner sends the concrete newest model, not the alias", async () => {
   assert.equal(result.attempts[0].model, "claude-haiku-6-0");
 });
 
-/** Stubs fetch (the providers require HTTPS) and records the URLs they ask for. */
 async function withModels(body: unknown, run: (urls: string[]) => Promise<void>) {
   const original = globalThis.fetch;
   const urls: string[] = [];

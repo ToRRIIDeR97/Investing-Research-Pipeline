@@ -1,8 +1,3 @@
-/**
- * Pocket pivots and the Volatility Contraction Pattern, ported from Pragma's `pattern_detector.py`
- * (`detect_pocket_pivot`, `_find_swing_points`, `detect_vcp`). Both need daily volume; without it the result is
- * `unavailable` rather than a guess.
- */
 import type { Bar } from "./stage";
 import { pyRound } from "../value/model";
 
@@ -16,7 +11,6 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 export function detectPocketPivots(bars: Bar[], lookbackDays = 90): PocketPivots {
   if (bars.length < 12) return { status: "unavailable", reason: "Needs at least 12 trading days.", events: [] };
   const n = bars.length;
-  // Only the bars the scan reads (the lookback plus the 10-day down-volume window before it) need volume.
   const first = Math.max(11, n - lookbackDays) - 11;
   if (bars.slice(first).some((b) => b.volume === null || b.volume === undefined)) {
     return { status: "unavailable", reason: "Daily volume is not stored for the scanned window.", events: [] };

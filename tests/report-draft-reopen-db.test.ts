@@ -1,5 +1,3 @@
-// ai_reviewer reopens report_draft when the stored draft no longer matches the run's report inputs (architecture-9 P4).
-// Skipped unless RUN_DB_INTEGRATION=1. No model call: the draft is composed with code-built actions.
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test, { after, before, describe } from "node:test";
@@ -31,7 +29,6 @@ describe("report draft reopen", { skip: process.env.RUN_DB_INTEGRATION !== "1" }
     await sql.end({ timeout: 5 });
   });
 
-  /** A run at ai_reviewer: every earlier stage done, report_draft completed, the review running. */
   async function runAtReview(runStatus = "running") {
     const runId = crypto.randomUUID();
     runIds.push(runId);
@@ -48,7 +45,6 @@ describe("report draft reopen", { skip: process.env.RUN_DB_INTEGRATION !== "1" }
   const ledger = async (runId: string) => (await sql`SELECT stage_key, status FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`)
     .map(r => ({ stage_key: String(r.stage_key), status: String(r.status) }));
 
-  /** Writes a real draft (code-built outline and one conclusion section) and its stage-row state, as draftReport does. */
   async function draftFor(runId: string, inputHash?: string) {
     const ctx = ctxFor(runId);
     const inputs = await loadReportInputs(sql as any, runId, cutoffAt.toISOString());
@@ -87,7 +83,6 @@ describe("report draft reopen", { skip: process.env.RUN_DB_INTEGRATION !== "1" }
     await draftFor(runId, "stale-input-hash");
     await reopens(runId, true);
     assert.deepEqual(readyStages(await ledger(runId)), ["report_draft"]);
-    // The runner redrafts: report_draft completes with a state for the current inputs, then ai_reviewer runs.
     await draftFor(runId);
     await sql`UPDATE research_stages SET status = 'completed' WHERE research_run_id = ${runId} AND stage_key = 'report_draft'`;
     await sql`UPDATE research_stages SET status = 'running' WHERE research_run_id = ${runId} AND stage_key = 'ai_reviewer'`;

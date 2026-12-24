@@ -1,4 +1,3 @@
-// P2: AC-6 chart maths, AC-7 price series.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

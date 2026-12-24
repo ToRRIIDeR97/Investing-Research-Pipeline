@@ -150,7 +150,6 @@ export class OpenAICompatibleProvider implements ModelProvider {
         toolFragments.set(index, current);
       }
       if (payload.usage) {
-        // OpenAI reports cached_tokens; DeepSeek reports prompt_cache_hit_tokens. Both are part of prompt_tokens.
         const details = payload.usage.prompt_tokens_details;
         const cacheRead = details?.cached_tokens ?? payload.usage.prompt_cache_hit_tokens;
         const cacheWrite = details?.cache_write_tokens;

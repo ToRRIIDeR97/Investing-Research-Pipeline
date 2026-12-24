@@ -1,4 +1,3 @@
-// The AI review packet keeps what the report cites (reporting/packet.ts), and the call log keeps the end of an answer.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { citedIds, fitPacket, REPORT_PACKET_BYTES, REVIEW_PACKET_BYTES } from "../src/lib/research/reporting/packet";
@@ -29,7 +28,6 @@ test("with keep, uncited artifacts go before cited ones and every cited claim st
 
 test("with keep, a cited artifact is dropped before any cited claim", () => {
   const cited = Array.from({ length: 60 }, (_, i) => claim(`c${i}`));
-  // Eight 1 KB fields each, so capping at 2 KB per field leaves them whole; the budget holds the claims and no artifact.
   const wide = (id: string) => ({ id, artifact_type: `type_${id}`, content_json: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`f${i}`, blob(1)])) });
   const packet = { artifacts: [wide("a"), wide("b")], evidence_claims: cited };
   const budget = Buffer.byteLength(JSON.stringify({ ...packet, evidence_claims: cited.map(({ quote: _, ...c }) => c), artifacts: [] })) + 200; // eslint-disable-line @typescript-eslint/no-unused-vars

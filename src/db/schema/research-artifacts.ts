@@ -17,10 +17,6 @@ import { research_runs } from "./workflow";
 import { evidence_claims } from "./evidence";
 import { research_profiles } from "./profiles";
 
-// ============================================================
-// research_artifacts — §V3-Artifact-Registry
-// Versioned analytical artifacts.
-// ============================================================
 export const research_artifacts = pgTable(
   "research_artifacts",
   {
@@ -63,10 +59,6 @@ export const research_artifacts = pgTable(
   ]
 );
 
-// ============================================================
-// research_artifact_dependencies
-// Explicit dependency graph between artifacts.
-// ============================================================
 export const research_artifact_dependencies = pgTable(
   "research_artifact_dependencies",
   {
@@ -89,10 +81,6 @@ export const research_artifact_dependencies = pgTable(
   ]
 );
 
-// ============================================================
-// research_artifact_claim_links
-// Links artifacts to evidence claims with support type.
-// ============================================================
 export const research_artifact_claim_links = pgTable(
   "research_artifact_claim_links",
   {
@@ -116,10 +104,6 @@ export const research_artifact_claim_links = pgTable(
   ]
 );
 
-// ============================================================
-// research_assumptions
-// Explicit, versioned, ranged assumptions.
-// ============================================================
 export const research_assumptions = pgTable(
   "research_assumptions",
   {
@@ -135,7 +119,7 @@ export const research_assumptions = pgTable(
     currency: text("currency"),
     range_low: numeric("range_low"),
     range_high: numeric("range_high"),
-    classification: text("classification").notNull(), // disclosed_fact, third_party_data, derived_estimate, analyst_assumption, speculative_option
+    classification: text("classification").notNull(),
     causal_mechanism: text("causal_mechanism"),
     time_lag: text("time_lag"),
     falsification_condition: text("falsification_condition"),
@@ -162,10 +146,6 @@ export const research_assumptions = pgTable(
   ]
 );
 
-// ============================================================
-// research_assumption_claim_links
-// Links assumptions to supporting or contradicting evidence claims.
-// ============================================================
 export const research_assumption_claim_links = pgTable(
   "research_assumption_claim_links",
   {
@@ -189,9 +169,6 @@ export const research_assumption_claim_links = pgTable(
   ]
 );
 
-// ============================================================
-// Relations
-// ============================================================
 export const researchArtifactsRelations = relations(research_artifacts, ({ one }) => ({
   run: one(research_runs, {
     fields: [research_artifacts.research_run_id],

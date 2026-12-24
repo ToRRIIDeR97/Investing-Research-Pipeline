@@ -36,7 +36,6 @@ const plan = (id: string, coverage: string[]) => ({ id, title: `Section ${id}`, 
 const sectionFor = (p: ReturnType<typeof plan>, text = "Analysis.") => ({ ...p,
   paragraphs: [{ kind: "assumption", text, evidence_ids: [], artifact_ids: [] }],
   counterevidence: "None", implication: "Withhold", gaps: ["Fixture"], tables: [] });
-// The opening summary is the conclusion; six body sections follow it in the outline.
 const outline = { sections: [plan("summary", ["conclusion"]), ...["a", "b", "c", "d", "e", "f"].map(id => plan(id, [id === "a" ? "history" : "business"]))],
   questions: [], coverage: [{ key: "conclusion", ids: ["summary"] }, { key: "history", ids: ["a"] }, { key: "business", ids: ["b", "c", "d", "e", "f"] }]
     .map(({ key, ids }) => ({ key, status: "blocked", rationale: "Fixture", section_ids: ids })) };
@@ -83,8 +82,6 @@ test("a failed body section is rethrown after the other sections are saved, and 
   assert.equal(conclusionWritten, false);
 });
 
-// pipeline-simplification: the writing repair round is gone. A needs_more_work review with writing findings on b, c and
-// d is saved as advisory findings and nothing is rewritten (was: b, c and d rewritten together, then the conclusion).
 test("a needs_more_work review rewrites no section and is not repeated", async () => {
   let reviews = 0;
   const written: string[] = [];

@@ -1,7 +1,3 @@
-/**
- * Twenty-quarter historical record contracts and types for Research OS v3.
- */
-
 import { z } from "zod";
 
 export const Periodicity = z.enum(["quarterly", "annual", "ttm"]);

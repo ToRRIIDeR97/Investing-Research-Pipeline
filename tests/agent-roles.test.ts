@@ -7,10 +7,10 @@ import type { AgentRequest, ModelEvent, ModelProvider, ModelRequest } from "@/li
 describe("agent roles, prompts, and registry (Component 14)", () => {
   it("C14-T5: Genesis agent receives valuation task -> Registry blocks wrong artifact assignment", async () => {
     const request: AgentRequest = {
-      agentName: "asset-analyst", // genesis/general analyst agent
+      agentName: "asset-analyst",
       title: "Run valuation task on asset analyst",
       taskPacket: {
-        artifact_type: "valuation_model_run", // valuation task packet
+        artifact_type: "valuation_model_run",
       },
     };
 
@@ -24,10 +24,10 @@ describe("agent roles, prompts, and registry (Component 14)", () => {
 
   it("C14-T6: Red-team prompt contains confirm the thesis -> Prompt review fails", async () => {
     const request: AgentRequest = {
-      agentName: "research-reviewer", // reviewer agent
+      agentName: "research-reviewer",
       title: "Review investment thesis",
       taskPacket: {},
-      prompt: "Please confirm the thesis and validate our assumptions.", // forbidden instruction
+      prompt: "Please confirm the thesis and validate our assumptions.",
     };
 
     await assert.rejects(

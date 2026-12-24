@@ -1,4 +1,3 @@
-// P2: AC-7, the flow components render on the server.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

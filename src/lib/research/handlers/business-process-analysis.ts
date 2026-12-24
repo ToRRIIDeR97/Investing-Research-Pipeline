@@ -9,13 +9,11 @@ export const MANAGEMENT_RULES = [
   "Use research_framing.management_axes, when present, as the questions each axis must answer.",
 ];
 
-/** Rules every business call gets, after its own. */
 const BUSINESS_SHARED_RULES = [
   "Follow output_schema exactly, including every nested required field and primitive type.",
   "Cite only UUIDs copied exactly from evidence_claims.",
 ];
 
-/** The first call: segment economics and customer decisions. */
 export const SEGMENT_RULES = [
   "Document each segment's unit economics.",
   "Decompose each segment's revenue as price × volume (for example take rate × GMV, ARPU × users, yield × balances) and give unit economics where disclosed: revenue, variable cost and contribution per unit, acquisition cost and payback. Name the KPI and period of each figure.",
@@ -25,7 +23,6 @@ export const SEGMENT_RULES = [
   "A segment whose segment_name contains 'lending', 'lender' or 'credit' (any case) must include lender_details with nonempty funding_cost and credit_losses grounded in evidence; where the business keeps no funding or credit risk (for example loans originated and sold), say so in those fields. A segment whose segment_name contains 'marketplace' or 'commerce' must include marketplace_details with buyers, transactions, gmv, and take_rate.",
 ];
 
-/** The second call: how the business runs, built on the accepted segment model. */
 export const FLOW_RULES = [
   "Trace buyer, seller and user acquisition and the transaction flow through the business.",
   "Cover each applicable required_process_node. For a node without supporting evidence, list it in business_process_map.source_gaps instead of inventing a process or citation.",
@@ -35,7 +32,6 @@ export const FLOW_RULES = [
   "bottleneck_register.capacity_limit is a disclosed capacity greater than 0 in unit; use null when no capacity is disclosed and explain the constraint in description.",
 ];
 
-/** The third call: competitors and responses, built on the accepted segment model. */
 export const COMPETITION_RULES = [
   "Cover the competitors and substitutes the accepted segment model names.",
   "market_share is a disclosed share between 0 and 1; use null when it is not disclosed, never 0 or an invented percentage.",
@@ -75,8 +71,6 @@ export const businessProcessAnalysisHandler: StageHandler<Record<string, unknown
     };
     const requiredProcessNodes: any[] = ctx.composedProfile?.required_process_nodes || [];
 
-    // The five artifacts are written in three calls (see BUSINESS_SEGMENTS_CONTRACT): segments first, then the process
-    // map and the competitive matrix side by side, both given the accepted segments.
     const output = await runSplitStage({
       sql, ctx, stageKey: "business_process_analysis", taskKey, taskType: "business_process_analysis",
       agentName: "asset-analyst", modelTier: "premium",
@@ -108,7 +102,6 @@ export const businessProcessAnalysisHandler: StageHandler<Record<string, unknown
         });
     }
 
-    // Persist generated sub-artifacts
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
     const subKeys = [...BUSINESS_SEGMENTS_CONTRACT.requiredKeys, ...BUSINESS_FLOW_CONTRACT.requiredKeys, ...BUSINESS_COMPETITION_CONTRACT.requiredKeys];
@@ -130,7 +123,6 @@ export const businessProcessAnalysisHandler: StageHandler<Record<string, unknown
       }
     }
 
-    // A further small call scores management on separate axes from the capital-allocation pack and the evidence.
     const managementPacket = {
       asset, evidence_claims: evidenceClaims,
       business_analysis: { segment_model: output.segment_model ?? null, bottleneck_register: output.bottleneck_register ?? null },

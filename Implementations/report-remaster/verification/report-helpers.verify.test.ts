@@ -1,6 +1,3 @@
-// Verification tests for the report helpers (AC-1, AC-2), designed separately from the acceptance set.
-// Same author as the plan and implementation; not independent or hidden.
-// Run: npx tsx --test Implementations/report-remaster/verification/report-helpers.verify.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as presentation from "../../../src/lib/research/reporting/presentation.mjs";

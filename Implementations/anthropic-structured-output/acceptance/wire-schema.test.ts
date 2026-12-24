@@ -1,4 +1,3 @@
-// AC-1 and AC-2 on the pure function anthropicWireSchema(schema).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod/v4";
@@ -6,7 +5,6 @@ import { getAgentConfig } from "../../../src/lib/agent-harness/registry";
 import { outputContract } from "../../../src/lib/research/reporting/contracts";
 import { loadWireSchema } from "./fixtures";
 
-/** The same zod definition as BRIEF_CONTRACT in src/lib/research/team.ts (not exported there). */
 const BRIEF = outputContract({
   approach: z.string().min(1),
   checks: z.array(z.string().min(1)).min(1),

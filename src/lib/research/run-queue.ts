@@ -39,7 +39,6 @@ export interface WorkerHealth {
   stale: boolean;
 }
 
-// Defined in its own module so the shared API error handler can recognise it without loading the orchestrator.
 import { ResearchRunQueueError } from "./run-queue-error";
 export { ResearchRunQueueError };
 
@@ -54,7 +53,6 @@ function asJob(row: Record<string, unknown> | undefined): ResearchRunJob | null 
   return row ? (row as unknown as ResearchRunJob) : null;
 }
 
-/** Enqueue one active pipeline job per run. Safe to call repeatedly. */
 export async function enqueueResearchRun(
   runId: string,
   requestedBy = "user",
@@ -113,7 +111,6 @@ export async function enqueueResearchRun(
     `;
     if (inserted[0]) return inserted[0];
 
-    // Another request won the partial unique-index race.
     const winner = await tx`
       SELECT * FROM research_run_jobs
       WHERE research_run_id = ${runId}
@@ -130,10 +127,6 @@ export async function enqueueResearchRun(
   return asJob(result as unknown as Record<string, unknown>)!;
 }
 
-/**
- * Claim one queued job atomically. Multiple workers are safe to call this concurrently.
- * `runId` limits the claim to one run, so a test cannot take another run's job.
- */
 export async function claimNextResearchRun(
   leaseOwner: string,
   leaseMs = DEFAULT_RESEARCH_RUN_LEASE_MS,
@@ -222,10 +215,6 @@ export async function failResearchRunJob(
   return asJob(existing[0] as unknown as Record<string, unknown> | undefined);
 }
 
-/**
- * Put a claimed job back in the queue without using an attempt: on worker shutdown (no delay), or when another
- * worker still holds the run's lock (delayed by one lease). A job this worker no longer owns is left alone.
- */
 export async function releaseResearchRunJob(
   jobId: string,
   leaseOwner: string,
@@ -244,20 +233,9 @@ export async function releaseResearchRunJob(
   return asJob(rows[0] as unknown as Record<string, unknown> | undefined);
 }
 
-/**
- * How many replacement jobs reconcile may queue for a run since a person or the pipeline last queued it. A worker
- * that dies on the same stage every time (out of memory, a crashing parser) would otherwise be requeued forever,
- * repeating that stage's model calls on each attempt (#96).
- */
 export const MAX_RECONCILE_JOBS = 2;
 const RECONCILE_REQUESTER = "worker:reconcile";
 
-/**
- * Queue a job for each running v3 run that was queued before but has had no job activity for a minute:
- * an approval whose enqueue failed, or a job that failed or exhausted its leases outside the pipeline.
- * The one-active-job index makes this safe beside enqueueResearchRun. A run that already had MAX_RECONCILE_JOBS
- * replacement jobs since it was last queued by anyone else is failed instead, so it stops visibly and can be resumed.
- */
 export async function reconcileOrphanedResearchRuns(options: { runId?: string } = {}): Promise<string[]> {
   const sql = database();
   const runFilter = options.runId ?? null;
@@ -267,7 +245,6 @@ export async function reconcileOrphanedResearchRuns(options: { runId?: string } 
       AND EXISTS (SELECT 1 FROM research_run_jobs j WHERE j.research_run_id = rr.id AND j.job_type = ${RESEARCH_RUN_JOB_TYPE})
       AND NOT EXISTS (SELECT 1 FROM research_run_jobs j WHERE j.research_run_id = rr.id AND j.job_type = ${RESEARCH_RUN_JOB_TYPE}
         AND (j.status IN ('queued', 'running') OR j.updated_at > NOW() - INTERVAL '60 seconds'))`;
-  // Replacement jobs queued since the newest job anyone else queued.
   const replacements = sql`(SELECT count(*) FROM research_run_jobs j WHERE j.research_run_id = rr.id
       AND j.job_type = ${RESEARCH_RUN_JOB_TYPE} AND j.requested_by = ${RECONCILE_REQUESTER}
       AND j.created_at > COALESCE((SELECT max(o.created_at) FROM research_run_jobs o WHERE o.research_run_id = rr.id
@@ -288,7 +265,6 @@ export async function reconcileOrphanedResearchRuns(options: { runId?: string } 
   return rows.map((row) => String(row.research_run_id));
 }
 
-/** Requeue expired leases, or terminally fail jobs that exhausted attempts. */
 export async function requeueExpiredResearchRunJobs(): Promise<ResearchRunJob[]> {
   const sql = database();
   const rows = await sql`
@@ -317,7 +293,6 @@ export async function requeueExpiredResearchRunJobs(): Promise<ResearchRunJob[]>
   return rows as unknown as ResearchRunJob[];
 }
 
-/** Pass `client` to reuse a long-lived pool; without one the shared pipeline pool is used. */
 export async function getLatestResearchRunJob(runId: string, client?: ReturnType<typeof postgres>): Promise<ResearchRunJob | null> {
   const sql = client ?? database();
   const rows = await sql`

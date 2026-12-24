@@ -1,4 +1,3 @@
-// Acceptance tests for Implementations/quant-intl-watchlist-settings (frozen copy in that folder's acceptance/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
@@ -16,7 +15,6 @@ import { computeDcf, type EngineResult, type PragmaData } from "../../../src/lib
 import { normalizeWatchTicker } from "../../../src/lib/api/watchlist";
 import { applySettingsToEnv, parseSettingsFile, sanitizeSettings, serializeSettings, publicSettings } from "../../../src/lib/settings/model-settings";
 
-// AC-1
 test("default research profile per asset kind and sector", () => {
   assert.equal(defaultProfileKeyFor("equity", null), "operating_company");
   assert.equal(defaultProfileKeyFor("equity", "Technology"), "operating_company");
@@ -28,7 +26,6 @@ test("default research profile per asset kind and sector", () => {
   assert.equal(defaultProfileKeyFor("crypto_asset", null, "ethereum"), null);
 });
 
-// AC-5
 const series = (type: string, rows: [string, number, string?][]) => ({
   meta: { symbol: ["BBCA.JK"], type: [type] },
   [type]: rows.map(([asOfDate, raw, cur]) => ({ asOfDate, periodType: type.startsWith("quarterly") ? "3M" : "12M", currencyCode: cur ?? "IDR", reportedValue: { raw } })),
@@ -66,7 +63,6 @@ test("Yahoo fundamentals timeseries become annual fundamentals", () => {
   assert.equal(parseYahooFundamentals(null), null);
 });
 
-// AC-6
 test("local benchmark index per exchange suffix", () => {
   const cases: [string, string][] = [["BBCA.JK", "^JKSE"], ["VOD.L", "^FTSE"], ["7203.T", "^N225"], ["0700.HK", "^HSI"], ["SHOP.TO", "^GSPTSE"],
     ["BHP.AX", "^AXJO"], ["D05.SI", "^STI"], ["RELIANCE.NS", "^NSEI"], ["500325.BO", "^BSESN"], ["SAP.DE", "^GDAXI"], ["MC.PA", "^FCHI"],
@@ -75,7 +71,6 @@ test("local benchmark index per exchange suffix", () => {
   assert.ok(benchmarkFor("BBCA.JK").name.length > 3);
 });
 
-// AC-8
 test("international search keeps dotted equity symbols; default stays US-only", () => {
   const body = { quotes: [
     { quoteType: "ETF", symbol: "BBCA", longname: "JPMorgan BetaBuilders Canada ETF" },
@@ -86,7 +81,6 @@ test("international search keeps dotted equity symbols; default stays US-only", 
   assert.deepEqual(parseYahooSearch(body, { international: true }).map((r) => r.symbol), ["BBCA.JK", "AAPL"]);
 });
 
-// AC-10
 test("stored files read raw or gzipped, and compress only after a verified round trip", async () => {
   const dir = mkdtempSync(join(tmpdir(), "stored-"));
   const raw = join(dir, "a.html");
@@ -104,14 +98,12 @@ test("stored files read raw or gzipped, and compress only after a verified round
   assert.equal(readFileSync(`${raw}.gz`).subarray(0, 2).toString("hex"), "1f8b");
 });
 
-// AC-11
 test("storage-gc counts a .gz as referenced by its plain path", () => {
   const referenced = referencedWithGz(new Set(["/s/sources/a.html"]));
   assert.ok(referenced.has("/s/sources/a.html"));
   assert.ok(referenced.has("/s/sources/a.html.gz"));
 });
 
-// AC-13
 function dcfFixture(): { data: PragmaData; er: EngineResult } {
   const periods = ["2025-12-31", "2024-12-31", "2023-12-31", "2022-12-31", "2021-12-31"];
   const rev = [1300, 1200, 1100, 1000, 900], ebit = [260, 230, 210, 190, 170], ocf = [300, 270, 250, 220, 200], capex = [-50, -45, -40, -38, -35];
@@ -145,7 +137,6 @@ test("rescaleDcf reproduces the model with its own growth and responds to growth
   assert.equal(up.price_targets.length, 5);
 });
 
-// AC-14
 test("watchlist tickers are normalised and validated", () => {
   assert.equal(normalizeWatchTicker(" bbca.jk "), "BBCA.JK");
   assert.equal(normalizeWatchTicker("brk-b"), "BRK-B");
@@ -154,7 +145,6 @@ test("watchlist tickers are normalised and validated", () => {
   assert.equal(normalizeWatchTicker(42 as unknown as string), null);
 });
 
-// AC-16, AC-17
 test("model settings accept whitelisted keys only and never echo secrets", () => {
   const clean = sanitizeSettings({ RESEARCH_MODEL_PROVIDER: "anthropic-compatible", RESEARCH_MID_MODEL: "claude-sonnet-5-5", RESEARCH_MODEL_API_KEY: "sk-abcdef123456", PATH: "x", DATABASE_URL: "y", RESEARCH_CHEAP_MODEL: "bad\nvalue" });
   assert.deepEqual(Object.keys(clean).sort(), ["RESEARCH_MID_MODEL", "RESEARCH_MODEL_API_KEY", "RESEARCH_MODEL_PROVIDER"]);

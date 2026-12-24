@@ -1,7 +1,3 @@
-// The key numbers an asset's pages and cards lead with: price, the per-share value of each case, the gap between
-// them, the yearly targets and the monitored KPIs with a good/bad tone. Read from a run's code-computed artifacts
-// (report_facts first, then valuation_scenario_set), never re-derived, so every screen shows the report's numbers.
-
 export type CaseType = "bear" | "base" | "bull";
 export type KpiTone = "good" | "bad" | "neutral";
 export interface SnapshotKpi {
@@ -41,15 +37,12 @@ const content = (artifacts: Row[], type: string): Row | null => {
   return body && typeof body === "object" && !Array.isArray(body) ? body : null;
 };
 
-/** A KPI level as short text: percentages to two places, large counts as k, m or bn. */
 export function formatKpi(value: number, unit: string | null): string {
   const u = (unit ?? "").toLowerCase();
   const trim = (n: number, places: number) => String(Number(n.toFixed(places)));
   if (u.includes("percent") || u === "%" || u === "pct") return `${trim(value, 2)}%`;
   if (u === "ratio" || u === "x" || u.includes("multiple")) return `${trim(value, 2)}x`;
-  // "decimal, year over year" is a fraction: 0.0764 reads as 7.6%.
   if (u.includes("decimal")) return `${trim(value * 100, 1)}%`;
-  // A scaled currency unit: "USD thousands" 9520479 is $9.52bn, "USD millions" -8793 is −$8.79bn.
   const scale = /\bthousands?\b/.test(u) ? 1e3 : /\bmillions?\b/.test(u) ? 1e6 : /\bbillions?\b/.test(u) ? 1e9 : 1;
   if (scale > 1) {
     const amount = value * scale, a = Math.abs(amount), sign = amount < 0 ? "−" : "";

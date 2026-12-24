@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
-/* Tokens copied from src/app/globals.css (consumer remaster). */
 :root{
   --page:#F8F8F4;--tile:#FFFFFF;--soft:#F5F4EF;--hover:#F3F2EC;--line:#E7E5DF;--line-soft:#EEEDE7;--line-strong:#D6D3CC;
   --ink:#0D1B2A;--ink-2:#44403C;--ink-3:#78716C;--ink-4:#A8A29E;
@@ -27,7 +26,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 ul,ol{list-style:none}
 h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 
-/* Workshop chrome */
 .ws{max-width:1360px;margin:0 auto;padding:32px 24px 64px}
 .ws>header h1{font-size:32px;font-weight:700;letter-spacing:-.03em}
 .ws>header p{color:var(--ink-2);font-size:15px;max-width:80ch;margin-top:6px}
@@ -51,7 +49,6 @@ h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 .pros li:before{content:"";position:absolute;left:0;top:7px;width:6px;height:6px;border-radius:50%;background:var(--positive)}
 .pros .con li:before{background:var(--caution)}
 
-/* Mock app window */
 .win{background:var(--page);border-radius:28px;box-shadow:0 30px 60px -30px rgb(13 27 42 / 35%),0 0 0 1px rgb(0 0 0 / 6%);overflow:hidden;position:relative;min-height:640px}
 .nav{height:58px;display:flex;align-items:center;gap:22px;padding:0 28px;background:rgb(255 255 255 / 70%);border-bottom:1px solid var(--line)}
 .nav .brand{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-weight:800;font-size:16px}
@@ -62,7 +59,6 @@ h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--navy);color:#fff;font-size:11px;font-weight:700;margin-left:6px}
 .scr{padding:26px 32px 36px}
 
-/* App primitives */
 .card{background:var(--tile);border-radius:var(--radius-card);box-shadow:var(--shadow-card);border:1px solid rgb(0 0 0 / 3.5%);min-width:0}
 .card>.hd{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 22px 0}
 .card>.hd h2{font-family:Inter;font-size:14px;font-weight:600;letter-spacing:0}
@@ -120,7 +116,6 @@ h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 .grade b{width:24px;height:24px;border-radius:50%;background:var(--grade-b-ink);color:#fff;display:grid;place-items:center;font-family:var(--font-display)}
 .up{color:var(--positive);font-weight:600}
 
-/* A: stepper */
 .stepper{display:flex;gap:6px;align-items:center;justify-content:center;margin-bottom:22px}
 .stepper li{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink-4)}
 .stepper li b{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--hover);font-size:12px}
@@ -130,7 +125,6 @@ h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 .narrow{max-width:760px;margin:0 auto}
 .fold{border-top:1px solid var(--line-soft);padding:12px 22px;display:flex;justify-content:space-between;color:var(--ink-2);font-weight:600}
 
-/* B: composer + sheet */
 .composer{background:var(--tile);border-radius:28px;box-shadow:var(--shadow-pop);padding:22px 24px;border:1px solid var(--navy-2)}
 .composer .sentence{font-family:var(--font-display);font-size:24px;font-weight:600;line-height:1.5;letter-spacing:-.02em;color:var(--ink-3)}
 .composer .sentence .slot{display:inline-flex;align-items:center;gap:8px;color:var(--navy);background:var(--navy-soft);border-radius:12px;padding:0 10px;margin:0 2px}
@@ -149,7 +143,6 @@ h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 .feed li.now{color:var(--ink);font-weight:600}
 .mini{display:flex;align-items:center;gap:10px;min-width:160px}.mini .bar{flex:1;height:6px}
 
-/* C: live report */
 .doc{display:grid;grid-template-columns:220px minmax(0,1fr);gap:28px}
 .toc{position:sticky;top:12px;display:grid;gap:2px;align-content:start}
 .toc a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;color:var(--ink-2);font-weight:500;text-decoration:none;font-size:13px}
@@ -170,7 +163,6 @@ h1,h2,h3,.disp{font-family:var(--font-display);letter-spacing:-.02em}
 .sticky .btn{border-color:transparent}.sticky .btn.light{background:#fff;color:var(--navy)}.sticky .btn.ghost{background:rgb(255 255 255 / 12%);color:#fff}
 .thin{height:4px;border-radius:2px;background:var(--line);margin:-10px 0 18px;overflow:hidden}.thin i{display:block;height:100%;background:var(--navy)}
 
-/* D: phase track */
 .track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:var(--tile);border-radius:var(--radius-card);box-shadow:var(--shadow-card);padding:18px 22px;margin-bottom:16px;position:relative}
 .ph{position:relative;padding:0 10px}
 .ph .ln{height:6px;border-radius:3px;background:var(--hover);margin:10px 0 12px;overflow:hidden}.ph .ln i{display:block;height:100%;background:var(--navy)}
@@ -196,7 +188,6 @@ td.n,th.n{text-align:right}
 .check li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink-2)}
 .check li:first-child{border-top:0}.check li .dot{margin-top:6px}
 
-/* Comparison */
 .cmp{margin-top:40px}
 .cmp h2{font-size:22px;font-weight:700;margin-bottom:12px}
 .cmp table th{background:var(--navy-soft);vertical-align:bottom}
@@ -310,7 +301,6 @@ const aiNotes = `<div class="row"><div><div class="t">Deposit cost claim needs a
   <div class="row"><div><div class="t">Bear case loan growth looks low against history</div><div class="m">Section 6 · -8% vs worst year -3%</div></div><span class="tag wait">Note</span></div>
   <div class="row"><div><div class="t">Valuation math reconciles</div><div class="m">Checked by code</div></div><span class="tag good">Pass</span></div>`;
 
-/* ---------- A ---------- */
 const stepper = (i) => `<ol class="stepper">${["Company","Question","Plan","Research","Review"].map((s,j)=>`<li class="${j<i?"done":j===i?"on":""}"><b>${j<i?"✓":j+1}</b>${s}</li>`).join("")}</ol>`;
 const A = {
   start: () => nav() + `<div class="scr">${stepper(1)}<div class="narrow stack">
@@ -359,7 +349,6 @@ const A = {
   </div></div>`
 };
 
-/* ---------- B ---------- */
 const home = (dim=false, runs=true, waiting=[]) => `<div class="scr ${dim?"dim":""}"><h1 style="font-size:30px;margin-bottom:16px">Good morning</h1>
   <div class="composer"><div class="sentence">Research <span class="slot">${sofi("sm")}SoFi</span> as a <span class="slot">deep dive ▾</span> to find out <span class="q">whether its bank charter is turning into durable, lower-cost deposits…</span></div>
     <div class="bot"><span class="est"><span>About <b>40 min</b></span><span>About <b>$4</b></span><span>Cap <b>$6</b></span><span>Stops for your OK on the plan</span></span><span style="display:flex;gap:8px"><button class="btn">Options</button><button class="btn pri">Start research</button></span></div></div>
@@ -401,7 +390,6 @@ const B = {
     <div class="sf"><span class="note" style="margin-right:auto;align-self:center">Approving exports and schedules a refresh after the next 10-Q</span><button class="btn">Send back</button><button class="btn pri">Approve</button></div></aside>`
 };
 
-/* ---------- C ---------- */
 const docHead = (status, pct) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px"><div class="who">${sofi()}<div><strong style="font-size:22px;font-family:var(--font-display)">SoFi Technologies</strong><span>Deep dive · ${status}</span></div></div><span style="display:flex;gap:8px"><button class="btn sm">Details</button><button class="btn sm">Share</button></span></div>${pct!=null?`<div class="thin"><i style="width:${pct}%"></i></div>`:""}`;
 const toc = (states) => `<nav class="toc">${["The answer","Sources","How it got here","How it makes money","Moat","Scenarios","Valuation","Rating and risks"].map((s,i)=>`<a class="${states[i]==="now"?"on":states[i]==="pend"?"pend":""}"><span class="dot ${states[i]==="done"?"done":states[i]==="now"?"now":states[i]==="gate"?"gate":""}"></span>${s}</a>`).join("")}</nav>`;
 const C = {
@@ -441,7 +429,6 @@ const C = {
     </div><div class="sticky"><span>2 reviewer notes · approving exports it and schedules a refresh</span><span style="display:flex;gap:8px"><button class="btn ghost">Send back with notes</button><button class="btn light">Approve</button></span></div></div></div></div>`
 };
 
-/* ---------- D ---------- */
 const track = (cur, frac, gateState) => `<div class="track">${PH.map(([n,s,st],i)=>{const done=i<cur, on=i===cur; const w=done?100:on?frac:0; const g=i===0?gateState[0]:i===3?gateState[1]:null;
   return `<div class="ph ${done?"done":on?"on":""}"><strong>${n}<span class="note">${done?"✓":on?Math.round(w/100*st.length)+"/"+st.length:st.length}</span></strong><div class="ln"><i style="width:${w}%"></i></div><span>${s}</span>${g?`<i class="gate ${g}" title="Gate"></i>`:""}</div>`}).join("")}</div>`;
 const D = {

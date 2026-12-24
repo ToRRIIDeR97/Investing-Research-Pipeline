@@ -1,5 +1,3 @@
-// P2: AC-3..AC-6 PragValue parity with Pragma's Python on identical inputs, grades, routing and unavailable inputs.
-// Golden files come from fixtures/pragma_parity.py running pulsevalue.py itself (see the script's header).
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

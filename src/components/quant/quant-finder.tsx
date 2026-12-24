@@ -1,9 +1,4 @@
 "use client";
-/**
- * The Quant finder (/quant): a big type-ahead search over SEC's ticker directory and Yahoo's non-US listings, quick
- * picks, your watchlist, the recently checked tickers as cards, and what PragValue and PragTrend are. Code only, no
- * model calls.
- */
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CompanyLogo } from "@/components/company/company";

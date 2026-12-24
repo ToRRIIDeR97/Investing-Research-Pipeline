@@ -1,4 +1,3 @@
-// Independent boundary checks of the pure routing contract (AC-1, AC-2, AC-5, AC-6, AC-8).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dependentStages } from "../../../src/lib/research/team-plan";
@@ -8,8 +7,6 @@ import { exported, fredWithTrailingBlank, loadEnv, TAIL, TEAM, VERIFIED_HISTORY 
 loadEnv();
 const request = (id: string, role: string, source_role: string, question: string, needs_sources = false) =>
   ({ id, role, source_role, question, material: true, needs_sources });
-// pipeline-simplification: only code's rework requests rerun a stage, so `rerun` now builds one for the role's home stage
-// (was an owner answer with requires_rerun). A data request gets no rework stage: its flag is the owner kind and reruns nothing.
 const HOME: Record<string, string> = { valuation: "asset_valuation", financials: "historical_record", business: "company_genesis" };
 const rerun = (r: Record<string, unknown>) => ({ ...r, ...(HOME[String(r.role)] ? { rework_stage: HOME[String(r.role)] } : {}),
   response: { status: "answered", answer: "Inputs changed; recompute.", evidence_ids: ["e1"], artifact_ids: [], requires_rerun: true } });
@@ -86,9 +83,7 @@ test("AC-5: no role, with or without needs_sources, maps to source_discovery", (
 test("AC-6: the automatic limit is inclusive and configurable", () => {
   const requestResetPlan = exported(TEAM, "requestResetPlan");
   const valuation = [rerun(request("r1", "valuation", "regulatory_filing", "Recompute the discounting base date"))];
-  // Valuation and decision only: the backtests no longer depend on valuation (architecture-9 P1).
   assert.equal(requestResetPlan(valuation, ledger(), { autoResetUsed: false, maxAutoStages: 2 }).mode, "auto", "2 of 2");
-  // pipeline-simplification: over the limit nothing reruns and nothing waits for approval (was "approval").
   assert.equal(requestResetPlan(valuation, ledger(), { autoResetUsed: false, maxAutoStages: 1 }).mode, "none", "2 of 1");
   const financials = [rerun(request("r2", "financials", "regulatory_filing", "Recapture the Q3 2025 cash flow quarter"))];
   process.env.RESEARCH_MAX_AUTO_RESET_STAGES = "9";
@@ -116,7 +111,6 @@ test("AC-6: several reworks span the union of their stages; a used automatic res
     rerun(request("r6", "financials", "regulatory_filing", "Recapture restated revenue"))];
   const plan = requestResetPlan(both, ledger(), { autoResetUsed: false });
   assert.deepEqual(sorted(plan.stages), sorted([...new Set([...dependentStages(["asset_valuation"]), ...dependentStages(["historical_record"])])]));
-  // pipeline-simplification: over the default limit, so declined rather than "approval"; the requests are named there.
   assert.deepEqual(sorted(plan.declined.request_ids), ["r4", "r6"]);
   assert.equal(plan.mode, "none");
   const small = requestResetPlan([both[0]], ledger(["indicator_design", "strategy_design", "backtest_execution", "backtest_review", "decision_synthesis"]),
@@ -126,7 +120,6 @@ test("AC-6: several reworks span the union of their stages; a used automatic res
   assert.match(small.declined.reason, /already used/);
 });
 
-// pipeline-simplification: one round per run, so no later round exists to inherit the flag (was: round 2 inherited false).
 test("AC-8: the first round starts unescalated; no later round is created", () => {
   const nextRequestBatch = exported(TEAM, "nextRequestBatch");
   const ask = { role: "valuation", question: "What maintenance capex is disclosed separately?", material: true, needs_sources: false, source_role: "regulatory_filing" };

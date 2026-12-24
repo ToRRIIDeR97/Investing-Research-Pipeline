@@ -21,17 +21,12 @@ export interface ResearchArtifactReadModel {
   accepted_at: string | Date | null;
   created_at: string | Date;
   updated_at: string | Date;
-  /** Set in a summary report when the body was left out; it is empty, not missing. */
   content_omitted?: boolean;
 }
 
-// Artifact bodies over this stored (compressed) size are left out of a summary report.
 const SUMMARY_BODY_LIMIT_BYTES = 64 * 1024;
-// Bodies the report view's overview and summary read are always sent, whatever their size.
 const SUMMARY_BODY_TYPES = ["investment_thesis", "risk_register", "annual_price_target_path", "company_genesis", "founder_profile"];
 
-// The artifacts the research memo reads, at the versions the run's report was built from. All are small except
-// financial_statement_set, whose observations are filtered in the database to the memo's quarterly snapshot metrics.
 const MEMO_ARTIFACT_TYPES = [
   "report_facts", "valuation_scenario_set", "monitoring_dashboard", "thesis_breakers", "question_register",
   "confidence_assessment", "risk_register", "decision_record", "financial_statement_set",
@@ -53,7 +48,6 @@ function objectValue(value: unknown): Record<string, unknown> {
   return {};
 }
 
-// Each body appears once in a response: JSON serialises a shared object every time it is referenced.
 function normalizeArtifact(row: Record<string, unknown>): ResearchArtifactReadModel {
   return {
     id: String(row.id),
@@ -112,11 +106,6 @@ export async function getResearchRunArtifacts(runId: string, artifactType?: stri
   return rows.map((row) => normalizeArtifact(row as Record<string, unknown>));
 }
 
-/**
- * Pass `client` to reuse a long-lived pool; without one the shared pipeline pool is used.
- * `summary` leaves out large artifact bodies (marked `content_omitted`) and the report document's artifact copies
- * (`report_document.artifacts`), so a page can show its overview first and load the full report when a view needs it.
- */
 export async function getResearchRunReport(
   runId: string,
   client?: ReturnType<typeof postgres>,
@@ -150,7 +139,6 @@ export async function getResearchRunReport(
         ORDER BY artifact_type, scope_key, artifact_version DESC, created_at DESC
       `,
     sql`SELECT * FROM evidence_claims WHERE research_run_id = ${runId} ORDER BY created_at DESC`,
-    // Each observation carries its definition's key and reader name, so views never fall back to an id.
     sql`SELECT mo.*, md.metric_key, md.display_name AS metric_display_name, md.metric_category
         FROM metric_observations mo LEFT JOIN metric_definitions md ON md.id = mo.metric_definition_id
         WHERE mo.research_run_id = ${runId} ORDER BY mo.period_end DESC NULLS LAST, mo.created_at DESC`,
@@ -214,8 +202,6 @@ export async function getResearchRunReport(
     })
     .map((section) => ({ type: section.type, label: section.label, status: "incomplete" }));
 
-  // The memo: one reading view built here, so large artifact bodies never reach the browser for it. Its inputs are the
-  // versions the report was built from (report-pins.ts); a validated valuation stored later is flagged, not used.
   const memoChoice = chooseArtifactVersions(memoMeta, memoPins, (status) => status !== "superseded");
   const memoIds = Object.values(memoChoice.chosen);
   const memoRows = memoIds.length ? await sql`
@@ -235,7 +221,6 @@ export async function getResearchRunReport(
   const newerMemoValuation = memoChoice.newer.valuation_scenario_set;
   const newerValidated = newerMemoValuation && ["validated", "accepted"].includes(memoMeta.find((m) => m.id === newerMemoValuation.id)?.status ?? "") ? newerMemoValuation : null;
   const reportDocument = (byType.report_document?.[0]?.content_json || null) as Record<string, unknown> | null;
-  // A memo that can't be built (unexpected artifact shapes) is left out; the rest of the report still loads.
   let memo: ReturnType<typeof buildResearchMemo> = null;
   try {
     memo = buildResearchMemo(
@@ -262,7 +247,6 @@ export async function getResearchRunReport(
       base_currency: run.base_currency,
       home_country: run.home_country,
     },
-    // The report document's body is sent once, as report_document, not again in its artifact row.
     artifacts: artifacts.map((artifact) => artifact.type === "report_document" ? { ...artifact, content_json: {} } : artifact),
     report_document: byType.report_document?.[0]?.content_json || null,
     missing_sections: missingSections,

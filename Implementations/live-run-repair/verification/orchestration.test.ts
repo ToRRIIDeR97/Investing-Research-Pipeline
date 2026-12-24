@@ -53,10 +53,6 @@ test("AC-4: with nothing newly fetched, earlier linked documents still provide c
   } finally { await clean(sql, ctx, docs); await sql.end(); }
 });
 
-// Updated for research-request-routing AC-5 to AC-7: source_discovery is never reopened, so a data request
-// needing sources supersedes no gap (its search is served by the collector without a reset). An approved re-run
-// supersedes the gaps of the stages it reopens only. pipeline-simplification: an owner's requires_rerun no longer pauses
-// the run, so the approved re-run is a legacy pending row added after the round is answered (was: the answer paused it).
 test("AC-5: a data request needing sources supersedes no gap; an approved re-run supersedes downstream gaps, not collector or unrelated ones", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const ctx = await run(sql, {}, "completed");
@@ -112,7 +108,6 @@ test("AC-5: a data request needing sources supersedes no gap; an approved re-run
 
 test("AC-6: a failure in the business branch names that stage once no other stage can run", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
-  // The backtest branch depends only on the plan (architecture-9 P1), so it is done here for the run to be blocked.
   const ctx = await run(sql, { ...completed([...early, "historical_record", "historical_diagnosis", "company_genesis", "business_process_analysis",
     "indicator_design", "strategy_design", "backtest_execution", "backtest_review"]), moat_analysis: "failed" }, "pending");
   try {

@@ -1,4 +1,3 @@
-// P1: AC-1 tokens, AC-2 type, AC-3 labels and page background, AC-4 shell.
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

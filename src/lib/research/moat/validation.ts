@@ -1,7 +1,3 @@
-/**
- * Validators for moat proof and attack matrix.
- */
-
 import {
   MoatAssessment,
   MoatAttackMatrix,
@@ -27,19 +23,16 @@ export function validateMoatAssessment(content: unknown): ValidationResult {
     const isBrand = a.claimed_moat.toLowerCase().includes("brand");
     const isNetworkEffect = a.claimed_moat.toLowerCase().includes("network effect") || a.claimed_moat.toLowerCase().includes("network-effect");
 
-    // C9-T1: "High margins" is the only moat evidence -> Rejected
     const hasOnlyHighMargins = a.financial_evidence.length === 1 &&
       (a.financial_evidence[0].toLowerCase().includes("high margins") || a.financial_evidence[0].toLowerCase().includes("high margin"));
     if (hasOnlyHighMargins) {
       errors.push(`Moat assessment for '${a.claimed_moat}' lists 'high margins' as the only evidence, which is circular.`);
     }
 
-    // C9-T2: Network-effect claim with declining engagement per participant
     if (isNetworkEffect && a.engagement_per_participant !== undefined && a.engagement_per_participant < 0) {
       errors.push(`Network-effect claim for '${a.claimed_moat}' shows declining engagement per participant (${a.engagement_per_participant}), contradicting the moat thesis.`);
     }
 
-    // C9-T3: Brand moat with no maintenance spending
     if (isBrand) {
       const noSpending = a.maintenance_requirement.toLowerCase().includes("no spend") ||
                          a.maintenance_requirement.toLowerCase().includes("no maintenance spend") ||
@@ -56,10 +49,8 @@ export function validateMoatAssessment(content: unknown): ValidationResult {
 
 const HISTORY_TYPES = ["financial_analytics", "historical_record", "historical_diagnosis"];
 
-/** What the run actually stores, so a cited path is checked against data rather than trusted as a string. */
 export interface MoatEvidenceContext { artifacts: Record<string, any>; claimIds: Set<string> }
 
-/** A dotted path that exists in a stored artifact: object keys, array indexes, or a columnar table's column name. */
 export function resolvesInArtifacts(path: string, artifacts: Record<string, any>): boolean {
   const [type, ...keys] = path.split(".").map((part) => part.trim()).filter(Boolean);
   let node = artifacts[type];
@@ -74,7 +65,6 @@ export function resolvesInArtifacts(path: string, artifacts: Record<string, any>
   return true;
 }
 
-/** A peer path names a peer the stored, complete peer_benchmark holds: peer_benchmark.peers.<TICKER>[.field]. */
 export function resolvesToPeer(path: string, artifacts: Record<string, any>): boolean {
   const [type, list, ticker] = path.split(".").map((part) => part.trim());
   const benchmark = artifacts.peer_benchmark;
@@ -82,12 +72,6 @@ export function resolvesToPeer(path: string, artifacts: Record<string, any>): bo
   return benchmark.peers.some((peer: any) => String(peer?.ticker ?? "").toUpperCase() === ticker.toUpperCase());
 }
 
-/**
- * Framework §7.7: a moat rated strong or exceptional must be tested against the multi-year record and against peers.
- * Code resolves every cited path against the run's stored artifacts: it needs a history path that exists, a peer path
- * naming a peer in a complete peer_benchmark, and at least one supporting claim that is the run's own. Otherwise the
- * moat is capped at moderate with the reason; code never raises a rating.
- */
 export function capMoatClassifications<T extends { assessments: Array<{ classification: string; artifact_paths: string[]; supporting_claim_ids?: string[]; classification_note?: string }> }>(
   assessment: T, context: MoatEvidenceContext): T {
   return { ...assessment, assessments: assessment.assessments.map((entry) => {
@@ -101,7 +85,6 @@ export function capMoatClassifications<T extends { assessments: Array<{ classifi
   }) };
 }
 
-/** Every attack names a moat the assessment lists. */
 export function attackTargetErrors(assessment: { assessments: { claimed_moat: string }[] }, matrix: { attacks: { targets_moat: string; primary_attacker: string }[] }) {
   const moats = new Set(assessment.assessments.map((a) => a.claimed_moat.trim().toLowerCase()));
   return matrix.attacks.filter((a) => !moats.has(a.targets_moat.trim().toLowerCase()))
@@ -118,7 +101,6 @@ export function validateMoatAttackMatrix(content: unknown): ValidationResult {
   const data = parsed.data;
 
   for (const attack of data.attacks) {
-    // C9-T4: Attack has no financial translation
     const noFinancialTranslation = attack.financial_translation.toLowerCase().includes("none") ||
                                    attack.financial_translation.toLowerCase().includes("no financial translation") ||
                                    attack.financial_translation.trim().length < 5;
@@ -139,7 +121,6 @@ export function validateNoMoatCounterfactual(content: unknown): ValidationResult
   const warnings: string[] = [];
   const data = parsed.data;
 
-  // C9-T5: No-moat counterfactual duplicates bear case without changed economics
   if (data.changed_economics_description.toLowerCase().includes("same as bear case") ||
       data.changed_economics_description.toLowerCase().includes("duplicate bear") ||
       data.changed_economics_description.trim().length < 10) {

@@ -1,9 +1,3 @@
-/**
- * npm run eval:judge -- <run-id> [dimension,...]: the opt-in LLM judge. Paid: it refuses to run without
- * RUN_PAID_EVAL=1. One call per rubric dimension on the configured provider; RESEARCH_EVAL_JUDGE_MODEL picks a
- * higher tier than the writers (it overrides RESEARCH_ALL_AGENTS_MODEL for this process only). Reads the run
- * read-only and writes evals/results/<case>/<run-id>.judge.json, with agreement against the human ratings.
- */
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

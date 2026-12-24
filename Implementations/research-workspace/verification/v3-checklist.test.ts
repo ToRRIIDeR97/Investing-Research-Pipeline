@@ -1,4 +1,3 @@
-// Independent checks for P3 (C-1 to C-5).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Checklist, evaluateMeasureItem, judgementErrors, measureValue, scoreChecklist } from "../../../src/lib/research/checklist";

@@ -38,8 +38,6 @@ test("missing decision-critical depth sends the report back; unavailable data ca
   const missing = deriveReview(review({ depth_checks: withStatus("what_would_change_my_mind", "missing") }), [facts(0.1)]);
   assert.equal(missing.review_verdict, "needs_more_work");
   assert.equal(missing.model_verdict, "pass", "the reviewer's own verdict is kept");
-  // pipeline-simplification: depthFindings (missing checks as section-repair findings) is gone with the repair round; the
-  // missing check stays on the review and still lowers the verdict (was: a depth_gap finding aimed at the summary chapter).
   assert.equal(missing.depth_checks.find(c => c.id === "what_would_change_my_mind")!.status, "missing");
   const unavailable = deriveReview(review({ depth_checks: withStatus("ownership_and_control", "data_unavailable") }), [facts(0.1)]);
   assert.equal(unavailable.review_verdict, "conditional_pass");
@@ -73,8 +71,6 @@ test("unresolved critical findings and code-confirmed high calculation findings 
   assert.equal(reviewGate(null).trackable, false);
 });
 
-// pipeline-simplification: the AI verdict is advisory, so any completed review allows tracking; a position still needs
-// the effective verdict (was: tracking needed the reviewer's own verdict to pass).
 test("a needs_more_work or failing review allows tracking but still refuses a position when findings block it", () => {
   const blocked = deriveReview(review({ review_verdict: "needs_more_work",
     findings: [{ section_id: "valuation", category: "evidence", severity: "critical", issue: "Unsupported buy call." }] }), []);
@@ -107,8 +103,6 @@ const plan = (id: string, coverage: string[]) => ({ id, title: id, purpose: "Exp
 const sectionFor = (p: any, text = "Revenue grew 12% in FY2024.") => ({ ...p, paragraphs: [{ kind: "analysis", text, evidence_ids: [], artifact_ids: [] }],
   counterevidence: "Competition.", implication: "Margins hold.", gaps: [], tables: [] });
 
-// pipeline-simplification: the review is advisory, so an open high finding under conditional_pass is saved with the
-// review and nothing is reworked or repaired (was: rework once, then repair both chapters and review again).
 test("compose uses the conclusion's coverage and saves one advisory review, with no rework or repair", async () => {
   const plans = [plan("summary", ["conclusion"]), plan("valuation", ["valuation", "downside"])];
   const outline = { sections: plans, questions: [], coverage: [
@@ -133,15 +127,11 @@ test("compose uses the conclusion's coverage and saves one advisory review, with
     rework: async (r: { findings: unknown[] }) => { events.push(`rework:${r.findings.length}`); return []; },
     save: async type => { if (type === "report_review") events.push("save:review"); },
   });
-  // pipeline-simplification: one review, no rework call and no repair writes (was: ..., "rework:1", "write:valuation:repair",
-  // "write:summary:repair", "review", "save:review").
   assert.deepEqual(events, ["write:valuation", "write:summary", "review", "save:review"]);
   assert.equal(result.review.model_verdict, "conditional_pass");
   assert.ok(result.review.findings.some(f => f.issue === "The bear case omits dilution."), "pipeline-simplification: the high finding is kept on the review");
 });
 
-// pipeline-simplification: the review opens no round, so there is no post-review round, no post_review_round marker and
-// no pre-draft/post-review split for writers (preDraftRequests and postReviewAnswers are gone).
 test("pre-draft rounds are capped, no post-review round exists, and rework requests name their stage", () => {
   const ask = (question: string) => ({ role: "business" as const, question, material: true, needs_sources: false, source_role: "regulatory_filing" as const });
   const rework = reworkRequests([{ category: "analysis_rework", owner_stage: "asset_valuation", section_id: "valuation", issue: "Terminal multiple on peak capex" },
@@ -149,13 +139,9 @@ test("pre-draft rounds are capped, no post-review round exists, and rework reque
   assert.equal(rework.length, 1);
   assert.equal(rework[0].role, "valuation");
   const first = nextRequestBatch(null, [...rework, ask("Which segment loses money?")])!;
-  // pipeline-simplification: one pre-draft round per run (was two: a second round, then null for a third).
   assert.equal(nextRequestBatch({ ...first, state: "answered" }, [ask("What is the net cash position?")]), null, "one pre-draft round");
-  // pipeline-simplification: was a post-review round 3 with post_review_round set; asking for one now creates nothing.
   assert.equal(nextRequestBatch({ ...first, state: "answered" }, [ask("Peer pricing for Snap?")], "post_review" as any), null, "no post-review round");
   assert.ok(!("post_review_round" in first), "no batch carries post_review_round");
-  // pipeline-simplification: a legacy batch with post_review_round still closes the rounds; round 0 isolates that check
-  // from the one-round limit.
   const legacy = { round: 0, state: "answered" as const, post_review_round: 1, requests: [] } as any;
   assert.equal(nextRequestBatch(legacy, [ask("A pre-draft question after a legacy review round?")]), null, "a stored post_review_round opens no further round");
 

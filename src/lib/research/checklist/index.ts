@@ -1,14 +1,8 @@
-/**
- * Investment checklists (Implementations/research-workspace P3): items measured by code from a run's stored data or
- * judged by the model with cited evidence; a score of met weight over evaluated weight. Pure; the routes in
- * `src/lib/api/checklists.ts` store checklists and evaluations and make the one model call.
- */
 import { z } from "zod";
 import { MEASURES, MEASURE_KEYS, formatMeasure, measureValue, type ChecklistArtifact, type MeasureKey } from "./measures";
 
 export { MEASURES, MEASURE_KEYS, formatMeasure, measureValue, type ChecklistArtifact, type MeasureKey, type MeasureResult, type MeasureUnit } from "./measures";
 
-// Control characters and line or paragraph separators become spaces.
 const CONTROL = new RegExp("[\u0000-\u001f\u007f-\u009f\u2028\u2029]", "g");
 const text = (min: number, max: number) => z.string().transform((s) => s.replace(CONTROL, " ").replace(/\s+/g, " ").trim()).pipe(z.string().min(min).max(max));
 const itemBase = { id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "Use letters, digits, - or _ (at most 40)"), label: text(1, 200), weight: z.number().int().min(1).max(3) };
@@ -28,7 +22,6 @@ export type Checklist = z.infer<typeof Checklist>;
 export type ItemStatus = "met" | "not_met" | "unknown";
 export type MeasureItemResult = { status: ItemStatus; value: number | null; display: string; reason: string };
 
-/** A measure item's result: met or not against its threshold, or unknown with the reason the value is missing. */
 export function evaluateMeasureItem(item: MeasureItem, artifacts: ChecklistArtifact[]): MeasureItemResult {
   const measured = measureValue(item.measure, artifacts);
   if (measured.value === null) return { status: "unknown", value: null, display: "—", reason: "reason" in measured ? measured.reason : "No value." };
@@ -37,7 +30,6 @@ export function evaluateMeasureItem(item: MeasureItem, artifacts: ChecklistArtif
   return { status: met ? "met" : "not_met", value: measured.value, display: measured.display, reason: `${measured.display}, against ${bar}.` };
 }
 
-/** Met weight over evaluated weight; unknown items count in neither. `percent` is rounded to one decimal, null when nothing was evaluated. */
 export function scoreChecklist(results: { weight: number; status: ItemStatus }[]) {
   let score = 0, max = 0, unknown = 0;
   for (const r of results) {
@@ -48,17 +40,12 @@ export function scoreChecklist(results: { weight: number; status: ItemStatus }[]
   return { score, max, percent: max > 0 ? Math.round((score / max) * 1000) / 10 : null, unknown };
 }
 
-/** The model's answer for the judgement items. `unclear` scores as unknown. */
 export const JudgementOutput = z.object({
   results: z.array(z.object({ id: z.string(), status: z.enum(["met", "not_met", "unclear"]), rationale: z.string().trim().min(1).max(600),
     evidence_ids: z.array(z.string()).max(20) }).strict()).max(30),
 }).strict();
 export type JudgementOutput = z.infer<typeof JudgementOutput>;
 
-/**
- * Problems with the model's judgement output: its shape, an item it judged that is not a judgement item, one judged
- * twice or not at all, and evidence that is not this run's. An empty array means valid.
- */
 export function judgementErrors(output: unknown, items: ChecklistItem[], evidenceIds: Set<string>): string[] {
   const parsed = JudgementOutput.safeParse(output);
   if (!parsed.success) return parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "output"}: ${i.message}`);
@@ -75,13 +62,6 @@ export function judgementErrors(output: unknown, items: ChecklistItem[], evidenc
   return errors;
 }
 
-/**
- * The default checklist, after the method in Nanalyze's theme videos: pure-play exposure, net debt repaid within three
- * years of free cash flow, a growth bar, an investment-grade balance sheet, a segment that tracks the theme,
- * management that met its targets, a dividend record and a valuation cutoff. Code measures what the stored data
- * holds (payback, growth over the history, P/E, terminal-value share); the model judges the rest from the report and
- * its evidence.
- */
 export const DEFAULT_CHECKLIST: Checklist = {
   name: "Theme stock checklist",
   items: [
@@ -105,7 +85,6 @@ export const DEFAULT_CHECKLIST: Checklist = {
 export type ItemResult = { id: string; label: string; kind: "measure" | "judgement"; weight: number; status: ItemStatus;
   value: number | null; display: string; reason: string; evidence: { id: string; source_title: string; claim_text: string }[] };
 
-/** Every item's result: measures from the artifacts; judgements from the model's checked output, or unknown with `judgementReason`. */
 export function evaluateChecklist(checklist: Checklist, artifacts: ChecklistArtifact[], judgement: JudgementOutput | null, judgementReason: string,
   evidence: Map<string, { source_title: string; claim_text: string }> = new Map()): { results: ItemResult[]; score: ReturnType<typeof scoreChecklist> } {
   const results = checklist.items.map((item): ItemResult => {

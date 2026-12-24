@@ -1,8 +1,3 @@
-/**
- * report_facts: valuation and market figures computed by code from the stored schedules and the financial
- * analytics pack, so report writers cite them instead of deriving them in prose. Schedules and the pack are
- * both in currency millions; per-share values are currency per share.
- */
 import { calculateValuationSchedule, type ValuationMethodInput } from "../valuation/schedules";
 import { withheldValuationReason } from "../valuation/contracts";
 import { FinancialAnalytics, tableRows, type AnalyticsTable } from "../history/analytics";
@@ -38,22 +33,10 @@ export const REPORT_FACT_DEFINITIONS: Record<string, string> = {
   earnings_yield: "TTM net income ÷ market cap; the cash-yield cross-check for banks and other firms valued on equity",
 };
 
-/**
- * Weighted value per share against the market price outside this band (below 40% or above 3x) is far more likely a
- * modelling error than a mispricing. SoFi 0c9a2731 valued a $14.28 share at $1.38.
- */
 export const VALUE_TO_PRICE_BAND = { low: 0.4, high: 3 };
-/** Terminal value above this share of enterprise value in the base case leaves the forecast years carrying almost nothing. */
 export const MAX_BASE_TV_SHARE = 0.9;
 export interface ValuationCheck { status: "pass" | "flagged"; reasons: string[] }
 
-/**
- * Checks by code that the stored valuation is plausible before the report is written: value against price, explicit
- * cash flows negative in every case (growth funded in a way the model may double count) and the base case resting on
- * its terminal value. Reasons are reader-facing. A bank's excess-return method (residual_income) is exempt from the
- * negative-cash-flow reason: its explicit sum is excess returns, negative whenever the bank earns below its cost of
- * equity, and its value rests on today's tangible book rather than on those flows.
- */
 export function valuationCheck(cases: { case: string; method?: string; explicit_cash_flow_sum: Num; tv_share_of_ev: Num }[], weighted: Num, price: Num): ValuationCheck {
   const reasons: string[] = [];
   if (weighted !== null && price) {
@@ -69,7 +52,6 @@ export function valuationCheck(cases: { case: string; method?: string; explicit_
   return { status: reasons.length ? "flagged" : "pass", reasons };
 }
 
-/** The facts writers cite; withheld valuations give only the market block. Null when nothing is stored. */
 export function buildReportFacts(artifacts: Row[]) {
   const valuation = latestContent(artifacts, "valuation_scenario_set");
   const parsed = FinancialAnalytics.safeParse(latestContent(artifacts, "financial_analytics"));
@@ -87,14 +69,12 @@ export function buildReportFacts(artifacts: Row[]) {
   const sbcTtm = typeof capital.sbc_ttm === "number" ? capital.sbc_ttm : null;
 
   const base = schedule("base");
-  // The excess-return method's bridge is today's tangible book, not net cash: its market cap is its enterprise value.
   const residual = base?.method === "residual_income";
   const shares = base?.diluted_shares ?? null, bridge = residual ? 0 : base?.equity_bridge ?? null;
   const tangibleBook = residual && shares ? base!.equity_bridge / shares : null;
   const marketCap = price !== null && shares !== null ? price * shares : null;
   const ev = marketCap !== null && bridge !== null ? marketCap - bridge : null;
   const multiple = ev !== null && nopatTtm !== null && nopatTtm > 0 ? ev / nopatTtm : null;
-  // Equity methods (FCFE, dividends, earnings or book exits) start each year from net income, so they re-rate on P/E.
   const equityMethod = (s: ValuationMethodInput | undefined) => !!s && s.method !== "fcff";
   const peTtm = marketCap !== null && netIncomeTtm !== null && netIncomeTtm > 0 ? marketCap / netIncomeTtm : null;
   const firstProfit = base?.years?.[0]?.build?.starting_profit ?? null;
@@ -107,16 +87,13 @@ export function buildReportFacts(artifacts: Row[]) {
     if (!s) return [];
     let calc: ReturnType<typeof calculateValuationSchedule>;
     try { calc = calculateValuationSchedule(s); } catch { return []; }
-    // Fade years (valuation v2) are valued but are not part of the explicit forecast.
     const explicitYears = calc.years.filter((y) => !y.fade);
     const explicitPv = explicitYears.reduce((n, y) => n + y.present_value, 0);
-    // For residual income the opening tangible book is part of the value, so the shares are of the whole equity value.
     const book = s.method === "residual_income" ? calc.equity_bridge : 0;
     const enterprise = calc.years.reduce((n, y) => n + y.present_value, 0) + calc.terminal_present_value + book;
     const explicit = explicitYears.reduce((n, y) => n + ((y as { counted_cash_flow?: number }).counted_cash_flow ?? y.cash_flow), 0);
     const lastProfit = explicitYears.at(-1)?.build?.starting_profit ?? null;
     const rerate = equityMethod(s) ? peTtm : multiple;
-    // The valuation stage's own no-rerating figure wins when it computed one.
     const staged = valuation?.cross_checks?.no_rerating?.[type]?.return;
     const noRerating = typeof staged === "number" ? staged : price !== null && rerate !== null && lastProfit !== null
       ? (rerate * lastProfit + calc.equity_bridge + explicit) / calc.diluted_shares / price - 1 : null;

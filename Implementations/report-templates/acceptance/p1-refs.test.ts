@@ -1,4 +1,3 @@
-// AC-1, AC-2: report model packets carry short reference tokens instead of UUIDs; answers map back to stored ids.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { citationRefs } from "../../../src/lib/research/reporting/refs";

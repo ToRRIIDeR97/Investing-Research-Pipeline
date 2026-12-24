@@ -1,10 +1,3 @@
-"""Operator storage maintenance: retire superseded revisions, recompress checkpoints.
-
-Both default to a dry run. They delete or rewrite stored data, so they need the
-owner/admin credentials (the `admin` Compose service); the worker identities
-can't run them.
-"""
-
 from __future__ import annotations
 
 import re
@@ -20,7 +13,6 @@ from sec_xbrl_warehouse.exceptions import ArtifactIntegrityError
 from sec_xbrl_warehouse.infrastructure.storage.hashing import sha256_file
 from sec_xbrl_warehouse.infrastructure.xbrl.extraction_io import read_bundle
 
-# ClickHouse tables with one set of rows per (accession, extraction_revision).
 REVISIONED_TABLES = (
     "xbrl_contexts",
     "xbrl_concepts",
@@ -46,7 +38,6 @@ def delete_filing_source(
     *,
     apply: bool = False,
 ) -> bool:
-    """Verify the replay checkpoint before retiring exactly one source package."""
     from sec_xbrl_warehouse.ingestion.filing_downloader import filing_package_key
 
     if apply and settings.retain_filing_source_files:
@@ -83,7 +74,6 @@ def delete_filing_source(
 async def prune_filing_sources(
     control: Any, warehouse: _Warehouse, store: Any, settings: Settings, *, apply: bool = False
 ) -> dict[str, Any]:
-    """Retire source ZIPs referenced by completed, published ingestion jobs only."""
     import asyncio
 
     if apply and settings.retain_filing_source_files:
@@ -132,15 +122,6 @@ class _Warehouse(Protocol):
 def retire_superseded_revisions(
     warehouse: _Warehouse, store: Any, *, apply: bool = False
 ) -> dict[str, Any]:
-    """Delete ClickHouse rows of extraction revisions older than the published one.
-
-    Every `xbrl_*` table keeps each revision's rows (the revision is in the sort
-    key), so a parser upgrade doubles them. Readers only see each filing's latest
-    published revision. A superseded revision is retired only when its saved
-    extraction is still in the object store (the rebuild source, kept forever);
-    `xbrl_extractions` and silver Parquet keep its lineage. Unpublished revisions
-    are left alone.
-    """
     latest = {
         str(row["accession"]): int(row["revision"])
         for row in warehouse.query(
@@ -161,7 +142,6 @@ def retire_superseded_revisions(
     kept: list[tuple[str, int]] = []
     for accession, revision in sorted(found):
         prefix = f"silver/xbrl/extractions/accession={accession}/revision={revision}/"
-        # A valid filing key has no quotes or spaces, so the DELETE below can format it.
         saved = is_filing_key(accession) and any(True for _ in store.list_objects(prefix))
         (retire if saved else kept).append((accession, revision))
     rows: dict[str, int] = {
@@ -192,13 +172,6 @@ async def recompress_extraction_checkpoints(
     apply: bool = False,
     delete_legacy: bool = False,
 ) -> dict[str, Any]:
-    """Rewrite legacy plain `.json` saved extractions as `.json.zst` and repoint them.
-
-    The JSON bytes are compressed unchanged; the new object is checked to load as
-    the same filing and revision before any checkpoint points to it. With
-    `delete_legacy`, the plain object is deleted once no checkpoint uses it (on a
-    versioned bucket it stays recoverable until its noncurrent version expires).
-    """
     import asyncio
 
     import pyarrow as pa

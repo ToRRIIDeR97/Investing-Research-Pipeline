@@ -22,19 +22,11 @@ export interface SystemPipelineResult {
   failure_reason?: string | null;
 }
 
-/**
- * Scheduling passes one job may make: each claim of ready stages and each dataflow launch after a stage
- * settles counts as one. A run that needs more is looping, and the runner fails it instead of spinning.
- * The budget is eight passes per stage (200 for the 25 stages).
- */
 export const MAX_SCHEDULING_PASSES = 8 * STAGE_CONFIGS.length;
 
-/** Another worker holds the run's session lock; the job should wait, not fail. */
 export class ResearchRunLocked extends Error {}
-/** The caller aborted the run (worker shutdown, lost lease or cancellation); the run was left resumable. */
 export class ResearchRunInterrupted extends Error {}
 
-// Provider and stream failures that a later attempt can clear; quota, authentication and request errors cannot.
 const TRANSIENT_AGENT_ERRORS = new Set(["provider_timeout", "malformed_stream", "connection", "server_error", "rate_limit", "output_exhausted"]);
 
 function* causes(error: unknown) {
@@ -48,7 +40,6 @@ export function isTransientAgentError(error: unknown): boolean {
   return false;
 }
 
-/** A provider or run-budget stop says nothing about the outputs the stage already has. */
 export function isModelCallStop(error: unknown): boolean {
   for (const current of causes(error)) {
     if (current instanceof ResearchAgentRunError || current instanceof ModelBudgetExhausted) return true;
@@ -68,10 +59,6 @@ function sleep(ms: number, signal?: AbortSignal) {
 type Advance = { success: boolean; action?: string; error?: string };
 export interface StageFailure { stageKey: string; reason: unknown }
 
-/**
- * Advance every stage that finished before handling any that failed, so a failing stage does not discard
- * finished siblings. Paused requests become notes; the other rejections are returned.
- */
 export async function settleBatch(
   stages: string[],
   results: PromiseSettledResult<ValidationResult | undefined>[],
@@ -95,10 +82,6 @@ export async function settleBatch(
   return { stop, failures };
 }
 
-/**
- * A stage whose model call failed transiently stays running and is dispatched again after a backoff, up to its
- * configured max_retries. Returns false when any failing stage has used its retries.
- */
 async function retryTransientFailures(sql: Sql, runId: string, failures: StageFailure[], notes: string[], signal?: AbortSignal) {
   if (!failures.every((failure) => isTransientAgentError(failure.reason))) return false;
   const keys = failures.map((failure) => failure.stageKey);
@@ -119,11 +102,8 @@ async function retryTransientFailures(sql: Sql, runId: string, failures: StageFa
   return true;
 }
 
-/** Execute handlers; the workflow orchestrator owns every stage transition. */
 export async function runResearchPipeline(runId: string, options: { signal?: AbortSignal } = {}): Promise<SystemPipelineResult> {
   const { signal } = options;
-  // The run lock is a session-level advisory lock, so it lives on a connection of its own for the whole job;
-  // every other query uses the shared pool.
   const lockClient = postgres(process.env.DATABASE_URL!, { max: 1 });
   const sql = pipelineSql();
   const notes: string[] = [];
@@ -136,12 +116,10 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
     if (!locked) throw new ResearchRunLocked("Another worker is still executing this research run");
     const [run] = await sql`SELECT pipeline_version, status FROM research_runs WHERE id = ${runId}`;
     if (!run) throw new Error(`Research run not found: ${runId}`);
-    // The provider, models, effort and limits this process runs the job with (AR-QOL-3).
     await recordEffectiveRunConfig(sql, runId).catch((error) => console.warn(`effective_config write failed for run ${runId}:`, error));
     if (Number(run.pipeline_version) !== CURRENT_PIPELINE_VERSION) {
       throw new Error(`Run ${runId} has unsupported pipeline_version ${run.pipeline_version}. Only pipeline_version ${CURRENT_PIPELINE_VERSION} is supported.`);
     }
-    // Owning the session lock proves no previous runner can still be calling a model.
     await sql`UPDATE research_tasks SET status = 'failed', failure_reason = 'Interrupted worker attempt',
       budget_reservation_usd = NULL, updated_at = NOW()
       WHERE research_run_id = ${runId} AND status = 'running'`;
@@ -154,19 +132,14 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
         if (state.status !== "running") break;
         const stages = await startReadyStages(runId);
         if (!stages.length) {
-          // A run left running with nothing to dispatch would only be requeued by the reconcile step; stop it visibly.
           const [after] = await sql`SELECT status FROM research_runs WHERE id = ${runId}`;
           if (after?.status === "running") throw new Error("No stage can run, but the run is still running");
           break;
         }
         const context = { ...(await loadRunContext(sql, runId)), signal };
         await briefs.before(context, stages);
-        // Specialists paused on document requests rerun once the collector has served them.
         if (await processSourceRequests(sql, context)) continue;
         if (await processResearchRequests(sql, context)) continue;
-        // Dataflow: each stage is advanced when it settles, and a clean completion starts its newly ready
-        // dependents at once. Any failure, pause, request or skip stops new launches; in-flight work drains
-        // before any failure, replay, request or gate transition.
         type Settled = { key: string; result: PromiseSettledResult<ValidationResult | undefined> };
         const inFlight = new Map<string, Promise<Settled>>();
         const launch = (keys: string[], ctx: typeof context) => {
@@ -197,11 +170,9 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
             stop ||= settled.stop;
             failures.push(...settled.failures);
           } catch (error) {
-            // Never leave the loop (and release the run lock) while sibling handlers still run.
             hold = true;
             loopError ??= error;
           }
-          // A retried stage stays running and is relaunched by the next claim.
           if (action !== "continue" && action !== "retry") hold = true;
           if (hold || stop || signal?.aborted) continue;
           try {
@@ -220,9 +191,6 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
         if (signal?.aborted) throw new ResearchRunInterrupted("Research run interrupted");
         if (failures.length) {
           if (!stop && !loopError && await retryTransientFailures(sql, runId, failures, notes, signal)) continue;
-          // A handler or post-check that threw rejected the stage's outputs, including ones replayed from an earlier
-          // attempt (they keep their original completed_at), so a resume must call the model again. Outputs of a stage
-          // stopped by the provider or the run budget stay replayable.
           const fatal = failures.filter((failure) => !isTransientAgentError(failure.reason));
           const rejected = failures.filter((failure) => !isModelCallStop(failure.reason));
           if (rejected.length) await sql`UPDATE research_tasks SET validation_status = 'invalid', updated_at = NOW()
@@ -237,7 +205,6 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
       }
     } catch (error) {
       if (signal?.aborted) {
-        // Leave the running stage as it is; the requeued job reruns it.
         interrupted = true;
         notes.push("Research run interrupted");
       } else {
@@ -261,7 +228,6 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
   } finally {
     if (locked) await lease`SELECT pg_advisory_unlock(hashtextextended(${`research-run:${runId}`}, 0))`;
     lease.release();
-    // Bounded: a stalled connection must not keep the worker from closing the job (seen in run dd02bb41).
     await lockClient.end({ timeout: 5 });
   }
 }

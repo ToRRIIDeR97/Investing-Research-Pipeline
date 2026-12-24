@@ -1,7 +1,3 @@
-/**
- * Provider-neutral market-data contract for Research OS v3.
- */
-
 export type MarketQuote = {
   symbol: string;
   price: number;
@@ -23,7 +19,6 @@ export type PriceBar = {
   volume?: number;
   currency: string;
   exchange_timezone?: string;
-  /** When the bar's close became public. Persistence defaults it to trading_date. */
   available_at?: Date;
 };
 

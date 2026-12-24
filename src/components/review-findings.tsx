@@ -8,10 +8,6 @@ const CHECK_STATUS: Record<string, [string, TagTone]> = { met: ["Met", "good"], 
   data_unavailable: ["No data to check", "neutral"], not_applicable: ["Not applicable", "neutral"] };
 const checkStatus = (c: Row): [string, TagTone] => c.status === "missing" && c.critical ? ["Missing", "bad"] : CHECK_STATUS[String(c.status)] ?? [verdictWords(c.status), "neutral"];
 
-/**
- * The AI review's findings, grouped by report chapter (collapsed; most severe first), then its depth checks and summary.
- * What the gate allows is decided by reviewGate and the review route; the page explains it beside this list.
- */
 export function ReviewFindings({ review, sections }: { review: Row | null; sections: { id: string; title: string }[] }) {
   if (!review) return <p className={styles.empty}>No AI review is stored for this version of the report.</p>;
   const groups = groupFindingsByChapter(review, sections);

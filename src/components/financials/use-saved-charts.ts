@@ -12,7 +12,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
-/** Saved charts for the My charts board, shared across assets. */
 export function useSavedCharts() {
   const [charts, setCharts] = useState<SavedChart[]>([]);
   const [loaded, setLoaded] = useState(false);

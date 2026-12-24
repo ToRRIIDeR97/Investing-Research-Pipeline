@@ -1,7 +1,4 @@
 "use client";
-// The valuation at a glance (design round 7): key-number tiles, a ruler of price against bear, base and bull value,
-// the yearly target fan, KPI gauges and the risk heat list. Every number comes from the run's artifacts through
-// assetSnapshot; nothing is re-derived here.
 import { useEffect, useRef, useState } from "react";
 import type { AssetSnapshot, SnapshotKpi } from "@/lib/research/asset-snapshot";
 import { C } from "@/components/ui/palette";
@@ -9,7 +6,6 @@ import styles from "./visuals.module.css";
 
 type Tone = "good" | "bad" | "watch" | undefined;
 
-/** The rendered width of a box, so an SVG can draw in real pixels and keep its text at its stated size. */
 export function useWidth<T extends HTMLElement>(fallback: number) {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(fallback);
@@ -46,7 +42,6 @@ function Tile({ label, value, sub, tone, emphasis }: { label: string; value: str
   </div>;
 }
 
-/** Price, case values with their gap to price, the weighted value and up to `kpis` monitored KPIs. */
 export function KeyNumbers({ snapshot, kpis = 3, label = "Key numbers" }: { snapshot: AssetSnapshot | null; kpis?: number; label?: string }) {
   if (!snapshot) return <p className={styles.stripEmpty}>No valuation yet. Key numbers appear once a run has finished its valuation.</p>;
   const c = snapshot.currency;
@@ -62,7 +57,6 @@ export function KeyNumbers({ snapshot, kpis = 3, label = "Key numbers" }: { snap
   </section>;
 }
 
-/** Where today's price sits against the bear, base and bull values on one scale. */
 export function ValueRuler({ snapshot, caption = true }: { snapshot: AssetSnapshot; caption?: boolean }) {
   const [box, boxWidth] = useWidth<HTMLDivElement>(560);
   const { bear, base, bull } = snapshot.values;
@@ -75,7 +69,6 @@ export function ValueRuler({ snapshot, caption = true }: { snapshot: AssetSnapsh
   const c = snapshot.currency;
   const marks = ([["Bear", bear, C.ink3, 7], ["Base", base, C.navy, 9], ["Bull", bull, C.navy3, 7]] as [string, number | null, string, number][])
     .filter((m): m is [string, number, string, number] => m[1] != null);
-  // Labels sit in lanes under the scale; a label moves down a lane when it would touch the one before it.
   const lanes: number[] = [];
   const labels = [...marks].sort((a, b) => a[1] - b[1]).map(([label, value]) => {
     const text = `${label} ${money(value, c)}`;
@@ -108,12 +101,6 @@ export function ValueRuler({ snapshot, caption = true }: { snapshot: AssetSnapsh
   </div>;
 }
 
-/** A compact ruler for cards: price needle against the bear-to-bull band. */
-/**
- * The card's valuation bar: one even-height track from the lowest to the highest of bear, base, bull and price. The
- * stretch between today's price and the base value is filled green when the value is above the price (cheap) and red
- * when it is below (expensive); the price is a dark tick, the base value a navy dot. Bear and bull label the ends.
- */
 export function MiniRuler({ snapshot }: { snapshot: AssetSnapshot }) {
   const { bear, base, bull } = snapshot.values;
   const price = snapshot.price;
@@ -141,7 +128,6 @@ export function MiniRuler({ snapshot }: { snapshot: AssetSnapshot }) {
   </div>;
 }
 
-/** Yearly bear-to-bull targets as a fan with the base path, against today's price. */
 export function PriceFan({ snapshot }: { snapshot: AssetSnapshot }) {
   const [box, boxWidth] = useWidth<HTMLDivElement>(640);
   const rows = snapshot.targets.filter((t) => t.base != null || t.bear != null || t.bull != null);
@@ -177,14 +163,11 @@ export function PriceFan({ snapshot }: { snapshot: AssetSnapshot }) {
   </div>;
 }
 
-/** Each monitored KPI on a track from its bear to its bull threshold, the current level as a dot. */
 export function KpiGauges({ kpis }: { kpis: SnapshotKpi[] }) {
   const usable = kpis.filter((k) => k.bear_threshold != null && k.bull_threshold != null && k.bear_threshold !== k.bull_threshold);
   if (!usable.length) return <p style={{ padding: "14px 18px", color: "var(--ink-2)" }}>No KPI has bear and bull thresholds yet.</p>;
   return <div className={styles.gauges}>{usable.map((kpi) => {
     const bear = kpi.bear_threshold!, bull = kpi.bull_threshold!;
-    // A bad-to-good scale: bear always on the left and bull on the right, matching the labels below, whichever
-    // direction the metric improves in. A level past either threshold sits just outside it.
     const t = (v: number) => Math.max(-0.12, Math.min(1.12, (v - bear) / (bull - bear)));
     const x = (v: number) => 6 + ((t(v) + 0.12) / 1.24) * 288;
     const color = kpi.tone === "good" ? C.positive : kpi.tone === "bad" ? C.critical : C.navy;
@@ -210,7 +193,6 @@ const formatLevel = (value: number, kpi: SnapshotKpi) => {
 
 export interface HeatRisk { name: string; probability: number | null; severity: number | null; detail?: string | null }
 
-/** Risks ranked by probability × severity, each with a heat cell (high, medium, low). */
 export function RiskHeat({ risks, onPick }: { risks: HeatRisk[]; onPick?: (index: number) => void }) {
   const scored = risks.map((risk, index) => ({ risk, index, score: risk.probability != null && risk.severity != null ? risk.probability * risk.severity : null }))
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
@@ -225,7 +207,6 @@ export function RiskHeat({ risks, onPick }: { risks: HeatRisk[]; onPick?: (index
   })}</div>;
 }
 
-/** Thesis conditions as numbered pillars. */
 export function ThesisPillars({ items }: { items: string[] }) {
   return <ol className={styles.pillars}>{items.map((item) => <li key={item} className={styles.pillar}>{item}</li>)}</ol>;
 }

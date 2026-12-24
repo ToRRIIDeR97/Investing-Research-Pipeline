@@ -1,6 +1,3 @@
-// Git-backed research store. Each machine keeps its own Postgres; the research-store branch carries research between them.
-//   npx tsx scripts/research-store.ts [sync|export|import] [--store research-store] [--no-push]
-// sync: fetch the branch, import it, export this database over it, commit and push. See docs/operations.md.
 import postgres from "postgres";
 import { execFileSync } from "child_process";
 import { existsSync, readFileSync } from "fs";
@@ -30,17 +27,12 @@ function option(name: string): string | undefined {
 const git = (args: string[], cwd = process.cwd()) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const gitOk = (args: string[], cwd?: string) => { try { git(args, cwd); return true; } catch { return false; } };
 
-/** Checks the branch out into the store folder, creating it on first use. */
 function ensureWorktree(storeDir: string) {
   if (existsSync(join(storeDir, ".git"))) return;
   if (gitOk(["fetch", "origin", BRANCH])) git(["worktree", "add", storeDir, BRANCH]);
   else git(["worktree", "add", "--orphan", "-b", BRANCH, storeDir]);
 }
 
-/**
- * Moves the store to the pushed branch. The store is derived from the database, so a local commit that never got
- * pushed is safe to drop: its rows are still here and the export after the import writes them again.
- */
 function pullStore(storeDir: string) {
   if (!gitOk(["fetch", "origin", BRANCH], storeDir)) return;
   git(["reset", "--hard", `origin/${BRANCH}`], storeDir);

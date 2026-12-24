@@ -1,7 +1,3 @@
-// P2 (added in review, AC-5/AC-7/AC-8): warehouse rows as the real API returns them.
-// Shapes come from the warehouse source: duplicate_ordinal counts from 1 (arelle_adapter.py:1445), dimension_hash
-// is lower(hex(sha256(dimensions_json))) (040_views.sql:18), dimensions_json is "[]" without dimensions, is_nil is a
-// UInt8, value_decimal is a JSON number. /v1 needs a Bearer key when XBRL_API_KEY is set (api/app.py:70-79).
 import "./support";
 import { test } from "node:test";
 import assert from "node:assert/strict";

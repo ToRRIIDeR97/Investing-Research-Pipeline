@@ -21,10 +21,6 @@ export default function AssetsPage() {
   return <Suspense fallback={<div className={ui.page}><PageLoading shape="cards" label="Loading your companies" /></div>}><Assets /></Suspense>;
 }
 
-/**
- * Research: one row per company with its stage and value, filtered by stage (with counts), type and search.
- * The filters live in the address (?stage=&kind=&q=&layout=), so Back from a company and a shared link restore them.
- */
 function Assets() {
   const params = useSearchParams();
   const router = useRouter();
@@ -38,7 +34,6 @@ function Assets() {
   const [layout, setLayout] = useState<"cards" | "list">(() => params.get("layout") === "cards" ? "cards" : "list");
   const [reviewing, setReviewing] = useState<ReadonlySet<string>>(new Set());
 
-  // Replace, not push: typing in the search box must not fill the history with one entry per letter.
   useEffect(() => {
     const next = new URLSearchParams();
     if (stage) next.set("stage", stage);

@@ -6,8 +6,6 @@
 <title>Financials charts workshop</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* Workshop: the Financials tab with a chart builder (line items + bundles) and restyled statement tables.
-   Real SoFi quarterly figures as stored for run 92303fee (USD millions). Tokens from src/app/globals.css. */
 :root {
   --page:#F8F8F4; --tile:#FFFFFF; --soft:#F5F4EF; --hover:#F3F2EC; --line:#E7E5DF; --line-soft:#EEEDE7; --line-strong:#D6D3CC;
   --ink:#0D1B2A; --ink-2:#44403C; --ink-3:#78716C; --ink-4:#A8A29E; --navy:#0A2642; --navy-soft:#EEF1F5; --navy-2:#B4C0CC; --navy-3:#3D5A78;
@@ -24,7 +22,6 @@ button { background:none; border:0; cursor:pointer; text-align:left; }
 h1.ws { font:700 26px/1.2 var(--display); letter-spacing:-.03em; }
 .lede { color:var(--ink-2); margin:6px 0 18px; max-width:900px; font-size:14px; }
 .lede b { font-weight:600; }
-/* workshop controls */
 .picker { display:flex; flex-wrap:wrap; gap:10px 28px; align-items:center; margin-bottom:20px; padding:14px 18px; background:var(--tile); border-radius:18px; box-shadow:var(--shadow-card); }
 .picker > div { display:flex; align-items:center; gap:10px; }
 .picker label { font-weight:600; font-size:12.5px; color:var(--ink-2); }
@@ -35,14 +32,12 @@ h1.ws { font:700 26px/1.2 var(--display); letter-spacing:-.03em; }
 .note { font-size:12.5px; color:var(--ink-3); }
 .variantNote { margin:-6px 0 16px; padding:12px 16px; border-left:3px solid var(--navy); background:var(--tile); border-radius:0 14px 14px 0; font-size:13px; color:var(--ink-2); max-width:980px; }
 .variantNote b { color:var(--ink); }
-/* page chrome */
 .card { position:relative; background:var(--tile); border:1px solid rgb(0 0 0/3.5%); border-radius:24px; box-shadow:var(--shadow-card); padding:20px 22px; }
 .tabrow { display:flex; align-items:center; gap:16px; border-bottom:1px solid var(--line); margin-bottom:16px; }
 .tabrow nav { display:flex; gap:22px; flex:1; }
 .tabrow nav span { padding:12px 0 13px; color:var(--ink-2); font-size:14px; }
 .tabrow nav span[aria-current] { color:var(--ink); box-shadow:inset 0 -2px 0 var(--ink); font-weight:600; }
 .stack { display:grid; gap:18px; }
-/* chart card */
 .chartHead { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin-bottom:12px; }
 .chartHead h2 { font:700 20px/1.2 var(--display); letter-spacing:-.02em; flex:1 1 220px; }
 .chartHead h2 small { display:block; font:500 12.5px Inter; color:var(--ink-3); letter-spacing:0; margin-top:2px; }
@@ -77,7 +72,6 @@ h1.ws { font:700 26px/1.2 var(--display); letter-spacing:-.03em; }
 .chartFoot dd { font:700 14px var(--display); }
 .up { color:var(--positive); } .down { color:var(--critical); }
 .ctrls { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-/* C1 studio */
 .studio { display:grid; grid-template-columns:290px minmax(0,1fr); gap:18px; align-items:start; }
 .studio .chartHead h2 { flex-basis:100%; }
 .side { position:sticky; top:16px; padding:16px; max-height:calc(100vh - 32px); display:flex; flex-direction:column; gap:10px; }
@@ -103,11 +97,9 @@ h1.ws { font:700 26px/1.2 var(--display); letter-spacing:-.03em; }
 .bundleRow .dots { display:flex; gap:3px; }
 .bundleRow .dots i { width:8px; height:8px; border-radius:2px; }
 .sideTabs { display:flex; }
-/* save bundle popover */
 .saveBox { display:none; gap:8px; align-items:center; padding:10px 12px; border-radius:16px; background:var(--soft); margin-bottom:10px; flex-wrap:wrap; }
 .saveBox[data-open] { display:flex; animation:pop .2s var(--spring); }
 .saveBox input { flex:1 1 200px; height:34px; border-radius:99px; border:1px solid var(--line-strong); padding:0 14px; background:var(--tile); }
-/* C2 command */
 .cmd { position:relative; margin-bottom:12px; }
 .cmd .search { height:46px; background:var(--soft); font-size:14px; }
 .cmd .search input { font-size:14px; }
@@ -131,14 +123,12 @@ h1.ws { font:700 26px/1.2 var(--display); letter-spacing:-.03em; }
 .bpill .dots { display:flex; gap:2px; }
 .bpill .dots i { width:6px; height:6px; border-radius:2px; }
 .bpill.new { border-style:dashed; color:var(--navy); }
-/* C3 action bar */
 .actionBar { position:fixed; left:50%; bottom:24px; z-index:30; transform:translate(-50%, 140%); transition:transform .35s var(--spring); display:flex; gap:8px; align-items:center; padding:8px 8px 8px 18px; border-radius:99px; background:var(--navy); color:#fff; box-shadow:0 18px 40px -12px rgb(10 38 66/60%); }
 .actionBar[data-open] { transform:translate(-50%, 0); }
 .actionBar b { font-weight:700; margin-right:6px; white-space:nowrap; }
 .actionBar button { height:34px; padding:0 14px; border-radius:99px; font-weight:600; font-size:12.5px; color:#fff; background:rgb(255 255 255/12%); white-space:nowrap; }
 .actionBar button:hover { background:rgb(255 255 255/20%); }
 .actionBar button.w { background:#fff; color:var(--navy); }
-/* tables */
 .tblTools { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; justify-content:space-between; margin-bottom:10px; }
 .tblTools h2 { font:700 18px var(--display); letter-spacing:-.02em; }
 .tblTools h2 small { font:500 12.5px Inter; color:var(--ink-3); margin-left:8px; letter-spacing:0; }
@@ -168,14 +158,12 @@ table.fin { width:100%; border-collapse:separate; border-spacing:0; font-size:13
 .fin tr:hover .selBox, .fin tr[data-on] .selBox, .selMode .selBox { opacity:1; }
 .fin tr[data-on] .selBox { border-color:transparent; background:var(--c); }
 .fin.withSel :is(th[scope=row], th.lbl) { left:34px; }
-/* T2 section header rows */
 .fin tr.sec > * { height:40px; background:var(--soft); font-weight:600; color:var(--ink); border-bottom:1px solid var(--line); }
 .fin tr.sec th[scope=row] { background:var(--soft); }
 .fin tr.sec button { display:inline-flex; align-items:center; gap:8px; font-weight:600; }
 .fin tr.sec svg { transition:transform .2s var(--out); color:var(--ink-3); }
 .fin tr.sec[aria-expanded=false] svg { transform:rotate(-90deg); }
 .fin tr.sec[aria-expanded=true] td { color:transparent; }
-/* T3 growth */
 .fin.growth td { height:48px; line-height:1.15; }
 .fin.growth td small { display:block; font-size:10.5px; font-weight:600; }
 .fin.growth tr.key > * { background:var(--navy-soft); }
@@ -233,7 +221,6 @@ table.fin { width:100%; border-collapse:separate; border-spacing:0; font-size:13
 const P = ['Q4 24','Q1 25','Q2 25','Q3 25','Q4 25','Q1 26','Q2 26','Q3 26'];
 const COLORS = ['#3d4a5f','#c0862a','#3f8f6b','#b5523f','#7a64a8','#2f87a3'];
 const _ = null;
-// Income statement, in filing order, with hierarchy. kind: total (subtotal), key (headline), child, ratio.
 const ITEMS = [
   {id:'int_loans', l:'Loans', s:'Interest income', k:'child', v:[688.723,712.876,738.862,830.156,_,932.184,1067.894,1260.897]},
   {id:'int_other', l:'Other interest income', s:'Interest income', k:'child', v:[55.214,50.936,53.543,61.405,_,68.812,72.634,82.266]},
@@ -261,7 +248,6 @@ const ITEMS = [
   {id:'tax', l:'Income tax expense (benefit)', s:'Bottom line', k:'child', v:[-272.549,8.666,14.929,9.159,_,32.821,47.717,76.843]},
   {id:'ni', l:'Net income', s:'Bottom line', k:'key', v:[332.473,71.116,97.263,139.392,173.549,166.731,156.592,240.989]},
 ];
-// Ratios derived by code, shown under the line they come from.
 const ni = ITEMS.find(i=>i.id==='ni').v, rev = ITEMS.find(i=>i.id==='revenue').v, opex = ITEMS.find(i=>i.id==='opex').v;
 const RATIOS = [
   {id:'eff', l:'Efficiency ratio', after:'opex', pct:true, v:opex.map((x,i)=>x!=null&&rev[i]?x/rev[i]:null)},
@@ -289,7 +275,6 @@ let BUNDLES = [
 ];
 const state = { c:'c1', t:'t1', sel:[{id:'revenue',as:'bar'},{id:'opex',as:'bar'},{id:'nm',as:'line'}], show:'separate', mode:'values', range:8, title:null, query:'', sideTab:'items', collapsed:{}, showEmpty:false, tableSel:[], sum:null };
 
-// ---------- formatting ----------
 const f1 = v => Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
 const fmt = (v,pct) => v==null ? '—' : pct ? (v*100).toFixed(1)+'%' : (v<0?'−':'')+f1(v);
 const money = v => v==null ? '—' : (v<0?'−':'')+(Math.abs(v)>=1000 ? '$'+(Math.abs(v)/1000).toFixed(2)+'bn' : '$'+Math.abs(v).toFixed(0)+'m');
@@ -301,7 +286,6 @@ const searchIcon = '<svg width="15" height="15" viewBox="0 0 16 16"><circle cx="
 const chev = '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
 function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.dataset.open=''; clearTimeout(toast.t); toast.t=setTimeout(()=>delete el.dataset.open,2200); }
 
-// ---------- selection ----------
 function toggle(id, additive=true){
   const on = state.sel.some(s=>s.id===id);
   if (on) state.sel = state.sel.filter(s=>s.id!==id);
@@ -311,7 +295,6 @@ function toggle(id, additive=true){
 function loadBundle(b){ state.sel = b.ids.map(id=>({id,as:byId[id].pct?'line':'bar'})); state.show=b.show; state.title=b.name; state.sum=null; render(); toast(`Loaded “${b.name}”`); }
 function saveBundle(name){ if(!name.trim()||!state.sel.length) return; BUNDLES=[...BUNDLES,{name:name.trim(),ids:state.sel.map(s=>s.id),show:state.show}]; state.title=name.trim(); render(); toast(`Saved bundle “${name.trim()}”. It fills in for any company.`); }
 
-// ---------- chart ----------
 function chartSeries(){
   const sl = P.length - state.range;
   let ser = state.sel.map((s,i)=>{ const x=byId[s.id]; return {id:s.id, label:x.l, as:x.pct?'line':s.as, pct:!!x.pct, color:COLORS[i%COLORS.length], v:x.v}; });
@@ -410,7 +393,6 @@ function chartCard(extraTop=''){
 }
 const bundleDots = b => `<span class="dots">${b.ids.map((_,i)=>`<i style="background:${COLORS[i%6]}"></i>`).join('')}</span>`;
 
-// ---------- tables ----------
 function spark(v){ const pts=v.map((x,i)=>[i,x]).filter(p=>p[1]!=null); if(pts.length<2) return ''; const lo=Math.min(...pts.map(p=>p[1])), hi=Math.max(...pts.map(p=>p[1])), w=72,h=20; const y=x=>h-2-(hi===lo?.5:(x-lo)/(hi-lo))*(h-4);
   return `<svg width="${w}" height="${h}"><path d="${pts.map((p,k)=>(k?'L':'M')+(p[0]/(v.length-1)*w).toFixed(1)+' '+y(p[1]).toFixed(1)).join(' ')}" fill="none" stroke="#3D5A78" stroke-width="1.5"/><circle cx="${w}" cy="${y(pts.at(-1)[1])}" r="2.2" fill="#0A2642"/></svg>`; }
 function rowCells(v, pct, growth){
@@ -445,7 +427,6 @@ function tableHtml(){
     <p class="legend"><span>Bold rows are totals.</span><span>Indented rows add up to the total under them.</span><span>Grey rows are ratios calculated from the lines above.</span><span>— means the filing doesn't give it.</span><span>${sel?'Tick rows to chart or bundle them.':'Click a row to chart it; shift-click to add it.'}</span></p>`;
 }
 
-// ---------- variants ----------
 const NOTES = {
   c1:'<b>C1 Studio.</b> A line-item panel on the left, like Fiscal.ai: search, tick items from any statement (income, cash flow, balance sheet, ratios), switch to Bundles to load a saved set. The chart stays in view while you pick. Best for building charts from scratch.',
   c2:'<b>C2 Command bar.</b> One search pill over the chart: type "rev", "cash", "sales and…" and add with Enter. Bundles come first in the results. "Sum into one line" builds a category such as Operating expenses = T&PD + S&M + Ops + G&A, with + and − per term. Least screen space; fastest from the keyboard.',

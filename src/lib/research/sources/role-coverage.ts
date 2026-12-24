@@ -8,7 +8,6 @@ import { CURRENT_PIPELINE_VERSION } from "../version";
 
 type Sql = ReturnType<typeof postgres>;
 
-/** Owner of role-coverage gaps. Distinct from the source reader so neither pass resolves the other's gaps. */
 export const SOURCE_COLLECTOR_OWNER = "system:source-collector";
 
 export function mapToSourceRole(
@@ -75,10 +74,6 @@ export function mapToSourceRole(
 
 export type CoverageSource = Pick<StoredSource, "sourceId" | "sourceType" | "title" | "url" | "metadata">;
 
-/**
- * Documents fetched by earlier discovery passes stay linked to the run. A replay's web search can
- * return different results, so coverage is rebuilt from both the new and the already linked documents.
- */
 export async function withLinkedRunSources(sql: Sql, runId: string, current: CoverageSource[]): Promise<CoverageSource[]> {
   const rows = await sql`SELECT d.id, d.source_type, d.title, d.url, d.metadata_json
     FROM source_documents d JOIN research_run_sources r ON r.source_document_id = d.id
@@ -119,7 +114,6 @@ export function sourcePlanFor(ctx: ResearchRunContext): SourcePlan {
       })));
 }
 
-/** Assign roles to substantive documents and record which planned artifacts each role now covers. */
 export async function recordSourceCoverage(sql: Sql, runId: string, sources: CoverageSource[], plan: SourcePlan): Promise<Set<SourceRole>> {
   const coveredRoles = new Set<SourceRole>();
   for (const source of sources) {
@@ -166,7 +160,6 @@ export async function recordSourceCoverage(sql: Sql, runId: string, sources: Cov
         SET confidence = 100
       `;
 
-      // A role covers only the artifacts explicitly linked by the composed profile.
       const linkedArtifacts = plan.items.find((item) => item.source_role === role)?.artifact_types || [];
       for (const artifactType of linkedArtifacts) {
         await sql`
@@ -190,10 +183,6 @@ export async function recordSourceCoverage(sql: Sql, runId: string, sources: Cov
   return coveredRoles;
 }
 
-/**
- * Required roles still missing after the collector has finished searching are recorded as
- * non-blocking gaps: the run continues and the affected artifacts carry the limitation.
- */
 export async function reconcileRoleGaps(sql: Sql, ctx: RunContext, plan: SourcePlan, covered: Set<SourceRole>,
   notes: Partial<Record<SourceRole, string>> = {}) {
   const missingRoles = planMissingRoles(plan, Array.from(covered));

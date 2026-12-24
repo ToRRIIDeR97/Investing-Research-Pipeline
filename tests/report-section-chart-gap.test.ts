@@ -1,5 +1,3 @@
-// Section writes under standard adaptive-3: writers return prose only and code sets the exhibits (storedSection).
-// These replace the chart-plan gap tests: chart plans are no longer planned, validated or filled for new writes.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SECTION_CONTRACT, type ReportSection } from "../src/lib/research/reporting/contracts";

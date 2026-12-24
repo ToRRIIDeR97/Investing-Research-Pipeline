@@ -10,21 +10,14 @@ export interface ReportReview extends Record<string, unknown> {
   review_summary: string; findings: Record<string, any>[]; quality_score: number;
   recommendations: Record<string, any>[]; review_verdict: string; depth_checks?: DepthCheck[];
 }
-/** A written section; the report's last conclusion also returns the final coverage, reconciled with what the chapters did. */
 export type WrittenSection = ReportSection & { final_coverage?: CoverageCheck[] };
 export interface CompositionActions {
   plan(feedback: Record<string, any>[]): Promise<ReportOutline>;
-  /** `coverage` is set for the last conclusion: the provisional coverage it must return reconciled. */
   write(plan: ReportOutline["sections"][number], outline: ReportOutline, feedback: Record<string, any>[], completed: ReportSection[],
     options?: { coverage?: CoverageCheck[] }): Promise<WrittenSection>;
   review(document: ReportDocument): Promise<ReportReview>;
-  /**
-   * Never called: the review opens no post-review rework round (pipeline-simplification). Optional and accepted
-   * only so action objects written for the old contract still type-check.
-   */
   rework?(review: ReportReview): Promise<Record<string, any>[]>;
   save(type: string, scope: string, value: Record<string, any>): Promise<unknown>;
-  /** Retires the current artifacts of `type` whose scope is not listed (sections a later outline no longer has). */
   retain?(type: string, scopes: string[]): Promise<unknown>;
 }
 
@@ -32,12 +25,6 @@ const latestContent = (artifacts: ReportInput["artifacts"], type: string) => art
   .sort((a, b) => b.artifact_version - a.artifact_version)[0]?.content_json ?? null;
 const UNTESTABLE = /\bthresholds?\b[^.]*\b(?:cannot|can't|could not|not) be (?:tested|computed|measured|monitored)|\buntestable\b/i;
 
-/**
- * The planner's coverage, with the statuses and rationales the last conclusion writer returned (it read every
- * chapter), then checked against what code knows: downside cannot be satisfied without a computed no-rerating
- * return unless a downside chapter's gap says so, and monitoring cannot be satisfied while a review finding says
- * its thresholds can't be tested. Section links stay the planner's, which the chapters were written to.
- */
 export function reconcileCoverage(planned: CoverageCheck[], returned: CoverageCheck[] | undefined,
   context: { artifacts: ReportInput["artifacts"]; sections: ReportSection[]; findings?: Record<string, any>[] }): CoverageCheck[] {
   const merged = planned.map(p => {
@@ -61,7 +48,6 @@ export function reconcileCoverage(planned: CoverageCheck[], returned: CoverageCh
   return merged;
 }
 
-/** The conclusion writer's coverage as the report would use it; throws when it doesn't validate against the report. */
 export function checkFinalCoverage(input: Omit<ReportInput, "sections" | "coverage" | "questions">, outline: ReportOutline,
   sections: ReportSection[], returned: CoverageCheck[]) {
   const keys = new Set(outline.coverage.map(c => c.key));
@@ -72,13 +58,11 @@ export function checkFinalCoverage(input: Omit<ReportInput, "sections" | "covera
   createReport({ ...input, ...outline, sections, coverage: reconcileCoverage(outline.coverage, returned, { artifacts: input.artifacts, sections }) });
 }
 
-/** The first draft: its outline, its sections in outline order, the last conclusion's coverage and the first document. */
 export interface ReportDraft {
   outline: ReportOutline; sections: ReportSection[]; finalCoverage?: CoverageCheck[]; document: ReportDocument;
 }
 type CompositionInput = Omit<ReportInput, "sections" | "coverage" | "questions">;
 
-/** The draft's writing state: the current outline, sections and final coverage. */
 function composer(input: CompositionInput, actions: CompositionActions, state: { outline: ReportOutline; sections: ReportSection[]; finalCoverage?: CoverageCheck[] }) {
   async function write(plan: ReportOutline["sections"][number], feedback: Record<string, any>[], completed = state.sections, last = false) {
     const written = await actions.write(plan, state.outline, feedback, completed, last ? { coverage: state.outline.coverage } : undefined);
@@ -88,9 +72,6 @@ function composer(input: CompositionInput, actions: CompositionActions, state: {
     await actions.save("report_section", section.id, section);
     return section;
   }
-  // The outline may start with the executive conclusion; write it after the body. Body sections never
-  // read each other, so they are written together (results in outline order); each conclusion reads
-  // every section finished before it, and the last one also returns the final coverage.
   const body = (plans: ReportOutline["sections"]) => plans.filter(plan => !isConclusion(plan));
   const conclusions = (plans: ReportOutline["sections"]) => plans.filter(isConclusion);
   const writeConclusions = async (plans: ReportOutline["sections"], feedback: Record<string, any>[], done: ReportSection[]) => {
@@ -106,7 +87,6 @@ function composer(input: CompositionInput, actions: CompositionActions, state: {
   return { write, body, writeConclusions, inOutlineOrder, documentFor };
 }
 
-/** The report_draft stage: outline, sections and the first report_document. */
 export async function composeDraft(input: CompositionInput, actions: CompositionActions): Promise<ReportDraft> {
   const state: { outline: ReportOutline; sections: ReportSection[]; finalCoverage?: CoverageCheck[] } =
     { outline: Outline.parse(await actions.plan([])), sections: [] };
@@ -121,35 +101,24 @@ export async function composeDraft(input: CompositionInput, actions: Composition
   return { ...state, document };
 }
 
-/** A stored draft's first document, rebuilt exactly as composeDraft built it from the same outline and sections. */
 export function draftDocument(input: CompositionInput, parts: Omit<ReportDraft, "document">): ReportDraft {
   const state = { outline: parts.outline, sections: parts.sections, finalCoverage: parts.finalCoverage };
-  // A no-op actions object: documentFor only reads the state.
   const c = composer(input, {} as CompositionActions, state);
   return { ...state, document: c.documentFor() };
 }
 
-/** The draft and its one review, as report_draft and ai_reviewer produce them in turn. */
 export async function composeReviewedReport(input: CompositionInput, actions: CompositionActions) {
   return reviewDraftedReport(input, actions, await composeDraft(input, actions));
 }
 
-/**
- * The ai_reviewer stage: one review of the stored draft, saved as advisory findings. Nothing is rewritten and no
- * specialist is asked again (pipeline-simplification): the verdict and findings go to the human reviewer, and the
- * returned document is the draft's own. Review call errors propagate, so the stage's own retry handles them.
- */
 export async function reviewDraftedReport(input: CompositionInput, actions: CompositionActions, draft: ReportDraft) {
   const { outline, sections, document } = draft;
-  // The current outline, questions, sections and document are the draft's; this restores them over an earlier
-  // attempt that changed them (a repair round before pipeline-simplification). An unchanged save keeps the row.
   await actions.save("report_outline", "outline", outline);
   await actions.save("question_register", "questions", { questions: outline.questions });
   for (const section of sections) await actions.save("report_section", section.id, section);
   await actions.retain?.("report_section", sections.map(section => section.id));
   await actions.save("report_document", "document", document);
   const reviewed = await actions.review(document);
-  // Code's substance findings (thin sections, question and coverage leaks) join the reviewer's.
   const leaks = checkReportSubstance(document.sections, { questions: document.questions, coverage: document.coverage });
   const review = { ...reviewed, findings: [...reviewed.findings, ...leaks], ...deriveReview(reviewed, input.artifacts) };
   await actions.save("report_review", `review-${document.content_hash}`, { ...review, report_hash: document.content_hash, input_hash: document.input_hash, round: 0 });

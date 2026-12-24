@@ -5,11 +5,6 @@ import { CURRENT_PIPELINE_VERSION } from "@/lib/research/version";
 
 export const dynamic = "force-dynamic";
 
-/**
- * GET /api/research-runs/estimates
- * Typical cost and machine time by run type, from the 200 newest current-pipeline runs that reached the report review
- * (`runEstimates`: medians, the wait at the plan gate left out). Read-only; the start form shows it on each run type.
- */
 export async function GET() {
   try {
     const sql = pipelineSql();

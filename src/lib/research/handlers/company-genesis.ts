@@ -12,7 +12,6 @@ import { createArtifactRepository } from "../artifacts/repository";
 import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "../version";
 
-/** Rules for the genesis analyst. The founder rules match validateGenesisArtifact and validateFounderProfile. */
 export const GENESIS_PROMPT_RULES = [
   "Every factual statement in current_implications must have matching cited historical_evidence. Omit unsupported statements; never add an issuer-specific exception.",
   "Provide a detailed synthesis of the company genesis, founders, and early corporate structure.",
@@ -32,14 +31,8 @@ export const GENESIS_PROMPT_RULES = [
   "Where the evidence says nothing more about the founders, state that limitation in founder_background and background_summary rather than inventing history.",
 ];
 
-/**
- * Added when the run has no founder or company-history document. Source discovery already records the gap
- * (missing_founder_and_company_history, owned by system:source-collector); the stage writes the history from what the
- * run holds instead of stopping (SoFi run 7c70364e stopped here when web search found no history page).
- */
 export const MISSING_HISTORY_RULE = "missing_source_roles names the source roles this run could not fetch. With no founder or company-history document, build the history from the filings and other accepted evidence_claims (the business and history sections of annual reports and registration statements, results releases, proxy statements): cite those claims, use documented_company_action or analyst_inference as evidence_weight with low confidence, and state in founder_background and background_summary that no founder or company-history source was available. Do not invent founders, dates or motivations the evidence does not support.";
 
-/** The source roles the genesis stage reads; a missing one becomes a packet note, not a stop. */
 export function genesisMissingRoles(presentRoles: string[]) {
   return missingRequiredSourceRoles(["founder_and_company_history"], presentRoles);
 }
@@ -116,8 +109,6 @@ export const companyGenesisHandler: StageHandler<Record<string, unknown>> = {
       },
     };
 
-    // Two calls side by side: the origin and founder, and the strategic history (split-calls.ts). Each is given
-    // artifact_shape for its own artifacts only.
     const { artifact_shape: shape, ...shared } = packet;
     const shapeFor = (contract: { requiredKeys: string[] }) =>
       ({ artifact_shape: Object.fromEntries(contract.requiredKeys.map((key) => [key, (shape as Record<string, unknown>)[key]])) });
@@ -135,7 +126,6 @@ export const companyGenesisHandler: StageHandler<Record<string, unknown>> = {
       WHERE research_run_id = ${ctx.runId} AND review_status = 'accepted'
     `;
     const allowedIds = allowedClaimRows.map((row) => String(row.id));
-    // A part citing an unknown claim id is rerun once with the allowed ids; the other part is kept as it is.
     let repaired = false;
     for (const part of split.parts) {
       const own = Object.fromEntries(part.contract.requiredKeys.map((key) => [key, output[key]]));
@@ -155,8 +145,6 @@ export const companyGenesisHandler: StageHandler<Record<string, unknown>> = {
       for (const key of part.contract.requiredKeys) output[key] = answer[key];
     }
     if (repaired) {
-      // IDs still unknown after the repair are dropped and recorded on company_genesis, not thrown;
-      // an entry left with no supporting citation is removed rather than failing the artifact contract.
       const dropped = dropInvalidCitationIds(output, allowedIds, { pruneUncited: true });
       if (dropped.length) {
         console.warn(`company genesis dropped citations outside the accepted packet: ${dropped.join(", ")}`);
@@ -166,7 +154,6 @@ export const companyGenesisHandler: StageHandler<Record<string, unknown>> = {
       }
     }
 
-    // Persist generated sub-artifacts
     const db = pipelineDb();
     const repo = createArtifactRepository(db);
     const subKeys = COMPANY_GENESIS_CONTRACT.requiredKeys;

@@ -1,4 +1,3 @@
-// Queries through both shared pools and never closes them: the process must still exit (AC-2.3).
 import { sql as raw } from "drizzle-orm";
 import * as pools from "../../../src/db/pipeline-sql";
 

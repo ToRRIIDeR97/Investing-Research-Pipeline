@@ -1,6 +1,3 @@
-// Worker-visible acceptance tests for Implementations/report-review-resilience (AC-1 .. AC-5).
-// Run: npx tsx --test Implementations/report-review-resilience/acceptance/*.test.ts
-// Expectations are written from the plan, not from the implementation. Do not weaken or skip them.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEPTH_CHECKS } from "../../../src/lib/research/reporting/depth";
@@ -9,8 +6,6 @@ import * as contracts from "../../../src/lib/research/reporting/contracts";
 import { Outline, Section, normalizeOutlineStructure, validateProductOutline, validateChartPlan, type ReportOutline, type ReportSection } from "../../../src/lib/research/reporting/contracts";
 import { fingerprint } from "../../../src/lib/research/reporting/report";
 import { ResearchAgentRunError } from "../../../src/lib/agent-harness/errors";
-
-// ---------- AC-1: the outline normaliser never leaves a standalone history/evidence chapter ----------
 
 const sp = (id: string, coverage: string[]) => ({ id, title: `${id} title`, purpose: "Explain", coverage, artifact_ids: [] as string[] });
 const outlineOf = (sections: ReturnType<typeof sp>[], coverage: { key: string; section_ids: string[] }[]): ReportOutline =>
@@ -32,8 +27,6 @@ test("AC-1: a section listing history and valuation loses valuation and still va
   assert.deepEqual(fixed.coverage.find(c => c.key === "valuation")!.section_ids, ["val"]);
 });
 
-// ---------- AC-2: a planned chart that was not drawn becomes a reader-facing gap in code ----------
-
 const written = (over: Partial<ReportSection> = {}): ReportSection => ({ id: "history", title: "History", purpose: "p", coverage: ["history", "business"],
   artifact_ids: ["hr"], paragraphs: [{ kind: "analysis", text: "Margins widened.", evidence_ids: [], artifact_ids: ["hr"] }],
   counterevidence: "c", implication: "i", gaps: [], tables: [], ...over });
@@ -53,8 +46,6 @@ test("AC-2: fillChartPlanGap adds one plain gap when the planned chart is missin
   const explained = written({ gaps: ["The margin chart is omitted because only four quarters are reported."] });
   assert.deepEqual(fill({ chart_plan: CHART }, explained), explained, "a gap that already explains the chart: unchanged");
 });
-
-// ---------- Shared review fixture (AC-3 .. AC-5) ----------
 
 const allMet = () => DEPTH_CHECKS.map(c => ({ id: c.id, status: "met" as const, section_id: "", why: "Present." }));
 const input = { asset_name: "Fixture", cutoff: "2026-01-01", is_test: true, artifacts: [], evidence: [], required_coverage: ["conclusion", "business", "valuation", "downside"] };
@@ -126,11 +117,6 @@ async function drafted() {
 const contentFailure = (type = "schema_validation") => new ResearchAgentRunError(
   "Agent attempts exhausted: Structured output validation failed: report: Error: section_plan.chart_plan plans a chart", {} as any, { error_type: type });
 
-// ---------- AC-3: a failing review keeps the draft and completes the review ----------
-// pipeline-simplification: there is no repair round, so no rewrite can fail. A failing review keeps the draft and saves the
-// round-0 review with its findings open and no repair marker (was: a rewrite's content failure restored the draft and
-// marked the review repair failed).
-
 test("AC-3 (pipeline-simplification): a failing review keeps the draft and saves the round-0 review with its findings, no rewrite", async () => {
   const { db, draft, reload, draftContent, log } = await drafted();
   const result = await reviewDraftedReport(input as any, actions(db, log, { findings: [finding("a", "Thin a."), finding("b", "Thin b.")],
@@ -159,10 +145,6 @@ test("AC-3 (pipeline-simplification): no conclusion rewrite runs either", async 
   assert.deepEqual(log.writes, [], "pipeline-simplification: no section is rewritten");
 });
 
-// ---------- AC-4: every other failure still fails the stage as before ----------
-// pipeline-simplification: the repair round is gone, so these now check the review call itself: its errors are rethrown
-// unchanged and the stage's own retry handles them (was: errors from a repair-round rewrite).
-
 test("AC-4 (pipeline-simplification): a transient provider failure in the review call is rethrown unchanged", async () => {
   const { db, reload, log } = await drafted();
   const transient = new ResearchAgentRunError("Agent attempts exhausted: overloaded", {} as any, { error_type: "server_error" });
@@ -174,10 +156,6 @@ test("AC-4 (pipeline-simplification): a code error in the review call is rethrow
   const bug = new TypeError("Cannot read properties of undefined");
   await assert.rejects(reviewDraftedReport(input as any, actions(db, log, { failReview: bug }), reload()), e => e === bug);
 });
-
-// ---------- AC-5: each body section's repair sees only its own findings and report-wide ones ----------
-// pipeline-simplification: no section is rewritten, so no section receives findings as feedback; they all stay on the
-// saved review (was: a and b rewritten with their own and report-wide findings, the summary with all of them).
 
 test("AC-5 (pipeline-simplification): no section is rewritten; every finding stays on the review", async () => {
   const { db, reload, log } = await drafted();

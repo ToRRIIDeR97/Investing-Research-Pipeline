@@ -44,7 +44,6 @@ describe("queue connections", { skip: !DB }, () => {
     for (let i = 0; i < 30; i++) assert.equal(await renewResearchRunLease(crypto.randomUUID(), "nobody"), null);
     await new Promise(resolve => setTimeout(resolve, 1500));
     const [{ sessions: end }] = await probe`SELECT COALESCE(sessions, 0) AS sessions FROM pg_stat_database WHERE datname = current_database()`;
-    // pg_stat_database.sessions is cumulative and may lag; a per-call client would add about 30.
     assert.ok(Number(end) - Number(start) < 20, `${Number(end) - Number(start)} new sessions for 30 renewals`);
   });
 });

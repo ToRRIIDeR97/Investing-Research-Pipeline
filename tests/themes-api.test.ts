@@ -1,6 +1,3 @@
-// T-7: theme research end to end against PostgreSQL with the mock provider and stubbed SEC fetches (no network):
-// framing, two overlapping candidate lists, SEC's SIC list and the operator's tickers counted for agreement,
-// validation, exclusions, scorecards from companyfacts, ranking and a shortlist of four; plus the routes' checks.
 import assert from "node:assert/strict";
 import test from "node:test";
 import postgres from "postgres";
@@ -25,7 +22,6 @@ const SIC_PAGE = `<table class="tableFile2"><tr><th>CIK</th><th>Company</th><th>
   <tr><td><a href="/cgi-bin/browse-edgar?action=getcompany&CIK=0009999999&type=10-K">0009999999</a></td><td>No ticker LLC</td><td>DE</td></tr></table>`;
 const fy = (year: number, val: number) => ({ start: `${year}-01-01`, end: `${year}-12-31`, val, fy: year, fp: "FY", form: "10-K", filed: `${year + 1}-02-20` });
 const at = (year: number, val: number) => ({ end: `${year}-12-31`, val, fy: year, fp: "FY", form: "10-K", filed: `${year + 1}-02-20` });
-/** companyfacts with growth `g`, margin `m` and net debt `d` (FCF 100). */
 const facts = (g: number, m: number, d: number) => ({ facts: { "us-gaap": {
   Revenues: { units: { USD: [2020, 2021, 2022, 2023, 2024, 2025].map((y, i) => fy(y, 1000 * (1 + g) ** i)) } },
   OperatingIncomeLoss: { units: { USD: [fy(2025, 1000 * (1 + g) ** 5 * m)] } },
@@ -41,7 +37,6 @@ test("a theme's model spend accumulates across runs, failed ones included, and s
   const { resetThemeCaches } = await import("../src/lib/research/themes/pipeline");
   const { MockProvider } = await import("../src/lib/agent-harness/providers/mock");
   const run = await import("../src/app/api/themes/[id]/run/route");
-  // The mock model, reporting $0.05 per call.
   const mock = new MockProvider();
   const costly: ModelProvider = { id: "mock", async *stream(request: ModelRequest, signal: AbortSignal) {
     for await (const event of mock.stream(request, signal)) yield event.type === "usage" ? { ...event, usage: { ...event.usage, costUsd: 0.05 } } : event;
@@ -62,30 +57,25 @@ test("a theme's model spend accumulates across runs, failed ones included, and s
   try {
     id = (await createTheme({ theme: "Budget test theme", horizon_years: 10, roles: ["supplier"], min_exposure: 0.5, us_only: true,
       objectives: { growth: 1, quality: 0, value: 0, balance_sheet: 0 } })).id;
-    // Four model calls a run at $0.05: $0.20 recorded on success.
     resetThemeCaches();
     const first = await runTheme(id, { fetch: secFetch, price: async () => 80, provider: costly });
     assert.equal(first.status, "completed", String(first.error));
     assert.equal(await cost(), 0.2);
-    // The four calls are paid before SEC fails: the failed run still adds $0.20.
     resetThemeCaches();
     const second = await runTheme(id, { fetch: secDown, price: async () => null, provider: costly });
     assert.equal(second.status, "failed");
     assert.equal(await cost(), 0.4);
-    // $0.10 is left of the $0.50 cap: two calls fit, the third is refused before it is made, and the $0.10 is recorded.
     resetThemeCaches();
     const third = await runTheme(id, { fetch: secFetch, price: async () => 80, provider: costly });
     assert.equal(third.status, "failed");
     assert.match(third.error, /model budget would be exceeded/);
     assert.equal(await cost(), 0.5);
-    // At the cap: refused before anything runs, with the reason.
     const refused = await run.POST(new NextRequest(`http://localhost/api/themes/${id}/run`, { method: "POST" }), { params: Promise.resolve({ id }) });
     assert.equal(refused.status, 409);
     const body = await refused.json();
     assert.equal(body.code, "BUDGET_SPENT");
     assert.match(body.error, /used its model budget \(\$0\.50 of \$0\.50\)/);
     assert.equal(await cost(), 0.5);
-    // A run overtaken by a stuck-run reclaim keeps the newer claim's status but still adds its spend.
     process.env.THEME_RESEARCH_BUDGET_USD = "5";
     resetThemeCaches();
     const overtaken = await runTheme(id, { fetch: secFetch, provider: costly, price: async () => {
@@ -125,7 +115,6 @@ test("theme research runs end to end with the mock provider and stubbed SEC fetc
     objectives: { growth: 1, quality: 0.5, value: 0.5, balance_sheet: 0.5 }, tickers: ["myrg", "ZZZZ"] };
   try {
     resetThemeCaches();
-    // Create: validated and bounded; another origin is refused.
     const created = await themes.POST(request("/api/themes", "POST", body));
     assert.equal(created.status, 201);
     const theme = await created.json();
@@ -139,7 +128,6 @@ test("theme research runs end to end with the mock provider and stubbed SEC fetc
     assert.equal((await one.GET(request("/"), params("not-a-uuid"))).status, 404);
     assert.equal((await run.POST(request("/", "POST", undefined, { origin: "https://unrelated.example" }), params(theme.id))).status, 403);
 
-    // Run: the whole pipeline with the mock provider and the SEC stubs.
     const done = await runTheme(theme.id, { fetch: secFetch, price: async (t) => t === "NEE" ? null : 80 });
     assert.equal(done.status, "completed", String(done.error));
     const r = done.result;
@@ -166,13 +154,11 @@ test("theme research runs end to end with the mock provider and stubbed SEC fetc
     assert.ok(fetched.every((u) => u.startsWith("https://www.sec.gov/") || u.startsWith("https://data.sec.gov/")), "SEC hosts only");
     assert.ok(Number(done.cost_usd) >= 0);
 
-    // Read and list.
     const read = await (await one.GET(request("/"), params(theme.id))).json();
     assert.deepEqual([read.status, read.result.shortlist.length], ["completed", 4]);
     const listed = await (await themes.GET()).json();
     assert.deepEqual(listed.find((t: { id: string }) => t.id === theme.id).shortlist, read.result.shortlist);
 
-    // 409 while running; a failure is stored with a reader-facing error; the paid gate.
     await sql`UPDATE theme_research SET status = 'running', started_at = NOW() WHERE id = ${theme.id}`;
     assert.equal((await run.POST(request("/", "POST"), params(theme.id))).status, 409);
     await sql`UPDATE theme_research SET status = 'pending' WHERE id = ${theme.id}`;

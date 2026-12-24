@@ -1,7 +1,3 @@
-/**
- * Mock market-data provider for deterministic tests.
- */
-
 import type {
   MarketDataProvider,
   MarketQuote,
@@ -46,7 +42,7 @@ export function createMockMarketDataProvider(fixtures: Map<string, MockPriceFixt
     ): Promise<PriceBar[]> {
       const fixture = fixtures.get(symbol);
       if (!fixture) throw new Error(`No fixture for ${symbol}`);
-      const intervalFilter = interval; // mock ignores interval for simplicity
+      const intervalFilter = interval;
       return fixture.bars.filter(
         (b) => b.trading_date >= start && b.trading_date <= end
       );

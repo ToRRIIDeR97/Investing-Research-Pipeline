@@ -1,18 +1,13 @@
-// Storage compaction: gzip fetched source files at rest. Filings (HTML) and companyfacts (JSON) shrink 5–10×.
-// Rows keep naming the plain path; readers use readStoredFile (src/lib/storage/stored-file.ts), which falls back to
-// <path>.gz. Planning only reads. scripts/storage-compact.ts applies the plan only with --apply.
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { compressStoredFile, GZ_SUFFIX } from "../storage/stored-file";
 
-/** Text-like files worth compressing; PDFs and images are already compressed. */
 const COMPRESSIBLE = /\.(html?|json|txt|csv|xml|xbrl|md)$/i;
 const MIN_BYTES = 4096;
 
 export type CompactCandidate = { path: string; bytes: number };
 export type CompactPlan = { candidates: CompactCandidate[]; bytes: number; tooNew: number; skipped: number };
 
-/** Files under `dirs` that are text-like, at least 4 KB, not yet compacted and older than `minAgeMs`. */
 export async function planCompaction(dirs: string[], options: { minAgeMs: number; now?: number }): Promise<CompactPlan> {
   const now = options.now ?? Date.now();
   const plan: CompactPlan = { candidates: [], bytes: 0, tooNew: 0, skipped: 0 };
@@ -32,7 +27,6 @@ export async function planCompaction(dirs: string[], options: { minAgeMs: number
   return plan;
 }
 
-/** Compresses each planned file; a file that changed or vanished since planning is left alone. */
 export async function applyCompaction(plan: CompactPlan): Promise<{ files: number; before: number; after: number; failed: string[] }> {
   const out = { files: 0, before: 0, after: 0, failed: [] as string[] };
   for (const c of plan.candidates) {

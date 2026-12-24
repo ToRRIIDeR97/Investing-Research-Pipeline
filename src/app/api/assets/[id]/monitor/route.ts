@@ -3,7 +3,6 @@ import { pipelineSql } from "@/db/pipeline-sql";
 import { handleApiError, successResponse } from "@/lib/api/errors";
 import { latestMonitorCheck } from "@/lib/research/monitoring/monitor-check";
 
-/** The latest stored monitor-check result for the asset, or null. Read-only: checks run from npm run monitor:check. */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id: assetId } = await params;

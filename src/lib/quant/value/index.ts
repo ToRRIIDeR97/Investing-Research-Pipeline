@@ -1,7 +1,3 @@
-/**
- * PragValue entry point, ported from pulsevalue.py `compute_pulse_value`: route → engine → confidence → Credit
- * Impact Scalar → multi-metric DCF → PulseScore → deviation grades. Plus the series the Quant page charts.
- */
 import { gradeForDeviation, gradeLabel } from "@/lib/research/rating/grade";
 import { computeDcf, clamp, historicalMultiples, primaryMetricFor, projectWithReversion, pyRound, safeFloat,
   DEVIATION_BAND_CUTOFFS, type DcfResult, type Engine, type EngineResult, type PragmaData } from "./model";
@@ -24,7 +20,6 @@ export type PragValue = {
   adjusted_deviation: number;
   pulse_grade: { grade: string; label: string };
   pq_grade: { grade: string; label: string };
-  /** Chart series (not in Pragma's output). */
   charts: {
     projection: { year: number; bear: number; base: number; bull: number }[];
     value_build: { pv_cash_flows: number; pv_terminal: number; net_debt_per_share: number; per_share: number; metric: string; terminal_share: number } | null;
@@ -33,7 +28,6 @@ export type PragValue = {
   notes: string[];
 };
 
-/** Pragma's band lookup (same cutoffs as rating/grade.ts). */
 function band(dev: number): string {
   for (const [g, cut] of DEVIATION_BAND_CUTOFFS) if (dev < cut) return g;
   return "F";
@@ -41,8 +35,6 @@ function band(dev: number): string {
 
 function confidenceScore(data: PragmaData, er: EngineResult): number {
   let base = { High: 85, Medium: 65, Low: 40 }[er.data_quality] ?? 65;
-  // Pragma read `data.get("balance_sheet")`, a key its fetcher never set (it stores "balance"), so only the income
-  // and cash-flow years ever counted. Kept for parity.
   const years = Math.max(data.income.periods.length, data.cashflow.periods.length);
   if (years >= 5) base += 8; else if (years >= 3) base += 3;
   base -= Math.min(er.structural_flags.length * 3, 10);
@@ -71,7 +63,6 @@ function pqBand(adjDev: number, price: number, bear: number, bull: number, cisZ:
   return band(adjDev * 0.55 + asymScore * 0.25 + -clamp(cisZ, -2, 2) * 0.1 * 0.2);
 }
 
-/** `engine` overrides the router (the Quant page uses it for SIC-level routing the plan fixes; see sic.ts). */
 export function computePragValue(data: PragmaData, meta: { sector: string; industry: string; companyName?: string | null; creditZ?: number | null; engine?: Engine | null }): PragValue {
   const { info } = data;
   const notes: string[] = [];
@@ -104,11 +95,8 @@ export function computePragValue(data: PragmaData, meta: { sector: string; indus
   }
   const adjDev = base === 0 || price === 0 ? 0 : (price / base - 1) * Math.sqrt(confidence / 100);
   const vDev = band(adjDev), pqDev = pqBand(adjDev, price, bear, bull, cisZ);
-  if (vDev !== gradeForDeviation(adjDev)) notes.push("Band tables disagree"); // guard: both use Pragma's cutoffs
+  if (vDev !== gradeForDeviation(adjDev)) notes.push("Band tables disagree");
 
-  // Charts
-  // Pragma's ladder targets are discounted to today, so year 5 equals the intrinsic value. The chart shows forward
-  // values instead (each target compounded at the discount rate to its own year), which start at today's price.
   const fwd = (v: number, year: number) => pyRound(v * (1 + dcf.discount_rate) ** year, 2);
   const projection = [{ year: 0, bear: price, base: price, bull: price }, ...dcf.price_targets.map((t) => ({ year: t.year, bear: fwd(t.bear_target, t.year), base: fwd(t.base_target, t.year), bull: fwd(t.bull_target, t.year) }))];
   let valueBuild: PragValue["charts"]["value_build"] = null;

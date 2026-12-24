@@ -1,8 +1,3 @@
-/**
- * The opt-in LLM judge (RUN_PAID_EVAL=1, scripts/judge-research.ts): one call per rubric dimension, given only
- * the chapters that dimension covers plus the computed report facts. It must quote the passage behind its score,
- * and code rejects quotes the report doesn't contain. It runs outside the pipeline and writes no database rows.
- */
 import { z } from "zod/v4";
 import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
@@ -10,7 +5,6 @@ import { RUBRIC_LEVELS, type RubricDimension } from "./rubric";
 import { DEPTH_CHECKS } from "../reporting/depth";
 
 type Row = Record<string, any>;
-/** Coverage keys whose chapters a dimension reads. */
 const DIMENSION_COVERAGE: Record<string, string[]> = {
   framing: ["conclusion"], ownership: ["ownership", "management"], business_economics: ["business", "constraints"],
   history: ["history", "business"], cash_and_capital: ["business", "management", "history"], moat: ["moat"],
@@ -39,7 +33,6 @@ export function judgePacket(dimension: RubricDimension, document: Row, artifacts
     levels: RUBRIC_LEVELS, sections, report_facts: facts, output_contract: "research_judge" };
 }
 
-/** Quotes must be in the chapters the judge was given, so a score can't rest on invented text. */
 export function judgeContract(packet: ReturnType<typeof judgePacket>): AgentOutputFormat {
   const schema = JudgeScore;
   const text = new Map<string, string>(packet.sections.map((s: Row) => [String(s.id),

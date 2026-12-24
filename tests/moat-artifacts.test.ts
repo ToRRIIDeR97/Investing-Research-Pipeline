@@ -29,7 +29,6 @@ describe("moat proof and attack artifacts (Component 9)", () => {
       artifact_paths: ["financial_analytics.segments.quarterly.operating_margin", "peer_benchmark.peers.GOOGL"] };
     const cap = (e: Entry, ctx = context) => capMoatClassifications({ assessments: [e] }, ctx).assessments[0];
     assert.equal(cap(entry).classification, "strong", "every citation resolves");
-    // The bypass: the right-looking strings, but the benchmark is unavailable and holds no peer.
     const unavailable = { artifacts: { ...stored, peer_benchmark: { status: "unavailable", peers: [] } }, claimIds: context.claimIds };
     assert.equal(cap(entry, unavailable).classification, "moderate");
     assert.match(cap(entry, unavailable).classification_note!, /peer in a complete peer_benchmark/);
@@ -52,7 +51,7 @@ describe("moat proof and attack artifacts (Component 9)", () => {
           customer_consequence: "Faster shipping times",
           competitor_consequence: "Competitors cannot match speed",
           company_value_capture: "Higher conversion rate",
-          financial_evidence: ["High margins"], // only high margins
+          financial_evidence: ["High margins"],
           operating_evidence: ["300 warehouses"],
           maintenance_requirement: "Capex reinvestment of $1B annually",
           current_strength: "Strong",
@@ -88,7 +87,7 @@ describe("moat proof and attack artifacts (Component 9)", () => {
           decay_velocity: "Low",
           failure_indicators: ["Lower buyer frequency"],
           confidence: 0.9,
-          engagement_per_participant: -0.05, // declining engagement
+          engagement_per_participant: -0.05,
           ...SCORED,
         },
       ],
@@ -111,7 +110,7 @@ describe("moat proof and attack artifacts (Component 9)", () => {
           company_value_capture: "Premium pricing",
           financial_evidence: ["Low marketing spend relative to sales"],
           operating_evidence: ["95% brand awareness"],
-          maintenance_requirement: "none", // no maintenance spend
+          maintenance_requirement: "none",
           current_strength: "Strong",
           durability: "High",
           decay_velocity: "Low",
@@ -138,7 +137,7 @@ describe("moat proof and attack artifacts (Component 9)", () => {
           switching_path: "Install Amazon app, buy membership",
           incumbent_defense: "Match shipping speeds, expand loyalty program",
           leading_indicators: ["Amazon warehouse additions", "Prime adoption rates"],
-          financial_translation: "None", // no translation
+          financial_translation: "None",
           residual_moat: "Weakened",
           targets_moat: "Scale advantage",
           survives: "partially",
@@ -156,7 +155,7 @@ describe("moat proof and attack artifacts (Component 9)", () => {
       expected_margin_no_moat: 0.05,
       expected_growth_no_moat: 0.08,
       expected_reinvestment_no_moat: 0.15,
-      changed_economics_description: "same as bear case", // duplicate
+      changed_economics_description: "same as bear case",
       bear_case_margin_reconciliation: "Bear case margin reconciles.",
     };
     const result = validateNoMoatCounterfactual(counterfactual);

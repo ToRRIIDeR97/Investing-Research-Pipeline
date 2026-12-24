@@ -1,7 +1,3 @@
-/**
- * Yahoo Finance market-data provider adapter for Research OS v3.
- */
-
 import type {
   MarketDataProvider,
   MarketQuote,
@@ -58,7 +54,6 @@ export type YahooChartResult = {
   };
 };
 
-/** The default fetch times out; a chart response is read up to 20 MB (#23). */
 const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) });
 const YAHOO_MAX_BYTES = 20_000_000;
 
@@ -75,7 +70,7 @@ export function createYahooMarketDataProvider(fetchImpl: typeof fetch = timedFet
         symbol: meta.symbol,
         price,
         currency: meta.currency,
-        marketCap: undefined, // Yahoo meta does not provide market cap directly; caller should compute
+        marketCap: undefined,
         volume: meta.regularMarketVolume,
         week52High: meta.fiftyTwoWeekHigh,
         week52Low: meta.fiftyTwoWeekLow,

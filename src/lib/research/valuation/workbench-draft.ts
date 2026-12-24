@@ -1,9 +1,3 @@
-/**
- * The workbench form's draft: every editable input as the text the operator typed, keyed by where it goes
- * (`set.<set>.<field>`, `driver.<case>.<year>.<field>`, `prob.<case>`). Rates are shown in percent, fade years as
- * whole years. `draftChange` turns a draft into the typed `WorkbenchChange` holding only what differs from the stored
- * inputs; `draftFromChange` does the reverse, for loading a saved scenario or applying a chat proposal. Pure.
- */
 import type { WorkbenchChange } from "./whatif";
 
 type Case = "bear" | "base" | "bull";
@@ -23,7 +17,6 @@ export const DRIVER_FIELDS: DriverField[] = ["revenue_growth", "operating_margin
 
 const pct = (n: number) => String(Number((n * 100).toFixed(2)));
 const shown = (field: SetField, n: number) => field === "fade_years" ? String(n) : pct(n);
-/** Text → the stored unit (decimals for rates), or NaN when it is not a number. */
 const parse = (field: string, text: string) => {
   const t = text.trim();
   if (t === "" || !Number.isFinite(Number(t))) return NaN;
@@ -53,11 +46,8 @@ export function draftFromChange(inputs: WorkbenchInputs, change: WorkbenchChange
   return draft;
 }
 
-/** The change a draft makes, or the first input that is not a number. */
 export function draftChange(inputs: WorkbenchInputs, draft: Draft): { change: WorkbenchChange; error: null } | { change: null; error: string } {
   const change: WorkbenchChange = {};
-  // Compared with the stored inputs as shown, so rounding for display is not a change; an unchanged input keeps the
-  // exact stored value.
   const shownInputs = draftFromInputs(inputs);
   const changed = (key: string, field: string, value: number) => !same(value, parse(field, shownInputs[key] ?? ""));
   for (const set of inputs.sets) for (const field of SET_FIELDS) {

@@ -1,7 +1,3 @@
-/**
- * Source retrieval attempt logging and validation for Research OS v3.
- */
-
 import type { SourceRole } from "./roles";
 
 export type RetrievalAttempt = {
@@ -33,7 +29,6 @@ export function isSubstantiveSource(attempt: RetrievalAttempt): boolean {
 }
 
 export function candidateUrlIsNotCoverage(attempt: RetrievalAttempt): boolean {
-  // A candidate URL only (not fetched) does not satisfy coverage.
   if (attempt.status === "attempted" && !attempt.source_url?.trim()) return true;
   if (attempt.status === "failed" && !attempt.source_url?.trim()) return true;
   return false;

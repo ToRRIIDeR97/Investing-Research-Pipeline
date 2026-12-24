@@ -6,7 +6,6 @@
 <title>Upside tiles workshop</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <style>
-/* V6 "Upside first" with a sliding-door reveal of growth and exit multiple. Tokens from src/app/globals.css. */
 :root {
   --page:#F8F8F4; --tile:#FFFFFF; --soft:#F5F4EF; --hover:#F3F2EC; --line:#E7E5DF; --line-soft:#EEEDE7;
   --ink:#0D1B2A; --ink-2:#44403C; --ink-3:#78716C; --navy:#0A2642; --navy-soft:#EEF1F5;
@@ -35,13 +34,11 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .tile:hover { transform:translateY(-2px); }
 .tile[aria-pressed=true] { box-shadow:0 0 0 1.5px var(--c), var(--shadow-card); }
 .tile:focus-visible { outline:2px solid var(--navy); outline-offset:3px; }
-/* No dots: the case name itself carries the colour. */
 .name { font-size:12.5px; font-weight:700; color:var(--c); }
 .row { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
 .pct { font:700 30px/1 var(--display); letter-spacing:-.03em; }
 .val { font:700 19px/1 var(--display); letter-spacing:-.02em; color:var(--ink); }
 .val small { display:block; margin-top:3px; font:500 11px Inter; color:var(--ink-3); letter-spacing:0; text-align:right; }
-/* The meter, fixed: a solid fill in the case colour from today's price, a light track for the rest. */
 .meter { position:relative; height:8px; border-radius:99px; background:var(--line-soft); }
 .meter span { position:absolute; left:0; top:0; bottom:0; border-radius:99px; background:var(--c); }
 .scale { display:flex; justify-content:space-between; font-size:11px; color:var(--ink-3); margin-top:-4px; }
@@ -51,20 +48,17 @@ button { font:inherit; color:inherit; background:none; border:0; cursor:pointer;
 .facts dd { margin:0; font:700 15px var(--display); color:var(--ink); }
 .hint { font-size:11.5px; color:var(--ink-3); }
 
-/* D1 Door over the meter: the meter row is a door that slides right to reveal growth and exit underneath. */
 .d1 .bay { position:relative; height:48px; }
 .d1 .bay .facts { position:absolute; inset:0; align-items:center; padding-left:2px; }
 .d1 .door { position:absolute; inset:0; display:grid; align-content:center; gap:8px; background:var(--tile); transition:transform .45s var(--door); }
 .d1 .tile:is(:hover,:focus-visible) .door { transform:translateX(calc(100% + 24px)); }
 
-/* D2 Full-face door: the whole face slides right; a case-tinted panel with the drivers sits behind it. */
 .d2 .tile { padding:0; min-height:150px; }
 .d2 .back { position:absolute; inset:0; display:grid; align-content:center; gap:10px; padding:18px 20px; background:var(--cbg); }
 .d2 .back .facts dd { font-size:22px; }
 .d2 .face { position:relative; display:grid; gap:10px; padding:18px 20px; background:var(--tile); border-radius:20px; transition:transform .5s var(--door), box-shadow .5s; }
 .d2 .tile:is(:hover,:focus-visible) .face { transform:translateX(62%); box-shadow:-12px 0 24px -12px rgb(13 27 42/25%); }
 
-/* D3 Pocket door: a case-tinted panel slides in from the left edge over the lower half, then rests. */
 .d3 .pocket { position:absolute; left:0; right:0; bottom:0; height:58px; display:flex; align-items:center; gap:22px; padding:0 20px; background:var(--cbg);
   border-top:2px solid var(--c); transform:translateX(-101%); transition:transform .42s var(--door); }
 .d3 .tile:is(:hover,:focus-visible) .pocket { transform:none; }

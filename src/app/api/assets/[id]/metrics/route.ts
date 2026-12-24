@@ -13,7 +13,6 @@ export async function GET(
     const { searchParams } = new URL(request.url);
     const metricKey = searchParams.get("metric_key");
 
-    // Join observations with definitions to get display names
     const rows = await db
       .select({
         period: metric_observations.period_start,
@@ -39,7 +38,6 @@ export async function GET(
       )
       .orderBy(asc(metric_observations.period_start));
 
-    // Transform for chart consumption
     const chartData = rows
       .filter((r) => r.period != null && r.value != null)
       .map((r) => ({

@@ -162,11 +162,6 @@ class ControlRepository(Protocol):
     ) -> JobState: ...
 
     async def upsert_filing(self, filing: FilingRef, *, keep_derived: bool = False) -> None:
-        """Insert or update a filing row.
-
-        With `keep_derived`, stored `fiscal_year`, `fiscal_period`, and
-        `report_date` are not replaced by NULL (discovery metadata lacks them).
-        """
         ...
 
     async def update_filing_package(
@@ -174,7 +169,6 @@ class ControlRepository(Protocol):
     ) -> None: ...
 
     async def get_filing_manifest(self, accession: str) -> FilingPackageManifest | None:
-        """The filing's stored package manifest, or None when it was never fetched."""
         ...
 
     async def record_validation_issues(self, issues: Sequence[ValidationIssue]) -> None: ...

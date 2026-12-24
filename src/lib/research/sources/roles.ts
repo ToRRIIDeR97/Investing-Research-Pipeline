@@ -1,7 +1,3 @@
-/**
- * Source role constants and hierarchy for Research OS v3.
- */
-
 export const SOURCE_ROLES = [
   "regulatory_filing",
   "company_investor_relations",

@@ -17,10 +17,6 @@ import { research_runs } from "./workflow";
 import { source_documents } from "./corpus";
 import { evidence_claims } from "./evidence";
 
-// ============================================================
-// metric_definitions — §27.9
-// Canonical metric registry.
-// ============================================================
 export const metric_definitions = pgTable("metric_definitions", {
   id: uuid("id").primaryKey().defaultRandom(),
   metric_key: text("metric_key").unique().notNull(),
@@ -39,10 +35,6 @@ export const metric_definitions = pgTable("metric_definitions", {
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-// ============================================================
-// metric_observations — §27.9
-// Point-in-time metric values with revision tracking.
-// ============================================================
 export const metric_observations = pgTable(
   "metric_observations",
   {
@@ -92,10 +84,6 @@ export const metric_observations = pgTable(
   ]
 );
 
-// ============================================================
-// metric_observation_inputs — §27.9
-// Links calculated metrics to their input observations.
-// ============================================================
 export const metric_observation_inputs = pgTable("metric_observation_inputs", {
   id: uuid("id").primaryKey().defaultRandom(),
   metric_observation_id: uuid("metric_observation_id").notNull().references(() => metric_observations.id),
@@ -107,9 +95,6 @@ export const metric_observation_inputs = pgTable("metric_observation_inputs", {
   index("metric_observation_inputs_metric_observation_id_idx").on(table.metric_observation_id),
 ]);
 
-// ============================================================
-// Relations
-// ============================================================
 export const metricDefinitionsRelations = relations(metric_definitions, ({ many }) => ({
   observations: many(metric_observations),
 }));

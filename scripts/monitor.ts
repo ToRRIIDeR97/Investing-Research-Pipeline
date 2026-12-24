@@ -59,7 +59,6 @@ async function monitor() {
       break;
     }
 
-    // Check if human review is waiting
     const hrStage = stages.find(s => s.stage_key === "human_review");
     if (hrStage && (hrStage.status === "waiting_for_human" || hrStage.status === "completed")) {
       console.log(`\nRun reached human review stage checkpoint!`);

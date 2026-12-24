@@ -1,4 +1,3 @@
-// Runs the quant-page acceptance tests (fundamentals, PragValue and PragTrend parity, API, page) in `npm run test:unit`.
 import "../Implementations/quant-page/acceptance/p1-inputs.test";
 import "../Implementations/quant-page/acceptance/p2-value.test";
 import "../Implementations/quant-page/acceptance/p2c-fuzz.test";

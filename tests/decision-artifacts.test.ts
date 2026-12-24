@@ -40,7 +40,7 @@ describe("investment decision artifacts (Component 12)", () => {
           mitigants: ["Wait for filing"],
           supporting_claim_ids: [uuid1],
           confidence: 0.9,
-          is_source_gap_only: true, // source gap only
+          is_source_gap_only: true,
         },
       ],
     };
@@ -61,7 +61,7 @@ describe("investment decision artifacts (Component 12)", () => {
           direction: "upside",
           model_input_affected: "active_buyers",
           evidence: "Historical growth trend",
-          is_business_driver_only: true, // driver only, not catalyst event
+          is_business_driver_only: true,
         },
       ],
     };
@@ -80,7 +80,7 @@ describe("investment decision artifacts (Component 12)", () => {
       disproving_evidence: ["Fintech growth <20%"],
       horizon: "3 years",
       expected_return_linkage: "Upside base returns of 20% CAGR",
-      valuation_accepted_first: false, // valuation not accepted first
+      valuation_accepted_first: false,
     };
     const result = validateInvestmentThesis(thesis);
     assert.equal(result.valid, false);
@@ -110,7 +110,7 @@ describe("investment decision artifacts (Component 12)", () => {
       breakers: [
         {
           name: "Fintech growth slow down",
-          threshold: "", // empty threshold
+          threshold: "",
           model_consequence: "Base case revenue growth reduced to 15%",
         },
       ],
@@ -132,7 +132,7 @@ describe("investment decision artifacts (Component 12)", () => {
           base_range: "0.035-0.040",
           bull_threshold: 0.042,
           reporting_frequency: "Quarterly",
-          model_input_affected: "", // empty model input link
+          model_input_affected: "",
           source_role: "regulatory_filing",
         },
       ],
@@ -152,7 +152,7 @@ describe("investment decision artifacts (Component 12)", () => {
       no_rerating_return: 0.08,
       weak_stock_outcome: 0.02,
       permanent_loss_limit: -0.30,
-      dilution_omitted: true, // dilution omitted
+      dilution_omitted: true,
     };
     const result = validateExpectedReturnMatrix(matrix);
     assert.equal(result.valid, false);
@@ -164,7 +164,6 @@ describe("investment decision artifacts (Component 12)", () => {
       artifact_type: "decision_record",
       decision: "approve",
       rationale: "Thesis remains valid and valuation is attractive.",
-      // human_approved_by omitted
     };
     const result = validateDecisionRecord(record);
     assert.equal(result.valid, false);

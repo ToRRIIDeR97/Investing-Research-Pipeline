@@ -19,7 +19,6 @@ def test_bucket_setup_quotes_credentials_and_fails_closed(tmp_path, fail_step):
     entrypoint = services["minio-init"]["entrypoint"]
     marker = tmp_path / "injected"
     password = f"password with spaces; touch {marker}; $(touch {marker})"
-    # Exercise the actual Compose shell script, substituting a local mc function.
     script = """mc() {
         printf '%s\\n' "$@" >> "$CALLS"
         [ "$1" != "$FAIL_STEP" ]
@@ -72,7 +71,6 @@ def test_workers_use_least_privilege_identities_and_parse_has_no_internet():
         assert environment["XBRL_POSTGRES_DSN"].startswith("postgresql+asyncpg://xbrl_worker:")
         assert environment["XBRL_CLICKHOUSE_USERNAME"] == "xbrl_writer"
         assert environment["XBRL_OBJECT_STORE_ACCESS_KEY"].startswith("${XBRL_WORKER_")
-        # `.env` holds owner and root credentials; the workers' environment blanks them.
         for secret in ("POSTGRES_PASSWORD", "CLICKHOUSE_PASSWORD", "MINIO_ROOT_PASSWORD"):
             assert environment[secret] == ""
     assert services["worker-parse"]["networks"] == ["backend"]

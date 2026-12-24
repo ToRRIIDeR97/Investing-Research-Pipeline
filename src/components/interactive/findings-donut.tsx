@@ -11,7 +11,6 @@ const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
 const SHORT: Record<string, string> = { critical: "critical", high: "high", medium: "med", low: "low" };
 const R = 70, CIRC = 2 * Math.PI * R;
 
-/** Serious findings by group as a donut; hovering, focusing or pressing a row highlights its arc. */
 export function FindingsDonut({ groups }: { groups: readonly FindingsGroup[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);

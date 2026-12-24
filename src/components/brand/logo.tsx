@@ -1,4 +1,3 @@
-/** The Pragma mark: navy P and R with the sage arrow through them (paths from the Pragma web app's Logo; consumer remaster palette). */
 export function PragmaMark({ size = 24 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 200 200" fill="none" aria-hidden="true" focusable="false">
     <mask id="pragma-mark-split">

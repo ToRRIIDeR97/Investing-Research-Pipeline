@@ -1,8 +1,3 @@
-/**
- * Decision synthesis finalize step. The model makes the judgment calls; code drops citations outside
- * the accepted packet, moves flagged items, and sets the fields the valuation stage already decided.
- */
-
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
 import { DECISION_SYNTHESIS_CONTRACT } from "../stage-contracts";
 import { dropInvalidCitationIds } from "../sources/artifact-evidence";
@@ -12,10 +7,9 @@ export interface DecisionFinalizeInputs {
   acceptedClaimIds: string[];
   valuation: { status: "complete" | "withheld"; terminalYear?: number; withheldReason?: string };
   marketPrice: number | null;
-  terminalReturns: { bear: number; base: number; bull: number } | null; // null: no returns can be computed
+  terminalReturns: { bear: number; base: number; bull: number } | null;
   probabilities: { probability_bear: number; probability_base: number; probability_bull: number } | null;
-  dilutionCovered: boolean; // the terminal projection covers the reported diluted shares
-  /** Base-case return to the terminal year if today's EV/NOPAT holds (valuation cross_checks); null when not computed. */
+  dilutionCovered: boolean;
   noReratingReturn?: number | null;
 }
 
@@ -28,7 +22,6 @@ export interface DecisionAdjustments {
 export const DECISION_GAP_OWNER = "system:decision-synthesis";
 export type DecisionGap = { gap_key: string; description: string; severity: "medium"; owner: typeof DECISION_GAP_OWNER };
 
-// no_rerating_return is arithmetic and comes from the valuation stage; these two stay the model's judgment.
 const JUDGMENT_KEYS = ["weak_stock_outcome", "permanent_loss_limit"] as const;
 
 const isRecord = (value: unknown): value is Record<string, any> =>
@@ -36,7 +29,6 @@ const isRecord = (value: unknown): value is Record<string, any> =>
 const list = (value: unknown): any[] => Array.isArray(value) ? value : [];
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 
-/** A copy of the model's answer without the fields only finalize writes (adjustments, moved drivers). */
 export function stripCodeOwnedFields(raw: unknown): unknown {
   if (!isRecord(raw)) return raw;
   const copy = structuredClone(raw);
@@ -57,10 +49,8 @@ export function finalizeDecisionOutput(raw: unknown, inputs: DecisionFinalizeInp
   const movedCatalysts: DecisionAdjustments["moved_catalysts"] = [];
   const movedRisks: DecisionAdjustments["moved_risks"] = [];
 
-  // 1. Citations outside the accepted packet are dropped and recorded, never added to prose.
   const dropped = dropInvalidCitationIds(output, inputs.acceptedClaimIds);
 
-  // 2. Driver catalysts become monitoring drivers; source-gap or uncited risks become open gaps.
   const catalysts = output.catalyst_register?.catalysts;
   if (Array.isArray(catalysts)) {
     const drivers = catalysts.filter((c) => c?.is_business_driver_only === true);
@@ -95,7 +85,6 @@ export function finalizeDecisionOutput(raw: unknown, inputs: DecisionFinalizeInp
     });
   }
 
-  // 3. An empty register is the only failure this step adds.
   if (Array.isArray(output.risk_register?.risks) && !output.risk_register.risks.length) {
     errors.push({ path: "risk_register", message: "No operating risk remains after source gaps and uncited risks were moved to evidence gaps." });
   }
@@ -103,7 +92,6 @@ export function finalizeDecisionOutput(raw: unknown, inputs: DecisionFinalizeInp
     errors.push({ path: "catalyst_register", message: "No dated catalyst remains after business drivers were moved to monitoring." });
   }
 
-  // 4. Thesis fields follow the valuation stage.
   const withheld = inputs.valuation.status === "withheld";
   const year = inputs.valuation.terminalYear;
   const returns = !withheld && inputs.terminalReturns && inputs.dilutionCovered ? inputs.terminalReturns : null;
@@ -132,7 +120,6 @@ export function finalizeDecisionOutput(raw: unknown, inputs: DecisionFinalizeInp
   }
   if (withheld && isRecord(output.decision_record)) output.decision_record.decision = "pending";
 
-  // 5. Returns come from the valuation stage; the model keeps only its judgment fields.
   const matrix = output.expected_return_matrix;
   if (isRecord(matrix)) {
     matrix.status = withheld ? "withheld" : returns ? "estimated" : "unavailable";
@@ -145,7 +132,6 @@ export function finalizeDecisionOutput(raw: unknown, inputs: DecisionFinalizeInp
     matrix.dilution_omitted = false;
   }
 
-  // 6. Adjustments accumulate, so finalizing a finalized output changes nothing.
   const prior = isRecord(output.decision_record?.adjustments) ? output.decision_record.adjustments : {};
   const adjustments: DecisionAdjustments = {
     dropped_citation_ids: [...new Set([...list(prior.dropped_citation_ids), ...dropped])],
@@ -156,7 +142,6 @@ export function finalizeDecisionOutput(raw: unknown, inputs: DecisionFinalizeInp
   return { output, adjustments, gaps, errors };
 }
 
-/** Model-facing format: the answer is judged after finalizing a copy, so code-owned fields never fail it. */
 export function decisionOutputFormat(inputs: DecisionFinalizeInputs): AgentOutputFormat {
   return {
     requiredKeys: DECISION_SYNTHESIS_CONTRACT.requiredKeys,

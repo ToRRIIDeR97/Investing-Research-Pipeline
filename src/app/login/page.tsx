@@ -5,9 +5,6 @@ import ui from "@/components/research-ui.module.css";
 import { PragmaMark } from "@/components/brand/logo";
 import { loginReturnPath } from "@/lib/api/auth";
 
-// The request proxy renders this page in place of any page requested without the session cookie,
-// so after signing in it reloads the address the browser asked for. At /login itself (opened
-// directly, or after a client-side navigation) it goes to a safe `next` path, else home.
 export default function LoginPage() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,7 +17,6 @@ export default function LoginPage() {
     try {
       const response = await fetch("/api/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
       if (!response.ok) {
-        // 429 carries how long sign-in is locked after repeated wrong tokens.
         const data = response.status === 429 ? await response.json().catch(() => null) : null;
         throw new Error(typeof data?.error === "string" ? data.error : "That token wasn't accepted.");
       }

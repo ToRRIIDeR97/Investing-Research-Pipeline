@@ -1,11 +1,5 @@
-/**
- * SEC ticker → zero-padded CIK from SEC's company ticker map. Throws "SEC CIK not found" for a ticker that is not an
- * SEC filer, and a different error when the map cannot be fetched. It has no research-corpus imports, so the Quant
- * page can use it without loading the corpus (and, through it, the agent harness).
- */
 import { fetchCapped } from "@/lib/net";
 
-/** SEC CIK for a ticker from SEC's ticker map. fetchImpl lets a caller (monitor-check) route it through its own guarded fetch. */
 export async function resolveSecCik(symbol: string, fetchImpl: (url: string, init?: RequestInit) => Promise<Response> = fetchCapped) {
   const upper = symbol.toUpperCase();
   const baseSymbol = upper.includes("_TEST") ? upper.split("_TEST")[0] : upper.split("_")[0];
