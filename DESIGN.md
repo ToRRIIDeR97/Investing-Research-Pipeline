@@ -66,7 +66,7 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
   by grade; the trend signals as a 2×2 stat grid; research status and the button under a rule. Every group shares the
   rail's left and right edges, 16px between groups, and label/value pairs share a baseline.
 - **Layout:** the Value/Trend tabs sit above both columns, and each tab opens with a context strip card (the
-  valuation engine, or the price data) so the summary rail and the first card start at the same height. The rail
+  how the company is valued, or the price data) so the summary rail and the first card start at the same height. The rail
   leads with the company logo.
 - **How it was built:** workshop variant H3 (`prototype/workshop/how-it-was-built.html`). The metric weights lead as
   one navy-step bar with a key, then Inputs, Assumptions and Caveats are drawers with counts (Inputs open by default).
@@ -121,14 +121,16 @@ Reach for these before writing new CSS.
 | --- | --- |
 | A panel | `Card` (title, action, `flush` for rows and tables) |
 | A status | `Tag` with a tone (`waiting`, `good`, `bad`): colour on the dot only |
-| A choice of 2 to 5 views | `Segmented` (sliding pill, see Motion) |
+| A choice of 2 to 5 views | `Segmented` (sliding pill, see Motion); links work too |
 | The headline figure | `BigNumber` |
 | Main action | `ui.primary` (navy pill, 38px); one per area |
 | Other actions | `ui.secondary` (white pill, strong border) or `ui.textLink` (navy text) |
 | A list inside a card | `ui.row`, `ui.rowTitle`, `ui.rowMeta` |
 | Company identity | `CompanyLogo`: a real logo stands alone, with no tile or border, sized by its shape so every logo covers the same area (a square mark gets 70% of the box, a wordmark runs wider and shorter; `logo-box.ts`) in a 48px box on cards, 64px in a hero; without one, a ticker or initials monogram on a soft navy tile |
-| Price against value | `MiniRuler`: one even 8px track, the price-to-value gap green or red, price as a dark tick, base as a navy dot, bear and bull at the ends |
-| An asset without a valuation | `AssetCard` shows "Open page" and, unless a run is under way, "Run research", never a dead-end sentence. An asset can come from a search or a Quant look-up, not only from a run |
+| Price against value | `MiniRuler`: one even 8px track, the price-to-value gap green or red, price as a dark tick, worth as a navy dot, worst and best case at the ends |
+| An asset without a valuation | `AssetCard` shows "Open page" and, unless a run is under way, "Start research" or "Refresh research", never a dead-end sentence. An asset can come from a search or a Quant look-up, not only from a run |
+| Something most readers can skip | `Fold` (title, short hint) |
+| A one-line page introduction | `ui.intro` |
 | A grade | A `--navy-soft` pill with a small label and the letter (see the Quant finder) |
 
 Search fields are pills: a `--soft` resting fill, white with a navy ring (`0 0 0 4px var(--navy-soft)`) on focus, a
@@ -177,7 +179,7 @@ colour), `--dur-base` (200ms, lift and press), `--dur-slide` (380ms, sliding sel
 - **Cards that are links** lift 3px on hover with `--shadow-pop` and press to .98 to .985.
 - **Popovers** enter with a short scale-and-fade (`finder-pop`: 6px down, .98 to 1).
 - **Sliding selector.** Pill bars (main nav, `Segmented`, the financials toggles) use one white pill that glides to the
-  selected item on the spring. A faint ghost pill follows the pointer across the other items. Press and drag moves the
+  selected item on the spring. On phones the main nav scrolls so the current page is in view. A faint ghost pill follows the pointer across the other items. Press and drag moves the
   pill with the pointer; releasing selects the item under it, as on iOS. Escape cancels a drag. Wire a bar with
   `useSlidingIndicator` and `<SlideLayers />`, or `<SlideGroup>` for plain markup
   ([`src/components/ui/sliding.tsx`](src/components/ui/sliding.tsx)); the CSS is under "Sliding selector" in
@@ -188,23 +190,24 @@ colour), `--dur-base` (200ms, lift and press), `--dur-slide` (380ms, sliding sel
 - Don't animate layout properties on large areas, chain more than one movement per interaction, or loop anything
   except a loading skeleton.
 
-## Research overview
+## The company page
 
-The asset page's Overview (`company-overview.tsx`) uses the Quant patterns, from the SoFi review
-(`prototype/workshop/sofi-research-redesign.html`):
+Research reads like an article (approved prototype: `prototype/workshop/research-prototype/`).
 
-- **Decision first.** When a report waits for a decision, a navy strip leads the page with the report's verdict, its
-  value against today's close, the open questions in a drawer, and the one action: Review and decide.
-- **One price, one headline value.** Gaps are measured against today's close; the report's price is shown as the
-  report's, with its date. The report's weighted value leads, with a button that explains how the case weights make it.
-- **Scenario tiles and the blend** as on Quant: gap first, a meter from today's price, a pocket door, and a blend that
-  starts at the report's weighting.
-- **Readable report.** Three lines with Read more; the conditions that would change the view as rows; the other side
-  and missing work as drawers with counts.
-- **KPIs and risks explained.** KPIs carry a status word and a legend (base band, neutral bear and bull ticks, today's
-  dot); risk scores say they are likelihood × impact, severity shows as five bars, the top five show, the rest in a
-  drawer.
-- **The notebook opens from the header**, never from a tab floating over the cards.
+- **The answer is the headline.** One sentence computed from the numbers, then price against value, then why. A reader who
+  stops after the first screen knows the view.
+- **Detail folds.** `Fold` (`src/components/ui/fold.tsx`) holds everything a reader may want next: a title, a short grey
+  hint on what is inside, a chevron. Never open more than one level by default.
+- **One main action** in the header, chosen by status (start, check the plan, review and decide, refresh). Everything else
+  is Ask, or in the More menu.
+- **Four tabs:** Research, Financials, Valuation, Sources (`PageTabs`, the same sliding pill as `Segmented`).
+- **Plain names.** Never a stored key, tag, run id or raw decimal. Names go through `plainLabel`, `plainProse` and
+  `testName`. "Worth" is the base value a share; "Worst" and "Best" are the bear and bull cases.
+- **Statement tables** open on the newest period, keep the line names fixed while the years scroll, indent parts under
+  their total, and put growth in the last columns. The master table holds every line under fold-out groups. Comparing rows
+  uses `COMPARE` and stacks use `STACK` from `palette.ts`, never a status colour.
+- **Charts draw at their measured width** (`useWidth`, `src/components/ui/use-width.ts`), so labels keep their size on a
+  phone.
 
 ## Accessibility
 

@@ -1,5 +1,6 @@
 "use client";
 import { C } from "@/components/ui/palette";
+import { useWidth } from "@/components/ui/use-width";
 import { formatMoney, useMoney } from "./money";
 import styles from "./quant.module.css";
 
@@ -44,7 +45,8 @@ export function ValuePathChart({ history, projection, selected, current }: {
   selected: Case; current: number;
 }) {
   const money = useMoney(true);
-  const W = 880, H = 270, left = 52, split = 540, right = W - 74, top = 16, bottom = 236;
+  const [box, width] = useWidth(880);
+  const W = width, H = 270, left = 52, right = W - (W < 520 ? 56 : 74), split = Math.round(left + (right - left) * 0.65), top = 16, bottom = 236;
   const proj = projection.filter((p) => finite(p.bear) && finite(p.base) && finite(p.bull));
   const values = [...history.map((h) => h.close), ...proj.flatMap((p) => [p.bear, p.base, p.bull])].filter(finite);
   if (history.length < 2 || !values.length) return <p className={styles.unavailable}>Not enough stored price history to draw the value path.</p>;
@@ -60,7 +62,7 @@ export function ValuePathChart({ history, projection, selected, current }: {
   const end = proj[proj.length - 1];
   const caseColor = selected === "bull" ? C.bull : selected === "bear" ? C.bear : C.base;
   const label = `Price over the last five years, weekly from ${history[0].day} (${money(history[0].close)}) to ${money(current)} today; forward value in year ${years}: bear ${money(end?.bear)}, base ${money(end?.base)}, bull ${money(end?.bull)}.`;
-  return <figure style={{ margin: 0 }}>
+  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
     <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={label}>
       <text x={0} y={y(dataHi) + 4} fontSize="11" fill={C.ink3}>{money(dataHi)}</text>
       {Math.abs(y(dataLo) - y(dataHi)) >= 12 && <text x={0} y={y(dataLo) + 4} fontSize="11" fill={C.ink3}>{money(dataLo)}</text>}
@@ -147,9 +149,10 @@ export function PriceVolumeChart({ series, pivots }: {
   pivots: string[];
 }) {
   const money = useMoney(true);
+  const [box, width] = useWidth(880);
   const rows = series.filter((s) => finite(s.close));
   if (rows.length < 2) return <p className={styles.unavailable}>Not enough stored prices to draw the chart.</p>;
-  const W = 880, H = 316, left = 52, right = W - 8, top = 12, priceBottom = 222, volTop = 236, volBottom = 290;
+  const W = width, H = 316, left = 52, right = W - 8, top = 12, priceBottom = 222, volTop = 236, volBottom = 290;
   const priceVals = rows.flatMap((s) => [s.close, s.sma50, s.sma150, s.sma200]).filter(finite);
   const [lo, hi] = padded(priceVals);
   const pLo = Math.min(...priceVals), pHi = Math.max(...priceVals);
@@ -161,7 +164,7 @@ export function PriceVolumeChart({ series, pivots }: {
   const last = rows[rows.length - 1];
   const aria = `One year of daily closes from ${money(rows[0].close)} to ${money(last.close)}; 50-day ${money(last.sma50)}, 150-day ${money(last.sma150)}, 200-day ${money(last.sma200)}; ${pivots.length} pocket pivot${pivots.length === 1 ? "" : "s"} marked.${maxVol > 0 ? "" : " No volume is stored."}`;
   const barW = Math.max(1, (right - left) / rows.length - 0.5);
-  return <figure style={{ margin: 0 }}>
+  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
     <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
       <text x={0} y={y(pHi) + 4} fontSize="11" fill={C.ink3}>{money(pHi)}</text>
       {Math.abs(y(pLo) - y(pHi)) >= 12 && <text x={0} y={y(pLo) + 4} fontSize="11" fill={C.ink3}>{money(pLo)}</text>}

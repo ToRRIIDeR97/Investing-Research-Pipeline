@@ -60,7 +60,7 @@ test("AC-11: a researched ticker links to its Research page; nav and the Researc
   const s = await snapshotOf({}, { asset_id: "asset-9", run_id: "run-1", status: "completed" });
   assert.match(renderToStaticMarkup(<QuantView snapshot={s} tab="value" onTab={noop} />), /href="\/assets\/asset-9\/view"/);
   assert.match(read("src/components/app-shell.tsx"), /href="\/quant"/);
-  assert.match(read("src/app/assets/[id]/view/page.tsx"), /href=\{`\/quant\/\$\{encodeURIComponent\(ticker\)\}`\}/);
+  assert.match(read("src/app/assets/[id]/view/page.tsx"), /href(?:=\{|: )`\/quant\/\$\{encodeURIComponent\(ticker\)\}`/);
   assert.match(read("src/app/quant/[ticker]/page.tsx"), /searchParams|useSearchParams/);
   assert.match(read("src/app/quant/[ticker]/page.tsx"), /\?tab=\$\{next\}/);
 });

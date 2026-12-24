@@ -32,19 +32,19 @@ export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewin
         <Link href={page} className={styles.stretch}><strong>{asset.canonical_name}</strong></Link>
         <span>{[asset.ticker, kindLabel(asset.asset_kind), asset.sector].filter(Boolean).join(" · ")}</span>
       </div>
-      <Tag tone={stage.tone}>{stage.label}</Tag>
     </div>
+    <div><Tag tone={stage.tone}>{stage.label}</Tag></div>
     {s && s.values.base != null ? <>
       <dl className={styles.numbers}>
         <div><dt>Price</dt><dd>{money(s.price, s.currency)}</dd></div>
-        <div><dt>Base</dt><dd>{money(s.values.base, s.currency)}</dd></div>
-        <div><dt>Bull</dt><dd>{money(s.values.bull, s.currency)}</dd></div>
-        <div><dt>Gap</dt><dd data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</dd></div>
+        <div><dt>Worth</dt><dd>{money(s.values.base, s.currency)}</dd></div>
+        <div><dt>Best case</dt><dd>{money(s.values.bull, s.currency)}</dd></div>
+        <div><dt>Difference</dt><dd data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</dd></div>
       </dl>
       <MiniRuler snapshot={s} />
     </> : <div className={styles.cardActions}>
       <Link href={page} className={ui.secondary}>Open page</Link>
-      {canRun && <Link href={researchHrefFor(asset)} className={ui.primary}>Run research</Link>}
+      {canRun && <Link href={researchHrefFor(asset)} className={ui.primary}>{stage.key === "idea" ? "Start research" : "Refresh research"}</Link>}
     </div>}
   </article>;
 }
@@ -56,6 +56,6 @@ export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; hre
     <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} ticker={asset.ticker} size={36} />
     <span className={styles.rowName}><strong>{asset.canonical_name}</strong><span>{[asset.ticker, kindLabel(asset.asset_kind)].filter(Boolean).join(" · ")}</span></span>
     <Tag tone={stage.tone}>{stage.label}</Tag>
-    <span className={styles.rowValue}>{s?.values.base != null ? <>{money(s.values.base, s.currency)}<em data-tone={s.gap.base != null && s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</em></> : <em>—</em>}</span>
+    <span className={styles.rowValue}>{s?.values.base != null ? <>{money(s.values.base, s.currency)}<em data-tone={s.gap.base != null && s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</em></> : null}</span>
   </Link>;
 }

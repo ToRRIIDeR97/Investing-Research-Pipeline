@@ -5,8 +5,7 @@ export interface CompanyPerson { name: string; role: string; photo_url: string |
 export interface CompanyProfile { key: string; name: string; wikidata_id: string | null; logo_url: string | null; website: string | null; wikipedia_url: string | null; people: CompanyPerson[] }
 export type ProfileSubject = { asset_id: string } | { name: string; ticker?: string | null; kind?: string | null };
 export interface ProfileState { profile: CompanyProfile | null; loading: boolean; throttled: boolean }
-export const SLOW_LOOKUP_NOTE = "Still looking up this company. Wikimedia lookups are unidentified, about 30 seconds a company; "
-  + "the operator can set WIKIMEDIA_CONTACT to speed them up (docs/operations.md).";
+export const SLOW_LOOKUP_NOTE = "Still looking up this company. It can take about a minute.";
 
 const subjectId = (s: ProfileSubject) => "asset_id" in s ? `asset:${s.asset_id}` : `co:${(s.ticker ?? "").toUpperCase()}|${s.name.toLowerCase()}`;
 const IDLE: ProfileState = { profile: null, loading: false, throttled: false };

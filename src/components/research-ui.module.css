@@ -130,3 +130,4 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .fold > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); flex-shrink: 0; }
 .fold[open] > summary::after { transform: rotate(45deg); }
 .fold > summary:hover { background: var(--hover); }
+.intro { max-width: 680px; margin: -6px 0 20px; font-size: 14.5px; line-height: 1.6; color: var(--ink-2); }

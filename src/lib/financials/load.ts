@@ -1,0 +1,149 @@
+import { fetchCapped } from "@/lib/net";
+import { resolveSecCik } from "@/lib/research/sources/sec-cik";
+import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
+import { readSegments, type XbrlDocument } from "./segments";
+import type { FinancialsData, SegmentsData } from "./types";
+
+type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+type Facts = Record<string, any>;
+
+const SEC_AGENT = "ResearchOS/0.1 research-pipeline-test@example.com";
+const HOUR = 3_600_000;
+const FRESH_MS = 6 * HOUR;
+const KEEP = 24;
+const INLINE_SINCE = "2019-07-01";
+const PARALLEL = 4;
+const PREDECESSORS: Record<string, string> = { "0002115436": "0000034088", "0001652044": "0001288776", "0001744489": "0001001039" };
+
+export class FinancialsUnavailable extends Error {
+  constructor(readonly code: "not_filer" | "no_statements" | "upstream", message: string) { super(message); }
+}
+
+function remembered<T>(load: (key: string, name: string, fetchImpl: FetchLike) => Promise<T>) {
+  const entries = new Map<string, { at: number; value: Promise<T> }>();
+  return (key: string, name: string, fetchImpl: FetchLike): Promise<T> => {
+    if (fetchImpl !== fetchCapped) return load(key, name, fetchImpl);
+    const hit = entries.get(key);
+    if (hit && Date.now() - hit.at < FRESH_MS) return hit.value;
+    const value = load(key, name, fetchImpl);
+    entries.delete(key);
+    entries.set(key, { at: Date.now(), value });
+    value.catch(() => { if (entries.get(key)?.value === value) entries.delete(key); });
+    while (entries.size > KEEP) entries.delete(entries.keys().next().value!);
+    return value;
+  };
+}
+
+async function secFetch(fetchImpl: FetchLike, url: string): Promise<Response> {
+  const response = await fetchImpl(url, { headers: { "User-Agent": SEC_AGENT } });
+  if (!response.ok) throw new Error(`SEC request failed: ${response.status}`);
+  return response;
+}
+
+async function companyFacts(ticker: string, fetchImpl: FetchLike): Promise<{ cik: string; facts: Facts }> {
+  let cik: string;
+  try { cik = await resolveSecCik(ticker, fetchImpl); }
+  catch (error) {
+    if (error instanceof Error && /CIK not found/i.test(error.message)) throw new FinancialsUnavailable("not_filer", `${ticker} doesn't file with the SEC, so its statements can't be read here.`);
+    throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly.");
+  }
+  const earlier = PREDECESSORS[cik];
+  const [facts, before] = await Promise.all([factsOf(cik, fetchImpl), earlier ? factsOf(earlier, fetchImpl) : null]);
+  if (!facts && !before) throw new FinancialsUnavailable("no_statements", `${ticker} has no statements on file with the SEC.`);
+  return { cik, facts: joinFacts(facts ?? {}, before ?? {}, earlier) };
+}
+
+async function factsOf(cik: string, fetchImpl: FetchLike): Promise<Facts | null> {
+  const response = await fetchImpl(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { headers: { "User-Agent": SEC_AGENT } }).catch(() => null);
+  if (response?.status === 404) return null;
+  if (!response?.ok) throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly.");
+  return ((await response.json()) as Facts).facts ?? {};
+}
+
+export function joinFacts(current: Facts, earlier: Facts, earlierCik?: string): Facts {
+  for (const [taxonomy, tags] of Object.entries(earlier)) for (const [tag, entry] of Object.entries(tags as Facts)) for (const [unit, rows] of Object.entries((entry as Facts).units ?? {})) {
+    const units = (((current[taxonomy] ??= {})[tag] ??= { units: {} }).units ??= {});
+    const known = new Set((units[unit] ?? []).map((f: Facts) => f.accn));
+    units[unit] = [...(units[unit] ?? []), ...(rows as Facts[]).filter((f) => !known.has(f.accn)).map((f) => ({ ...f, cik: earlierCik }))];
+  }
+  return current;
+}
+
+export async function monthlyPrices(ticker: string, fetchImpl: FetchLike) {
+  const none = { closes: [] as MonthClose[], splits: [] as Split[], price: null as FinancialsData["price"], currency: null as string | null };
+  try {
+    const response = await fetchImpl(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?period1=0&period2=${Math.floor(Date.now() / 1000)}&interval=1mo&events=split`, { headers: { "User-Agent": "Mozilla/5.0" } });
+    if (!response.ok) return none;
+    const result = ((await response.json()) as Facts)?.chart?.result?.[0];
+    const stamps: number[] = result?.timestamp ?? [], values: (number | null)[] = result?.indicators?.quote?.[0]?.close ?? [];
+    const closes = stamps.flatMap((stamp, i) => {
+      const close = values[i], month = new Date(stamp * 1000);
+      if (typeof close !== "number" || close <= 0) return [];
+      return [{ day: new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth(), 22)).toISOString().slice(0, 10), close }];
+    });
+    const splits = Object.values(result?.events?.splits ?? {}).flatMap((s: any) => (s.numerator > 0 && s.denominator > 0 ? [{ day: new Date(s.date * 1000).toISOString().slice(0, 10), ratio: s.numerator / s.denominator }] : []));
+    const value = result?.meta?.regularMarketPrice, at = result?.meta?.regularMarketTime;
+    return {
+      closes, splits, currency: typeof result?.meta?.currency === "string" ? result.meta.currency as string : null,
+      price: typeof value === "number" ? { value, day: new Date((at ?? Date.now() / 1000) * 1000).toISOString().slice(0, 10) } : null,
+    };
+  } catch { return none; }
+}
+
+const factsFor = remembered((ticker, _name, fetchImpl) => companyFacts(ticker, fetchImpl));
+
+const financialsFor = remembered(async (ticker, name, fetchImpl): Promise<FinancialsData> => {
+  const [{ cik, facts }, prices] = await Promise.all([factsFor(ticker, name, fetchImpl), monthlyPrices(ticker, fetchImpl)]);
+  const data = buildFinancials({
+    facts, ticker, name, closes: prices.closes, splits: prices.splits, price: prices.price, priceCurrency: prices.currency,
+    filingsUrl: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=10-&dateb=&owner=include&count=40`,
+  });
+  if (!data) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+  return data;
+});
+
+export type PeriodicFiling = { accession: string; form: string; filed: string; end: string; cik?: string };
+
+export function filingsWithSegments(facts: Facts): PeriodicFiling[] {
+  const found = new Map<string, PeriodicFiling>();
+  for (const taxonomy of ["us-gaap", "ifrs-full"]) for (const tag of ["Assets", "NetIncomeLoss", "ProfitLoss"]) {
+    for (const f of Object.values(facts?.[taxonomy]?.[tag]?.units ?? {}).flat() as Facts[]) {
+      if (!/^(10-K|10-Q|20-F)$/.test(String(f.form)) || !f.accn || f.filed < INLINE_SINCE) continue;
+      const seen = found.get(f.accn);
+      if (!seen || seen.end < f.end) found.set(f.accn, { accession: f.accn, form: f.form, filed: f.filed, end: f.end, cik: f.cik });
+    }
+  }
+  const newest = [...found.values()].sort((a, b) => b.filed.localeCompare(a.filed));
+  const yearly = newest.filter((f) => f.form !== "10-Q"), quarterly = newest.filter((f) => f.form === "10-Q");
+  return [...yearly.filter((_, i) => i === 0 || i === 2 || i === 4 || i === 6), ...quarterly.filter((_, i) => i < 3 || (i >= 6 && i < 9))];
+}
+
+async function filingDocument(cik: string, filing: PeriodicFiling, fetchImpl: FetchLike): Promise<XbrlDocument | null> {
+  const folder = `https://www.sec.gov/Archives/edgar/data/${Number(filing.cik ?? cik)}/${filing.accession.replace(/-/g, "")}`;
+  try {
+    const listing = (await (await secFetch(fetchImpl, `${folder}/index.json`)).json()) as Facts;
+    const names: string[] = (listing?.directory?.item ?? []).map((item: Facts) => String(item.name));
+    const instance = names.find((n) => /^[\w.-]+_htm\.xml$/.test(n)), labels = names.find((n) => /^[\w.-]+_lab\.xml$/.test(n));
+    if (!instance) return null;
+    const [body, words] = await Promise.all([
+      secFetch(fetchImpl, `${folder}/${instance}`).then((r) => r.text()),
+      labels ? secFetch(fetchImpl, `${folder}/${labels}`).then((r) => r.text()).catch(() => null) : null,
+    ]);
+    return { instance: body, labels: words, filed: filing.filed, form: filing.form };
+  } catch { return null; }
+}
+
+const segmentsFor = remembered(async (ticker, name, fetchImpl): Promise<SegmentsData> => {
+  const { cik, facts } = await factsFor(ticker, name, fetchImpl);
+  const calendar = reportingCalendar(facts);
+  if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+  const queue = filingsWithSegments(facts), documents: XbrlDocument[] = [], wanted = queue.length;
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) { const doc = await filingDocument(cik, next, fetchImpl); if (doc) documents.push(doc); }
+  }));
+  if (wanted && !documents.length) throw new FinancialsUnavailable("upstream", "The filings couldn't be read just now. Try again shortly.");
+  return readSegments(documents, calendar);
+});
+
+export const loadFinancials = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => financialsFor(ticker.toUpperCase(), name, fetchImpl);
+export const loadSegments = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => segmentsFor(ticker.toUpperCase(), name, fetchImpl);

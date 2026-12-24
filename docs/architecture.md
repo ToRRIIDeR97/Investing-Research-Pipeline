@@ -97,7 +97,7 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 <summary>Routes and methods</summary>
 
 <!-- BEGIN GENERATED: run routes -->
-78 route files, 95 handlers.
+80 route files, 97 handlers.
 
 | Route | Methods |
 | --- | --- |
@@ -107,6 +107,8 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/assets/[id]/filings` | GET |
 | `/api/assets/[id]/filings/[docId]` | GET |
 | `/api/assets/[id]/filings/[docId]/text` | GET |
+| `/api/assets/[id]/financials` | GET |
+| `/api/assets/[id]/financials/segments` | GET |
 | `/api/assets/[id]/metrics` | GET |
 | `/api/assets/[id]/monitor` | GET |
 | `/api/assets/[id]/notebook` | GET |
@@ -282,10 +284,11 @@ Report requests (one round per run, before drafting; none after the review) are 
 
 | Subsystem / store / integration / workflow | Views | Source paths / symbols |
 | --- | --- | --- |
-| UI pages and design system | Component, Sequence | `src/app/**/page.tsx`, `src/components/**`; tokens in `src/app/globals.css` ("consumer remaster": Plus Jakarta Sans and Inter, primitives in `src/components/ui/primitives.tsx`), chart colours in `src/components/ui/palette.ts`, shared page classes in `src/components/research-ui.module.css`; company identity `src/components/company/**` (`CompanyLogo`, `Leadership`, `AssetHero`, `useCompanyProfile`); valuation visuals `src/components/visuals/**` (`KeyNumbers`, `ValueRuler`, `MiniRuler`, `PriceFan`, `KpiGauges`, `RiskHeat`, `ThesisPillars`); asset cards `src/components/asset-cards.tsx` |
+| UI pages and design system | Component, Sequence | `src/app/**/page.tsx`, `src/components/**`; tokens in `src/app/globals.css` ("consumer remaster": Plus Jakarta Sans and Inter, primitives in `src/components/ui/primitives.tsx`), chart colours in `src/components/ui/palette.ts`, shared page classes in `src/components/research-ui.module.css`; company identity `src/components/company/**` (`CompanyLogo`, `Leadership`, `AssetHero`, `useCompanyProfile`); valuation visuals `src/components/visuals/**` (`MiniRuler`, `PriceFan`); asset cards `src/components/asset-cards.tsx` |
 | Price chart read API and interactive kit | Component | `src/app/api/assets/[id]/prices/route.ts` (`GET`, reads `market_price_bars` via `price-history.ts:loadStoredPriceHistory`, `closeOnSplitBasis`), `src/lib/market-data/price-series.ts` (`RANGES`, `pricePoints`, `seriesChange`), `src/lib/ui/chart-math.ts`, `src/components/interactive/**` (`PriceChart`, `ValueMeter`, `ScenarioPicker`, `BlendSlider`, `FindingsDonut`, `RunsBars`) ([system](system.md#price-history-and-market-data)) |
 | Key numbers and the asset overview | Component | `src/lib/research/asset-snapshot.ts` (`assetSnapshot`, `formatKpi`), `src/lib/research/asset-overview.ts` (`listAssetOverviews`), `src/app/api/assets/overview/route.ts` |
-| Research memo (one reading view per run) | Component, Sequence | `src/lib/research/reporting/research-memo.ts` (`buildResearchMemo`, `memoStatus`, `SNAPSHOT_METRIC_KEYS`), built in `src/lib/research/artifacts/read-model.ts:getResearchRunReport` (returned as `memo` from `GET /api/research-runs/:id/report`); older-report `{ columns, rows }` tables in `src/lib/research/reporting/grid-table.ts:columnTable`; Memo tab `src/components/memo/**` (`ResearchMemoView`, `MemoValuation`, `ModelView`, `SourceDrawer`, `DecisionPanel` posting to `POST /api/research-runs/:id/review`); reader formats for Audit and Financials `src/lib/research/reporting/audit-format.ts`; four-tab grouping `src/lib/research/report-tabs.ts` (`REPORT_TABS`, `viewFromQuery`, `tabOf`); plan in `Implementations/research-memo/implementation.md` |
+| Research memo (one reading view per run) | Component, Sequence | `src/lib/research/reporting/research-memo.ts` (`buildResearchMemo`, `memoStatus`, `SNAPSHOT_METRIC_KEYS`), built in `src/lib/research/artifacts/read-model.ts:getResearchRunReport` (returned as `memo` from `GET /api/research-runs/:id/report`); older-report `{ columns, rows }` tables in `src/lib/research/reporting/grid-table.ts:columnTable`; company page `src/components/memo/**` (`research-article.tsx`, `valuation-page.tsx`, `sources-page.tsx`, `source-drawer.tsx`, `decide-dialog.tsx` posting to `POST /api/research-runs/:id/review`) with `src/components/company/company-header.tsx`; display wording `src/lib/research/reporting/display.ts`; reader formats `src/lib/research/reporting/audit-format.ts`; four-tab grouping `src/lib/research/report-tabs.ts` (`REPORT_TABS`, `viewFromQuery`, `tabOf`); plan in `Implementations/research-memo/implementation.md` |
+| Company financials (statements, ratios, segments, master table) | Component, Trust | `src/lib/financials/**` (`load.ts:loadFinancials`, `loadSegments`, `dataset.ts:buildFinancials`, `segments.ts:readSegments`, `template.ts`, `metrics.ts`), `src/lib/api/financials.ts`, `src/app/api/assets/[id]/financials/route.ts`, `financials/segments/route.ts`, `src/components/company-financials/**`; in-memory cache only ([system](system.md#company-financials)) |
 | Company profiles (logos, leadership) | Component, Deployment, Trust | `src/lib/company-profiles/resolve.ts` (`resolveCompanyProfile`, `parseInfoboxPeople`, `commonsFileUrl`, `safeImageUrl`, `wikimediaFetchJson`, `wikimediaIdentified`, `wikimediaSpacingMs`, `createUnidentifiedNotice`, `RateLimitedError`), `cache.ts` (`getCompanyProfiles`, `getCompanyProfilesWithin`, `lookupThrottled`, `PROFILE_TTL_MS`), `store.ts` (`lookupCompanyProfiles`, `assetSubjects`), `src/app/api/company-profiles/route.ts`, `src/app/api/assets/[id]/profile/route.ts`, table `company_profiles` (`drizzle/0024_company_profiles.sql`) |
 | API routes | Component, Sequence, Trust | `src/app/api/**/route.ts`, `src/lib/api/*`, `src/proxy.ts` (Host and Origin guard, optional operator token), `src/lib/api/auth.ts`, `src/app/api/session/route.ts`, `src/app/login/page.tsx`, `next.config.ts` (no framing) |
 | Run service and queue | Component, Activity, State, Sequence | `run-service.ts:createResearchRunWithStages`, `run-queue.ts` |

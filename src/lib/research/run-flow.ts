@@ -14,11 +14,11 @@ export type FlowStepKey = (typeof FLOW_STEPS)[number]["key"];
 export interface RunPhase { key: string; label: string; blurb: string; stages: readonly string[]; gate?: "plan" | "review" }
 
 export const RUN_PHASES: readonly RunPhase[] = [
-  { key: "frame", label: "Frame", blurb: "Question, identity and plan", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
-  { key: "gather", label: "Gather", blurb: "Filings, calls and facts", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
-  { key: "understand", label: "Understand", blurb: "How the business works", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "operating_model"] },
-  { key: "value", label: "Value", blurb: "Scenarios, value and tests", stages: ["operating_scenarios", "asset_valuation", "indicator_design", "strategy_design", "backtest_execution", "backtest_review"] },
-  { key: "decide", label: "Decide", blurb: "Rating, report and review", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"], gate: "review" },
+  { key: "frame", label: "Plan", blurb: "Your question and what to check", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
+  { key: "gather", label: "Gather", blurb: "Read filings, calls and prices", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
+  { key: "understand", label: "Analyse", blurb: "How the business makes money", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "operating_model"] },
+  { key: "value", label: "Value", blurb: "What a share is worth", stages: ["operating_scenarios", "asset_valuation", "indicator_design", "strategy_design", "backtest_execution", "backtest_review"] },
+  { key: "decide", label: "Write and check", blurb: "The report and a second look", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"], gate: "review" },
 ];
 
 const STAGE_WORDS: Record<string, { doing: string; done: string }> = {
@@ -130,10 +130,10 @@ export function formatEstimate(e: RunEstimate | undefined): string {
 }
 
 export const RUN_DEPTHS = [
-  { value: "quick_scan", label: "Quick scan", detail: "Fewer facts and no backtest stages; refresh after 180 days" },
-  { value: "thesis_investigation", label: "Thesis investigation", detail: "Every stage, standard fact depth; refresh after 180 days" },
-  { value: "deep_dive", label: "Deep dive", detail: "Every stage including backtests, deeper fact extraction; refresh after 90 days" },
-  { value: "full_initiation_report", label: "Initiation report", detail: "Same stages and depth as a deep dive, filed as an initiation; refresh after 90 days" },
+  { value: "quick_scan", label: "Quick scan", detail: "A lighter read with no trading-rule tests. Good for 180 days" },
+  { value: "thesis_investigation", label: "Thesis investigation", detail: "The full analysis at normal depth. Good for 180 days" },
+  { value: "deep_dive", label: "Deep dive", detail: "The full analysis with more facts and trading-rule tests. Good for 90 days" },
+  { value: "full_initiation_report", label: "Initiation report", detail: "A deep dive written as a first report on the company. Good for 90 days" },
 ] as const;
 
 export interface WaitingItem { kind: "review" | "plan"; run_id: string; asset_id: string; asset_name: string; ticker?: string | null; href: string; label: string }

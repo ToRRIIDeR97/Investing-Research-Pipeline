@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {X,ArrowUp} from 'lucide-react';
 import {safeUrl} from '@/lib/research/reporting/presentation.mjs';
 import styles from './research-chat.module.css';
+import ui from './research-ui.module.css';
 type Row=Record<string,any>;
 export type ChatPassage={quote:string;section_id:string;section_title?:string};
 export const RESEARCH_CHAT_ASK='research-chat:ask';
@@ -22,12 +23,12 @@ export function ResearchChat({runId,evidence,workbenchHref}:{runId:string;eviden
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[runId]);
  async function send(e:React.FormEvent){e.preventDefault();if(!input.trim()||busy)return;setBusy(true);setError('');try{const res=await fetch(`/api/research-runs/${runId}/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:input,...(passage?{passage:{quote:passage.quote,section_id:passage.section_id}}:{})})});const data=await res.json();if(!res.ok)throw new Error(data.error||'Unable to answer.');setMessages(data.messages);setInput('');setPassage(null);window.dispatchEvent(new Event(RESEARCH_CHAT_ANSWERED));}catch(e){setError(e instanceof Error?e.message:'Unable to answer.');}finally{setBusy(false);}}
- return <><button className={styles.launch} onClick={()=>{dialog.current?.showModal();void load();}}>Ask AI</button><dialog ref={dialog} className={styles.dialog} aria-label="Ask about this research"><header><div><h2>Ask about this research</h2><p>Answers use the selected run and its sources.</p></div><button aria-label="Close chat" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
+ return <><button className={ui.secondary} onClick={()=>{dialog.current?.showModal();void load();}}>Ask</button><dialog ref={dialog} className={styles.dialog} aria-label="Ask about this research"><header><div><h2>Ask about this research</h2><p>Answers use the selected run and its sources.</p></div><button aria-label="Close chat" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
   <div className={styles.messages} aria-live="polite">{!messages.length&&<p className={styles.empty}>What would you like to understand?<br/>Try “What drives the base-case valuation?”</p>}{messages.map((m,i)=><div key={i} className={styles.message} data-role={m.role}><strong>{m.role==='user'?'You':'Research assistant'}</strong>
    {m.passage?.quote&&<blockquote className={styles.quote}>{m.passage.section_title?<small>{m.passage.section_title}</small>:null}{m.passage.quote}</blockquote>}
    <p>{m.content}</p>{m.evidence_ids?.map((id:string)=>{const source=evidence.find(e=>e.id===id);const url=safeUrl(source?.url);return url?<a key={id} href={url} target="_blank" rel="noreferrer">{source?.source_title}</a>:null;})}
    {m.proposals?.map((p:Row,j:number)=><details key={j}><summary>Proposed change: {p.title}</summary><p>{p.rationale}</p><p>{p.research_question}</p><small>Review this proposal before starting new research.</small></details>)}
-   {Array.isArray(m.scenario_proposals)&&m.scenario_proposals.map((p:Row,j:number)=><div key={`s${j}`} className={styles.scenario}><span>Scenario: {String(p.name)}</span><p>{String(p.rationale)}</p>{workbenchHref&&<Link href={workbenchHref(`${i}.${j}`)} onClick={()=>dialog.current?.close()}>Open in workbench</Link>}</div>)}
+   {Array.isArray(m.scenario_proposals)&&m.scenario_proposals.map((p:Row,j:number)=><div key={`s${j}`} className={styles.scenario}><span>Scenario: {String(p.name)}</span><p>{String(p.rationale)}</p>{workbenchHref&&<Link href={workbenchHref(`${i}.${j}`)} onClick={()=>dialog.current?.close()}>Try these numbers</Link>}</div>)}
   </div>)}</div>
   {!enabled&&<p className={styles.notice}>AI chat is not enabled for this workspace. Your saved conversation is still available.</p>}{error&&<p role="alert" className={styles.notice}>{error}</p>}
   {passage&&<div className={styles.attached}><span>Asking about{passage.section_title?` “${passage.section_title}”`:' this passage'}</span><blockquote className={styles.quote}>{passage.quote}</blockquote><button type="button" onClick={()=>setPassage(null)}>Remove the passage</button></div>}

@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import ui from "@/components/research-ui.module.css";
-import { Card, Tag } from "@/components/ui/primitives";
+import { Fold } from "@/components/ui/fold";
+import { Card } from "@/components/ui/primitives";
 import { PageLoading } from "@/components/ui/loading";
 import styles from "./settings.module.css";
 
@@ -23,10 +24,10 @@ const TYPE_NAME: Record<string, string> = {
   "anthropic-direct": "Anthropic",
   "direct-openai-compatible": "OpenAI-compatible",
   "local-openai-compatible": "Local (OpenAI-compatible)",
-  mock: "Mock (free, for tests)",
+  mock: "Test mode (free, made-up answers)",
 };
 const SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"];
-const TIERS = [["CHEAP", "Cheap", "Source reading, extraction, routine steps"], ["MID", "Mid", "Analysis and the report"], ["PREMIUM", "Premium", "The hardest judgement calls"]] as const;
+const TIERS = [["CHEAP", "Routine work", "Reading sources and copying figures"], ["MID", "Analysis", "Building the case and writing the report"], ["PREMIUM", "Hard judgement", "Valuation and the final verdict"]] as const;
 const agentKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return ""; } };
 const words = (s: string) => s.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -111,7 +112,7 @@ export default function SettingsPage() {
     for (const [k, v] of Object.entries(models)) { if (v.trim()) set[k] = v.trim(); else clear.push(k); }
     void save(set, clear, "Models saved.");
   };
-  const hint = (key: string) => view.env[key] ? `From your env files: ${view.env[key]}` : "Not set: the agent's default applies";
+  const hint = (key: string) => view.env[key] ? `Set on this computer: ${view.env[key]}` : "Default";
   const resolved = (key: string) => {
     const value = (view.values[key] ?? view.env[key] ?? "").trim();
     const hit = view.latest?.[value];
@@ -121,18 +122,18 @@ export default function SettingsPage() {
 
   return <div className={ui.page}>
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Settings</h1></div></header>
-    <p className={styles.lede}>The model provider and models research runs use. Saved on this machine in <code>{view.file}</code> (gitignored, next to <code>.env.local</code>); keys are never shown again. A change applies from the next research job, without a restart. Empty fields use your env files.</p>
-    {view.ignored && <p className={styles.callout} role="note">This server started on the mock provider, so saved settings are not applied here (they still apply to a worker that isn&apos;t on mock).</p>}
+    <p className={styles.lede}>Which AI models do the research. Changes apply to the next run.</p>
+    {view.ignored && <p className={styles.callout} role="note">The app is in test mode, so these choices aren’t used right now. They apply once it runs with a real provider.</p>}
     {error && <p className={ui.error} role="alert">{error}</p>}
     {saved && <p className={styles.saved} role="status">{saved}</p>}
 
     <div className={styles.grid}>
-      <Card title="Providers" action={freeSlot && !draft ? <button type="button" className={ui.secondary} onClick={() => setDraft({ slot: freeSlot, label: "", type: "direct-openai-compatible", base_url: "", api_key: "" })}>Add provider</button> : undefined}>
+      <Card title="Where the models come from" action={freeSlot && !draft ? <button type="button" className={ui.secondary} onClick={() => setDraft({ slot: freeSlot, label: "", type: "direct-openai-compatible", base_url: "", api_key: "" })}>Add provider</button> : undefined}>
         <div className={styles.providers} role="radiogroup" aria-label="Provider in use">
           <label className={styles.provider} data-on={!active ? "" : undefined}>
-            <input type="radio" name="provider" checked={!active} disabled={busy} onChange={() => void save({}, ["PRAGMA_ACTIVE_PROVIDER"], "Using the provider from your env files.")} />
-            <span className={styles.providerText}><strong>From your env files</strong>
-              <small>{envProvider ? `${TYPE_NAME[envProvider] ?? envProvider}${view.env.RESEARCH_MODEL_BASE_URL ? ` · ${hostOf(view.env.RESEARCH_MODEL_BASE_URL)}` : ""}` : "No provider set in .env"}</small></span>
+            <input type="radio" name="provider" checked={!active} disabled={busy} onChange={() => void save({}, ["PRAGMA_ACTIVE_PROVIDER"], "Using the provider set up on this computer.")} />
+            <span className={styles.providerText}><strong>Set up on this computer</strong>
+              <small>{envProvider ? `${TYPE_NAME[envProvider] ?? envProvider}${view.env.RESEARCH_MODEL_BASE_URL ? ` · ${hostOf(view.env.RESEARCH_MODEL_BASE_URL)}` : ""}` : "Nothing set up yet"}</small></span>
           </label>
           {providers.map((p) => <div key={p.slot} className={styles.provider} data-on={active === p.slot ? "" : undefined}>
             <input type="radio" name="provider" aria-label={`Use ${p.label}`} checked={active === p.slot} disabled={busy} onChange={() => void save({ PRAGMA_ACTIVE_PROVIDER: p.slot }, [], `Using ${p.label}.`)} />
@@ -167,29 +168,30 @@ export default function SettingsPage() {
       </Card>
 
       <Card title="Models" action={Object.keys(models).length ? <button type="button" className={ui.primary} disabled={busy} onClick={saveModels}>Save models</button> : undefined}>
-        <p className={styles.note}>Model names as your provider spells them (for example <code>claude-sonnet-5-5</code> or <code>deepseek-v4.1-flash</code>), or <code>latest:</code> and a family (<code>latest:haiku</code>, <code>latest:sonnet</code>, <code>latest:deepseek-flash</code>, <code>latest:kimi-code</code>) to follow the newest model your provider lists, checked hourly. A tier&apos;s model wins for every task in that tier.</p>
         <table className={styles.tiers}>
-          <thead><tr><th scope="col">Tier</th><th scope="col">Model</th><th scope="col">Effort</th></tr></thead>
+          <thead><tr><th scope="col">Kind of work</th><th scope="col">Model</th><th scope="col">Thinking</th></tr></thead>
           <tbody>{TIERS.map(([k, name, use]) => <tr key={k}>
             <th scope="row">{name}<small>{use}</small></th>
             <td><input aria-label={`${name} model`} value={modelValue(`RESEARCH_${k}_MODEL`)} placeholder={hint(`RESEARCH_${k}_MODEL`)} onChange={(e) => setModel(`RESEARCH_${k}_MODEL`, e.target.value)} />{resolved(`RESEARCH_${k}_MODEL`)}</td>
             <td><select aria-label={`${name} effort`} value={modelValue(`RESEARCH_${k}_EFFORT`)} onChange={(e) => setModel(`RESEARCH_${k}_EFFORT`, e.target.value)}>
-              <option value="">{view.env[`RESEARCH_${k}_EFFORT`] ? `From env: ${view.env[`RESEARCH_${k}_EFFORT`]}` : "Default"}</option>
-              {view.efforts.map((x) => <option key={x} value={x}>{x}</option>)}</select></td>
+              <option value="">{view.env[`RESEARCH_${k}_EFFORT`] ? `Set here: ${view.env[`RESEARCH_${k}_EFFORT`]}` : "Default"}</option>
+              {view.efforts.map((x) => <option key={x} value={x}>{words(x)}</option>)}</select></td>
           </tr>)}</tbody>
         </table>
-        <label className={styles.field}><span>Every other task <Tag tone="neutral">beats per-agent models</Tag></span>
+        <label className={styles.field}><span>Every other task </span>
           <input value={modelValue("RESEARCH_ALL_AGENTS_MODEL")} placeholder={hint("RESEARCH_ALL_AGENTS_MODEL")} onChange={(e) => setModel("RESEARCH_ALL_AGENTS_MODEL", e.target.value)} />
-          <small>For tasks whose tier has no model set.</small>{resolved("RESEARCH_ALL_AGENTS_MODEL")}</label>
-        <details className={styles.agents}>
-          <summary>Per agent ({view.agents.length})</summary>
-          <p className={styles.note}>Used only when neither the task&apos;s tier nor “Every other task” has a model.</p>
+          <small>Used where no model is set above.</small>{resolved("RESEARCH_ALL_AGENTS_MODEL")}</label>
+        <Fold title="How to write a model name" hint="exact names, or always the newest">
+          <p className={styles.note}>Use the name your provider uses, such as <code>claude-sonnet-5-5</code> or <code>deepseek-v4.1-flash</code>. To follow the newest model in a family, write <code>latest:</code> and the family, such as <code>latest:sonnet</code>. Choices are saved on this computer in <code>{view.file}</code>, and keys are never shown again.</p>
+        </Fold>
+        <Fold title="One-off choices" hint={`a model for each of ${view.agents.length} specialists`}>
+          <p className={styles.note}>Used only when the kind of work above has no model.</p>
           <div className={styles.agentGrid}>{view.agents.map((a) => {
             const key = `RESEARCH_${agentKey(a)}_MODEL`;
             return <label key={a} className={styles.field}><span>{words(a)}</span>
               <input value={modelValue(key)} placeholder={hint(key)} onChange={(e) => setModel(key, e.target.value)} />{resolved(key)}</label>;
           })}</div>
-        </details>
+        </Fold>
       </Card>
     </div>
   </div>;
