@@ -276,7 +276,7 @@ function ViewResearch() {
     <ResearchReport key={run.id} document={reportDocument} liveArtifacts={viewArtifacts} financialsHref={sectionHref("financials")} /></div>);
   if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Check what it will look into and what it may cost. Nothing runs until you approve it.", <>{primary}{toFinancials}</>)
     : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, "The report shows up here once it has a value to give. You can follow each step on the run page.", <>{primary}{toFinancials}</>)
-    : blank("This run stopped before it reached a view", "The documents it read are under Sources. Start again, or open the run to see where it stopped.", <>{primary}<Link className={ui.secondary} href={runLink}>Open the run</Link></>));
+    : blank("The last research stopped before it reached a view", "The financials and valuation tabs still work. Start again, or see where it stopped.", <>{primary}{toFinancials}<Link className={ui.secondary} href={runLink}>See where it stopped</Link></>));
   return view(<ResearchArticle key={run.id} memo={memo} name={name} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
     note={isStoppedRun({ status: String(run.status), latest_decision: run.latest_decision ?? null }) ? "This run stopped before its final review, so treat it as a draft." : null}
     missing={data.report?.incomplete ? (data.report.missing_sections ?? []).map((item: ResearchRecord) => String(item.label)) : []}

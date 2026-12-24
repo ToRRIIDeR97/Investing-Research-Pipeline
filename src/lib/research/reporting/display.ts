@@ -106,3 +106,12 @@ export function testName(name: string | null | undefined): string {
   const first = TEST_BASIS[basis.trim().toLowerCase().replace(/_/g, " ")] ?? plainProse(basis);
   return words ? `${first}, confirmed by ${words}` : first;
 }
+
+export function stopReason(raw: string | null | undefined): string {
+  const text = String(raw ?? "").trim();
+  if (!text) return "The research stopped before the report was ready.";
+  if (/budget|spending cap/i.test(text)) return "The research stopped because it reached its spending cap.";
+  if (/financial statements are incomplete|do not reconcile/i.test(text)) return "The research stopped because the company’s financial statements were incomplete or didn’t add up.";
+  const words = plainProse(text.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "").replace(/\s{2,}/g, " "));
+  return words.match(/^.{20,}?[.!?](?=\s|$)/)?.[0] ?? words;
+}

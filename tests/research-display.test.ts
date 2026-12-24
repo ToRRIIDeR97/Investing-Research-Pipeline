@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildResearchMemo, exitText } from '../src/lib/research/reporting/research-memo';
-import { cutLead, dayText, decisionLabel, gapText, headline, moveOdds, oddsOf, plainProse, sharePrice, shortName, viewOf, weighted, worthToday } from '../src/lib/research/reporting/display';
+import { cutLead, dayText, decisionLabel, gapText, headline, moveOdds, oddsOf, plainProse, sharePrice, shortName, stopReason, testName, viewOf, weighted, worthToday } from '../src/lib/research/reporting/display';
 import { formatAxis, formatCell, formatValue } from '../src/lib/financials/format';
 
 const fixture = JSON.parse(readFileSync('Implementations/research-memo/fixtures/sofi-0c9a2731.json', 'utf8'));
@@ -65,4 +65,12 @@ test('financial figures are formatted one way', () => {
   assert.equal(formatCell('money', 478.834e9, 'm'), '478,834');
   assert.equal(formatCell('money', null, 'bn'), '—');
   assert.equal(formatAxis('money', 0), '$0');
+});
+
+test("a stopped run explains itself without stored names or ids", () => {
+  const text = stopReason("Primary financial statements are incomplete or do not reconcile. Inspect financial_statement_set coverage. Document d683c8f9-bf8b-4144-b6b9-ed0283715e32 is still incomplete");
+  assert.match(text, /didn’t add up/);
+  assert.equal(stopReason("Document d683c8f9-bf8b-4144-b6b9-ed0283715e32 for source_discovery could not be read. Retry later."), "Document for source discovery could not be read.");
+  assert.match(stopReason(null), /before the report was ready/);
+  assert.equal(testName("price yfinance only + Macro/liquidity confirmation"), "Price trend, confirmed by macro/liquidity");
 });

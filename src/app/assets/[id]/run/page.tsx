@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
 import { plainLabel } from "@/lib/research/reporting/plain-english";
-import { plainProse, testName } from "@/lib/research/reporting/display";
+import { plainProse, stopReason, testName } from "@/lib/research/reporting/display";
 import { AssetHero } from "@/components/company/company";
 import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
@@ -181,7 +181,7 @@ function buildTimeline(
       time: stage.completed_at || stage.started_at || progress?.createdAt || new Date().toISOString(),
       type: "stage",
       title: stageLabel(stage.key),
-      detail: stage.failure_reason || `Stage is ${stage.status}`,
+      detail: stage.failure_reason ? plainProse(stage.failure_reason) : humanize(stage.status),
       status: stage.status,
     });
   }
@@ -192,7 +192,7 @@ function buildTimeline(
       time: task.completed_at || task.started_at || progress?.createdAt || new Date().toISOString(),
       type: "task",
       title: task.agent_name || humanize(task.task_type),
-      detail: task.failure_reason || humanize(task.task_key),
+      detail: task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key),
       status: task.status,
     });
   }
@@ -310,7 +310,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       <div className={styles.inset}>
         <progress className={ui.progress} max={progress.stages.length || 1} value={completed} aria-label="Research progress" />
         {running.length > 0 && <p className={ui.muted}>Now: {running.map((stage) => `${stageLabel(stage.key)} (${humanize(stage.status)})`).join(" · ")}</p>}
-        {progress.latestJob?.failure_reason && <p className={ui.error} role="alert">{progress.latestJob.failure_reason}</p>}
+        {progress.latestJob?.failure_reason && <p className={ui.error} role="alert">{plainProse(progress.latestJob.failure_reason)}</p>}
         {!progress.workerHealthy && progress.latestJob?.status === "queued" && <p className={ui.notice}>Waiting for an available worker.</p>}
       </div>
       <ol className={styles.stages}>
@@ -345,7 +345,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       <div className={styles.scroll}>
         {events.length ? events.map((event) => <div key={event.id} className={ui.row}><div><div className={ui.rowTitle}>{event.title}</div><p className={ui.rowMeta}>{event.detail} · {formatTime(event.time)}</p></div><StatusBadge status={event.status} /></div>) : <p className={ui.empty}>No activity yet.</p>}
       </div>
-      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason || humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
+      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
     </Card>
     <Card flush className={ui.s12} title="Model calls" action={<span className={styles.count}>{theater.modelCalls.length}</span>}>
       {theater.modelCalls.length ? <div className={`${ui.table} ${styles.scroll}`}><table><thead><tr><th>Agent</th><th>Model</th><th>Tier</th><th>Status</th><th className={ui.num}>Cost</th></tr></thead><tbody>
@@ -852,7 +852,7 @@ export default function RunResearchPage() {
       status={phase !== "intake" && progress ? <RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} /> : undefined}
       actions={runId && progress && phase === "pipeline" ? <>
         <Link href={`/assets/${assetId}/view?view=memo&run=${runId}`} className={ui.secondary}>Read research</Link>
-        {!["completed", "cancelled"].includes(progress.status) && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Stop research</button>}
+        {!stopped && !decided && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Stop research</button>}
         <button className={ui.primary} onClick={startNew}>Refresh research</button>
       </> : undefined} />
     <FlowStepper current={step} />
@@ -920,7 +920,7 @@ export default function RunResearchPage() {
         <div className={styles.progress}>
           <div className={styles.bigCount}><strong>{stagesDone}</strong><span>of {progress.stages.length} steps</span></div>
           <progress className={ui.progress} max={progress.stages.length || 1} value={stagesDone} aria-label="Research progress" />
-          {stopped ? <p className={ui.error} role="alert">{progress.latestJob?.failure_reason || progress.stages.find((s) => s.status === "failed")?.failure_reason || "The run stopped before the report was ready."}</p>
+          {stopped ? <p className={ui.error} role="alert">{stopReason(progress.latestJob?.failure_reason || progress.stages.find((s) => s.status === "failed")?.failure_reason)} The full message is under Behind the scenes.</p>
             : now ? <p className={ui.lead}>Now: {now.charAt(0).toLowerCase() + now.slice(1)}.</p>
             : !progress.workerHealthy && progress.latestJob?.status === "queued" ? <p className={ui.notice}>Waiting for an available worker.</p> : null}
           <PhaseTrack phases={phaseProgress(progress.stages)} />
@@ -931,7 +931,7 @@ export default function RunResearchPage() {
           </dl>
         </div>
         <div className={ui.actions}>
-          <span className={ui.muted}>{decided ? "Found something new? Add it and it’s used next time." : "You can leave this page. Home shows it when it needs you."}</span>
+          <span className={ui.muted}>{decided || stopped ? "Found something new? Add it and it’s used next time." : "You can leave this page. Home shows it when it needs you."}</span>
           <button className={ui.secondary} onClick={() => { setDetailsOpen(true); setShowLinkInput(true); }} disabled={isUploading}>Add a source</button>
         </div>
       </Card>
