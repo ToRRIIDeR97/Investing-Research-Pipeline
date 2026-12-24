@@ -152,3 +152,14 @@ test("a failed pass still records structured-output telemetry", async () => {
     else process.env.RESEARCH_ALL_AGENTS_MODEL = prior;
   }
 });
+
+test("OpenCode Go sends DeepSeek its reasoning effort and nothing to other models", async () => {
+  const events = 'data: {"choices":[{"delta":{"content":"{}"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+  const provider = new OpenCodeGoProvider("https://opencode.ai/zen/go/v1", "fixture-key", ["opencode.ai"]);
+  await withFetch(() => ({ text: events }), async (bodies) => {
+    for (const [model, effort] of [["deepseek-v4.1-flash", "low"], ["deepseek-v4.1-flash", "medium"], ["deepseek-v4.1-flash", undefined], ["glm-5.2", "low"]] as const) {
+      await collect(provider.stream({ model, prompt: "x", ...(effort ? { effort } : {}) }, new AbortController().signal));
+    }
+    assert.deepEqual(bodies.map((body) => body.reasoning_effort), ["low", "high", undefined, undefined]);
+  });
+});

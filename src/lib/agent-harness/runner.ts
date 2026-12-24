@@ -308,6 +308,7 @@ async function executePass(params: {
   let finishReason: string | undefined;
   let wire: WireRequestRecord | undefined;
   let lastSentStructured = false;
+  const startedAt = new Date();
   const snapshot = (): PassResult => {
     const started = providerStarted || inputTokens > 0 || outputTokens > 0 || Boolean(rawText);
     const input = started ? inputTokens || Math.ceil(((params.system?.length || 0) + params.prompt.length) / 4) : 0;
@@ -315,7 +316,7 @@ async function executePass(params: {
     const cache = cacheTokens({ cacheReadTokens, cacheWriteTokens });
     return { rawText, requestId, finishReason, usage: {
       inputTokens: input, outputTokens: output, reasoningTokens, ...cache,
-      costUsd: costUsd ?? calculateCost(params.model, input, output, cache),
+      costUsd: costUsd ?? calculateCost(params.model, input, output, cache, [startedAt, new Date()]),
     }, ...(wire ? { cache: passCacheTelemetry(wire, cacheReadTokens) } : {}) };
   };
   const iterator = params.provider.stream({

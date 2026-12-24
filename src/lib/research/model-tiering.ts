@@ -56,6 +56,10 @@ export type TaskExecution = {
   effort?: ExecutionPolicy["effort"]; policy: Partial<ExecutionPolicy>; reserveUsd: number;
 };
 
+const deepseekEffortDefault = (model: string, input: { agentName: ResearchAgentName; modelTier: string }) =>
+  /deepseek/i.test(model) && input.modelTier === "cheap" && input.agentName !== "source-reader"
+    && !process.env.RESEARCH_CHEAP_EFFORT?.trim() && !process.env.RESEARCH_EFFORT?.trim() ? "high" : undefined;
+
 /**
  * One task's execution settings. The model follows resolveTaskModel's order (stage, tier, all-agents, agent, default);
  * effort follows resolveTaskEffort; long-output stages start at 65,536 output tokens; premium calls get the premium
@@ -64,7 +68,7 @@ export type TaskExecution = {
  */
 export function taskExecution(input: { agentName: ResearchAgentName; modelTier: string; stageKey: string }): TaskExecution {
   const resolved = resolveTaskModel({ agentName: input.agentName, tier: input.modelTier, stageKey: input.stageKey });
-  const effort = resolveTaskEffort({ tier: input.modelTier, stageKey: input.stageKey, stageDefault: STAGE_EFFORT_DEFAULTS[input.stageKey] });
+  const effort = resolveTaskEffort({ tier: input.modelTier, stageKey: input.stageKey, stageDefault: STAGE_EFFORT_DEFAULTS[input.stageKey] ?? deepseekEffortDefault(resolved.model, input) });
   const policy: Partial<ExecutionPolicy> = {
     ...(effort ? { effort } : {}),
     ...(LONG_OUTPUT_STAGES.has(input.stageKey) ? { maxOutputTokens: LONG_OUTPUT_TOKENS } : {}),
@@ -74,7 +78,7 @@ export function taskExecution(input: { agentName: ResearchAgentName; modelTier: 
   const floor = positive("RESEARCH_ATTEMPT_BUDGET_RESERVE_USD") ?? 0.1;
   const tierReserve = isTier(input.modelTier) ? positive(`RESEARCH_${input.modelTier.toUpperCase()}_ATTEMPT_BUDGET_RESERVE_USD`) : undefined;
   // Priced at a prompt just over 100K tokens, so Haiku 5.5's 5x long-prompt rate is covered (24 of META 4fae0fb1's 79 calls exceeded 100K).
-  const reserveUsd = tierReserve ?? Math.max(floor, Number(calculateCost(resolved.model, RESERVE_PROMPT_TOKENS, outputLimit).toFixed(4)));
+  const reserveUsd = tierReserve ?? Math.max(floor, Number(calculateCost(resolved.model, RESERVE_PROMPT_TOKENS, outputLimit, {}, "peak").toFixed(4)));
   const variables = taskSettingVariables({ agentName: input.agentName, tier: input.modelTier, stageKey: input.stageKey });
   return { tier: input.modelTier, model: resolved.model, modelSource: resolved.source, modelVariable: variables.model, effortVariable: variables.effort,
     ...(resolved.fallbackModel !== undefined ? { fallbackModel: resolved.fallbackModel } : {}), effort, policy, reserveUsd };

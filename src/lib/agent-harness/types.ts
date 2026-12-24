@@ -32,7 +32,6 @@ export interface ModelRequest {
   cacheAffinityId?: string;
   /** JSON schema of the task output. Only anthropic-direct uses it; other providers ignore it. */
   outputSchema?: Record<string, unknown>;
-  /** Reasoning effort. Only anthropic-direct sends it (output_config.effort, Claude models that support it). */
   effort?: ReasoningEffort;
 }
 
