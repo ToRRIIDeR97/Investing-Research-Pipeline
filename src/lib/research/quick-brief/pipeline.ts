@@ -67,7 +67,7 @@ const COMMON_RULES = [
   "Return exactly one JSON object and nothing else.",
   UNTRUSTED_DATA_RULE,
   "Use only the packet. Never add a number, name or event it doesn't contain, and never calculate a new number.",
-  "Write short, plain sentences a non-specialist understands. Don't mention the packet, passages, ids or this process in the text.",
+  "Write short, plain sentences a non-specialist understands, and keep each text under 350 characters. Don't mention the packet, passages, ids or this process in the text.",
 ];
 const CITE_RULE = "cites lists the ids of the facts (F…) and figures (C…) that support the text. Every number in the text must appear in an item you cite, with the same value and unit; otherwise leave the number out. Text without support is deleted.";
 
@@ -130,8 +130,8 @@ function acceptedFacts(answers: { batch: BriefPassage[]; answer: ReadAnswer }[])
   const facts: BriefFact[] = [], seen = new Set<string>();
   let dropped = 0;
   for (const { batch, answer } of answers) for (const fact of answer.facts) {
-    const passage = batch.find((item) => item.id === fact.passage_id), key = fact.statement.toLowerCase().replace(/\W+/g, " ").trim();
-    if (!passage || !quotedIn(fact.quote, passage.text) || unsupportedFigures(fact.statement, [fact.quote]).length) { dropped++; continue; }
+    const passage = [...batch.filter((item) => item.id === fact.passage_id), ...batch].find((item) => quotedIn(fact.quote, item.text)), key = fact.statement.toLowerCase().replace(/\W+/g, " ").trim();
+    if (!passage || unsupportedFigures(fact.statement, [passage.text]).length) { dropped++; continue; }
     if (seen.has(key)) continue;
     seen.add(key);
     facts.push({ id: `F${facts.length + 1}`, topic: fact.topic, text: fact.statement, quote: fact.quote, document_id: passage.document_id, section: passage.section });
@@ -228,7 +228,7 @@ export async function runQuickBrief(ticker: string, briefId: string, deps: Quick
         agent: "source-reader", tier: "cheap", stage: "quick_brief_read", title: `Quick brief reading: ${company.ticker}`, contract: READ_CONTRACT, maxOutput: MAX_OUTPUT.read, timeoutMs: left(limits.read), quick: true,
         packet: { output_contract: "quick_brief_read", company, passages: batch.map((passage) => ({ id: passage.id, document: titles.get(passage.document_id), section: passage.section, text: passage.text })) },
         rules: ["Pick at most 8 facts from these passages that matter most to an investor: what changed recently and why, how the company makes money, what could go wrong, what management expects, and use of cash.",
-          "statement is one plain sentence. quote is copied word for word from that one passage, at least 20 characters, and contains every number the statement uses. Skip boilerplate and generic risks any company could list."],
+          "statement is one plain sentence. quote is one short excerpt copied word for word from that one passage, 20 to 300 characters. Every number in the statement must be printed in that passage with the same unit. Skip boilerplate and generic risks any company could list."],
       }, context).then((answer) => ({ batch, answer }))));
       const answers = settled.flatMap((item) => item.status === "fulfilled" ? [item.value] : []);
       const failure = settled.find((item) => item.status === "rejected");
@@ -285,17 +285,17 @@ export async function runQuickBrief(ticker: string, briefId: string, deps: Quick
       citable.set(figure.id, figure);
     }
 
-    const page = analysis ? await step("write", async () => {
+    const page = await step("write", async () => {
       const answer = await modelCall<PageAnswer>({ agent: "export-writer", tier: "mid", stage: "quick_brief_page", title: `Quick brief page: ${company.ticker}`, contract: PAGE_CONTRACT, maxOutput: MAX_OUTPUT.write, timeoutMs: left(limits.write),
         packet: { output_contract: "quick_brief_page", company, analysis, facts: evidence.facts.map(({ id, text, source }) => ({ id, text, source })), figures,
           code_result: { price_check: brief.verdict.title, rating: rating.status === "rated" ? rating.composite_label : null, valuation: valued ? "available" : `not available: ${valuationReason}` } },
-        rules: [CITE_RULE, "view is two or three sentences: what the company is, how it is doing, and what today's price needs. It must agree with code_result. Never tell the reader to buy or sell, and never state a value or rating when code_result says none is available.",
+        rules: [CITE_RULE, "view is two or three short sentences: what the company is, how it is doing, and what today's price needs. It must agree with code_result. If price_check and the calculated values point in different directions, say so plainly: price_check compares the growth the price needs with past growth, while the values rest on slower assumed growth. Never tell the reader to buy or sell, and never state a value or rating when code_result says none is available.",
           "reasons gives the three strongest reasons to look further, risks the three that could hurt most, and would_change up to three observable events that would change the view."] }, context);
       const view = supported([answer.view], citable, 1), reasons = supported(answer.reasons, citable, 3), risks = supported(answer.risks, citable, 3), change = supported(answer.would_change, citable, 3);
       dropped += view.dropped + reasons.dropped + risks.dropped + change.dropped;
       if (!view.kept.length && !reasons.kept.length && !risks.kept.length) throw new UnavailableError("None of its statements were supported by the filings.");
       return { value: { view: view.kept[0] ?? null, reasons: reasons.kept, risks: risks.kept, would_change: change.kept } };
-    }) : null;
+    });
 
     return {
       version: 1, ticker: snapshot.ticker, name: snapshot.name, currency, price, price_day: snapshot.as_of,

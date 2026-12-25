@@ -75,6 +75,9 @@ test("figures must appear in the cited text with the same size and unit", () => 
   assert.deepEqual(unsupportedFigures("Revenue was $14 billion.", ["Revenue was up 14%"]), ["$14 billion"]);
   assert.deepEqual(unsupportedFigures("Debt is $1.2 billion.", ["Debt is $1.2 million"]), ["$1.2 billion"]);
   assert.deepEqual(unsupportedFigures("It has three segments and 2 plants, as Q3 2026 showed.", ["no figures"]), []);
+  assert.deepEqual(unsupportedFigures("Costs rose 31% to $4,579 million by Oct 25, 2026.", ["Costs | 4,579 | 3,491 | 31 | %"]), []);
+  assert.deepEqual(unsupportedFigures("Operating income was $77.5 billion.", ["Operating income | $77.5 | $63.7"]), []);
+  assert.deepEqual(unsupportedFigures("Costs rose 31%.", ["Costs | 31 | 40"]), ["31%"]);
   assert.equal(quotedIn("customers’ demand   was strong", "Overall, customers' demand was strong."), true);
   assert.equal(quotedIn("was strong", "was strong"), false);
   const citable = new Map([["F1", { id: "F1", text: "up 14%" }]]);
@@ -144,6 +147,18 @@ test("a late or malformed step is shown as not available and is not retried", as
   const html = renderToStaticMarkup(createElement(WrittenResult, { result }));
   assert.match(html, /summary is not available/);
   assert.match(html, /No value and no rating/);
+});
+
+test("a long answer is kept, a wrong passage id is corrected, and the page survives a failed analysis", async () => {
+  const { result } = await brief((contract, answer) => {
+    if (contract === "quick_brief_read") answer.facts.forEach((fact: any) => { fact.passage_id = "P999"; });
+    if (contract === "quick_brief_analysis") return "not json";
+    if (contract === "quick_brief_page") answer.view.text = `${"A longer view of the company. ".repeat(18)}`.trim();
+    return answer;
+  });
+  assert.equal(status(result).analyse, "unavailable");
+  assert.equal(status(result).write, "done");
+  assert.ok(result.facts.length && result.page!.view!.text.length > 400);
 });
 
 test("the whole brief stops at its overall limit", async () => {
