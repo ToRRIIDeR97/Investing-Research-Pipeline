@@ -65,8 +65,9 @@ a.row:hover, button.row:hover { background: var(--hover); }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
 .search { position: relative; display: flex; align-items: center; flex: 1 1 240px; max-width: 360px; color: var(--ink-3); }
-.search svg { position: absolute; left: 9px; pointer-events: none; }
-.search input { width: 100%; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--tile); padding: 0 10px 0 30px; font-size: 13px; color: var(--ink); }
+.search svg { position: absolute; left: 14px; pointer-events: none; }
+.search input { width: 100%; height: 38px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--soft); padding: 0 14px 0 34px; font-size: 13px; color: var(--ink); }
+.search input:focus-visible { border-color: var(--navy); background: var(--tile); outline: none; box-shadow: 0 0 0 4px var(--navy-soft); }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .filters button { height: 32px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 500; color: var(--ink-2); background: var(--soft); }
 .filters button:hover { color: var(--ink); }
@@ -97,6 +98,7 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .status[data-status="failed"]::before, .status[data-status="fail"]::before, .status[data-status="error"]::before, .status[data-status="cancelled"]::before, .status[data-status="critical"]::before { background: var(--critical); }
 
 .empty { padding: 14px; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+[data-card]:not([data-flush]) > .empty { padding: 0; }
 .error { margin: 10px 0; color: var(--critical); font-size: 13px; line-height: 1.5; }
 .error button { text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .notice { padding: 10px 14px; color: var(--caution-ink); font-size: 13px; line-height: 1.5; }
@@ -119,8 +121,7 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .progress::-moz-progress-bar { background: var(--navy-3); }
 
 @media (max-width: 600px) {
-  .page { padding: 14px 14px 28px; }
-  .heading h1 { font-size: 22px; }
+  .page { padding: 16px 16px 28px; }
   .formGrid, .metadata { grid-template-columns: minmax(0, 1fr); }
 }
 

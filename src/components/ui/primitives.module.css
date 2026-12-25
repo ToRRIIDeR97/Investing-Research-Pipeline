@@ -14,10 +14,9 @@
 .segmented { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--hover); }
 .segmented :is(button, a) { height: 30px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: transparent; }
 .segmented :is(button, a):hover { color: var(--ink); }
-.segmented :is(button, a)[aria-pressed="true"] { background: var(--tile); color: var(--navy); box-shadow: 0 1px 3px rgb(0 0 0 / 10%); }
-@media (prefers-reduced-motion: no-preference) { .segmented :is(button, a) { transition: background-color 150ms ease-out, color 150ms ease-out; } }
+.segmented :is(button, a):is([aria-pressed="true"], [aria-current="page"]) { background: var(--tile); color: var(--navy); box-shadow: 0 1px 3px rgb(0 0 0 / 10%); }
 
 .big { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .bigLabel { font-size: 13px; font-weight: 600; color: var(--ink); }
 .bigValue { font-family: var(--font-display); font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; color: var(--ink); }
-@media (max-width: 600px) { .bigValue { font-size: 34px; } }
+@media (max-width: 600px) { .bigValue { font-size: 34px; } .card { padding: 18px 16px; } .card[data-flush] { padding: 0; } .card[data-flush] > .head { padding: 14px 16px 8px; } }

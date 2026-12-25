@@ -12,25 +12,25 @@ AGENTS.md	tools/docs_sync.py	c56f957428c0
 
 AGENTS.md	tsconfig.json	e5e7b035732c
 
-DESIGN.md	src/app/globals.css	ff84bab499c7
+DESIGN.md	src/app/globals.css	b1746713b375
 
-DESIGN.md	src/components/research-ui.module.css	747012063e0c
+DESIGN.md	src/components/research-ui.module.css	85418e65c050
 
 DESIGN.md	src/components/ui/fold.module.css	098bc69cb2c4
 
 DESIGN.md	src/components/ui/fold.tsx	2686e95e547c
 
-DESIGN.md	src/components/ui/loading.module.css	032ae0bb5875
+DESIGN.md	src/components/ui/loading.module.css	58afbd356ae4
 
 DESIGN.md	src/components/ui/loading.tsx	10a998b4ad71
 
 DESIGN.md	src/components/ui/palette.ts	1ba120b0c7c3
 
-DESIGN.md	src/components/ui/primitives.module.css	a29fd2b17eda
+DESIGN.md	src/components/ui/primitives.module.css	93b945030b81
 
-DESIGN.md	src/components/ui/primitives.tsx	1e4c23f1376c
+DESIGN.md	src/components/ui/primitives.tsx	a3f14400fcbf
 
-DESIGN.md	src/components/ui/sliding.tsx	955b83039342
+DESIGN.md	src/components/ui/sliding.tsx	76179820db50
 
 DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 

@@ -4,7 +4,7 @@ import primitives from "@/components/ui/primitives.module.css";
 import styles from "./financials.module.css";
 
 export function Switch<T extends string>({ label, options, value, onChange }: { label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (value: T) => void }) {
-  const bar = useSlidingIndicator<HTMLDivElement>();
+  const bar = useSlidingIndicator<HTMLDivElement>({ dragTouch: false });
   return <div ref={bar} role="group" aria-label={label} className={`${primitives.segmented} ${styles.switch}`}>
     <SlideLayers />
     {options.map(([key, text]) => <button type="button" key={key} aria-pressed={key === value} onClick={() => onChange(key)}>{text}</button>)}

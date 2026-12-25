@@ -29,6 +29,8 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     const flag = (name: string, on: boolean) => { if (on) bar.setAttribute(`data-slide-${name}`, ""); else bar.removeAttribute(`data-slide-${name}`); };
 
     let pending: { el: HTMLElement; until: number } | null = null;
+    let swallow = false;
+    let shown: Element | null = null;
     let drag: { id: number; startX: number; moved: boolean; over: HTMLElement | null } | null = null;
 
     const rest = () => {
@@ -40,14 +42,24 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
       if (target) set("pill", target.offsetLeft, target.offsetWidth);
     };
 
+    const reveal = () => {
+      if (options.current.dragTouch) return;
+      const active = bar.querySelector<HTMLElement>(`${options.current.item}${ACTIVE}`);
+      if (!active || active === shown) return;
+      shown = active;
+      if (active.offsetLeft < bar.scrollLeft || active.offsetLeft + active.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
+    };
+
     bar.setAttribute("data-slide", "");
+    if (!options.current.dragTouch) bar.setAttribute("data-slide-scroll", "");
+    reveal();
     rest();
     const ready = requestAnimationFrame(() => flag("ready", true));
 
     const resize = new ResizeObserver(rest);
     resize.observe(bar);
     items().forEach((el) => { resize.observe(el); if (el instanceof HTMLAnchorElement) el.draggable = false; });
-    const mutations = new MutationObserver(() => { items().forEach((el) => resize.observe(el)); rest(); });
+    const mutations = new MutationObserver(() => { items().forEach((el) => resize.observe(el)); reveal(); rest(); });
     mutations.observe(bar, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "aria-current", "aria-selected", "disabled"] });
 
     const hover = (el: HTMLElement | null) => {
@@ -72,6 +84,7 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     };
 
     const onDown = (e: PointerEvent) => {
+      swallow = false;
       if (e.button !== 0 || (e.pointerType === "touch" && !options.current.dragTouch)) return;
       if (!itemOf(e.target)) return;
       drag = { id: e.pointerId, startX: e.clientX, moved: false, over: null };
@@ -79,6 +92,7 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     const onMove = (e: PointerEvent) => {
       if (!drag) { if (e.pointerType !== "touch") hover(itemOf(e.target)); return; }
       if (e.pointerId !== drag.id) return;
+      if (e.buttons === 0) { endDrag(); rest(); return; }
       if (!drag.moved) {
         if (Math.abs(e.clientX - drag.startX) < DRAG_THRESHOLD_PX) return;
         drag.moved = true;
@@ -105,7 +119,15 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     };
     const onCancel = () => { endDrag(); rest(); };
     const onLeave = () => { if (!drag) flag("hover", false); };
+    const onWindowUp = (e: PointerEvent) => { if (drag && !drag.moved && e.pointerId === drag.id) drag = null; };
+    const onClickCapture = (e: MouseEvent) => {
+      if (!swallow) return;
+      swallow = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
     const onClick = (e: MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
       const el = itemOf(e.target);
       if (!el || el.matches(ACTIVE)) return;
       pending = { el, until: Date.now() + PENDING_MS };
@@ -113,7 +135,7 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
       set("pill", el.offsetLeft, el.offsetWidth);
       setTimeout(rest, PENDING_MS + 50);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && drag?.moved) { endDrag(); rest(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && drag?.moved) { swallow = true; endDrag(); rest(); } };
     const onDragStart = (e: DragEvent) => e.preventDefault();
 
     bar.addEventListener("pointerdown", onDown);
@@ -121,12 +143,15 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
     bar.addEventListener("pointerup", onUp);
     bar.addEventListener("pointercancel", onCancel);
     bar.addEventListener("pointerleave", onLeave);
+    bar.addEventListener("click", onClickCapture, true);
     bar.addEventListener("click", onClick);
     bar.addEventListener("dragstart", onDragStart);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerup", onWindowUp);
+    window.addEventListener("pointercancel", onWindowUp);
     return () => {
       cancelAnimationFrame(ready);
-      ["data-slide", "data-slide-ready", "data-slide-has", "data-slide-hover", "data-slide-drag"].forEach((a) => bar.removeAttribute(a));
+      ["data-slide", "data-slide-ready", "data-slide-has", "data-slide-hover", "data-slide-drag", "data-slide-scroll"].forEach((a) => bar.removeAttribute(a));
       resize.disconnect();
       mutations.disconnect();
       bar.removeEventListener("pointerdown", onDown);
@@ -134,9 +159,12 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
       bar.removeEventListener("pointerup", onUp);
       bar.removeEventListener("pointercancel", onCancel);
       bar.removeEventListener("pointerleave", onLeave);
+      bar.removeEventListener("click", onClickCapture, true);
       bar.removeEventListener("click", onClick);
       bar.removeEventListener("dragstart", onDragStart);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerup", onWindowUp);
+      window.removeEventListener("pointercancel", onWindowUp);
     };
   }, [bar]);
   return setBar;
