@@ -49,3 +49,4 @@
   .results { position: fixed; top: 56px; left: 16px; right: 16px; width: auto; }
 }
 @media (max-width: 420px) { .start { padding: 0 14px; } }
+@media print { .header { display: none; } }

@@ -3,6 +3,7 @@ import {Fragment,useId,useMemo,useState} from 'react';
 import {kpiHealth,quarterLabel,statusLabels,type KpiStatus} from '@/lib/research/reporting/kpi-health';
 import {label,readerText} from '@/lib/research/reporting/presentation.mjs';
 import styles from './report-panels.module.css';
+import ui from '@/components/research-ui.module.css';
 import { C } from "@/components/ui/palette";
 type Row=Record<string,any>;
 type Shown=KpiStatus|'stale'|'single'|'none';
@@ -32,7 +33,7 @@ export function KpiHealthTable({artifacts,compact=false,onRefresh,refreshing=fal
     <Heading id={`${uid}-heading`} className={styles.srOnly}>KPI health</Heading>
     <div className={styles.toolbar}>
       {rows>0&&<div className={styles.chips} role="list" aria-label="KPI status summary">{order.filter(k=>counts[k]||['healthy','caution','danger'].includes(k)).map(k=><span role="listitem" key={k} data-status={k}><span className={styles.dot} aria-hidden="true"/><b>{counts[k]??0}</b> {shownLabels[k].toLowerCase()}</span>)}</div>}
-      {onRefresh&&<button className={styles.refresh} disabled={refreshing} onClick={onRefresh}>{refreshing?'Refreshing…':'Refresh data'}</button>}
+      {onRefresh&&<button type="button" className={ui.secondary} disabled={refreshing} onClick={onRefresh}>{refreshing?'Refreshing…':'Refresh data'}</button>}
     </div>
     {!rows?<p className={styles.muted}>No monitoring KPIs have been defined for this run.</p>:<>
       <div className={styles.tableCard} role="region" aria-label="KPI health table" tabIndex={0}>

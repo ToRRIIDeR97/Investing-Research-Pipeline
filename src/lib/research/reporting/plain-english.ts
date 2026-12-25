@@ -106,6 +106,8 @@ export function formatInUnit(value:number|null|undefined,unit:unknown):string {
   const u=parseUnit(unit);
   if(u?.currency)return money(value*u.scale,u.base.toUpperCase());
   if(u?.base==='%')return `${minus(value)}${Math.abs(value).toFixed(1)}%`;
+  if(u&&/^(decimal|fraction)$/.test(u.base))return `${minus(value)}${Math.abs(value*u.scale*100).toFixed(1)}%`;
+  if(u&&/^(ratio|x|times|multiple)$/.test(u.base))return `${minus(value)}${Math.abs(value*u.scale).toFixed(2)}×`;
   const n=new Intl.NumberFormat('en-US',{maximumFractionDigits:Math.abs(value)<10?2:0}).format(Math.abs(value));
   const suffix=String(unit??'').replace(/_/g,' ').trim();
   const scaled=suffix.match(/^(millions?|billions?)\s*(.*)$/i);

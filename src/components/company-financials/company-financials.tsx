@@ -35,16 +35,16 @@ export function useJson<T>(url: string | null): [Loaded<T>, () => void] {
 export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { assetId: string; tab: TabKey; onTab: (tab: TabKey) => void; extra?: ReactNode; fallback?: ReactNode }) {
   const [statements, retry] = useJson<FinancialsData>(`/api/assets/${assetId}/financials`);
   const ready = statements.status === "ready";
-  const [segments] = useJson<SegmentsData>(ready && (tab === "segments" || tab === "master") ? `/api/assets/${assetId}/financials/segments` : null);
+  const [segments, retrySegments] = useJson<SegmentsData>(ready && (tab === "segments" || tab === "master") ? `/api/assets/${assetId}/financials/segments` : null);
   const segmentData = segments.status === "ready" ? segments.data : null;
   const [kept, setKept] = useState<SegmentsData | null>(null);
   if (segmentData && segmentData !== kept) setKept(segmentData);
   const engine = useMemo(() => (statements.status === "ready" ? new FinancialsEngine(statements.data, kept) : null), [statements, kept]);
   const [state, setState] = useState<FinancialsState>({ mode: "a", range: 10, show: "Amounts", scale: "m" });
   const [charts, setCharts] = useState<Partial<Record<TabKey, string[]>>>({}), [compared, setCompared] = useState<{ id: string; slot: number }[] | null>(null);
-  const [open, setOpen] = useState<string | null>(null), [message, setMessage] = useState("");
+  const [open, setOpen] = useState<string | null>(null), [message, setMessage] = useState(""), [lastMessage, setLastMessage] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const say = useCallback((text: string) => { setMessage(text); clearTimeout(timer.current); timer.current = setTimeout(() => setMessage(""), 2600); }, []);
+  const say = useCallback((text: string) => { setMessage(text); setLastMessage(text); clearTimeout(timer.current); timer.current = setTimeout(() => setMessage(""), 2600); }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
   const set = useCallback((change: Partial<FinancialsState>) => setState((s) => ({ ...s, ...change })), []);
 
@@ -73,9 +73,9 @@ export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { as
     {tab === "summary" ? <SummaryView engine={engine} onOpen={setOpen} />
       : tab === "master" ? <MasterView engine={engine} state={state} set={set} charts={master} onChart={chart} onOpen={setOpen} say={say} />
       : tab === "segments" && waiting ? <section className={styles.card}><InlineLoading label="Reading the segment tables in the company’s filings" lines={5} /></section>
-      : noSegments ? <section className={`${styles.card} ${styles.empty}`}><h2>No breakdown to show</h2><p>{segments.status === "failed" ? segments.message : kept?.note}</p></section>
+      : noSegments ? <section className={`${styles.card} ${styles.empty}`}><h2>No breakdown to show</h2><p>{segments.status === "failed" ? segments.message : kept?.note}</p>{segments.status === "failed" && segments.retry ? <button type="button" className={ui.secondary} onClick={retrySegments}>Try again</button> : null}</section>
       : <StatementView key={tab} engine={engine} tab={tab} state={state} set={set} charts={shown} onChart={chart} onOpen={setOpen} say={say} />}
-    {open ? <MetricPanel key={open} engine={engine} id={open} mode={state.mode} charted={tab === "master" ? master.some((c) => c.id === open) : shown.includes(open)} onChart={tab === "summary" ? null : chart} onClose={() => setOpen(null)} /> : null}
-    <div className={styles.toast} role="status" data-on={message ? "" : undefined}>{message}</div>
+    {open ? <MetricPanel key={open} engine={engine} id={open} mode={state.mode} charted={tab === "master" ? master.some((c) => c.id === open) : shown.includes(open)} onChart={tab === "summary" ? null : chart} onClose={() => setOpen(null)} notice={message} /> : null}
+    <div className={styles.toast} role="status" data-on={message ? "" : undefined}>{message || lastMessage}</div>
   </div>;
 }

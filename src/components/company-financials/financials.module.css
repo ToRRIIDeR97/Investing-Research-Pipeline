@@ -78,9 +78,9 @@
 .trend { margin: auto; }
 .trend polyline { fill: none; stroke: var(--navy-3); stroke-width: 1.6; }
 .trend circle { fill: var(--navy); }
-.tip { position: absolute; z-index: 5; top: 0; display: grid; gap: 2px; min-width: max-content; max-width: 340px; padding: 8px 12px; border-radius: 12px; background: var(--navy); color: var(--tile); box-shadow: var(--shadow-pop); pointer-events: none; font-size: 13px; }
+.tip { position: absolute; z-index: 5; top: 0; display: grid; gap: 2px; width: max-content; max-width: min(340px, 80%); padding: 8px 12px; border-radius: 12px; background: var(--navy); color: var(--tile); box-shadow: var(--shadow-pop); pointer-events: none; font-size: 13px; }
 .tip > span { color: var(--navy-2); }
-.tip b { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.tip b { display: flex; min-width: 0; align-items: center; gap: 8px; font-weight: 500; }
 .tip i { flex: none; width: 4px; height: 13px; border-radius: 9px; box-shadow: 0 0 0 1px rgb(255 255 255 / 45%); }
 .tip em { font-style: normal; font-weight: 700; margin-left: auto; padding-left: 12px; }
 .tip em:first-child { margin-left: 0; padding-left: 0; }
@@ -98,6 +98,7 @@
 .table tbody th { min-width: 236px; font-weight: 400; font-size: 14px; color: var(--ink); }
 .table tbody tr:not(.group, .section):hover > * { background: var(--hover); }
 .table tr[data-total] > * { font-weight: 700; border-top: 1px solid var(--line-soft); }
+.table:has(tr[data-total]) tbody tr:not(.group, .section, .growth, [data-total]) th[scope="row"] { padding-left: 34px; }
 .table td[data-now] { background: var(--navy-soft); font-weight: 600; }
 .table tr[data-total] td[data-now] { font-weight: 700; }
 .table [data-end] { color: var(--ink-2); }
@@ -196,6 +197,7 @@
   .range { gap: 10px; }
   .range b { padding: 5px 8px; }
   .table tr.growth th { padding-left: 38px; }
+  .table:has(tr[data-total]) tbody tr:not(.group, .section, .growth, [data-total]) th[scope="row"] { padding-left: 20px; }
   .panel { border-radius: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -208,4 +210,4 @@
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes slideIn { from { transform: translateX(60px); opacity: 0; } }
-@media print { .controls, .sub, .toast { display: none; } .scroll { max-height: none; } }
+@media print { .controls, .sub, .toast { display: none; } .scroll { max-height: none; overflow: visible; } }
