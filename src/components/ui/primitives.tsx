@@ -8,7 +8,7 @@ export function Card({ title, action, children, className, flush, titleId, ...re
   title?: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; flush?: boolean; titleId?: string;
   "aria-label"?: string; "aria-labelledby"?: string;
 }) {
-  return <section className={className ? `${styles.card} ${className}` : styles.card} data-flush={flush ? "" : undefined} {...rest}>
+  return <section className={className ? `${styles.card} ${className}` : styles.card} data-card="" data-flush={flush ? "" : undefined} {...rest}>
     {title || action ? <div className={styles.head}>{title ? <h2 id={titleId}>{title}</h2> : <span />}{action ? <div className={styles.action}>{action}</div> : null}</div> : null}
     {children}
   </section>;

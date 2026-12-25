@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { MessageSquareText, NotebookPen, X } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
+import { Segmented } from "@/components/ui/primitives";
 import styles from "./notebook-drawer.module.css";
 import notes from "./notebook.module.css";
 import type { ReportDocument } from "@/lib/research/reporting/report";
@@ -42,6 +43,7 @@ function readHighlight(): Highlight | null {
 }
 
 export const NOTEBOOK_OPEN_EVENT = "pragma:notebook-open";
+const TAB_NAMES = { notes: "Notes", filings: "Filings", checklist: "Checklist" } as const;
 
 export function NotebookDrawer({ api, assetId, document, runId, artifacts, notebookHref, assetName }: {
   api: NotebookApi; assetId: string; document: ReportDocument | null; runId: string | null; artifacts: Row[]; notebookHref: string; assetName: string;
@@ -68,8 +70,16 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
     window.addEventListener(NOTEBOOK_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(NOTEBOOK_OPEN_EVENT, onOpen);
   }, []);
+  const panel = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = panel.current;
+    if (!open || !dialog) return;
+    const opener = window.document.activeElement as HTMLElement | null;
+    if (window.matchMedia("(max-width: 620px)").matches) dialog.showModal(); else dialog.show();
+    return () => { dialog.close(); if (opener?.isConnected) opener.focus(); };
+  }, [open]);
   useEffect(() => { if (open) field.current?.focus(); }, [open, pending]);
-  useEffect(() => { if (!open) return; const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+  useEffect(() => { if (!open) return; const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !window.document.querySelector("dialog:modal:not(#notebook-drawer)")) setOpen(false); };
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [open]);
 
   const sections = document?.sections ?? [];
@@ -104,21 +114,19 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
   }
 
   return <>
-    {!open && highlight && <button type="button" className={styles.tab} onClick={noteHighlight} aria-expanded={false} aria-controls="notebook-drawer">
+    {!open && highlight && <button type="button" className={styles.tab} onMouseDown={(e) => e.preventDefault()} onClick={noteHighlight} aria-expanded={false} aria-controls="notebook-drawer">
       <NotebookPen size={15} aria-hidden="true" />Note this
     </button>}
     {!open && askable(highlight) && <button type="button" className={`${styles.tab} ${styles.ask}`} onMouseDown={(e) => e.preventDefault()} onClick={() => askAbout(highlight)}>
       <MessageSquareText size={15} aria-hidden="true" />Ask about this
     </button>}
-    <aside id="notebook-drawer" className={styles.drawer} data-open={open || undefined} aria-label={`Notebook for ${assetName}`} hidden={!open}>
+    <dialog ref={panel} id="notebook-drawer" className={styles.drawer} aria-label={`Notebook for ${assetName}`} onCancel={(e) => { e.preventDefault(); setOpen(false); }}>
       <header className={styles.head}>
         <h2>Notebook</h2>
         <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label="Close the notebook"><X size={16} /></button>
       </header>
-      <div className={styles.tabs} role="tablist" aria-label="Notebook panel">
-        <button type="button" role="tab" aria-selected={tab === "notes"} onClick={() => setTab("notes")}>Notes</button>
-        <button type="button" role="tab" aria-selected={tab === "filings"} onClick={() => setTab("filings")}>Filings</button>
-        <button type="button" role="tab" aria-selected={tab === "checklist"} onClick={() => setTab("checklist")}>Checklist</button>
+      <div className={styles.tabs}>
+        <Segmented label="Notebook panel" options={["Notes", "Filings", "Checklist"] as const} value={TAB_NAMES[tab]} onChange={(name) => setTab(name.toLowerCase() as typeof tab)} />
       </div>
       <div className={styles.body}>
         {api.error && <p className={notes.error} role="alert">{api.error}</p>}
@@ -132,7 +140,7 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
           </div> : highlight && !highlight.filing ? <button type="button" className={notes.link} onClick={() => setPending(highlight)}>Note the selected passage</button> : null}
           <label className={ui.field}>{pending ? "Your note" : "A thought about this stock"}
             <textarea ref={field} rows={5} maxLength={pending ? 4000 : 8000} value={text} onChange={(e) => setText(e.target.value)} /></label>
-          <div className={notes.inline}><button className={ui.primary} type="submit">Save</button>{saved && <span className={notes.meta} role="status">{saved}</span>}</div>
+          <div className={notes.inline}><button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Save"}</button>{saved && <span className={notes.meta} role="status">{saved}</span>}</div>
           {!pending && <p className={notes.meta}>Select a line in the report to keep a note on it. General notes go to your journal with today&apos;s KPI readings.</p>}
         </form>
         {current && <section aria-labelledby="drawer-chapter-notes" className={notes.entry}>
@@ -141,12 +149,12 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
             {p.annotation.quote && <blockquote className={notes.quote}>{p.annotation.quote}</blockquote>}
             <p className={notes.note}>{p.annotation.body}</p>
             {p.state === "carried" && <p className={notes.meta}>{p.reason}</p>}
-            <button type="button" className={notes.link} onClick={() => void api.remove("annotations", p.annotation.id)}>Delete</button>
+            <button type="button" className={notes.link} onClick={() => { if (window.confirm("Delete this note?")) void api.remove("annotations", p.annotation.id); }}>Delete</button>
           </div>) : <p className={notes.meta}>No notes on this chapter yet.</p>}
         </section>}
         <p className={notes.entry}><Link className={ui.textLink} href={notebookHref}>Open the full notebook</Link> <span className={notes.meta}>for your KPIs, pins and journal.</span></p>
         </>}
       </div>
-    </aside>
+    </dialog>
   </>;
 }

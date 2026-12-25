@@ -37,6 +37,6 @@ export function CompanyHeader({ assetId, name, ticker, industry, status, menu, c
 }
 
 export function PageTabs({ label, tabs }: { label: string; tabs: { key: string; label: string; href: string; current: boolean }[] }) {
-  const bar = useSlidingIndicator<HTMLElement>();
+  const bar = useSlidingIndicator<HTMLElement>({ dragTouch: false });
   return <nav ref={bar} aria-label={label} className={`${primitives.segmented} ${styles.tabs}`}><SlideLayers />{tabs.map((tab) => <Link key={tab.key} href={tab.href} aria-current={tab.current ? "page" : undefined}>{tab.label}</Link>)}</nav>;
 }

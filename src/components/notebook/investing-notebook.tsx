@@ -33,6 +33,7 @@ export function InvestingNotebook({ api, assetId, artifacts, document, runId, ru
   const observations = useMemo(() => researchObservations(artifacts), [artifacts]);
   const readings = useMemo(() => notebook.kpis.map((k) => kpiReading(k, observations)), [notebook.kpis, observations]);
   if (!loaded && !error) return <PageLoading shape="panel" label="Loading your notebook" />;
+  if (!loaded) return <div className={styles.stack}><p className={styles.error} role="alert">{error}</p><button type="button" className={ui.secondary} onClick={() => void api.reload()}>Try again</button></div>;
   return <div className={styles.stack}>
     <p className={ui.muted}>{runDate ? `Values are drawn from the latest research run (${runDate}). Your notes and lines are kept across runs.` : "No research run yet: values appear once a run completes."}</p>
     {error && <p className={styles.error} role="alert">{error}</p>}
@@ -73,9 +74,9 @@ function KpiPanel({ api, readings, observations }: { api: NotebookApi; readings:
           <td className={styles.num}>{r.display}</td>
           <td><Status status={r.status} /><div className={styles.meta}>{r.reason}</div></td>
           <td className={styles.num}>{r.kpi.bear_line ?? "—"}</td><td className={styles.num}>{r.kpi.bull_line ?? "—"}</td>
-          <td><button className={styles.link} onClick={() => void api.remove("kpis", r.kpi.id)} aria-label={`Stop tracking ${r.name}`}>Remove</button></td>
+          <td><button className={styles.link} onClick={() => { if (window.confirm(`Stop tracking ${r.name}? Its danger line and target are removed.`)) void api.remove("kpis", r.kpi.id); }} aria-label={`Stop tracking ${r.name}`}>Remove</button></td>
         </tr>)}</tbody>
-      </table></div> : <p className={ui.muted}>Pick the KPIs that matter to your thesis and set your own danger and target lines. monitor:check also scores them when a new filing arrives.</p>}
+      </table></div> : <p className={ui.muted}>Pick the KPIs that matter to your thesis and set your own danger and target lines. They are also checked when a new filing arrives.</p>}
       <form className={styles.inline} onSubmit={add} aria-label="Track a KPI" style={{ marginTop: 12 }}>
         <label className={`${ui.field} ${styles.grow}`}>Metric<select value={form.metric_key} onChange={(e) => setForm({ ...form, metric_key: e.target.value })}>
           <optgroup label="Financials metrics">{METRICS.map((m) => <option key={m.key} value={`metric:${m.key}`}>{m.name}</option>)}</optgroup>
@@ -84,7 +85,7 @@ function KpiPanel({ api, readings, observations }: { api: NotebookApi; readings:
         <label className={`${ui.field} ${styles.grow}`}>Name (optional)<input value={form.label} maxLength={120} onChange={(e) => setForm({ ...form, label: e.target.value })} /></label>
         <label className={`${ui.field} ${styles.small}`}>Danger line<input inputMode="decimal" value={form.bear} onChange={(e) => setForm({ ...form, bear: e.target.value })} placeholder="e.g. 30" /></label>
         <label className={`${ui.field} ${styles.small}`}>Target<input inputMode="decimal" value={form.bull} onChange={(e) => setForm({ ...form, bull: e.target.value })} placeholder="e.g. 40" /></label>
-        <button className={ui.primary} type="submit">Track KPI</button>
+        <button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Track KPI"}</button>
       </form>
       <p className={styles.meta}>Lines use the KPI&apos;s unit: percent for margins and ratios, currency millions for amounts.</p>
     </div>
@@ -109,7 +110,7 @@ function PinPanel({ api, artifacts }: { api: NotebookApi; artifacts: Row[] }) {
         </select></label>
         {choice.startsWith("metric:") && <label className={`${ui.field} ${styles.small}`}>Periods<select value={frequency} onChange={(e) => setFrequency(e.target.value as "quarterly" | "annual")}>
           <option value="quarterly">Quarterly</option><option value="annual">Annual</option></select></label>}
-        <button className={ui.primary} type="submit">Pin</button>
+        <button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Pin"}</button>
       </form>
       {!views.length && <p className={ui.muted}>Pin any report table, chart or Financials metric. Pins redraw from each new run.</p>}
     </div>
@@ -131,11 +132,11 @@ function PinNote({ api, id, note, title }: { api: NotebookApi; id: string; note:
   if (!editing) return <div>
     {note && <p className={styles.note}>{note}</p>}
     <button className={styles.link} onClick={() => { setText(note); setEditing(true); }}>{note ? "Edit note" : "Add a note"}</button>{" · "}
-    <button className={styles.link} onClick={() => void api.remove("pins", id)} aria-label={`Unpin ${title}`}>Unpin</button>
+    <button className={styles.link} onClick={() => { if (window.confirm(`Unpin ${title}?${note ? " Its note is deleted too." : ""}`)) void api.remove("pins", id); }} aria-label={`Unpin ${title}`}>Unpin</button>
   </div>;
   return <form onSubmit={async (e) => { e.preventDefault(); if (await api.update("pins", id, { note: text })) setEditing(false); }}>
     <label className={ui.field}>Note on {title}<textarea rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} /></label>
-    <div className={styles.inline} style={{ marginTop: 6 }}><button className={ui.primary} type="submit">Save</button><button className={ui.secondary} type="button" onClick={() => setEditing(false)}>Cancel</button></div>
+    <div className={styles.inline} style={{ marginTop: 6 }}><button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Save"}</button><button className={ui.secondary} type="button" onClick={() => setEditing(false)}>Cancel</button></div>
   </form>;
 }
 
@@ -162,7 +163,7 @@ function JournalPanel({ api, artifacts, readings, runId }: { api: NotebookApi; a
         <label className={ui.field}>Thesis<textarea rows={3} maxLength={4000} value={form.thesis} onChange={(e) => setForm({ ...form, thesis: e.target.value })} /></label>
         <label className={ui.field}>What would change my mind<textarea rows={2} maxLength={4000} value={form.change_my_mind} onChange={(e) => setForm({ ...form, change_my_mind: e.target.value })} /></label>
         <label className={ui.field}>Notes<textarea rows={3} maxLength={8000} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></label>
-        <div><button className={ui.primary} type="submit">Save entry</button> <span className={styles.meta}>Saves your KPI readings with it.</span></div>
+        <div><button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Save entry"}</button> <span className={styles.meta}>Saves your KPI readings with it.</span></div>
       </form>
     </div>
     {entries.length > 0 && <div className={ui.tileBody}>{entries.map((e) => <article key={e.id} className={styles.entry}>
@@ -197,7 +198,7 @@ function NotesPanel({ api, document, runId, reportHref }: { api: NotebookApi; do
         {placed.unattached.map((p) => <div key={p.annotation.id}>
           <p className={styles.note}>{p.annotation.body}</p>
           <p className={styles.meta}>From “{p.annotation.section_title || p.annotation.section_id}”. {p.reason}</p>
-          <button className={styles.link} onClick={() => void api.remove("annotations", p.annotation.id)}>Delete note</button>
+          <button className={styles.link} onClick={() => { if (window.confirm("Delete this note?")) void api.remove("annotations", p.annotation.id); }}>Delete note</button>
         </div>)}</div>}
       {!document && onReport.length > 0 && onReport.map((a) => <p key={a.id} className={styles.note}>{a.body}</p>)}
       {onFilings.length > 0 && <div className={styles.entry}><h3>Filing notes</h3>
@@ -205,7 +206,7 @@ function NotesPanel({ api, document, runId, reportHref }: { api: NotebookApi; do
           {a.quote && <blockquote className={styles.quote}>{a.quote}</blockquote>}
           <p className={styles.note}>{a.body}</p>
           <p className={styles.meta}>On “{a.section_title}”{a.source_document_id ? "" : " of a filing that is no longer stored"}. Open the notebook panel&apos;s Filings tab to read it in place.</p>
-          <button className={styles.link} onClick={() => void api.remove("annotations", a.id)}>Delete note</button>
+          <button className={styles.link} onClick={() => { if (window.confirm("Delete this note?")) void api.remove("annotations", a.id); }}>Delete note</button>
         </div>)}</div>}
     </div>
   </Card>;

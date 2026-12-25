@@ -41,17 +41,12 @@ export function SeriesSearch({ options, bundles, selected, resolve, check, onAdd
   }), [results, selected, resolve, check]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = document.activeElement;
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return;
-      e.preventDefault();
-      input.current?.focus();
-    };
     const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
+    return () => document.removeEventListener('pointerdown', onDown);
   }, []);
+
+  useEffect(() => { document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, id]);
 
   function pick(index: number) {
     const row = rows[index];
@@ -64,11 +59,11 @@ export function SeriesSearch({ options, bundles, selected, resolve, check, onAdd
   }
 
   const showList = open && query.trim().length > 0;
-  return <div className={styles.command} ref={box}>
+  return <div className={styles.command} ref={box} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false); }}>
     <label className={styles.commandField}>
       <Search size={16} aria-hidden="true" />
       <span className={styles.srOnly}>Add a line item or bundle</span>
-      <input ref={input} role="combobox" aria-expanded={showList} aria-controls={`${id}-list`} aria-autocomplete="list"
+      <input ref={input} data-page-search="" aria-keyshortcuts="/" role="combobox" aria-expanded={showList} aria-controls={`${id}-list`} aria-autocomplete="list"
         aria-activedescendant={showList && rows[active] ? `${id}-${active}` : undefined}
         value={query} placeholder="Add a line item or bundle: revenue, cash flow, sales and marketing…" autoComplete="off"
         onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }} onFocus={() => setOpen(true)}

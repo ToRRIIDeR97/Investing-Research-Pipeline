@@ -12,6 +12,8 @@ import { ChartPanel, type Preset } from './financials/chart-panel';
 import { StatementTable, cellFor } from './financials/statement-table';
 import { changeTone, formatChange, priorYearLabel, unitKind, yearChange } from './financials/statement-rows';
 import { SlideGroup } from '@/components/ui/sliding';
+import ui from '@/components/research-ui.module.css';
+import { newestFirst } from './financials/newest-first';
 import { MetricsView } from './financials/metrics-view';
 import { ChartsBoard, type SeriesOptionGroup } from './financials/charts-board';
 import { useSavedCharts, type SavedChartsApi } from './financials/use-saved-charts';
@@ -54,7 +56,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
   const [selected, setSelected] = useState<Row[]>([]);
   function href(changes:Record<string,string|null>) {
     const next = new URLSearchParams(params.toString());
-    next.set('view','financials');
+    next.set('view', params.get('view') ?? 'financials');
     for (const [key,value] of Object.entries(changes)) value === null ? next.delete(key) : next.set(key,value);
     return `${pathname}?${next}`;
   }
@@ -81,7 +83,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
     const commonUnit = units.size===1 ? [...units][0] : null;
     const periods = undated ? matrix.periods : window.periods.map(periodLabel);
     if (!rows.length && !missing.length) return <p className={styles.note}>No dated {title.toLowerCase()} observations are available for this frequency.</p>;
-    return <div className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${title} table, scroll horizontally for all periods`}>
+    return <div ref={newestFirst} className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${title} table, scroll horizontally for all periods`}>
       <table><caption className={styles.srOnly}>{title}. Select a value for exact amounts and sources.</caption>
         <colgroup><col className={styles.measureColumn}/>{periods.map(p=><col key={p}/>)}</colgroup>
         <thead><tr><th scope="col">{commonUnit??'Measure'}{!undated&&<small>Under each value: change on a year earlier</small>}</th>{periods.map(p=><th scope="col" key={p}>{undated?'Period unavailable':p}</th>)}</tr></thead>
@@ -122,7 +124,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
       </Link>)}</nav>
       <div className={fin.tabTools}>
         <SlideGroup className={fin.segmented} label="Frequency">{(['quarterly','annual'] as const).map(f=>available(f)?<Link scroll={false} key={f} href={href({frequency:f,end:null})} aria-current={frequency===f?'true':undefined}>{label(f)}</Link>:<button key={f} disabled title={`No ${f} observations are saved for this run.`}>{label(f)}</button>)}</SlideGroup>
-        {statement==='charts'&&<a className={fin.primaryButton} href="#new-chart" onClick={()=>setTimeout(()=>document.getElementById('new-chart-name')?.focus(),0)}>New chart</a>}
+        {statement==='charts'&&<a className={ui.secondary} href="#new-chart" onClick={()=>setTimeout(()=>document.getElementById('new-chart-name')?.focus(),0)}>New chart</a>}
       </div>
     </div>
     {!selectedRows.length ? <div className={styles.empty}><h2>No {frequency} financial observations</h2><p>{observations.length?'Choose an available frequency above.':'This run has no saved financial history yet.'}</p></div> : <>
@@ -193,7 +195,7 @@ function StatementWorkspace({group, rows, periods, chartPeriods, frequency, obse
     <ChartPanel observations={observations} frequency={frequency} book={book} periods={chartPeriods} selection={selection} onSelection={setSelection} presets={presets}
       saved={saved} boardHref={boardHref} options={options} label="Chart of selected rows" empty="Search above for a line item or bundle, or press the chart button on any row below."/>
     <StatementTable rows={rows} group={group} periods={periods} frequency={frequency} observations={observations} book={book} selection={selection} onSelection={setSelection} onSources={onSources} caption={statements[group]}/>
-    <p className={fin.panelNote}>Type in the bar above the chart to add any line item, ratio or bundle, or press a row’s chart button (shift-click to add it). A bundle keeps its line items, not this company’s numbers, so it fills in for any company; bundles also show in My charts.</p>
+    <p className={fin.panelNote}>Type in the bar above the chart to add any line item, ratio or bundle, or press a row’s chart button. A bundle keeps its line items, not this company’s numbers, so it fills in for any company; bundles also show in My charts.</p>
     {!!missing.length&&<p className={fin.panelNote}>{missing.map(label).join(', ')}: not available in the saved {frequency} research.</p>}
     {!!undated.length&&undatedTable(undated)}
     {original&&<details className={styles.filedTables}><summary>Original filed statement</summary>{original}</details>}

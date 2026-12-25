@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
-import { SUM_PREFIX, buildChart, canAddSeries, defaultChartName, formatSeriesValue, parseSumKey, resolveSeries, sumKey, unitFamily,
+import { SUM_PREFIX, buildChart, canAddSeries, chartTakeaway, defaultChartName, formatSeriesValue, parseSumKey, resolveSeries, sumKey, unitFamily,
   type ChartMode, type ChartRange, type ResolvedSeries, type SeriesSpec, type SumTerm } from '@/lib/research/reporting/chart-series';
 import { periodName, type Frequency, type MetricBook, type PeriodRef } from '@/lib/research/reporting/metric-catalogue';
 import type { SavedChart } from '@/lib/research/reporting/saved-charts';
@@ -13,6 +13,7 @@ import type { SeriesOptionGroup } from './charts-board';
 import type { SavedChartsApi } from './use-saved-charts';
 import styles from './financials.module.css';
 import { SlideGroup } from '@/components/ui/sliding';
+import ui from '@/components/research-ui.module.css';
 
 type Row = Record<string, any>;
 export type Preset = { label: string; series: SeriesSpec[] };
@@ -115,8 +116,8 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
         <SlideGroup className={styles.segmentedSmall} label="Chart values">
           {([['values', 'Values'], ['yoy', 'YoY %']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={mode === value} onClick={() => { setMode(value); setStatus(null); }}>{text}</button>)}
         </SlideGroup>
-        <button type="button" className={styles.ghostButton} onClick={() => { change([]); setTitle(null); setStacked(false); }} disabled={!selection.length}>Clear</button>
-        <button type="button" className={styles.primaryButton} onClick={() => void save()} disabled={!chart.series.length || saving || isSaved}>{saving ? 'Saving…' : isSaved ? 'Saved' : 'Save as bundle'}</button>
+        <button type="button" className={ui.secondary} onClick={() => { change([]); setTitle(null); setStacked(false); }} disabled={!selection.length}>Clear</button>
+        <button type="button" className={ui.primary} onClick={() => void save()} disabled={!chart.series.length || saving || isSaved}>{saving ? 'Saving…' : isSaved ? 'Saved' : 'Save as bundle'}</button>
       </div>
     </div>
     {!!options.length && <SeriesSearch options={options} bundles={saved.charts} selected={selection.map((s) => s.key)} resolve={resolve} check={check}
@@ -132,8 +133,8 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
       <label className={styles.srOnly} htmlFor="sum-name">Name of the total</label>
       <input id="sum-name" className={styles.textInput} value={combine.name} maxLength={80} placeholder="Name, e.g. Operating expenses" onChange={(e) => setCombine({ ...combine, name: e.target.value })}
         onKeyDown={(e) => { if (e.key === 'Enter') sumInto(combine.terms, combine.name); if (e.key === 'Escape') setCombine(null); }} />
-      <button type="button" className={styles.primaryButton} onClick={() => sumInto(combine.terms, combine.name)}>Chart it</button>
-      <button type="button" className={styles.ghostButton} onClick={() => setCombine(null)}>Cancel</button>
+      <button type="button" className={ui.secondary} onClick={() => sumInto(combine.terms, combine.name)}>Chart it</button>
+      <button type="button" className={ui.secondary} onClick={() => setCombine(null)}>Cancel</button>
       <p className={styles.panelNote}>Click + to subtract a line. A quarter where any line is missing shows as a gap.</p>
     </div>}
     {!!chart.omitted.length && <p className={styles.panelNote}>{chart.omitted.map((o) => `${o.label}: ${o.reason.toLowerCase()}`).join(' · ')}</p>}
@@ -167,10 +168,10 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
             <td><Sparkline values={values} color={s.color} /></td>
             <td data-tone={delta === null || Math.abs(delta) < 0.0005 ? undefined : delta > 0 ? 'up' : 'down'}>
               {delta === null ? '—' : ratio ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta * 100).toFixed(1)} pts` : `${delta >= 0 ? '+' : '−'}${Math.abs(delta * 100).toFixed(1)}%`}</td>
-            {!lines && <td>{!s.ratio && !terms ? <span className={styles.miniToggle} role="group" aria-label={`Show ${s.label} as`}>
+            {!lines && <td>{!s.ratio && !terms ? <SlideGroup className={styles.miniToggle} label={`Show ${s.label} as`}>
               {(['bar', 'line'] as const).map((as) => <button key={as} type="button" aria-pressed={s.as === as}
                 onClick={() => change(selection.map((x) => (x.key === s.key ? { ...x, as } : x)))}>{as === 'bar' ? 'Bar' : 'Line'}</button>)}
-            </span> : <span className={styles.legendMuted}>{terms ? 'Bar' : 'Line'}</span>}</td>}
+            </SlideGroup> : <span className={styles.legendMuted}>{terms ? 'Bar' : 'Line'}</span>}</td>}
             <td><button type="button" className={styles.chipRemove} aria-label={`Remove ${s.label}`} onClick={() => change(selection.filter((x) => x.key !== s.key))}><X size={12} aria-hidden="true" /></button></td>
           </tr>;
         })}</tbody>
@@ -182,7 +183,7 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
         {!!saved.charts.length && <span>Bundles: {saved.charts.map((c, i) => <Fragment key={c.id}>{i > 0 && ' · '}<button type="button" onClick={() => loadBundle(c)} aria-current={title === c.name || undefined}>{c.name}</button></Fragment>)}</span>}
         {!!presets.length && <span>Suggested: {presets.map((p, i) => <Fragment key={p.label}>{i > 0 && ' · '}<button type="button" onClick={() => { change(p.series); setTitle(p.label); }}>{p.label}</button></Fragment>)}</span>}
       </span>
-      {!!chart.series.length && <span>Hover a period to read every series. Gaps are periods the filings don’t give.</span>}
+      {!!chart.series.length && <span>{chartTakeaway(chart, frequency)} Hover or tap a period to read every series. Gaps are periods the filings don’t give.</span>}
     </footer>
     {status && <div role="status" className={status.kind === 'saved' ? styles.toast : styles.errorText}>
       <span>{status.text}</span>{status.kind === 'saved' && <Link href={boardHref} scroll={false}>Open My charts</Link>}

@@ -107,7 +107,9 @@ function ViewResearch() {
   const activeTabRef = useRef(activeTab);
   useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
 
-  const loadResearch = useCallback(async (quiet = false) => {
+  const [refresh, setRefresh] = useState<'idle' | 'busy' | 'failed'>('idle');
+
+  const loadResearch = useCallback(async (quiet = false, force = false) => {
     const version = ++loadVersion.current;
     if (!quiet) setLoading(true);
     setError(null);
@@ -137,7 +139,7 @@ function ViewResearch() {
       }
       const shown = shownRun.current;
       const full = fullReportTabs.includes(activeTabRef.current);
-      if (quiet && shown && shown.id === activeRun.id && shown.status === activeRun.status && (shownFull.current || !full)
+      if (quiet && !force && shown && shown.id === activeRun.id && shown.status === activeRun.status && (shownFull.current || !full)
         && String(shown.updated_at) === String(activeRun.updated_at) && !runProgressIsLive(String(activeRun.status))) {
         setData((current) => ({ ...current, asset, runs: sortedRuns, activeRun }));
         return;
@@ -178,6 +180,7 @@ function ViewResearch() {
       if (version !== loadVersion.current) return;
       console.error(loadError);
       if (!quiet) setError(loadError instanceof Error ? loadError.message : "Unable to load research");
+      return false;
     } finally {
       if (version === loadVersion.current) setLoading(false);
     }
@@ -256,10 +259,11 @@ function ViewResearch() {
   if (current?.key === "financials") {
     if (activeTab === "kpis") {
       const observations = researchObservations(viewArtifacts);
-      return view(!run ? blank("No company measures yet", "Measures only this company reports, such as members or orders, come from a research run.", <>{primary}{toFinancials}</>) : <div className={styles.stack}>
+      return view(!run ? blank("No company measures yet", "Measures only this company reports, such as members or orders, come from a research run.", toFinancials) : <div className={styles.stack}>
         <Link className={ui.textLink} href={sectionHref("financials")}>← Back to the statements</Link>
-        <section className={`${ui.tile} ${styles.wide}`}><KPIDashboard key={run.id} artifacts={viewArtifacts} onRefresh={() => void loadResearch()} refreshing={loading} /></section>
-        {observations.length ? <section className={styles.folded}><Fold title="Figures saved with the research" hint="for checking against the statements"><FinancialStatements key={run.id} observations={observations} filingTables={artifactContent(viewArtifacts, "financial_statement_set").tables ?? []} sources={data.sources} evidence={[...(reportDocument?.evidence ?? []), ...data.evidence]} isTest={reportDocument?.is_test} /></Fold></section> : null}
+        <section className={`${ui.tile} ${styles.wide}`}><KPIDashboard key={run.id} artifacts={viewArtifacts} onRefresh={() => { setRefresh('busy'); void loadResearch(true, true).then((ok) => setRefresh(ok === false ? 'failed' : 'idle')); }} refreshing={refresh === 'busy'} />
+          {refresh === 'failed' ? <p className={ui.muted} role="alert">The figures couldn’t be refreshed. What you see was loaded earlier.</p> : null}</section>
+        {observations.length ? <section className={styles.folded}><Fold title="Figures saved with the research" hint="for checking against the statements" open={["statement", "frequency", "end", "layout"].some((key) => searchParams.has(key))}><FinancialStatements key={run.id} observations={observations} filingTables={artifactContent(viewArtifacts, "financial_statement_set").tables ?? []} sources={data.sources} evidence={[...(reportDocument?.evidence ?? []), ...data.evidence]} isTest={reportDocument?.is_test} /></Fold></section> : null}
       </div>);
     }
     const section = searchParams.get("section"), openStatements = (next: TabKey) => {
@@ -274,16 +278,16 @@ function ViewResearch() {
   if (current?.key === "valuation") return view(<ValuationPage key={run?.id ?? assetId} assetId={assetId} name={name} ticker={ticker} memo={memo} snapshot={snapshot} runId={run ? String(run.id) : null}
     signals={data.signals} focus={activeTab === "workbench"} proposalRef={searchParams.get("proposal")} />);
 
-  if (current?.key === "sources") return view(!run ? blank("No research sources yet", "The financials come from the company’s SEC filings, and prices from Yahoo Finance. A research run adds the documents it reads.", <>{primary}{toFinancials}</>)
+  if (current?.key === "sources") return view(!run ? blank("No research sources yet", "The financials come from the company’s SEC filings, and prices from Yahoo Finance. A research run adds the documents it reads.", toFinancials)
     : <SourcesPage key={run.id} focus={activeTab} assetId={assetId} run={run} runs={data.runs} stages={data.runDetail?.stages ?? []} evidence={data.evidence} sources={data.sources} metrics={data.metrics}
       backtests={data.backtests} modelCalls={data.modelCalls} memo={memo} runHref={(id) => sectionHref("runs", id)} />);
 
-  if (!run) return view(blank(`No research on ${who} yet`, "A report answers one question: is it worth the price? Until then, the financials and valuation are ready to read.", <>{primary}{toFinancials}</>));
+  if (!run) return view(blank(`No research on ${who} yet`, "A report answers one question: is it worth the price? Until then, the financials and valuation are ready to read.", toFinancials));
   if (activeTab === "thesis" && reportDocument) return view(<div className={styles.stack}><Link className={ui.textLink} href={sectionHref("memo")}>← Back to the short version</Link>
     <ResearchReport key={run.id} document={reportDocument} liveArtifacts={viewArtifacts} financialsHref={sectionHref("financials")} /></div>);
-  if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Check what it will look into and what it may cost. Nothing runs until you approve it.", <>{primary}{toFinancials}</>)
-    : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, "The report shows up here once it has a value to give. You can follow each step on the run page.", <>{primary}{toFinancials}</>)
-    : blank("The last research stopped before it reached a view", "The financials and valuation tabs still work. Start again, or see where it stopped.", <>{primary}{toFinancials}<Link className={ui.secondary} href={runLink}>See where it stopped</Link></>));
+  if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Check what it will look into and what it may cost. Nothing runs until you approve it.", toFinancials)
+    : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, "The report shows up here once it has a value to give. You can follow each step on the run page.", toFinancials)
+    : blank("The last research stopped before it reached a view", "The financials and valuation tabs still work. Start again, or see where it stopped.", <>{toFinancials}<Link className={ui.secondary} href={runLink}>See where it stopped</Link></>));
   return view(<ResearchArticle key={run.id} memo={memo} name={name} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
     note={isStoppedRun({ status: String(run.status), latest_decision: run.latest_decision ?? null }) ? "This run stopped before its final review, so treat it as a draft." : null}
     missing={data.report?.incomplete ? (data.report.missing_sections ?? []).map((item: ResearchRecord) => String(item.label)) : []}

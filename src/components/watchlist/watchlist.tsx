@@ -6,7 +6,9 @@ import { Grades, quantHref } from "@/components/quant/quant-search";
 import { formatMoney, QuantCurrency } from "@/components/quant/money";
 import type { WatchlistItem } from "@/lib/api/watchlist";
 import finder from "@/components/quant/finder.module.css";
-import { useWatchlist, WatchStar } from "./watch-star";
+import { loadWatchlist, useWatchlist, WatchStar } from "./watch-star";
+import { InlineLoading } from "@/components/ui/loading";
+import { Card } from "@/components/ui/primitives";
 import styles from "./watchlist.module.css";
 
 function WatchCard({ item }: { item: WatchlistItem }) {
@@ -28,7 +30,7 @@ function WatchCard({ item }: { item: WatchlistItem }) {
         <span className={finder.trend}>{s?.stage ? `Stage ${s.stage}` : s?.trend_label ?? ""}</span>
       </div>
     </Link>
-    <WatchStar ticker={item.ticker} name={item.name} assetId={item.asset_id} className={finder.watchStar} />
+    <WatchStar ticker={item.ticker} name={item.name} assetId={item.asset_id} className={finder.watchStar} quiet />
   </div>;
 }
 
@@ -36,12 +38,13 @@ export { WatchStar };
 
 export function WatchlistSection({ showEmpty = false, headingClass, headClass }: { showEmpty?: boolean; headingClass?: string; headClass?: string }) {
   const { items, error } = useWatchlist();
-  if (items === null) return null;
-  if (!items.length && !showEmpty) return null;
+  if (items === null && !error && !showEmpty) return null;
+  if (items && !items.length && !showEmpty && !error) return null;
   return <section aria-labelledby="watchlist-title" className={styles.section}>
-    <div className={headClass ?? finder.sectionHead}><h2 id="watchlist-title" className={headingClass}>Watchlist</h2>{items.length > 0 && <span>{items.length} {items.length === 1 ? "stock" : "stocks"}</span>}</div>
-    {error && <p className={styles.error} role="alert">The watchlist couldn&apos;t be updated. Try again.</p>}
-    {items.length ? <div className={finder.watchGrid}>{items.map((i) => <WatchCard key={i.ticker} item={i} />)}</div>
+    <div className={headClass ?? finder.sectionHead}><h2 id="watchlist-title" className={headingClass}>Watchlist</h2>{items && items.length > 0 ? <span>{items.length} {items.length === 1 ? "stock" : "stocks"}</span> : null}</div>
+    {error && <p className={styles.error} role="alert">{items === null ? "The watchlist couldn’t be loaded." : "The watchlist couldn’t be updated."}<button type="button" onClick={() => void loadWatchlist(true)}>Try again</button></p>}
+    {items === null ? (error ? null : <Card><InlineLoading label="Loading your watchlist" /></Card>)
+      : items.length ? <div className={finder.watchGrid}>{items.map((i) => <WatchCard key={i.ticker} item={i} />)}</div>
       : <p className={styles.empty}>Star a stock on its Quant or research page to follow it here.</p>}
   </section>;
 }

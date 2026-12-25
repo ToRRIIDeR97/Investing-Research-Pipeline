@@ -27,6 +27,7 @@ function changeText(latest:number|null,prior:number|null,unit:string):string {
   if(latest==null||prior==null||!Number.isFinite(latest)||!Number.isFinite(prior))return '–';
   const percentUnit=parseUnit(unit)?.base==='%';
   const sign=(n:number)=>n>=0?'+':'−';
+  if(/^(decimal|fraction)$/.test(parseUnit(unit)?.base??'')){const d=(latest-prior)*100;return `${sign(d)}${Math.abs(d).toFixed(1)} pts`;}
   if(percentUnit){const d=latest-prior;return `${sign(d)}${Math.abs(d).toFixed(1)} pts`;}
   if(prior===0)return '–';
   const c=(latest-prior)/Math.abs(prior)*100;return `${sign(c)}${Math.abs(c).toFixed(1)}%`;

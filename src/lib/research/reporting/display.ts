@@ -107,11 +107,24 @@ export function testName(name: string | null | undefined): string {
   return words ? `${first}, confirmed by ${words}` : first;
 }
 
+export function plainFailure(raw: string | null | undefined): string | null {
+  const text = String(raw ?? "");
+  if (/budget|spending cap/i.test(text)) return "The research stopped because it reached its spending cap.";
+  if (/financial statements are incomplete|do not reconcile/i.test(text)) return "The research stopped because the company’s financial statements were incomplete or didn’t add up.";
+  if (/HTTP (401|403)\b|api key/i.test(text)) return "The AI provider didn’t accept the key. Check it in Settings.";
+  if (/HTTP 429|rate.?limit/i.test(text)) return "The AI provider is busy. Try again in a few minutes.";
+  if (/HTTP 5\d\d|fetch failed|ECONN|ETIMEDOUT/i.test(text)) return "A service didn’t answer. Try again in a few minutes.";
+  if (/structured output|validation failed|missing required keys|attempts exhausted/i.test(text)) return "The AI’s answer didn’t come back in the expected form, even after retries.";
+  const empty = /analysis module "?([a-z0-9_]+)"? has no substantive task/i.exec(text);
+  if (empty) return `The ${empty[1].replace(/_/g, " ")} analysis came back without usable content.`;
+  return null;
+}
+
 export function stopReason(raw: string | null | undefined): string {
   const text = String(raw ?? "").trim();
   if (!text) return "The research stopped before the report was ready.";
-  if (/budget|spending cap/i.test(text)) return "The research stopped because it reached its spending cap.";
-  if (/financial statements are incomplete|do not reconcile/i.test(text)) return "The research stopped because the company’s financial statements were incomplete or didn’t add up.";
+  const known = plainFailure(text);
+  if (known) return known;
   const words = plainProse(text.replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, "").replace(/\s{2,}/g, " "));
   return words.match(/^.{20,}?[.!?](?=\s|$)/)?.[0] ?? words;
 }

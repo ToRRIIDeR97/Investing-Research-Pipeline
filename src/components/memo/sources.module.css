@@ -3,7 +3,9 @@
 .title { font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
 .sub { margin-top: 4px; font-size: 14.5px; color: var(--ink-2); }
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
-.filters input { flex: 1 1 200px; height: 40px; min-width: 0; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--tile); font-size: 14px; }
+.search { display: flex; flex: 1 1 200px; align-items: center; gap: 8px; height: 40px; min-width: 0; padding: 0 16px; border-radius: var(--radius-pill); background: var(--soft); color: var(--ink-3); }
+.search:focus-within { background: var(--tile); box-shadow: 0 0 0 1px var(--navy), 0 0 0 4px var(--navy-soft); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-size: 14px; color: var(--ink); }
 .list { padding-block: 8px 20px; }
 .claim { display: grid; gap: 2px; padding: 15px 0; }
 .claim + .claim { border-top: 1px solid var(--line-soft); }

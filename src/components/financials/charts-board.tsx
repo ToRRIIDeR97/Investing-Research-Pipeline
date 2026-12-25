@@ -9,6 +9,7 @@ import { ChartLegend, SeriesChart } from './series-chart';
 import type { SavedChartsApi } from './use-saved-charts';
 import styles from './financials.module.css';
 import { SlideGroup } from '@/components/ui/sliding';
+import ui from '@/components/research-ui.module.css';
 
 type Row = Record<string, any>;
 export type SeriesOptionGroup = { group: string; options: { key: string; label: string }[] };
@@ -22,7 +23,7 @@ export function ChartsBoard({ observations, frequency, book, periods, saved, opt
 }) {
   return <>
     {saved.error && <p role="alert" className={styles.errorText}>{saved.error}</p>}
-    {saved.loaded && !saved.charts.length && !saved.error && <p className={styles.panelNote}>No saved charts yet. Chart rows in a statement or the metrics and choose “Save to My charts”, or build one below.</p>}
+    {saved.loaded && !saved.charts.length && !saved.error && <p className={styles.panelNote}>No saved charts yet. Chart rows in a statement or the metrics and choose “Save as bundle”, or build one below.</p>}
     <div className={styles.board}>
       {saved.charts.map((chart) => <ChartCard key={chart.id} chart={chart} observations={observations} frequency={frequency} book={book} periods={periods} saved={saved} />)}
       <ChartBuilder observations={observations} frequency={frequency} book={book} periods={periods} saved={saved} options={options} />
@@ -118,9 +119,9 @@ function ChartBuilder({ observations, frequency, book, periods, saved, options }
     <span className={styles.fieldLabel} id="new-chart-series">Series</span>
     <div className={styles.chips} aria-labelledby="new-chart-series">
       {series.map((s) => <span key={s.key} className={styles.chip}>{labelOf.get(s.key) ?? s.key}
-        <span className={styles.miniToggle} role="group" aria-label={`Show ${labelOf.get(s.key)} as`}>
+        <SlideGroup className={styles.miniToggle} label={`Show ${labelOf.get(s.key)} as`}>
           {(['bar', 'line'] as const).map((as) => <button key={as} type="button" aria-pressed={s.as === as} onClick={() => setSeries(series.map((x) => (x.key === s.key ? { ...x, as } : x)))}>{as === 'bar' ? 'Bar' : 'Line'}</button>)}
-        </span>
+        </SlideGroup>
         <button type="button" className={styles.chipRemove} aria-label={`Remove ${labelOf.get(s.key)}`} onClick={() => setSeries(series.filter((x) => x.key !== s.key))}><X size={12} aria-hidden="true" /></button>
       </span>)}
       <label className={styles.srOnly} htmlFor="new-chart-add">Add series</label>
@@ -139,8 +140,8 @@ function ChartBuilder({ observations, frequency, book, periods, saved, options }
     </SlideGroup>
     {error && <p role="alert" className={styles.errorText}>{error}</p>}
     <div className={styles.builderActions}>
-      <button type="button" className={styles.primaryButton} onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save to board'}</button>
-      <button type="button" className={styles.ghostButton} onClick={() => { setName(''); setSeries([]); setError(null); }}>Cancel</button>
+      <button type="button" className={ui.primary} onClick={() => void save()} disabled={saving}>{saving ? 'Saving…' : 'Save to board'}</button>
+      <button type="button" className={ui.secondary} onClick={() => { setName(''); setSeries([]); setError(null); }}>Cancel</button>
     </div>
   </section>;
 }

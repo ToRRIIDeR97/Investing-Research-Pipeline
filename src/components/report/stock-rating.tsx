@@ -19,8 +19,8 @@ export function StockRatingPanel({artifacts}:{artifacts:Row[]}) {
     {r.status==='rated'
       ? <table className={styles.numbers}>
           <tbody>
-            <tr><th scope="row">Valuation grade</th><td><b>{r.valuation_grade}</b> · {r.valuation_label} ({pct(r.adjusted_deviation)} vs base value, confidence-adjusted)</td></tr>
-            <tr><th scope="row">Combined grade</th><td><b>{r.composite_grade}</b> · {r.composite_label}{r.macro?.status==='unavailable'?' (no credit term yet)':''}</td></tr>
+            <tr><th scope="row">Valuation grade</th><td><b className={styles.grade}>{r.valuation_grade}</b> {r.valuation_label} ({pct(r.adjusted_deviation)} vs base value, confidence-adjusted)</td></tr>
+            <tr><th scope="row">Combined grade</th><td><b className={styles.grade}>{r.composite_grade}</b> {r.composite_label}{r.macro?.status==='unavailable'?' (no credit term yet)':''}</td></tr>
             <tr><th scope="row">Confidence</th><td>{r.confidence} / 100 · {String(r.data_quality).toLowerCase()} data quality</td></tr>
             <tr><th scope="row">Trend</th><td>{trend.score_label}{trend.rs_rating!=null?` · RS rating ${trend.rs_rating}`:''}{trend.mansfield?` · Mansfield RS ${trend.mansfield.value}`:''}</td></tr>
           </tbody>

@@ -15,7 +15,7 @@ const CHOICES: [Choice, string, string][] = [
 export function DecideDialog({ open, onClose, name, runId, assetId, reportHash, onDecided }: {
   open: boolean; onClose: () => void; name: string; runId: string; assetId: string; reportHash: string | null; onDecided: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null), pressedBackdrop = useRef(false);
   const [choice, setChoice] = useState<Choice>("watchlist"), [conviction, setConviction] = useState(""), [note, setNote] = useState(""), [saving, setSaving] = useState(false), [error, setError] = useState("");
   useEffect(() => { const el = dialog.current; if (!el) return; if (open && !el.open) el.showModal(); else if (!open && el.open) el.close(); }, [open]);
 
@@ -35,7 +35,8 @@ export function DecideDialog({ open, onClose, name, runId, assetId, reportHash, 
     finally { setSaving(false); }
   }
 
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="decide-title" onClose={onClose} onClick={(e) => { if (e.target === dialog.current) onClose(); }}>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="decide-title" onClose={onClose}
+    onPointerDown={(e) => { pressedBackdrop.current = e.target === dialog.current; }} onClick={(e) => { if (pressedBackdrop.current && e.target === dialog.current) onClose(); }}>
     <form onSubmit={submit}>
       <h2 id="decide-title">What do you want to do with {name}?</h2>
       <p>The research doesn’t decide. You do.</p>

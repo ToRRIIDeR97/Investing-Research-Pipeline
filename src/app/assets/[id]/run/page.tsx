@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
 import { plainLabel } from "@/lib/research/reporting/plain-english";
-import { plainProse, stopReason, testName } from "@/lib/research/reporting/display";
+import { plainFailure, plainProse, stopReason, testName } from "@/lib/research/reporting/display";
 import { AssetHero } from "@/components/company/company";
 import styles from "./page.module.css";
 import { STAGE_CONFIG_MAP } from "@/lib/workflow/stages";
@@ -187,7 +187,7 @@ function buildTimeline(
       time: stage.completed_at || stage.started_at || progress?.createdAt || new Date().toISOString(),
       type: "stage",
       title: stageLabel(stage.key),
-      detail: stage.failure_reason ? plainProse(stage.failure_reason) : humanize(stage.status),
+      detail: stage.failure_reason ? stopReason(stage.failure_reason) : humanize(stage.status),
       status: stage.status,
     });
   }
@@ -198,7 +198,7 @@ function buildTimeline(
       time: task.completed_at || task.started_at || progress?.createdAt || new Date().toISOString(),
       type: "task",
       title: task.agent_name || humanize(task.task_type),
-      detail: task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key),
+      detail: task.failure_reason ? stopReason(task.failure_reason) : humanize(task.task_key),
       status: task.status,
     });
   }
@@ -253,7 +253,7 @@ function buildTimeline(
       id: `message-${index}`,
       time: new Date().toISOString(),
       type: "message",
-      title: "operator note",
+      title: "Note",
       detail: message.content,
       status: "completed",
     });
@@ -279,8 +279,11 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function ForecastYearsField({ value, onChange, disabled }: { value: number; onChange: (years: number) => void; disabled: boolean }) {
-  return <label className={ui.field}>Forecast years<input type="number" min={3} max={10} step={1} value={value} disabled={disabled}
-    onChange={(event) => onChange(Math.max(3, Math.min(10, Math.round(Number(event.target.value) || 5))))} /></label>;
+  const [draft, setDraft] = useState<string | null>(null);
+  const clamp = (text: string) => Math.max(3, Math.min(10, Math.round(Number(text) || 5)));
+  return <label className={ui.field}>Forecast years<input type="number" min={3} max={10} step={1} value={draft ?? value} disabled={disabled}
+    onChange={(event) => { setDraft(event.target.value); const years = Number(event.target.value); if (Number.isInteger(years) && years >= 3 && years <= 10) onChange(years); }}
+    onBlur={() => { if (draft !== null) { onChange(clamp(draft)); setDraft(null); } }} /></label>;
 }
 
 function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
@@ -328,11 +331,11 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       <div className={styles.inset}>
         <progress className={ui.progress} max={progress.stages.length || 1} value={completed} aria-label="Research progress" />
         {running.length > 0 && <p className={ui.muted}>Now: {running.map((stage) => `${stageLabel(stage.key)} (${humanize(stage.status)})`).join(" · ")}</p>}
-        {progress.latestJob?.failure_reason && <p className={ui.error} role="alert">{plainProse(progress.latestJob.failure_reason)}</p>}
+        {progress.latestJob?.failure_reason && <><p className={ui.error} role="alert">{stopReason(progress.latestJob.failure_reason)}</p><details className={styles.fold}><summary>Technical details</summary><p className={`${ui.muted} ${ui.mono}`}>{progress.latestJob.failure_reason}</p></details></>}
         {!progress.workerHealthy && progress.latestJob?.status === "queued" && <p className={ui.notice}>Waiting for an available worker.</p>}
       </div>
       <ol className={styles.stages}>
-        {progress.stages.map((stage) => <li key={stage.id} data-status={stage.status} data-gate={stage.key === "research_plan" || stage.key === "human_review" ? "" : undefined} title={stage.failure_reason || undefined}>
+        {progress.stages.map((stage) => <li key={stage.id} data-status={stage.status} data-gate={stage.key === "research_plan" || stage.key === "human_review" ? "" : undefined} title={stage.failure_reason ? stopReason(stage.failure_reason) : undefined}>
           <span className={styles.stageName}>{stageLabel(stage.key)}{(stage.key === "research_plan" || stage.key === "human_review") && <span className={styles.gate}> · gate</span>}</span>
           <StatusBadge status={stage.status} />
         </li>)}
@@ -354,21 +357,21 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       {quality ? <div className={styles.inset}>
         <dl className={ui.metadata}>{[["Evidence", quality.counts.evidence], ["Sources", quality.counts.sources], ["Valuation anchors", quality.counts.scenariosWithValueAnchors], ["Open gaps", quality.counts.openSourceGaps]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         <p className={`${ui.muted} mt-2`}>Readiness: {humanize(quality.actionReadiness)}</p>
-        {blockers.length > 0 && <ul className="mt-2 list-disc pl-[18px]">{blockers.map((item, index) => <li key={index}>{item.description}</li>)}</ul>}
-        {quality.errors.filter((error) => !blockers.some((item) => item.description === error)).map((error, index) => <p key={index} className={ui.error}>{error}</p>)}
-        {quality.warnings.length > 0 && <details className={`${styles.fold} mt-2`}><summary>Warnings<span className={ui.muted}>{quality.warnings.length}</span></summary><ul>{quality.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details>}
+        {blockers.length > 0 && <ul className="mt-2 list-disc pl-[18px]">{blockers.map((item, index) => <li key={index}>{plainFailure(item.description) ?? plainProse(item.description)}</li>)}</ul>}
+        {quality.errors.filter((error) => !blockers.some((item) => item.description === error)).map((error, index) => <p key={index} className={ui.error}>{plainFailure(error) ?? plainProse(error)}</p>)}
+        {quality.warnings.length > 0 && <details className={`${styles.fold} mt-2`}><summary>Warnings<span className={ui.muted}>{quality.warnings.length}</span></summary><ul>{quality.warnings.map((warning, index) => <li key={index}>{plainFailure(warning) ?? plainProse(warning)}</li>)}</ul></details>}
       </div> : <p className={ui.empty}>Quality checks are not available yet.</p>}
     </Card>
     <Card flush className={ui.s6} title="Activity" action={<span className={styles.count}>{events.length}</span>}>
       <div className={styles.scroll}>
         {events.length ? events.map((event) => <div key={event.id} className={ui.row}><div><div className={ui.rowTitle}>{event.title}</div><p className={ui.rowMeta}>{event.detail} · {formatTime(event.time)}</p></div><StatusBadge status={event.status} /></div>) : <p className={ui.empty}>No activity yet.</p>}
       </div>
-      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? plainProse(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
+      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? stopReason(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
     </Card>
     {progress.sourceCoverage && <SourceCoverageCard coverage={progress.sourceCoverage} />}
     <Card flush className={ui.s12} title="Model calls" action={<span className={styles.count}>{theater.modelCalls.length}</span>}>
       {theater.modelCalls.length ? <div className={`${ui.table} ${styles.scroll}`}><table><thead><tr><th>Agent</th><th>Model</th><th>Tier</th><th>Status</th><th className={ui.num}>Cost</th></tr></thead><tbody>
-        {theater.modelCalls.map((call) => <tr key={call.id}><td>{call.agent_name || call.model_tier}{call.error_message && <div className={ui.error}>{call.error_message}</div>}</td><td className={ui.mono}>{call.model_provider}/{call.model_name}</td><td>{call.model_tier}</td><td><StatusBadge status={call.status} /></td><td className={ui.num}>{formatMoney(call.cost_usd)}</td></tr>)}
+        {theater.modelCalls.map((call) => <tr key={call.id}><td>{call.agent_name || call.model_tier}{call.error_message && <div className={ui.error}>{stopReason(call.error_message)}</div>}</td><td className={ui.mono}>{call.model_provider}/{call.model_name}</td><td>{call.model_tier}</td><td><StatusBadge status={call.status} /></td><td className={ui.num}>{formatMoney(call.cost_usd)}</td></tr>)}
       </tbody></table></div> : <p className={ui.empty}>No model calls yet.</p>}
     </Card>
   </>;
@@ -411,6 +414,10 @@ export default function RunResearchPage() {
   const [linkUrl, setLinkUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [planFailed, setPlanFailed] = useState(false);
+  const [actionError, setActionError] = useState<{ text: string; retryStart?: string } | null>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
   const [estimates, setEstimates] = useState<Record<string, RunEstimate>>({});
   const [estimatesFailed, setEstimatesFailed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -424,6 +431,7 @@ export default function RunResearchPage() {
 
   useEffect(() => {
     async function loadAssetContext() {
+      setLoadError("");
       try {
         const [assetRes, runsRes] = await Promise.all([
           fetch(`/api/assets/${assetId}`),
@@ -451,16 +459,6 @@ export default function RunResearchPage() {
             activeRunRef.current = latestRun.id;
             setRunId(latestRun.id);
             setPhase("pipeline");
-            setMessages((prev) =>
-              prev.length === 0
-                ? [
-                    {
-                      role: "system",
-                      content: `Loaded research run: ${latestRun.id}`,
-                    },
-                  ]
-                : prev
-            );
             await fetchProgress(latestRun.id);
           }
         }
@@ -471,7 +469,13 @@ export default function RunResearchPage() {
       }
     }
     loadAssetContext();
-  }, [assetId]);
+  }, [assetId, loadAttempt]);
+
+  useEffect(() => {
+    if (!showLinkInput || !detailsOpen) return;
+    const frame = requestAnimationFrame(() => { linkInput.current?.scrollIntoView({ block: "center" }); linkInput.current?.focus({ preventScroll: true }); });
+    return () => cancelAnimationFrame(frame);
+  }, [showLinkInput, detailsOpen]);
 
   const runLive = runProgressIsLive(progress?.status, progress?.latestJob?.status);
   useEffect(() => {
@@ -484,7 +488,6 @@ export default function RunResearchPage() {
     if (phase !== "intake" || !input.trim() || isProcessing) return;
 
     const userMessage = input.trim();
-    setInput("");
     setMessages((prev) => [...prev, { role: "user", content: userMessage }]);
     setIsProcessing(true);
 
@@ -495,9 +498,11 @@ export default function RunResearchPage() {
 
   async function createAndStartRun(userMessage: string) {
     setIsProcessing(true);
+    setActionError(null);
+    let createdId: string | null = null;
     setMessages((prev) => [
       ...prev,
-      { role: "system", content: "Creating v3 run and queueing the durable worker job..." },
+      { role: "system", content: "Creating the research…" },
     ]);
 
     try {
@@ -516,41 +521,53 @@ export default function RunResearchPage() {
       });
       if (!res.ok) throw new Error((await res.json()).error || "Unable to create run");
       const run = await res.json();
+      createdId = run.id;
+      setInput("");
       activeRunRef.current = run.id;
       setRunId(run.id);
       window.history.replaceState(null, "", `/assets/${assetId}/run?run=${run.id}`);
       setPhase("pipeline");
 
-      const startRes = await fetch(`/api/research-runs/${run.id}/run-system-pipeline`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requested_by: "user" }),
-      });
-      if (!startRes.ok) throw new Error((await startRes.json()).error || "Unable to queue run");
-      const queued = await startRes.json();
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "system",
-          content: `Research run created: ${run.id}\nPipeline version: ${run.pipeline_version}\nJob queued: ${queued.jobId}`,
-        },
-      ]);
-
-      fetchProgress(run.id);
+      await startRun(run.id);
     } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        { role: "system", content: `Error creating run: ${error}` },
-      ]);
+      setMessages([]);
+      setActionError(createdId
+        ? { text: `The research was created but didn’t start.${reason(error)}`, retryStart: createdId }
+        : { text: `The research couldn’t be created. Your question is still here, so you can try again.${reason(error)}` });
+      if (createdId) void fetchProgress(createdId);
     } finally {
       setIsProcessing(false);
     }
   }
 
+  function reason(error: unknown) {
+    const known = plainFailure(error instanceof Error ? error.message : String(error));
+    return known ? ` ${known}` : "";
+  }
+
+  async function startRun(id: string) {
+    const startRes = await fetch(`/api/research-runs/${id}/run-system-pipeline`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requested_by: "user" }),
+    });
+    if (!startRes.ok) throw new Error((await startRes.json().catch(() => ({}))).error || "Unable to queue run");
+    setActionError(null);
+    setMessages((prev) => [...prev, { role: "system", content: "Research started." }]);
+    fetchProgress(id);
+  }
+
+  async function retryStart(id: string) {
+    setIsProcessing(true);
+    try { await startRun(id); }
+    catch (error) { setActionError({ text: `The research still didn’t start.${reason(error)}`, retryStart: id }); }
+    finally { setIsProcessing(false); }
+  }
+
   async function handleApprovePlan() {
     if (!runId) return;
     setIsProcessing(true);
+    setActionError(null);
     try {
       const res = await fetch(`/api/research-runs/${runId}/approve-plan`, {
         method: "POST",
@@ -560,10 +577,10 @@ export default function RunResearchPage() {
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Unable to approve plan");
       setPhase("pipeline");
-      setMessages((prev) => [...prev, { role: "system", content: `Plan approved. Resume job queued: ${body.jobId}` }]);
+      setMessages((prev) => [...prev, { role: "system", content: "Plan approved. The research is carrying on." }]);
       fetchProgress(runId);
     } catch (error) {
-      setMessages((prev) => [...prev, { role: "system", content: `Plan approval error: ${error instanceof Error ? error.message : String(error)}` }]);
+      setActionError({ text: `The plan couldn’t be approved. Try again.${reason(error)}` });
     } finally {
       setIsProcessing(false);
     }
@@ -571,7 +588,9 @@ export default function RunResearchPage() {
 
   async function handleRequestPlanChanges() {
     if (!runId || !planChangeNotes.trim()) return;
+    if (Object.keys(planEdits).length && !window.confirm("Redrafting replaces the plan, so your edits to it are lost. Redraft anyway?")) return;
     setIsProcessing(true);
+    setActionError(null);
     try {
       const res = await fetch(`/api/research-runs/${runId}/request-plan-changes`, {
         method: "POST",
@@ -585,7 +604,7 @@ export default function RunResearchPage() {
       setPhase("pipeline");
       fetchProgress(runId);
     } catch (error) {
-      setMessages((prev) => [...prev, { role: "system", content: `Plan-change error: ${error instanceof Error ? error.message : String(error)}` }]);
+      setActionError({ text: `The redraft couldn’t be requested. Your notes are still here.${reason(error)}` });
     } finally {
       setIsProcessing(false);
     }
@@ -594,6 +613,7 @@ export default function RunResearchPage() {
   async function handleRequestReset(decision: "rerun" | "skip") {
     if (!runId) return;
     setIsProcessing(true);
+    setActionError(null);
     try {
       const res = await fetch(`/api/research-runs/${runId}/request-reset`, {
         method: "POST",
@@ -602,10 +622,10 @@ export default function RunResearchPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Unable to record the decision");
-      setMessages((prev) => [...prev, { role: "system", content: `${decision === "rerun" ? "Re-run approved" : "Re-run skipped"}. Resume job queued: ${body.jobId}` }]);
+      setMessages((prev) => [...prev, { role: "system", content: decision === "rerun" ? "Redoing those steps." : "Keeping the analysis as it is." }]);
       fetchProgress(runId);
     } catch (error) {
-      setMessages((prev) => [...prev, { role: "system", content: `Re-run decision error: ${error instanceof Error ? error.message : String(error)}` }]);
+      setActionError({ text: `Your choice couldn’t be saved. Try again.${reason(error)}` });
     } finally {
       setIsProcessing(false);
     }
@@ -614,6 +634,7 @@ export default function RunResearchPage() {
   async function handleCancelRun() {
     if (!runId || !window.confirm("Cancel this run? A cancelled run stops its current model call and cannot be resumed.")) return;
     setIsProcessing(true);
+    setActionError(null);
     try {
       const res = await fetch(`/api/research-runs/${runId}/cancel`, {
         method: "POST",
@@ -625,7 +646,7 @@ export default function RunResearchPage() {
       setMessages((prev) => [...prev, { role: "system", content: "Run cancelled. A model call in progress stops within a few seconds." }]);
       fetchProgress(runId);
     } catch (error) {
-      setMessages((prev) => [...prev, { role: "system", content: `Cancel error: ${error instanceof Error ? error.message : String(error)}` }]);
+      setActionError({ text: `The research couldn’t be stopped. Try again.${reason(error)}` });
     } finally {
       setIsProcessing(false);
     }
@@ -658,6 +679,7 @@ export default function RunResearchPage() {
       const planWaiting = data.stages?.some((stage: any) => stage.stage_key === "research_plan" && stage.status === "waiting_for_human");
       const planRes = planWaiting ? await fetch(`/api/research-runs/${id}/artifacts?type=research_plan`) : null;
       const artifactsData = planRes?.ok ? await planRes.json() : { artifacts: [] };
+      if (planRes) setPlanFailed(!planRes.ok);
       if (!current()) return;
       const planArtifact = (artifactsData.artifacts || []).find((artifact: any) => artifact.type === "research_plan");
       if (planArtifact) {
@@ -720,7 +742,7 @@ export default function RunResearchPage() {
       }
       setLoadError("");
     } catch (error) {
-      if (current()) setLoadError("Unable to refresh this run. Displayed progress may be out of date.");
+      if (current()) setLoadError("This run couldn’t be refreshed. What you see may be out of date.");
     }
   }
 
@@ -731,7 +753,7 @@ export default function RunResearchPage() {
     setIsUploading(true);
     setMessages((prev) => [
       ...prev,
-      { role: "system", content: `Uploading file: ${file.name}...` },
+      { role: "system", content: `Uploading ${file.name}…` },
     ]);
 
     try {
@@ -755,14 +777,14 @@ export default function RunResearchPage() {
         ...prev,
         {
           role: "system",
-          content: `File uploaded successfully: ${doc.title || file.name} (${doc.id})`,
+          content: `Added ${doc.title || file.name}.`,
         },
       ]);
       fetchProgress(runId);
     } catch (error: any) {
       setMessages((prev) => [
         ...prev,
-        { role: "system", content: `Upload error: ${error.message}` },
+        { role: "system", content: `${file.name} couldn’t be added.${reason(error)}` },
       ]);
     } finally {
       setIsUploading(false);
@@ -776,7 +798,7 @@ export default function RunResearchPage() {
     setIsUploading(true);
     setMessages((prev) => [
       ...prev,
-      { role: "system", content: `Ingesting URL: ${linkUrl}...` },
+      { role: "system", content: "Reading the link…" },
     ]);
 
     try {
@@ -800,7 +822,7 @@ export default function RunResearchPage() {
         ...prev,
         {
           role: "system",
-          content: `URL source ingested: ${doc.title || linkUrl} (${doc.id})`,
+          content: `Added ${doc.title || linkUrl}.`,
         },
       ]);
       setLinkUrl("");
@@ -809,7 +831,7 @@ export default function RunResearchPage() {
     } catch (error: any) {
       setMessages((prev) => [
         ...prev,
-        { role: "system", content: `URL ingest error: ${error.message}` },
+        { role: "system", content: `That link couldn’t be added. Check the address and try again.${reason(error)}` },
       ]);
     } finally {
       setIsUploading(false);
@@ -839,7 +861,7 @@ export default function RunResearchPage() {
         ...prev,
         {
           role: "system",
-          content: `Backtest queued: ${backtest.symbol} (${backtest.id})`,
+          content: `The trading rule test for ${backtest.symbol} is queued.`,
         },
       ]);
       setBacktestPrompt("");
@@ -847,7 +869,7 @@ export default function RunResearchPage() {
     } catch (error: any) {
       setMessages((prev) => [
         ...prev,
-        { role: "system", content: `Backtest error: ${error.message}` },
+        { role: "system", content: `The trading rule couldn’t be tested.${reason(error)}` },
       ]);
     } finally {
       setIsBacktestSubmitting(false);
@@ -857,7 +879,7 @@ export default function RunResearchPage() {
   if (loading) return <div className={ui.page}><PageLoading shape="detail" label="Loading the research run" /></div>;
   const finalReviewWaiting = progress?.stages.some((stage) => stage.key === "human_review" && stage.status === "waiting_for_human");
   const lastMessage = messages[messages.length - 1];
-  const startNew = () => { activeRunRef.current = null; window.history.replaceState(null, "", `/assets/${assetId}/run?new=1`); setRunId(null); setProgress(null); setQuality(null); qualityShown.current = null; setResearchPlan(null); setPhase("intake"); setMessages([]); setTheater({ sources: [], traces: [], modelCalls: [], backtests: [] }); setLoadError(""); };
+  const startNew = () => { activeRunRef.current = null; window.history.replaceState(null, "", `/assets/${assetId}/run?new=1`); setRunId(null); setProgress(null); setQuality(null); qualityShown.current = null; setResearchPlan(null); setPhase("intake"); setActionError(null); setMessages([]); setTheater({ sources: [], traces: [], modelCalls: [], backtests: [] }); setLoadError(""); };
   const step = phase === "intake" ? 1 : phase === "plan" ? 2 : flowStep({ hasRun: !!runId, status: progress?.status, stages: progress?.stages ?? [] }).index;
   const stagesDone = progress?.stages.filter((stage) => stage.status === "completed" || stage.status === "skipped").length ?? 0;
   const stopped = !!progress && ["failed", "cancelled", "needs_more_work"].includes(progress.status);
@@ -867,6 +889,8 @@ export default function RunResearchPage() {
   const advancedSummary = [budgetLimitUsd ? `Cap $${budgetLimitUsd}` : "No spending cap", sourceCutoffAt || marketDataCutoffAt ? "custom dates" : "sources and prices up to now"].join(" · ");
   const planRunType = String(researchPlan?.run_type || runType);
 
+  const actionAlert = actionError && <p className={ui.error} role="alert">{actionError.text}{actionError.retryStart && <button type="button" onClick={() => void retryStart(actionError.retryStart!)} disabled={isProcessing}>Try again</button>}</p>;
+
   return <div className={`${ui.page} ${ui.withBack}`}>
     <Link href={`/assets/${assetId}/view${runId ? `?run=${runId}` : ""}`} className={ui.back}><ArrowLeft size={14} />{assetName || "Back"}</Link>
     <AssetHero assetId={assetId} name={assetName || "Research"}
@@ -875,11 +899,12 @@ export default function RunResearchPage() {
       actions={runId && progress && phase === "pipeline" ? <>
         <Link href={`/assets/${assetId}/view?view=memo&run=${runId}`} className={ui.secondary}>Read research</Link>
         {!stopped && !decided && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Stop research</button>}
-        <button className={ui.primary} onClick={startNew}>Refresh research</button>
+        {(stopped || decided) && <button type="button" className={stopped ? ui.primary : ui.secondary} onClick={startNew}>Refresh research</button>}
       </> : undefined} />
     <FlowStepper current={step} />
-    {loadError && <p className={ui.error} role="alert">{loadError}{runId && <button onClick={() => fetchProgress(runId)}>Try again</button>}</p>}
-    {lastMessage && !lastMessage.content.startsWith("Loaded research run") && <p className={`${ui.banner} ${ui.notes} ${ui.muted}`} role="status">{lastMessage.content}</p>}
+    {loadError && <p className={ui.error} role="alert">{loadError}<button type="button" onClick={() => runId ? void fetchProgress(runId) : setLoadAttempt((n) => n + 1)}>Try again</button></p>}
+    {phase === "pipeline" && actionAlert}
+    {lastMessage && lastMessage.role === "system" && <p className={`${ui.banner} ${ui.notes} ${ui.muted}`} role="status">{lastMessage.content}</p>}
 
     {phase === "intake" && !loadError ? <form className={styles.narrow} onSubmit={(event) => { event.preventDefault(); handleSend(); }}>
       <Card flush title="Your question" action={<Link href="/research/new" className={ui.textLink}>Change company</Link>}>
@@ -898,12 +923,13 @@ export default function RunResearchPage() {
             <label className="flex items-center gap-2"><input type="checkbox" checked={freshRead} onChange={(event) => setFreshRead(event.target.checked)} disabled={isProcessing} />Read every document again (slower, costs more)</label>
           </div>
         </details>
+        {actionAlert && <div className={ui.tileBody}>{actionAlert}</div>}
         <div className={ui.actions}><span className={ui.muted}>Next we draft a plan. The run stops there for your approval.</span><button className={ui.primary} disabled={isProcessing || !input.trim()}>{isProcessing ? "Creating…" : "Draft the plan"}</button></div>
       </Card>
     </form> : phase === "plan" ? <div className={ui.grid}>
       <Card flush className={ui.s8} title="Here's the plan" action={<Tag tone="waiting">Needs plan approval</Tag>}>
         {researchPlan && <div className="border-b border-[var(--line-soft)] [&>section]:m-0 [&>section]:rounded-none [&>section]:border-0"><FramingEditor key={`${researchPlan.generated_at}`} plan={researchPlan} disabled={isProcessing} onChange={setPlanEdits} /></div>}
-        <ResearchPlanCard plan={researchPlan} />
+        {!researchPlan && planFailed ? <div className={ui.tileBody}><p className={ui.error} role="alert">The plan couldn’t be loaded.<button type="button" onClick={() => runId && void fetchProgress(runId)}>Try again</button></p></div> : <ResearchPlanCard plan={researchPlan} />}
       </Card>
       <Card flush className={ui.s4} title="Your decision">
         <dl className={ui.kv}>
@@ -914,9 +940,11 @@ export default function RunResearchPage() {
           <ForecastYearsField value={planForecastYears} onChange={setPlanForecastYears} disabled={isProcessing} />
           <label className={ui.field}>Anything to change?<textarea rows={4} value={planChangeNotes} onChange={(event) => setPlanChangeNotes(event.target.value)} disabled={isProcessing} placeholder="Say it in your words and the plan is redrafted" /></label>
         </div>
+        {planChangeNotes.trim() && <p className={`${ui.muted} px-[22px]`}>Redraft with your notes, or clear the box to approve the plan as it is.</p>}
+        {actionAlert && <div className={ui.tileBody}>{actionAlert}</div>}
         <div className={ui.actions}>
           <button className={ui.secondary} onClick={handleRequestPlanChanges} disabled={isProcessing || !planChangeNotes.trim()}>Redraft</button>
-          <button className={ui.primary} onClick={handleApprovePlan} disabled={isProcessing}>{isProcessing ? "Saving…" : "Approve and start"}</button>
+          <button className={ui.primary} onClick={handleApprovePlan} disabled={isProcessing || !researchPlan || !!planChangeNotes.trim()}>{isProcessing ? "Saving…" : "Approve and start"}</button>
         </div>
       </Card>
     </div> : progress ? <div className={styles.flow}>
@@ -968,7 +996,7 @@ export default function RunResearchPage() {
           <Card flush className={ui.s6} title="Sources" action={<span className={styles.count}>{theater.sources.length}</span>}>
             <div className={styles.scroll}>{theater.sources.length ? theater.sources.map((source) => <div key={source.id} className={ui.row}><div><div className={ui.rowTitle}>{safeUrl(source.url) ? <a href={safeUrl(source.url)!} target="_blank" rel="noreferrer" className="hover:underline">{source.title}</a> : source.title}</div><p className={ui.rowMeta}>{[humanize(source.source_type), source.publisher].filter(Boolean).join(" · ")}</p></div></div>) : <p className={ui.empty}>No sources attached.</p>}</div>
             <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" aria-label="Upload source file" />
-            {showLinkInput && <form className={`${ui.form} ${ui.tileBody}`} onSubmit={(event) => { event.preventDefault(); handleLinkAttach(); }}><label className={ui.field}>Source URL<input type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} required disabled={isUploading} /></label><div className="flex gap-3"><button className={ui.primary} disabled={isUploading || !linkUrl.trim()}>Attach source</button><button type="button" className={ui.secondary} onClick={() => { setShowLinkInput(false); setLinkUrl(""); }}>Cancel</button></div></form>}
+            {showLinkInput && <form className={`${ui.form} ${ui.tileBody}`} onSubmit={(event) => { event.preventDefault(); handleLinkAttach(); }}><label className={ui.field}>Source URL<input ref={linkInput} type="url" value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} required disabled={isUploading} /></label><div className="flex gap-3"><button className={ui.primary} disabled={isUploading || !linkUrl.trim()}>Attach source</button><button type="button" className={ui.secondary} onClick={() => { setShowLinkInput(false); setLinkUrl(""); }}>Cancel</button></div></form>}
             <div className={ui.actions}><button className={ui.textLink} onClick={() => setShowLinkInput(!showLinkInput)} disabled={isUploading}>Attach link</button><button className={ui.secondary} onClick={() => fileInputRef.current?.click()} disabled={isUploading}>{isUploading ? "Attaching…" : "Attach file"}</button></div>
           </Card>
           <Card flush className={ui.s6} title="Trading-rule tests" action={<span className={styles.count}>{theater.backtests.length}</span>}>

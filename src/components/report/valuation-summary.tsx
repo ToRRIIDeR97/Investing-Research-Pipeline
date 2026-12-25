@@ -3,6 +3,7 @@ import {useMemo,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {scenarioNames,scenarioTypes,valuationSummary,type PriceTargets,type ScenarioType} from '@/lib/research/reporting/valuation-summary';
 import {moneyMillions,percent,price} from '@/lib/research/reporting/plain-english';
 import styles from './report-panels.module.css';
+import {Segmented} from '@/components/ui/primitives';
 import {StockRatingPanel} from './stock-rating';
 import { C } from "@/components/ui/palette";
 type Row=Record<string,any>;
@@ -65,7 +66,7 @@ export function ValuationSummaryView({artifacts,conclusionStatus,hideHero=false}
     <div className={flat?`${styles.accordion} ${styles.flatAccordion}`:styles.accordion}>
       {calc&&<Item title="How the value is calculated" open>
         <div className={styles.panel}>
-          {s.calculations.length>1&&<span className={styles.switch} role="group" aria-label="Scenario">{s.calculations.map(x=><button type="button" key={x.type} aria-pressed={x.type===calc.type} onClick={()=>setPick(x.type)}>{scenarioNames[x.type]}</button>)}</span>}
+          {s.calculations.length>1&&<div className={styles.switch}><Segmented label="Scenario" options={s.calculations.map(x=>scenarioNames[x.type])} value={scenarioNames[calc.type]} onChange={name=>{const hit=s.calculations.find(x=>scenarioNames[x.type]===name);if(hit)setPick(hit.type);}}/></div>}
           {(()=>{const merge=!!calc.rows.length&&!!calc.priceTargets&&calc.priceTargets.years.join()===calc.years.join();
             if(!merge)return <>{!!calc.rows.length&&<table className={styles.numbers}>
               <thead><tr><th scope="col">{currencyNames[c.toUpperCase()]??c}</th>{calc.years.map(y=><th scope="col" key={y}>{y}</th>)}</tr></thead>

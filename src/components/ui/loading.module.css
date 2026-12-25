@@ -1,15 +1,13 @@
 .loading { position: relative; display: grid; gap: 16px; min-height: 120px; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.sk { display: block; flex: none; border-radius: 8px; background: var(--soft); }
+.sk { display: block; flex: none; border-radius: 8px; background: var(--line-soft); }
 @media (prefers-reduced-motion: no-preference) {
-  .sk { background: linear-gradient(90deg, var(--soft) 0%, var(--hover) 40%, var(--soft) 80%); background-size: 300% 100%; animation: sk-shimmer 1.6s ease-in-out infinite; }
+  .sk { background: linear-gradient(90deg, var(--line-soft) 0%, var(--line) 40%, var(--line-soft) 80%); background-size: 300% 100%; animation: sk-shimmer 1.6s ease-in-out infinite; }
   .float { animation: sk-pop var(--dur-base) var(--ease-spring) both; }
-  .steps li[data-state="now"] .mark { animation: sk-spin .9s linear infinite; }
 }
 @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @keyframes sk-pop { from { opacity: 0; transform: translate(-50%, 6px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0); } }
-@keyframes sk-spin { to { transform: rotate(360deg); } }
 
 .cardBox { display: grid; gap: 12px; align-content: start; padding: 20px 22px; border-radius: var(--radius-card); background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); box-shadow: var(--shadow-card); }
 .head { display: flex; align-items: center; gap: 12px; }
@@ -34,7 +32,7 @@
 .steps li[data-state="now"] { color: var(--ink); font-weight: 600; }
 .mark { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; font-size: 10px; line-height: 1; color: var(--tile); }
 .steps li[data-state="done"] .mark { background: var(--positive); border-color: var(--positive); }
-.steps li[data-state="now"] .mark { border-color: var(--navy); border-top-color: transparent; }
+.steps li[data-state="now"] .mark { border-color: var(--navy); background: var(--navy-soft); }
 .elapsed { margin: 0; font-size: 12px; color: var(--ink-3); text-align: right; }
 
 @media (max-width: 760px) {

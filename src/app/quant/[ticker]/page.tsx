@@ -53,6 +53,13 @@ function QuantTicker({ ticker }: { ticker: string }) {
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 1500);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [attempt]);
 
   const fetchSnapshot = useCallback(async (refresh: boolean): Promise<QuantSnapshot> => {
     const response = await fetch(`/api/quant/${encodeURIComponent(ticker)}${refresh ? "?refresh=1" : ""}`, { cache: "no-store" });
@@ -67,7 +74,7 @@ function QuantTicker({ ticker }: { ticker: string }) {
       .then((s) => { if (alive) { setSnapshot(s); setError(""); } })
       .catch((e) => { if (alive) setError(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
-  }, [fetchSnapshot]);
+  }, [fetchSnapshot, attempt]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -83,10 +90,10 @@ function QuantTicker({ ticker }: { ticker: string }) {
   return <div className={ui.page}>
     {snapshot ? <QuantView snapshot={snapshot} tab={tab} onTab={setTab} onRefresh={() => void refresh()} refreshing={refreshing} refreshError={refreshError} onDismissError={() => setRefreshError("")}
       search={<QuantSearch compact placeholder="Search another stock" id="quant-page-search" />} />
-      : error ? <div className={styles.state}><p role="alert">{error}</p><Suggestions query={label} exclude={label} /><Link href="/quant">Look up another ticker</Link></div>
+      : error ? <div className={styles.state}><h1 className={styles.stateTitle}>We couldn’t show {label}</h1><p role="alert">{error}</p><button type="button" className={ui.secondary} onClick={() => { setError(""); setAttempt((n) => n + 1); }}>Try again</button><Suggestions query={label} exclude={label} /><Link href="/quant" className={ui.textLink}>Look up another ticker</Link></div>
       : <PageLoading shape="quant" label={`Computing PragValue and PragTrend for ${label}`}>
-        <StepProgress title={label} subtitle="First look-up today · usually under 10 s" steps={FIRST_LOOKUP}
-          badge={<CompanyLogo subject={null} name={label} ticker={label} size={40} />} />
+        {slow ? <StepProgress title={label} subtitle="First look-up today · usually under 10 s" steps={FIRST_LOOKUP}
+          badge={<CompanyLogo subject={null} name={label} ticker={label} size={40} />} /> : null}
       </PageLoading>}
   </div>;
 }

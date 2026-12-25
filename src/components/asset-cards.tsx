@@ -2,7 +2,8 @@
 import Link from "next/link";
 import type { AssetOverview } from "@/lib/research/asset-overview";
 import { CompanyLogo } from "@/components/company/company";
-import { MiniRuler, money, signedPercent } from "@/components/visuals/valuation-visuals";
+import { MiniRuler, money } from "@/components/visuals/valuation-visuals";
+import { formatGap } from "@/lib/ui/chart-math";
 import { Tag } from "@/components/ui/primitives";
 import { stageOf } from "@/lib/research/run-status";
 
@@ -39,7 +40,7 @@ export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewin
         <div><dt>Price</dt><dd>{money(s.price, s.currency)}</dd></div>
         <div><dt>Worth</dt><dd>{money(s.values.base, s.currency)}</dd></div>
         <div><dt>Best case</dt><dd>{money(s.values.bull, s.currency)}</dd></div>
-        <div><dt>Difference</dt><dd data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</dd></div>
+        <div><dt>Against price</dt><dd data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{formatGap(s.gap.base)}</dd></div>
       </dl>
       <MiniRuler snapshot={s} />
     </> : <div className={styles.cardActions}>
@@ -56,6 +57,6 @@ export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; hre
     <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} ticker={asset.ticker} size={36} />
     <span className={styles.rowName}><strong>{asset.canonical_name}</strong><span>{[asset.ticker, kindLabel(asset.asset_kind)].filter(Boolean).join(" · ")}</span></span>
     <Tag tone={stage.tone}>{stage.label}</Tag>
-    <span className={styles.rowValue}>{s?.values.base != null ? <>{money(s.values.base, s.currency)}<em data-tone={s.gap.base != null && s.gap.base < 0 ? "bad" : "good"}>{signedPercent(s.gap.base)}</em></> : null}</span>
+    <span className={styles.rowValue}>{s?.values.base != null ? <><span><small>Worth </small>{money(s.values.base, s.currency)}</span><em data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{formatGap(s.gap.base)}</em></> : "—"}</span>
   </Link>;
 }

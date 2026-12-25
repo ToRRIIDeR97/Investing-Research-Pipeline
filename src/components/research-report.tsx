@@ -42,7 +42,7 @@ function leadIn(text:string,{max=110}:{max?:number;words?:boolean}={}):ReactNode
 }
 function Figures({text}:{text:string}):ReactNode {
   const parts=text.split(/([−-]?\$?\d[\d,]*(?:\.\d+)?\s?(?:%|bps|basis points|[MBK]\b|million|billion)|\$\d[\d,]*(?:\.\d+)?)/);
-  return <>{parts.map((part,i)=>i%2?<strong key={i} className={styles.figure}>{part}</strong>:part)}</>;
+  return <>{parts.map((part,i)=>i%2?<strong key={i} className={styles.inlineFigure}>{part}</strong>:part)}</>;
 }
 function cellText(value:any):string {
   return compactNumber(tidyDecimals(rawCellText(value)));
@@ -362,6 +362,6 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
         </>}
       </div>
     </div>
-    <dialog ref={dialog} className={styles.dialog} onClose={()=>setSource(null)} aria-labelledby="source-title"><div className={styles.dialogHead}><h2 id="source-title">{evidence?.source_title??'Source note'}</h2><button aria-label="Close source" onClick={()=>dialog.current?.close()}><X size={18}/></button></div>{evidence&&<><p>{date(evidence.published_at)} · {clean(evidence.location)}</p><blockquote>{evidence.quote}</blockquote>{safeUrl(evidence.url)&&<a href={safeUrl(evidence.url)!} target="_blank" rel="noreferrer">Open original source</a>}</>}</dialog>
+    <dialog ref={dialog} className={styles.dialog} onClose={()=>setSource(null)} aria-labelledby="source-title"><div className={styles.dialogHead}><h2 id="source-title">{evidence?.source_title??'Source note'}</h2><button type="button" className={styles.dialogClose} aria-label="Close source" onClick={()=>dialog.current?.close()}><X size={18}/></button></div>{evidence&&<><p>{date(evidence.published_at)} · {clean(evidence.location)}</p><blockquote>{evidence.quote}</blockquote>{safeUrl(evidence.url)&&<a href={safeUrl(evidence.url)!} target="_blank" rel="noreferrer">Open original source</a>}</>}</dialog>
   </article>;
 }

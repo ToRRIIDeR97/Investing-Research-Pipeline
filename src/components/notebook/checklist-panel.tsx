@@ -67,7 +67,7 @@ export function ChecklistPanel({ assetId, runId, compact = false }: { assetId: s
     try { await call(`/api/checklists/${list.id}`, { method: "DELETE" }); await load(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }
 
-  if (!checklists) return error ? <p className={notes.error} role="alert">{error}</p> : <InlineLoading label="Loading checklists" lines={3} />;
+  if (!checklists) return error ? <p className={notes.error} role="alert">{error} <button type="button" className={notes.link} onClick={() => { setError(null); void load(); }}>Try again</button></p> : <InlineLoading label="Loading checklists" lines={3} />;
   if (editing) return <ChecklistEditor initial={editing === "new" ? null : editing} onCancel={() => setEditing(null)}
     onSaved={async (saved) => { setEditing(null); await load(); setSelected(saved.id); }} />;
 
@@ -85,7 +85,7 @@ export function ChecklistPanel({ assetId, runId, compact = false }: { assetId: s
       <button type="button" className={notes.link} onClick={() => setEditing("new")}>New checklist</button>
       {current && !current.is_default && <button type="button" className={notes.link} onClick={() => void remove(current)}>Delete</button>}
     </div>
-    {latest ? <EvaluationView evaluation={latest} compact={compact} /> : <p className={notes.meta}>Not evaluated on this stock yet. Measured items come from the run&apos;s stored figures; judged items from one model call when model calls are on.</p>}
+    {latest ? <EvaluationView evaluation={latest} compact={compact} /> : <p className={notes.meta}>Not evaluated on this stock yet. Measured items come from the run&apos;s stored figures; judged items are written by the AI model, if it is switched on.</p>}
   </div>;
 }
 
@@ -120,6 +120,7 @@ function ChecklistEditor({ initial, onCancel, onSaved }: { initial: Stored | nul
   const [name, setName] = useState(initial?.name ?? "");
   const [items, setItems] = useState<DraftItem[]>(initial?.items.map(toDraft) ?? []);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const set = (index: number, patch: Partial<DraftItem>) => setItems((list) => list.map((d, i) => i === index ? { ...d, ...patch } : d));
   function add(kind: DraftItem["kind"]) {
     const used = new Set(items.map((i) => i.id));
@@ -129,11 +130,14 @@ function ChecklistEditor({ initial, onCancel, onSaved }: { initial: Stored | nul
   }
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (saving) return;
+    setSaving(true);
     setError(null);
     try {
       const body = JSON.stringify({ name, items: items.map(fromDraft) });
       onSaved(await call<Stored>(initial ? `/api/checklists/${initial.id}` : "/api/checklists", { method: initial ? "PATCH" : "POST", body }));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setSaving(false); }
   }
   return <form className={ui.form} onSubmit={save} aria-label={initial ? `Edit ${initial.name}` : "New checklist"}>
     {error && <p className={notes.error} role="alert">{error}</p>}
@@ -157,6 +161,6 @@ function ChecklistEditor({ initial, onCancel, onSaved }: { initial: Stored | nul
       <button type="button" className={ui.secondary} onClick={() => add("measure")} disabled={items.length >= 30}>Add a measured item</button>
       <button type="button" className={ui.secondary} onClick={() => add("judgement")} disabled={items.length >= 30}>Add a judged item</button>
     </div>
-    <div className={notes.inline}><button type="submit" className={ui.primary}>Save checklist</button><button type="button" className={notes.link} onClick={onCancel}>Cancel</button></div>
+    <div className={notes.inline}><button type="submit" className={ui.primary} disabled={saving}>{saving ? "Saving…" : "Save checklist"}</button><button type="button" className={notes.link} onClick={onCancel}>Cancel</button></div>
   </form>;
 }

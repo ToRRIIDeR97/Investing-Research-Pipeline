@@ -5,7 +5,7 @@
 .count { font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .note { margin: 8px 0 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
 .meta { color: var(--ink-2); font-size: 12px; }
-.link { background: none; border: 0; padding: 0; color: var(--navy); font-size: 13px; font-weight: 600; cursor: pointer; }
+.link { min-height: 28px; background: none; border: 0; padding: 0; color: var(--navy); font-size: 13px; font-weight: 600; cursor: pointer; }
 .link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .entry + .entry { border-top: 1px solid var(--line-soft); margin-top: 14px; padding-top: 14px; }
 .entry h3 { font-size: 14px; font-weight: 600; color: var(--ink); }

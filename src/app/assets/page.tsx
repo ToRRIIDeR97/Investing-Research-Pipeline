@@ -17,7 +17,7 @@ const kindLabelOf = (value: string) => kinds.find(([v]) => v === value)?.[1] ?? 
 const stages = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Decided"], ["idea", "Not started"], ["stopped", "Stopped"]] as const;
 
 export default function AssetsPage() {
-  return <Suspense fallback={<div className={ui.page}><PageLoading shape="cards" label="Loading your companies" /></div>}><Assets /></Suspense>;
+  return <Suspense fallback={<div className={ui.page}><PageLoading shape="list" label="Loading your companies" /></div>}><Assets /></Suspense>;
 }
 
 function Assets() {
@@ -79,13 +79,13 @@ function Assets() {
           aria-label={loading ? label : `${label}, ${counts[key]}`} onClick={() => setStage(stage === key ? "" : key)}>{label}<span aria-hidden="true">{loading ? "–" : counts[key]}</span></button>)}
       </div>
       <div className={styles.controls}>
-        <div className={ui.search}><Search size={14} aria-hidden="true" /><input type="search" aria-label="Filter companies" placeholder="Search by name, ticker or sector" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+        <div className={ui.search}><Search size={14} aria-hidden="true" /><input type="search" data-page-search="" aria-keyshortcuts="/" aria-label="Filter companies" placeholder="Search by name, ticker or sector" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
         {shownKinds.length > 2 && <Segmented label="Type" options={shownKinds} value={kindLabelOf(kind)} onChange={(label) => setKind(kinds.find(([, l]) => l === label)?.[0] ?? "")} />}
         <Segmented label="Layout" options={["List", "Cards"] as const} value={layout === "list" ? "List" : "Cards"} onChange={(v) => setLayout(v === "List" ? "list" : "cards")} />
       </div>
     </div>
 
-    {loading ? <PageLoading shape="cards" label="Loading your companies" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p>
+    {loading ? <PageLoading shape={layout === "cards" ? "cards" : "list"} label="Loading your companies" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p>
       : !visible.length ? <Card>{query || kind || stage
         ? <p className={ui.empty}>No companies match. <button type="button" className={ui.textLink} onClick={() => { setQuery(""); setKind(""); setStage(""); }}>Clear filters</button></p>
         : <p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link> to add one.</p>}</Card>

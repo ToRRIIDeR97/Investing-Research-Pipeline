@@ -37,10 +37,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const shortcut = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target?.closest("input, textarea, select, [contenteditable='true']"));
-      if (!input.current || !isSearchShortcut(event, typing)) return;
+      if (event.defaultPrevented || !input.current || !isSearchShortcut(event, typing)) return;
       event.preventDefault();
-      input.current.focus();
-      input.current.select();
+      const page = event.key === "/" ? Array.from(document.querySelectorAll<HTMLInputElement>("[data-page-search]")).find((el) => el.getClientRects().length) : undefined;
+      (page ?? input.current).focus();
+      (page ?? input.current).select();
     };
     window.addEventListener("pointerdown", pointer); window.addEventListener("keydown", keyboard); window.addEventListener("pointerdown", outside);
     window.addEventListener("keydown", shortcut);
@@ -68,8 +69,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const go = (asset: Asset) => { setOpen(false); router.push(`/assets/${asset.id}/view`); };
   const current = (prefix: string) => (prefix === "/" ? pathname === "/" : pathname.startsWith(prefix)) ? "page" as const : undefined;
 
-  if (pathname === "/login") return <div className={styles.shell}><main className={styles.main}>{children}</main></div>;
-
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
@@ -85,19 +84,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/settings" aria-current={current("/settings")}>Settings</Link>
           </nav>
           <div className={styles.tools}>
-            <div className={styles.search} ref={box}>
+            <div className={styles.search} ref={box}
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false); }}
+              onKeyDown={(event) => { if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); input.current?.focus(); } }}>
               <Search size={14} aria-hidden="true" />
               <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search companies" placeholder="Search"
                 aria-autocomplete="list" aria-keyshortcuts="/ Control+K Meta+K"
                 aria-activedescendant={open && matches[active] ? `asset-search-${matches[active].id}` : undefined}
                 value={query}
                 onFocus={() => { void loadAssets(); setOpen(true); }}
+                onClick={() => setOpen(true)}
                 onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
                 onKeyDown={(event) => {
-                  if (event.key === "Escape") { setOpen(false); return; }
+                  if (event.key === "Escape") return;
+                  if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setOpen(true); return; }
                   if (event.key === "ArrowDown") { event.preventDefault(); setActive((i) => Math.min(i + 1, Math.max(matches.length - 1, 0))); }
                   if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
-                  if (event.key === "Enter" && matches[active]) { event.preventDefault(); go(matches[active]); }
+                  if (event.key === "Enter" && open && matches[active]) { event.preventDefault(); go(matches[active]); }
                 }} />
               {open && <div id="asset-search-results" role="listbox" aria-label="Assets" className={styles.results}>
                 {searchError ? <p role="alert">Search is unavailable. <button type="button" onClick={() => void loadAssets()}>Try again</button></p>

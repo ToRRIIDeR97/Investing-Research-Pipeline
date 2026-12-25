@@ -33,8 +33,8 @@ export function QuantExplainer({ kind }: { kind: "value" | "trend" }) {
     <div><h3>What it is</h3><p>{e.what}</p></div>
     <div><h3>How it&apos;s built</h3><p>{e.how}</p></div>
     <div><h3>How to read it</h3><p>{e.read}</p></div>
-    <div className={styles.terms} aria-label="Key terms">
-      {e.terms.map(([t, m]) => <dfn key={t} title={m}>{t}<span className={styles.srOnly}>: {m}</span></dfn>)}
-    </div>
+    <dl className={styles.terms} aria-label="Key terms">
+      {e.terms.map(([t, m]) => <div key={t}><dt>{t}</dt><dd>{m}</dd></div>)}
+    </dl>
   </div>;
 }

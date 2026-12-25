@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { safeUrl } from '@/lib/research/reporting/presentation.mjs';
 import { METRICS, METRIC_GROUPS, evaluateMetric, formatInput, formatMetric, periodKey, periodName, shiftPeriod, yearLag, yearOverYear,
@@ -11,6 +11,7 @@ import { ChartToggle } from './chart-toggle';
 import type { SavedChartsApi } from './use-saved-charts';
 import type { SeriesOptionGroup } from './charts-board';
 import styles from './financials.module.css';
+import { SlideGroup } from '@/components/ui/sliding';
 
 type Row = Record<string, any>;
 type Filter = 'all' | 'available' | 'missing';
@@ -25,6 +26,7 @@ export function MetricsView({ observations, frequency, book, periods, chartPerio
   const [selection, setSelection] = useState<SeriesSpec[]>(() =>
     ['operating_margin', 'fcf_margin', 'roic'].map((k) => ({ key: `${METRIC_PREFIX}${k}`, as: 'line' as const })));
   const latest = periods.at(-1);
+  const detailBox = useRef<HTMLDivElement>(null);
   const [pick, setPick] = useState<{ key: string; period: string } | null>(null);
 
   const table = useMemo(() => METRICS.map((def) => {
@@ -46,10 +48,10 @@ export function MetricsView({ observations, frequency, book, periods, chartPerio
     <ChartPanel observations={observations} frequency={frequency} book={book} periods={chartPeriods} selection={selection} onSelection={setSelection} presets={presets} lines
       saved={saved} boardHref={boardHref} options={options} label="Chart of selected metrics" empty="Press the chart button next to any metric to plot it." />
     <div className={styles.metricsToolbar}>
-      <span role="group" aria-label="Show metrics" className={styles.filters}>
+      <SlideGroup label="Show metrics" className={styles.filters}>
         {([['all', `All ${table.length}`], ['available', `Available ${availableCount}`], ['missing', `Needs data ${table.length - availableCount}`]] as const)
           .map(([value, text]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{text}</button>)}
-      </span>
+      </SlideGroup>
       <p className={styles.panelNote}>
         {anyDerived && <span>† uses a quarter derived as the fiscal-year total minus the other three quarters. </span>}
         {anyUnverified && <span>‡ uses a period-end price that was not cross-checked against a second source. </span>}
@@ -91,7 +93,7 @@ export function MetricsView({ observations, frequency, book, periods, chartPerio
                     const text = formatMetric(r.value, def.kind, r.currency, def.digits);
                     return <td key={periodKey(r.period)}><button type="button" className={styles.metricValue} aria-pressed={!!on} data-missing={r.value === null || undefined} data-negative={r.value !== null && r.value < 0 || undefined}
                       aria-label={`${def.name}, ${periodName(r.period)}: ${r.value === null ? `unavailable. ${r.missing}` : text}${r.unverified ? ', price not cross-checked' : ''}. Show formula and inputs`}
-                      onClick={() => setPick({ key: def.key, period: periodKey(r.period) })}>{text}{marks(r) && <sup>{marks(r)}</sup>}</button></td>;
+                      onClick={() => { setPick({ key: def.key, period: periodKey(r.period) }); if (window.matchMedia('(max-width: 850px)').matches) requestAnimationFrame(() => detailBox.current?.scrollIntoView({ block: 'nearest' })); }}>{text}{marks(r) && <sup>{marks(r)}</sup>}</button></td>;
                   })}
                   <td className={styles.change} data-tone={!change || Math.abs(change.diff) < 0.05 || def.up === undefined ? 'neutral' : (change.diff > 0) === def.up ? 'good' : 'bad'}>{change?.text ?? 'n/a'}</td>
                 </tr>;
@@ -100,7 +102,7 @@ export function MetricsView({ observations, frequency, book, periods, chartPerio
           </section>;
         })}
       </div>
-      {detail && <MetricDetail result={detail} frequency={frequency} />}
+      {detail && <div ref={detailBox} className={styles.detailSlot}><MetricDetail result={detail} frequency={frequency} /></div>}
     </div>
   </>;
 }

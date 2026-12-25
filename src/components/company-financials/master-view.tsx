@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { COMPARE } from "@/components/ui/palette";
-import { formatCell, formatPercent, formatValue, scaleLabel, type Scale } from "@/lib/financials/format";
+import { formatCell, formatPercent, formatValue, MISSING, scaleLabel, type Scale } from "@/lib/financials/format";
 import { lagOf, yearlyGrowth, type FinancialsEngine, type Mode } from "@/lib/financials/metrics";
 import { canGrow, growthRow, groupsOf, shownAs } from "@/lib/financials/view";
 import type { SectionKey } from "@/lib/financials/types";
@@ -102,8 +102,8 @@ export function MasterView({ engine, state, set, charts, onChart, onOpen, say }:
                     const main = <tr key={raw.id} data-total={raw.total ? "" : undefined} data-picked={color ? "" : undefined}>
                       <th scope="row"><span className={styles.rowHead}><button type="button" className={styles.tick} aria-pressed={!!color} aria-label={`Chart ${raw.label}`} style={color ? { background: color, borderColor: color } : undefined} onClick={() => onChart(raw.id)} /><button type="button" className={styles.name} onClick={() => onOpen(raw.id)}>{raw.label}</button></span></th>
                       {s.values.slice(a, b + 1).map((v, i) => <td key={labels[i]} data-now={i === labels.length - 1 ? "" : undefined}>{put(s.unit, v)}</td>)}
-                      {withYear ? <td data-end="first">{year === null ? "" : put(raw.unit, year)}</td> : null}
-                      {[3, 5, 10].map((n, i) => <td key={n} data-end={!withYear && !i ? "first" : ""}>{canGrow(raw) ? formatPercent(yearlyGrowth(raw.values, mode, n, b)) : ""}</td>)}
+                      {withYear ? <td data-end="first">{year === null ? MISSING : put(raw.unit, year)}</td> : null}
+                      {[3, 5, 10].map((n, i) => <td key={n} data-end={!withYear && !i ? "first" : ""}>{canGrow(raw) ? formatPercent(yearlyGrowth(raw.values, mode, n, b)) : MISSING}</td>)}
                     </tr>;
                     if (show !== "Amounts and growth" || !canGrow(raw)) return [main];
                     return [main, <tr key={`${raw.id}-growth`} className={styles.growth}><th scope="row">Growth on last year</th>{growthRow(raw, mode).slice(a, b + 1).map((v, i) => <td key={labels[i]} data-now={i === labels.length - 1 ? "" : undefined}>{formatPercent(v)}</td>)}<td colSpan={withYear ? 4 : 3} data-end="first" /></tr>];

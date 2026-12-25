@@ -8,7 +8,7 @@ import styles from "./financials.module.css";
 
 const SPOKEN: Record<Mode, string> = { a: "yearly", q: "quarterly", l: "last 12 months" };
 
-export function MetricPanel({ engine, id, mode: wanted, charted, onChart, onClose }: { engine: FinancialsEngine; id: string; mode: Mode; charted: boolean; onChart: ((id: string) => void) | null; onClose: () => void }) {
+export function MetricPanel({ engine, id, mode: wanted, charted, onChart, onClose, notice }: { notice: string; engine: FinancialsEngine; id: string; mode: Mode; charted: boolean; onChart: ((id: string) => void) | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const dialog = ref.current; if (dialog && !dialog.open) dialog.showModal(); }, []);
   const enough = (m: Mode) => (engine.series(m, id)?.values.filter((v) => v !== null).length ?? 0) >= 3;
@@ -31,6 +31,7 @@ export function MetricPanel({ engine, id, mode: wanted, charted, onChart, onClos
       <dl className={styles.facts}>{facts.map(([name, value, note]) => <div key={name}><dt>{name}</dt><dd>{value}{note ? <span> {note}</span> : null}</dd></div>)}</dl>
       <div className={styles.how}><b>{series.filed ? "Where it comes from" : "How it’s worked out"}</b><p>{series.how}.</p></div>
       {onChart ? <button type="button" className={charted ? ui.secondary : ui.primary} onClick={() => onChart(id)}>{charted ? "Remove from charts" : "Add to charts"}</button> : null}
+      <p className={styles.muted} role="status">{notice}</p>
     </div>
   </dialog>;
 }

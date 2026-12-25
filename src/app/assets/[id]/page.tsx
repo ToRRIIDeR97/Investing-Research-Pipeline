@@ -52,25 +52,28 @@ export default function AssetDetailPage() {
   const [tests, setTests] = useState<BacktestRun[]>([]);
   const [monitor, setMonitor] = useState<MonitorCheck | null>(null);
   const [loading, setLoading] = useState(true);
+  const [runsFailed, setRunsFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => { setLoading(true); setAttempt((n) => n + 1); };
 
   useEffect(() => {
     let live = true;
     const base = `/api/assets/${assetId}`;
-    void Promise.all([getJson<AssetDetail | null>(base, null), getJson<ResearchRun[]>(`${base}/research-runs`, []), getJson<CostSlice[]>(`${base}/research-cost`, []), getJson<MonitorCheck | null>(`${base}/monitor`, null)])
+    void Promise.all([getJson<AssetDetail | null>(base, null), getJson<ResearchRun[] | null>(`${base}/research-runs`, null), getJson<CostSlice[]>(`${base}/research-cost`, []), getJson<MonitorCheck | null>(`${base}/monitor`, null)])
       .then(async ([detail, found, costs, check]) => {
         const sorted = [...(Array.isArray(found) ? found : [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
         if (!live) return;
-        setAsset(detail); setRuns(sorted); setMonitor(check);
+        setAsset(detail); setRuns(sorted); setRunsFailed(!Array.isArray(found)); setMonitor(check);
         setSpent(Array.isArray(costs) && costs.length ? costs.reduce((sum, slice) => sum + Number(slice.cost || 0), 0) : null);
         setLoading(false);
         const results = sorted[0] ? await getJson<BacktestRun[]>(`/api/research-runs/${sorted[0].id}/backtests`, []) : [];
         if (live) setTests(Array.isArray(results) ? results : []);
       });
     return () => { live = false; };
-  }, [assetId]);
+  }, [assetId, attempt]);
 
   if (loading) return <div className={ui.page}><PageLoading shape="detail" label="Loading the company" /></div>;
-  if (!asset) return <div className={ui.page}><p className={ui.error} role="alert">This company couldn’t be loaded.</p><Link href="/assets" className={ui.textLink}>Back to research</Link></div>;
+  if (!asset) return <div className={ui.page}><p className={ui.error} role="alert">This company couldn’t be loaded.<button type="button" onClick={retry}>Try again</button></p><Link href="/assets" className={ui.textLink}>Back to research</Link></div>;
   const listing = asset.listings?.find((item) => item.is_primary) || asset.listings?.[0];
   const facts = ([["Sector", asset.sector], ["Industry", asset.industry], ["Country", asset.home_country], ["Exchange", listing?.exchange], ["Reports in", asset.base_currency], ["Type", kindLabel(asset.asset_kind)]] as const).filter(([, value]) => value);
 
@@ -90,7 +93,7 @@ export default function AssetDetailPage() {
         {runs.length ? <ul className={styles.runs}>{runs.map((run) => {
           const word = runStatusWord(run.status, run.waiting_stage_key, run.latest_decision);
           return <li key={run.id}><Link href={`/assets/${assetId}/run?run=${run.id}`}><span><strong>{depthName(run.run_type)}</strong><small>{dayText(run.created_at)}</small></span><Tag tone={statusTone(word)}>{word}</Tag></Link></li>;
-        })}</ul> : <p className={ui.empty}>No research yet.</p>}
+        })}</ul> : runsFailed ? <p className={ui.error} role="alert">Past research couldn’t be loaded.<button type="button" onClick={retry}>Try again</button></p> : <p className={ui.empty}>No research yet.</p>}
       </Card>
       {tests.length > 0 && <Card>
         <Fold title="Trading-rule tests" hint={`${tests.length} rules tried on past prices`}>
