@@ -22,12 +22,16 @@ export type BankCapitalBase = {
   tangible_equity: number;
   deposits: Num; total_assets: Num; deposit_share_of_assets: Num;
   cet1_ratio: Num; cet1_ratio_source: string | null;
-  first_year_reported_net_income: Num; first_year_reported_through: string | null;
+  first_year_reported_net_income: Num; first_year_reported_pretax_income?: Num; first_year_reported_through: string | null;
   notes: string[];
 };
 
 const facts = (companyFacts: unknown, concept: string, unit: string) =>
   ((companyFacts as any)?.facts?.["us-gaap"]?.[concept]?.units?.[unit] ?? []) as { start?: string; end?: string; val?: number; form?: string; filed?: string }[];
+const PRETAX_CONCEPTS = ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"];
+
+export const reportedToBook = (base: BankCapitalBase) => finite(base.first_year_reported_net_income) && finite(base.first_year_reported_pretax_income) && base.first_year_reported_pretax_income !== 0
+  ? { pretax_income: base.first_year_reported_pretax_income, net_income: base.first_year_reported_net_income } : null;
 
 export function bankCapitalBase(input: { companyFacts: unknown; currency: string; cutoff: Date; firstForecastYearStart: string }): BankCapitalBase | null {
   const { companyFacts, currency, cutoff } = input;
@@ -49,10 +53,12 @@ export function bankCapitalBase(input: { companyFacts: unknown; currency: string
   const deposits = instant("Deposits"), assets = instant("Assets");
   const ratioFact = ["CommonEquityTierOneCapitalToRiskWeightedAssets", "CommonEquityTierOneCapitalRatio"]
     .map((concept) => instant(concept, "pure")).find(Boolean) ?? null;
-  const ytd = input.firstForecastYearStart <= equity.end
-    ? facts(companyFacts, "NetIncomeLoss", currency).filter((row) => row.start === input.firstForecastYearStart && row.end === equity.end
+  const toBook = (concept: string) => input.firstForecastYearStart <= equity.end
+    ? facts(companyFacts, concept, currency).filter((row) => row.start === input.firstForecastYearStart && row.end === equity.end
       && finite(row.val) && (row.filed ?? "9999") <= cutoff.toISOString().slice(0, 10))
       .sort((a, b) => (b.filed ?? "").localeCompare(a.filed ?? ""))[0] : undefined;
+  const ytd = toBook("NetIncomeLoss"), ytdTax = toBook("IncomeTaxExpenseBenefit");
+  const ytdPretax = PRETAX_CONCEPTS.map(toBook).find(Boolean)?.val ?? (ytd && ytdTax ? ytd.val! + ytdTax.val! : null);
   const m = (value: number) => value / 1e6;
   return {
     book_date: equity.end,
@@ -63,6 +69,7 @@ export function bankCapitalBase(input: { companyFacts: unknown; currency: string
     cet1_ratio: ratioFact ? ratioFact.value : null,
     cet1_ratio_source: ratioFact ? `CET1 ratio tagged in the ${ratioFact.filed} filing for ${ratioFact.end}` : null,
     first_year_reported_net_income: input.firstForecastYearStart > equity.end ? 0 : ytd ? r1(m(ytd.val!)) : null,
+    first_year_reported_pretax_income: input.firstForecastYearStart > equity.end ? 0 : ytd && ytdPretax !== null ? r1(m(ytdPretax)) : null,
     first_year_reported_through: input.firstForecastYearStart > equity.end ? null : ytd ? equity.end : null,
     notes,
   };
@@ -306,12 +313,15 @@ export function buildBankValuation(input: BankValuationInput) {
   const bear = by("bear");
   const stressedCoe = Number((bear.cost_of_equity + 0.01).toFixed(4));
   const impairment: BankScenarioAssumptions = { ...bear, cost_of_equity: stressedCoe, terminal_rote: Math.min(bear.terminal_rote, stressedCoe) };
-  const cut = input.statements.bear.map((year) => ({ ...year, nopat: year.nopat * 0.7 }));
+  const cut = input.statements.bear.map((year, i) => {
+    const earned = i === 0 && finite(common.base.first_year_reported_net_income) ? common.base.first_year_reported_net_income : 0;
+    return { ...year, nopat: earned + (year.nopat - earned) * 0.7 };
+  });
   const tail: BankScenarioAssumptions = { ...impairment, terminal_growth: 0 };
   const stress = (name: string, value: number, definition: string) => ({ case: name, value_per_share: r2(value), return: r4(price > 0 ? value / price - 1 : null), definition });
   const stress_cases = [
     stress("impairment", valueToday(bankSchedule(input.statements.bear, impairment, common)), `Bear operations, cost of equity ${impairment.cost_of_equity} and terminal ROTE ${r4(impairment.terminal_rote)} (no more than the cost of equity): no excess return after the forecast.`),
-    stress("tail", valueToday(bankSchedule(cut, tail, common)), "Impairment with every year's net income cut 30% (a credit-loss cycle) and zero terminal growth."),
+    stress("tail", valueToday(bankSchedule(cut, tail, common)), "Impairment with all net income not yet reported cut 30% (a credit-loss cycle) and zero terminal growth."),
   ];
 
   const grid = [-0.01, 0, 0.01].flatMap((dr) => [-0.02, 0, 0.02].map((drote) => {

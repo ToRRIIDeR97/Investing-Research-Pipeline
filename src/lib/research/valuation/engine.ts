@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import { contractJsonSchema } from "@/lib/research/contract-json-schema";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
 import type { ValuationFinancialInputs } from "./financial-inputs";
+import { normalTaxRate, type TaxPeriod } from "./tax-rate";
 import { calculateValuationSchedule, yearTimes, type ValuationMethodInput } from "./schedules";
 
 export const SCENARIOS = ["bear", "base", "bull"] as const;
@@ -31,7 +32,7 @@ export type StatementYear = {
 };
 export type Terminal = { type: "multiple"; metric: "nopat"; multiple: number } | { type: "perpetuity"; growth_rate: number };
 export type ValuationAssumption = { scenario_type: Scenario; discount_rate: number; terminal: Terminal; rationale: string };
-type StatementInput = { baseRevenue: number; baseYear: number; ratios: StatementRatios; drivers: YearlyDriver[]; firstYear?: { revenue: number; operating_income: number } | null };
+type StatementInput = { baseRevenue: number; baseYear: number; ratios: StatementRatios; drivers: YearlyDriver[]; firstYear?: { revenue: number; operating_income: number } | null; firstYearReported?: { pretax_income: number; net_income: number } | null };
 type ReverseInput = StatementInput & { assumptions: ValuationAssumption; bridge: number; dilutedSharesMillions: number; marketPrice: number | null };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -61,11 +62,12 @@ export function historyRatios(fi: ValuationFinancialInputs | null) {
     const revenue = cell(fi!, row, "revenue"), amount = cell(fi!, row, key);
     return revenue !== null && revenue > 0 && amount !== null ? Math.abs(amount) / revenue : null;
   };
-  const tax = mean(rows.map((row) => {
-    const pretax = cell(fi!, row, "pretax_income"), expense = cell(fi!, row, "income_tax_expense");
-    const rate = pretax !== null && pretax > 0 && expense !== null ? expense / pretax : null;
-    return rate !== null && rate >= 0 && rate < 1 ? rate : null;
-  }));
+  const taxPeriod = (row: unknown[], label: string): TaxPeriod => ({ period: label, pretax: cell(fi!, row, "pretax_income"), tax: cell(fi!, row, "income_tax_expense") });
+  const lastAnnual = rows.at(-1);
+  const current = lastAnnual ? fi!.quarterly.filter((row) => String(row[0]) > String(lastAnnual[0])) : [];
+  const yearAgo = current.map((row) => fi!.quarterly.find((prior) => Number(prior[1]) === Number(row[1]) - 1 && prior[2] === row[2] && row[2] !== null)).filter((row) => row !== undefined);
+  const tax = normalTaxRate({ annual: rows.map((row) => taxPeriod(row, `FY${row[1]}`)),
+    yearToDate: current.map((row) => taxPeriod(row, String(row[0]))), priorYearToDate: yearAgo.map((row) => taxPeriod(row, String(row[0]))) });
   const base = fi ? [...fi.annual].reverse().find((row) => (cell(fi, row, "revenue") ?? 0) > 0) : undefined;
   const baseIndex = base ? fi!.annual.indexOf(base) : -1;
   const prior = baseIndex > 0 ? fi!.annual[baseIndex - 1] : undefined;
@@ -79,8 +81,9 @@ export function historyRatios(fi: ValuationFinancialInputs | null) {
   return {
     da_to_revenue: mean(rows.map((row) => ratio(row, "depreciation_amortization"))),
     capex_to_revenue: mean(rows.map((row) => ratio(row, "capital_expenditures"))),
-    tax_rate: tax ?? 0.21,
-    tax_rate_source: (tax === null ? "statutory_default" : "history") as "history" | "statutory_default",
+    tax_rate: tax.rate,
+    tax_rate_source: tax.source,
+    tax_rate_note: tax.note,
     ppe,
     invested_capital,
     base_year: base ? {
@@ -148,14 +151,17 @@ export function buildScenarioStatements(input: StatementInput): StatementYear[] 
     }
     const revenue = pinned ? pinned.revenue : prior * (1 + driver.revenue_growth);
     const operating_income = pinned ? pinned.operating_income : revenue * driver.operating_margin;
-    const tax_rate = driver.tax_rate ?? input.ratios.tax_rate;
+    const yearRate = driver.tax_rate ?? input.ratios.tax_rate;
+    const reported = index === 0 ? input.firstYearReported ?? null : null;
+    const nopat = reported ? reported.net_income + (operating_income - reported.pretax_income) * (1 - yearRate) : operating_income * (1 - yearRate);
+    const blended = reported && operating_income > 0 ? 1 - nopat / operating_income : yearRate;
+    const tax_rate = blended >= 0 && blended < 1 ? blended : yearRate;
     const capital_expenditures = revenue * (driver.capex_to_revenue ?? input.ratios.capex_to_revenue ?? 0);
     const depreciation_basis: StatementYear["depreciation_basis"] = finite(driver.da_to_revenue) ? "driver"
       : ppe !== null && input.ratios.ppe ? "ppe_roll_forward" : "revenue_ratio";
     const depreciation_amortization = depreciation_basis === "driver" ? revenue * driver.da_to_revenue!
       : depreciation_basis === "ppe_roll_forward" ? ppe! * input.ratios.ppe!.depreciation_rate
       : revenue * (input.ratios.da_to_revenue ?? 0);
-    const nopat = operating_income * (1 - tax_rate);
     const change_in_net_working_capital = (driver.nwc_to_revenue_change ?? 0) * (revenue - prior);
     const net_reinvestment = capital_expenditures - depreciation_amortization + change_in_net_working_capital;
     if (ppe !== null) ppe = ppe + capital_expenditures - depreciation_amortization;

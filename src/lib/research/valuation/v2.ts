@@ -149,7 +149,7 @@ export function validateValuationSets(sets: ValuationSet[], defaults: ValuationS
 export function valuationTiming(input: {
   valuationDate: string; firstYearEnd: string; taxRate: number;
   reportedQuarters: { period_end: string; operating_income: Num; depreciation_amortization: Num; capital_expenditures: Num }[];
-}): (Timing & { first_year_reported_quarters: string[] }) | null {
+}): (Timing & { first_year_reported_quarters: string[]; first_year_reported_operating_income?: number; first_year_reported_tax_rate?: number }) | null {
   const start = Date.parse(`${input.valuationDate.slice(0, 10)}T00:00:00Z`), end = Date.parse(`${input.firstYearEnd}T00:00:00Z`);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
   const fraction = Math.max(1 / 365, Math.min(1, (end - start) / (365 * 86_400_000)));
@@ -161,12 +161,16 @@ export function valuationTiming(input: {
     first_year_reported_cash_flow: Number(reported.toFixed(3)),
     reported_basis: !quarters.length ? "none" : complete ? "reported" : "pro_rata",
     first_year_reported_quarters: quarters.map((q) => q.period_end),
+    ...(reported !== 0 ? { first_year_reported_operating_income: quarters.reduce((sum, q) => sum + (q.operating_income ?? 0), 0), first_year_reported_tax_rate: input.taxRate } : {}),
   };
 }
 
 export function caseTiming(timing: ReturnType<typeof valuationTiming>, statements: StatementYear[]): Timing | null {
   if (!timing) return null;
-  const { first_year_reported_quarters: quarters, ...rest } = timing;
+  const { first_year_reported_quarters: quarters, first_year_reported_operating_income: income, first_year_reported_tax_rate: rate, ...rest } = timing;
+  if (rest.reported_basis === "reported" && finite(income) && finite(rate)) {
+    return { ...rest, first_year_reported_cash_flow: Number((rest.first_year_reported_cash_flow + income * (rate - statements[0].tax_rate)).toFixed(3)) };
+  }
   return rest.reported_basis === "pro_rata"
     ? { ...rest, first_year_reported_cash_flow: Number((statements[0].fcff * quarters.length / 4).toFixed(3)) } : rest;
 }

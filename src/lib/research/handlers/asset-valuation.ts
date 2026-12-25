@@ -26,7 +26,7 @@ import {
 } from "../valuation/v2";
 import { FinancialAnalytics, tableRows } from "../history/analytics";
 import {
-  BANK_METHOD_RULES, CET1_KEY, bankAssumptionsFormat, bankCapitalBase, buildBankValuation, currentCet1Ratio, defaultBankAssumptions, filedCet1Ratios,
+  BANK_METHOD_RULES, CET1_KEY, bankAssumptionsFormat, bankCapitalBase, buildBankValuation, currentCet1Ratio, defaultBankAssumptions, filedCet1Ratios, reportedToBook,
   isDepositFundedBank, type BankAssumptions, type BankAssumptionsOutput, type ScenarioInput,
 } from "../valuation/bank";
 import { readStoredText } from "@/lib/storage/stored-file";
@@ -484,7 +484,7 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       if (readiness.missing.length) return withheldValuation(`Valuation inputs are missing: ${readiness.missing.join("; ")}.`, horizon, currency);
       const pinned = operatingModelFirstYear(upstream.operating_model, baseRevenue);
       const statements = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, buildScenarioStatements({
-        baseRevenue: baseRevenue!, baseYear, ratios, firstYear: scenario === "base" ? pinned : null,
+        baseRevenue: baseRevenue!, baseYear, ratios, firstYear: scenario === "base" ? pinned : null, firstYearReported: reportedToBook(base),
         drivers: drivers[scenario]!.filter((driver) => horizon.includes(driver.fiscal_year)),
       }).filter((year) => bankHorizon.includes(year.fiscal_year))])) as Record<Scenario, ReturnType<typeof buildScenarioStatements>>;
       const metricRows = await sql`
@@ -550,12 +550,13 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         AND artifact_type = 'financial_analytics' AND status IN ('validated', 'accepted') ORDER BY artifact_version DESC, created_at DESC LIMIT 1`;
       const parsedPack = FinancialAnalytics.safeParse(analyticsRow?.content_json);
       const ttm = parsedPack.success ? tableRows(parsedPack.data.cash_conversion.quarterly).at(-1)?.net_income_ttm : null;
-      const reportedToBook = base.first_year_reported_net_income;
+      const reportedNetIncome = base.first_year_reported_net_income;
       const sourceNotes = [
         `Net income is the operating scenarios' operating income after tax for FY${bankHorizon[0]}-FY${bankHorizon.at(-1)}${pinned ? `; the base case's FY${horizon[0]} revenue and operating income come from operating_model` : ""}.`,
-        `Opening tangible common equity ${base.tangible_equity}m at ${base.book_date}; ${reportedToBook === null
+        `Opening tangible common equity ${base.tangible_equity}m at ${base.book_date}; ${reportedNetIncome === null
           ? `FY${bankHorizon[0]} net income is pro-rated after the book date (no year-to-date fact)`
-          : `FY${bankHorizon[0]} counts only the net income after the ${reportedToBook}m already reported to the book date`}.`,
+          : `FY${bankHorizon[0]} counts only the net income after the ${reportedNetIncome}m already reported to the book date${reportedToBook(base) ? ", with tax charged on the remaining profit alone" : ""}`}.`,
+        `Tax rate on profit not yet reported: ${pct(ratios.tax_rate)}, the ${ratios.tax_rate_note}, unless a yearly driver sets tax_rate.`,
         `Current CET1 ratio ${assumptions.current_cet1_ratio ?? "not available"}: ${assumptions.current_cet1_ratio_source}`,
         ...defaults.basis,
         riskFree ? `Risk-free rate ${riskFree.rate} on ${riskFree.observation_date} (FRED DGS10).` : "No FRED DGS10 observation was available by the cutoff.",
@@ -573,7 +574,8 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
           scenario_statements: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, statements[scenario].map(rounded)])),
           source_gaps: [
             ...(assumptions.current_cet1_ratio === null ? ["No CET1 ratio: tangible equity holds its current ratio to risk-weighted assets."] : []),
-            ...(reportedToBook === null ? [`No year-to-date net income fact to ${base.book_date}; the first year is pro-rated.`] : []),
+            ...(reportedNetIncome === null ? [`No year-to-date net income fact to ${base.book_date}; the first year is pro-rated.`] : []),
+            ...(ratios.tax_rate_source === "statutory_default" ? [`Net income uses the ${ratios.tax_rate_note}.`] : []),
             ...(riskFree ? [] : ["No FRED DGS10 observation was available by the cutoff; the cost of equity is unchecked against a risk-free rate."]),
             ...costOfCapital.gaps,
           ],
@@ -737,8 +739,8 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         const sourceNotes = [
           `Statements built by code from operating_scenario_set yearly_drivers for FY${horizon[0]}-FY${horizon.at(-1)}${firstYear ? `; the base case's FY${horizon[0]} revenue and operating income come from operating_model` : ""}.`,
           ratios.ppe
-            ? `D&A rolls forward from net PP&E (${ratios.ppe.as_of}) at ${pct(ratios.ppe.depreciation_rate)} of opening net PP&E a year unless a yearly driver sets da_to_revenue; capex ${pct(ratios.capex_to_revenue)} of revenue (3-year mean) unless overridden; tax rate ${pct(ratios.tax_rate)} (${ratios.tax_rate_source}).`
-            : `D&A ${pct(ratios.da_to_revenue)} and capex ${pct(ratios.capex_to_revenue)} of revenue (mean of the last ${Math.min(3, financialInputs?.annual.length ?? 0)} fiscal years in financial_inputs) unless a yearly driver overrides them; tax rate ${pct(ratios.tax_rate)} (${ratios.tax_rate_source}).`,
+            ? `D&A rolls forward from net PP&E (${ratios.ppe.as_of}) at ${pct(ratios.ppe.depreciation_rate)} of opening net PP&E a year unless a yearly driver sets da_to_revenue; capex ${pct(ratios.capex_to_revenue)} of revenue (3-year mean) unless overridden; tax rate ${pct(ratios.tax_rate)} (${ratios.tax_rate_note}).`
+            : `D&A ${pct(ratios.da_to_revenue)} and capex ${pct(ratios.capex_to_revenue)} of revenue (mean of the last ${Math.min(3, financialInputs?.annual.length ?? 0)} fiscal years in financial_inputs) unless a yearly driver overrides them; tax rate ${pct(ratios.tax_rate)} (${ratios.tax_rate_note}).`,
           riskFree ? `Risk-free rate ${riskFree.rate} on ${riskFree.observation_date} (FRED DGS10).` : "No FRED DGS10 observation was available by the cutoff.",
           ...(costOfCapital.capm_cost_of_equity ? [`CAPM cost of equity ${costOfCapital.capm_cost_of_equity.rate} = ${costOfCapital.capm_cost_of_equity.formula}; used as the FCFF discount rate.`] : []),
           `RONIC default ${ronic.ronic}: ${ronic.basis}`,
@@ -773,7 +775,7 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
             source_gaps: [
               ...(bridge?.missing.length ? [`Equity bridge items not captured: ${bridge.missing.join(", ")}.`] : bridge ? [] : ["No balance-sheet items were captured for the equity bridge."]),
               ...(bridge?.stale ? [`Equity bridge items left out as stale (latest value more than ${MAX_BRIDGE_ITEM_AGE_DAYS} days before ${bridge.period_end}): ${Object.entries(bridge.stale).map(([key, period]) => `${key} (${period})`).join(", ")}.`] : []),
-              ...(ratios.tax_rate_source === "statutory_default" ? ["No captured tax history; NOPAT uses the 21% statutory rate."] : []),
+              ...(ratios.tax_rate_source === "statutory_default" ? [`NOPAT uses the ${ratios.tax_rate_note}.`] : []),
               ...(riskFree ? [] : ["No FRED DGS10 observation was available by the cutoff; discount rates are unchecked against a risk-free rate."]),
               ...(pack ? [] : ["No financial_analytics pack: own-history multiples, the multiple and cash-flow lenses and the FCF-growth reverse valuation are not computed."]),
               ...costOfCapital.gaps,

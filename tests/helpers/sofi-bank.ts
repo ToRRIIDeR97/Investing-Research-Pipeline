@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { buildScenarioStatements, type Scenario } from "../../src/lib/research/valuation/engine";
-import { bankCapitalBase, currentCet1Ratio, defaultBankAssumptions, type ScenarioInput } from "../../src/lib/research/valuation/bank";
+import { bankCapitalBase, currentCet1Ratio, defaultBankAssumptions, reportedToBook, type ScenarioInput } from "../../src/lib/research/valuation/bank";
 
 const years = [2026, 2027, 2028, 2029, 2030];
 const tax = [0.09, 0.14, 0.18, 0.21, 0.24];
@@ -22,6 +22,7 @@ export function sofiInputs() {
   const base = bankCapitalBase({ companyFacts: fixture.companyFacts, currency: "USD", cutoff: new Date("2026-11-25T14:37:07Z"), firstForecastYearStart: "2026-01-01" })!;
   const statements = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, buildScenarioStatements({
     baseRevenue: 3613.4, baseYear: 2025, ratios: { da_to_revenue: 0.06, capex_to_revenue: 0.06, tax_rate: 0.21 },
+    firstYearReported: reportedToBook(base),
     firstYear: scenario === "base" ? { revenue: 5154.2, operating_income: 1051.7 } : null,
     drivers: years.map((fiscal_year, i) => ({ fiscal_year, revenue_growth: cases[scenario].growth[i], operating_margin: cases[scenario].margin[i], tax_rate: tax[i] })),
   })])) as Record<Scenario, ReturnType<typeof buildScenarioStatements>>;

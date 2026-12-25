@@ -79,7 +79,7 @@ test("code defaults take RWA growth from loan growth, CET1 targets from the scen
 test("SoFi's base case: the capital path follows RWA and the CET1 target, and Q4 2026 alone counts in the first year", () => {
   const rows = tableRows(build().additions.capital_schedule.base as any);
   const first = rows[0], last = rows.at(-1)!;
-  assert.equal(first.counted_net_income, 392.7);
+  assert.equal(first.counted_net_income, 300.3);
   assert.equal(first.equity_charge, 294.9);
   assert.equal(first.closing_tangible_equity, 9881.8);
   assert.equal(last.closing_tangible_equity, 15000.6);
@@ -93,9 +93,9 @@ test("SoFi's base case: the capital path follows RWA and the CET1 target, and Q4
 test("SoFi reproduces: value today per case, the weighted value and a terminal value well under 90% of value", () => {
   const built = build();
   const set = built.assembled.valuation_scenario_set as Record<string, any>;
-  assert.deepEqual([set.value_today_bear, set.value_today_base, set.value_today_bull].map((v: number) => Number(v.toFixed(2))), [5.28, 8.75, 11.21]);
-  assert.equal(Number(set.weighted_value_today.toFixed(2)), 8.2);
-  assert.deepEqual(built.additions.terminal_value_share, { bear: -0.205, base: 0.1232, bull: 0.2344 });
+  assert.deepEqual([set.value_today_bear, set.value_today_base, set.value_today_bull].map((v: number) => Number(v.toFixed(2))), [5.21, 8.69, 11.14]);
+  assert.equal(Number(set.weighted_value_today.toFixed(2)), 8.14);
+  assert.deepEqual(built.additions.terminal_value_share, { bear: -0.2077, base: 0.1242, bull: 0.2358 });
   for (const share of Object.values(built.additions.terminal_value_share)) assert.ok(share! < 0.5);
   assert.equal(built.reverse.implied_rote, 0.2055, "12.86 is 1.81x reported and 1.77x carried tangible book: a 20.6% ROTE for good at 12.67% and 2.5%");
   assert.equal(built.additions.cross_checks.price_to_tangible_book, 1.81);
@@ -111,12 +111,12 @@ test("report_facts passes SoFi's bank valuation on every valuationCheck criterio
   assert.equal(cases.length, 3);
   const base = cases.find((c) => c.case === "base")!;
   assert.equal(base.method, "residual_income");
-  assert.equal(base.tv_share_of_ev, 0.1232, "the terminal share is of the whole equity value, book included");
+  assert.equal(base.tv_share_of_ev, 0.1242, "the terminal share is of the whole equity value, book included");
   assert.ok(base.tv_share_of_ev <= 0.9);
   assert.ok(!cases.every((c) => c.explicit_cash_flow_sum < 0), "excess returns are not negative in every case");
   const ratio = facts.weighted.pv_per_share! / SOFI.price;
   assert.ok(ratio >= 0.4 && ratio <= 3, `weighted value / price ${ratio}`);
-  assert.equal(base.no_rerating_return, 0.6516, "the stage's P/TBV no-rerating return wins");
+  assert.equal(base.no_rerating_return, 0.6463, "the stage's P/TBV no-rerating return wins");
   assert.equal(facts.market.price_to_tangible_book, 1.81);
   assert.equal(facts.market.enterprise_value, facts.market.market_cap, "no net-debt bridge for a bank");
 });
