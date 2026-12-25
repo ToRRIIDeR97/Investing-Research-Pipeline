@@ -12,10 +12,10 @@ import type { QuantSnapshot } from "@/lib/api/quant";
 import type { FinderResult } from "@/lib/quant/directory";
 
 const FIRST_LOOKUP: LoadingStep[] = [
-  { label: "Finding the company", seconds: 3 },
-  { label: "Reading its annual statements", seconds: 7 },
-  { label: "Fetching five years of daily prices", seconds: 6 },
-  { label: "Computing PragValue and PragTrend", seconds: 10 },
+  { label: "Finding the company", seconds: 1 },
+  { label: "Reading its annual statements", seconds: 3 },
+  { label: "Fetching five years of daily prices", seconds: 3 },
+  { label: "Computing PragValue and PragTrend", seconds: 2 },
 ];
 
 export default function QuantTickerPage() {
@@ -85,7 +85,7 @@ function QuantTicker({ ticker }: { ticker: string }) {
       search={<QuantSearch compact placeholder="Search another stock" id="quant-page-search" />} />
       : error ? <div className={styles.state}><p role="alert">{error}</p><Suggestions query={label} exclude={label} /><Link href="/quant">Look up another ticker</Link></div>
       : <PageLoading shape="quant" label={`Computing PragValue and PragTrend for ${label}`}>
-        <StepProgress title={label} subtitle="First look-up today · usually 20–40 s" steps={FIRST_LOOKUP}
+        <StepProgress title={label} subtitle="First look-up today · usually under 10 s" steps={FIRST_LOOKUP}
           badge={<CompanyLogo subject={null} name={label} ticker={label} size={40} />} />
       </PageLoading>}
   </div>;

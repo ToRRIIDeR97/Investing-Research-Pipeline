@@ -245,7 +245,7 @@ export type PriceHistorySync = {
 
 export async function syncAssetPriceHistory(sql: Sql,
   asset: { assetId: string; assetName: string; symbol: string; cutoffAt: Date | null },
-  options: { fetchImpl?: typeof fetch; now?: Date; years?: number } = {}): Promise<PriceHistorySync> {
+  options: { fetchImpl?: typeof fetch; now?: Date; years?: number; crossCheck?: boolean } = {}): Promise<PriceHistorySync> {
   const symbol = asset.symbol.toUpperCase();
   const summary: PriceHistorySync = { status: "failed", provider: PRIMARY_PRICE_PROVIDER, provider_symbol: symbol };
   try {
@@ -264,7 +264,7 @@ export async function syncAssetPriceHistory(sql: Sql,
     await service.syncCorporateActions(instrumentId, symbol, start, now).catch((error) => {
       summary.corporate_actions_error = error instanceof Error ? error.message : String(error);
     });
-    summary.cross_check = await crossCheckWithStooq(sql, instrumentId, symbol, start, end, now, fetchImpl);
+    if (options.crossCheck !== false) summary.cross_check = await crossCheckWithStooq(sql, instrumentId, symbol, start, end, now, fetchImpl);
     const [range] = await sql`
       SELECT count(*)::int AS bars, min(trading_date) AS first, max(trading_date) AS last FROM market_price_bars
       WHERE instrument_id = ${instrumentId} AND provider = ${PRIMARY_PRICE_PROVIDER} AND provider_symbol = ${symbol}
@@ -390,7 +390,7 @@ async function ensureBenchmarkAsset(sql: Sql): Promise<string> {
 }
 
 export async function syncBenchmarkPriceHistory(sql: Sql, cutoffAt: Date | null,
-  options: { fetchImpl?: typeof fetch; now?: Date; years?: number } = {}): Promise<PriceHistorySync> {
+  options: { fetchImpl?: typeof fetch; now?: Date; years?: number; crossCheck?: boolean } = {}): Promise<PriceHistorySync> {
   try {
     const assetId = await ensureBenchmarkAsset(sql);
     return await syncAssetPriceHistory(sql, { assetId, assetName: BETA_BENCHMARK.name, symbol: BETA_BENCHMARK.symbol, cutoffAt }, options);

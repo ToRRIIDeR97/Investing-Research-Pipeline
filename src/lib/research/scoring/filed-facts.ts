@@ -18,22 +18,23 @@ const FLOWS = ["us-gaap:Revenues", "us-gaap:RevenueFromContractWithCustomerExclu
   "ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"];
 const BALANCES = ["us-gaap:StockholdersEquity", "us-gaap:Goodwill", "us-gaap:IntangibleAssetsNetExcludingGoodwill", "us-gaap:PreferredStockValue", "us-gaap:Deposits", "us-gaap:Assets",
   "us-gaap:CashAndCashEquivalentsAtCarryingValue", "ifrs-full:CashAndCashEquivalents", "us-gaap:LongTermDebtNoncurrent", "us-gaap:PropertyPlantAndEquipmentNet"];
-const SHARES = "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding";
+export const SHARES = "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding";
 const days = (start: string, end: string) => (Date.parse(end) - Date.parse(start)) / DAY;
 const before = (date: string, years: number) => `${Number(date.slice(0, 4)) - years}${date.slice(4)}`;
 
-export function extractFiledFacts(companyFacts: Row, input: { case: string; cik: string; cutoff: string }): FiledFacts {
+export function extractFiledFacts(companyFacts: Row, input: { case: string; cik: string; cutoff: string }, more: { flows: readonly string[]; balances: readonly string[] } = { flows: [], balances: [] }): FiledFacts {
+  const balances = [...BALANCES, ...more.balances];
   const { cutoff } = input, facts: Record<string, Cell[]> = {};
   const units = (name: string): Record<string, Row[]> => { const [taxonomy, concept] = name.split(":"); return companyFacts.facts?.[taxonomy]?.[concept]?.units ?? {}; };
   const usable = (rows: Row[] | undefined) => (rows ?? []).filter((row) => row.filed <= cutoff && row.end <= cutoff && FORMS.has(String(row.form).replace("/A", "")) && Number.isFinite(row.val));
   const counts = new Map<string, number>();
   for (const name of FLOWS) for (const [unit, rows] of Object.entries(units(name))) if (/^[A-Z]{3}$/.test(unit)) counts.set(unit, (counts.get(unit) ?? 0) + usable(rows).length);
   const currency = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
-  for (const name of [...FLOWS, SHARES, ...BALANCES]) {
+  for (const name of [...FLOWS, ...more.flows, SHARES, ...balances]) {
     const latest = new Map<string, Cell>();
     for (const row of usable(units(name)[name === SHARES ? "shares" : currency])) {
       const length = row.start ? days(row.start, row.end) : 0;
-      if (BALANCES.includes(name) ? row.start || row.end < before(cutoff, 3) : !row.start || length < 80 || length > 380 || row.end < before(cutoff, length > 340 ? 4 : 2) || (length > 100 && length < 340 && row.end < before(cutoff, 2))) continue;
+      if (balances.includes(name) ? row.start || row.end < before(cutoff, 3) : !row.start || length < 80 || length > 380 || row.end < before(cutoff, length > 340 ? 4 : 2) || (length > 100 && length < 340 && row.end < before(cutoff, 2))) continue;
       const key = `${row.start ?? ""}|${row.end}`, kept = latest.get(key);
       if (!kept || row.filed >= kept[3]) latest.set(key, [row.start ?? null, row.end, row.val, row.filed]);
     }
@@ -59,7 +60,7 @@ export function filedObservations(fixture: FiledFacts): Row[] {
     const metric_key = name.replace(/^us-gaap:/, "us_gaap_").replace(/^ifrs-full:/, "ifrs_full_");
     const row = (periodicity: string, end: string, value: number, filed: string) => ({ metric_key, periodicity, period_end: end, available_at: filed, value_numeric: value,
       currency: name === SHARES ? null : fixture.currency, metadata_json: { concept: name }, ...place(end), ...(periodicity === "annual" ? { fiscal_quarter: null } : {}) });
-    if (BALANCES.includes(name)) return cells.flatMap(([, end, value, filed]) => [row("quarterly", end, value, filed), ...(place(end).fiscal_quarter === 4 ? [row("annual", end, value, filed)] : [])]);
+    if (cells.every(([start]) => start === null)) return cells.flatMap(([, end, value, filed]) => [row("quarterly", end, value, filed), ...(place(end).fiscal_quarter === 4 ? [row("annual", end, value, filed)] : [])]);
     const quarters = new Map<string, Row>();
     for (const [start, end, value, filed] of cells) if (days(start!, end) <= 100) quarters.set(end, row("quarterly", end, value, filed));
     if (name !== SHARES) for (const [start, end, value, filed] of cells) {

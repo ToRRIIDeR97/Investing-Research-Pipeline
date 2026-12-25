@@ -5,6 +5,7 @@ import { computePragValue, type PragValue } from "@/lib/quant/value";
 import { valuationEngine, valuationIndustry } from "@/lib/quant/sic";
 import { toPragmaData } from "@/lib/quant/value/adapter";
 import { computePragTrend, type PragTrend } from "@/lib/quant/trend";
+import { buildQuantBrief, type QuantBrief } from "@/lib/quant/brief";
 import { weeklyCloses } from "@/lib/quant/trend/stage";
 
 type Sql = ReturnType<typeof postgres>;
@@ -26,6 +27,7 @@ export type QuantSnapshot = {
   value: PragValue | null;
   value_reason: string | null;
   trend: PragTrend;
+  brief?: QuantBrief;
   fundamentals: { years: string[]; currency: string; origin: string | null; missing: string[] } | null;
   research: { asset_id: string; run_id: string | null; status: string | null } | null;
   notes: string[];
@@ -83,13 +85,20 @@ export function buildQuantSnapshot(inputs: QuantInputs, research: QuantSnapshot[
   }
   const computed = computePragTrend(inputs.bars, inputs.benchmark.bars, inputs.sector_etf);
   const trend = { ...computed, stage_history: computed.stage_history.map((w) => (w.week > inputs.as_of ? { ...w, week: inputs.as_of } : w)) };
+  const price = inputs.bars[inputs.bars.length - 1].close;
+  const brief = buildQuantBrief({
+    facts: inputs.brief_facts ?? null, price, priceDay: inputs.as_of, currency: inputs.currency, sector: inputs.sector, splits: inputs.splits ?? [],
+    discountRate: value && !value.dcf.dcf_skipped ? value.dcf.discount_rate : null, stage: trend.stage?.stage_number ?? null,
+    modelValue: value && !value.dcf.dcf_skipped ? value.dcf.intrinsic_value_base : null,
+    reason: inputs.cik ? inputs.fundamentals_reason : "The brief reads SEC filings, and this company doesn't file with the SEC.",
+  });
   return {
     ticker: inputs.ticker, name: inputs.name, cik: inputs.cik, sic: inputs.sic, sic_description: inputs.sic_description,
     sector: inputs.sector.sector, industry: inputs.sector.industry, sector_etf: inputs.sector.etf,
-    as_of: inputs.as_of, price: inputs.bars[inputs.bars.length - 1].close,
+    as_of: inputs.as_of, price,
     currency: inputs.currency, benchmark: inputs.benchmark_index,
     price_history_5y: weeklyCloses(inputs.bars.slice(-1260)).map((w) => ({ day: w.week > inputs.as_of ? inputs.as_of : w.week, close: w.close })),
-    value, value_reason: value ? null : valueReason ?? "PragValue unavailable.", trend,
+    value, value_reason: value ? null : valueReason ?? "PragValue unavailable.", trend, brief,
     fundamentals: inputs.fundamentals ? {
       years: inputs.fundamentals.years.map((y) => y.period_end), currency: inputs.fundamentals.currency,
       origin: inputs.fundamentals_origin ?? inputs.company_facts_origin?.provider ?? null, missing: Object.keys(inputs.fundamentals.missing),
@@ -116,7 +125,7 @@ export async function getQuantSnapshot(rawTicker: string, deps: {
   const now = deps.now ?? new Date();
   const day = now.toISOString().slice(0, 10);
   const cached = await deps.store.get(ticker, day);
-  if (cached && (!deps.refresh || now.getTime() - Date.parse(cached.computed_at) < REFRESH_MIN_INTERVAL_MS)) {
+  if (cached?.brief && (!deps.refresh || now.getTime() - Date.parse(cached.computed_at) < REFRESH_MIN_INTERVAL_MS)) {
     return { snapshot: cached, cached: true };
   }
   let inputs: QuantInputs;

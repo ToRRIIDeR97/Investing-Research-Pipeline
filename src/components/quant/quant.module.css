@@ -251,3 +251,14 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .suggest a span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .suggest a b { font-size: 12px; color: var(--ink-3); }
 .state { display: grid; gap: 14px; justify-items: start; }
+
+.needs { display: grid; gap: 14px; margin: 0; }
+.needs > div { display: grid; grid-template-columns: minmax(130px, 190px) 72px minmax(0, 1fr); align-items: center; gap: 12px; }
+.needs dt { font-size: 13px; color: var(--ink-2); }
+.needs dd { margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: -0.02em; text-align: right; font-variant-numeric: tabular-nums; }
+.needs > div:first-child dt { font-weight: 600; color: var(--ink); }
+.needTrack { position: relative; height: 10px; margin: 0 6px; border-radius: var(--radius-pill); background: var(--line-soft); }
+.needTrack > span { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-pill); background: var(--navy-3); }
+.needTrack > i { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--navy); }
+.careList { list-style: disc; display: grid; gap: 8px; margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+@media (max-width: 640px) { .needs > div { grid-template-columns: minmax(0, 1fr) auto; } .needTrack { grid-column: 1 / -1; } }

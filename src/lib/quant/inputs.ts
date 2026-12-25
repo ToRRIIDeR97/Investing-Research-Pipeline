@@ -8,6 +8,7 @@ import { createYahooMarketDataProvider } from "@/lib/market-data/providers/yahoo
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { loadCompanyFacts, type CompanyFactsOrigin } from "@/lib/research/history/xbrl-warehouse";
 import { searchListedCompanies } from "@/lib/market-data/company-search";
+import { briefFacts, type BriefFacts } from "./brief-facts";
 import { annualFundamentals, type AnnualFundamentals } from "./fundamentals";
 import { sectorFromSic, type SectorInfo } from "./sic";
 import { benchmarkFor, listingUnit, US_BENCHMARK, type Benchmark } from "./benchmarks";
@@ -45,6 +46,8 @@ export type QuantInputs = {
   as_of: string;
   notes: string[];
   transient: string[];
+  brief_facts?: BriefFacts | null;
+  splits?: SplitEvent[];
 };
 
 import { TICKER_PATTERN } from "./ticker";
@@ -93,7 +96,7 @@ async function syncEtf(sql: Sql, symbol: string, fetchImpl: FetchLike | undefine
     ON CONFLICT (slug) DO NOTHING`;
   const [row] = await sql`SELECT id FROM assets WHERE slug = ${slug}`;
   const assetId = String(row.id);
-  const sync = await syncAssetPriceHistory(sql, { assetId, assetName: label, symbol, cutoffAt: null }, fetchImpl ? { fetchImpl: fetchImpl as typeof fetch } : {});
+  const sync = await syncAssetPriceHistory(sql, { assetId, assetName: label, symbol, cutoffAt: null }, { crossCheck: false, ...(fetchImpl ? { fetchImpl: fetchImpl as typeof fetch } : {}) });
   const stored = await loadStoredPriceHistory(sql, assetId, symbol, new Date());
   return { etf: stored.bars.length ? { symbol, bars: quantBars(stored.bars, stored.splits) } : null, synced: sync.status === "synced" };
 }
@@ -131,7 +134,7 @@ export type QuantIo = {
 };
 
 function sqlIo(sql: Sql, fetchImpl: FetchLike | undefined, now: Date): QuantIo {
-  const f = fetchImpl ? { fetchImpl: fetchImpl as typeof fetch } : {};
+  const f = { crossCheck: false, ...(fetchImpl ? { fetchImpl: fetchImpl as typeof fetch } : {}) };
   return {
     asset: (ticker, name) => quantAsset(sql, ticker, name),
     syncPrices: (asset, ticker) => syncAssetPriceHistory(sql, { assetId: asset.id, assetName: asset.name, symbol: ticker, cutoffAt: null }, { ...f, now }),
@@ -158,6 +161,7 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   let name = ticker, sic: string | null = null, sicDescription: string | null = null;
   let fundamentals: AnnualFundamentals | null = null, fundamentalsReason: string | null = null, origin: CompanyFactsOrigin | null = null;
   let fundamentalsOrigin: QuantInputs["fundamentals_origin"] = null;
+  let filed: BriefFacts | null = null;
   let yahooSector: SectorInfo | null = null;
   const yahooFetch = (options.fetchImpl ?? timedFetch) as typeof fetch;
   if (cik) {
@@ -170,6 +174,7 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
       origin = loaded.origin;
       fundamentalsOrigin = loaded.origin.provider;
       fundamentals = annualFundamentals(loaded.companyFacts, { years: 5 });
+      try { filed = briefFacts(loaded.companyFacts, { ticker, cik, submissions, now }); } catch { filed = null; }
       if (!fundamentals.years.length) { fundamentalsReason = "Companyfacts has no annual revenue or operating income."; fundamentals = null; }
     } catch {
       fundamentalsReason = "SEC companyfacts could not be fetched; try Refresh later.";
@@ -193,30 +198,29 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
 
   const io = options.io ?? sqlIo(sql, options.fetchImpl, now);
   const asset = await io.asset(ticker, name);
-  const sync = await io.syncPrices(asset, ticker);
-  const stored = await io.storedPrices(asset.id, ticker);
-  const priced = priceSyncOutcome(ticker, sync.status === "synced", stored.bars.length);
+  const index = cik ? US_BENCHMARK : benchmarkFor(ticker);
+  const sector = yahooSector ?? sectorFromSic(sic);
+  const priceHistory = async () => {
+    const sync = await io.syncPrices(asset, ticker);
+    return { synced: sync.status === "synced", stored: await io.storedPrices(asset.id, ticker) };
+  };
+  const indexHistory = async (): Promise<{ bars: QuantBar[]; synced: boolean }> => {
+    if (index.symbol !== US_BENCHMARK.symbol) {
+      return io.marketIndex!(index).then((r) => ({ bars: r.etf?.bars ?? [], synced: r.synced }), () => ({ bars: [], synced: false }));
+    }
+    const synced = (await io.syncBenchmark()).status === "synced", storedBench = await io.storedBenchmark();
+    return { bars: quantBars(storedBench.bars, storedBench.splits), synced };
+  };
+  const etfHistory = async (): Promise<{ etf: QuantInputs["sector_etf"]; synced: boolean }> => sector.etf
+    ? io.sectorEtf(sector.etf).catch(() => ({ etf: null, synced: false })) : { etf: null, synced: false };
+  const [prices, bench, sectorFund, unit] = await Promise.all([priceHistory(), indexHistory(), etfHistory(), listingCurrency(ticker, yahooFetch).catch(() => null)]);
+  const { stored } = prices, benchBars = bench.bars, benchSynced = bench.synced, sectorEtf = sectorFund.etf, etfSynced = sectorFund.synced;
+  const priced = priceSyncOutcome(ticker, prices.synced, stored.bars.length);
   notes.push(...priced.notes);
   transient.push(...priced.transient);
-
-  const index = cik ? US_BENCHMARK : benchmarkFor(ticker);
-  let benchBars: QuantBar[] = [], benchSynced = false;
-  if (index.symbol === US_BENCHMARK.symbol) {
-    benchSynced = (await io.syncBenchmark()).status === "synced";
-    const storedBench = await io.storedBenchmark();
-    benchBars = quantBars(storedBench.bars, storedBench.splits);
-  } else {
-    try { const r = await io.marketIndex!(index); benchBars = r.etf?.bars ?? []; benchSynced = r.synced; } catch { /* reported below */ }
-  }
-  const sector = yahooSector ?? sectorFromSic(sic);
-  let sectorEtf: QuantInputs["sector_etf"] = null, etfSynced = false;
-  if (sector.etf) {
-    try { const r = await io.sectorEtf(sector.etf); sectorEtf = r.etf; etfSynced = r.synced; } catch { /* reported by benchmarkSyncOutcome */ }
-  }
   const benched = benchmarkSyncOutcome({ spxSynced: benchSynced, etf: sector.etf, etfSynced, etfStored: !!sectorEtf });
   notes.push(...benched.notes.map((n) => n.replace("S&P 500", index.name)));
   transient.push(...benched.transient);
-  const unit = await listingCurrency(ticker, yahooFetch).catch(() => null);
   const currency = unit?.currency ?? fundamentals?.currency ?? "USD";
   const priceFactor = unit?.factor ?? 1;
   if (priceFactor !== 1) notes.push(`Yahoo quotes ${ticker} in hundredths of ${currency}; prices are shown in ${currency}.`);
@@ -236,6 +240,8 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
     as_of: stored.bars[stored.bars.length - 1].day,
     notes: [...notes, `Prices: ${PRIMARY_PRICE_PROVIDER} daily closes; volume where the provider gave it.`],
     transient,
+    brief_facts: filed,
+    splits: stored.splits,
   };
 }
 
