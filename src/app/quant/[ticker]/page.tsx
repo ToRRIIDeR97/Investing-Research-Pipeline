@@ -90,7 +90,7 @@ function QuantTicker({ ticker }: { ticker: string }) {
   return <div className={ui.page}>
     {snapshot ? <QuantView snapshot={snapshot} tab={tab} onTab={setTab} onRefresh={() => void refresh()} refreshing={refreshing} refreshError={refreshError} onDismissError={() => setRefreshError("")}
       search={<QuantSearch compact placeholder="Search another stock" id="quant-page-search" />} />
-      : error ? <div className={styles.state}><p role="alert">{error}</p><button type="button" className={ui.secondary} onClick={() => { setError(""); setAttempt((n) => n + 1); }}>Try again</button><Suggestions query={label} exclude={label} /><Link href="/quant">Look up another ticker</Link></div>
+      : error ? <div className={styles.state}><h1 className={styles.stateTitle}>We couldn’t show {label}</h1><p role="alert">{error}</p><button type="button" className={ui.secondary} onClick={() => { setError(""); setAttempt((n) => n + 1); }}>Try again</button><Suggestions query={label} exclude={label} /><Link href="/quant" className={ui.textLink}>Look up another ticker</Link></div>
       : <PageLoading shape="quant" label={`Computing PragValue and PragTrend for ${label}`}>
         {slow ? <StepProgress title={label} subtitle="First look-up today · usually under 10 s" steps={FIRST_LOOKUP}
           badge={<CompanyLogo subject={null} name={label} ticker={label} size={40} />} /> : null}
