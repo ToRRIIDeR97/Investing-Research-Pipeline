@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, ExternalLink } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
 import notes from "./notebook.module.css";
@@ -41,12 +41,12 @@ export function FilingsPanel({ assetId, api, highlight, onNote }: {
     return () => { live = false; };
   }, [base, attempt]);
 
-  const open = useCallback(async (filing: Filing) => {
+  async function open(filing: Filing) {
     setError(null); setTexts({}); setRetry(null); setOpening(filing.id);
     try { setOutline(await getJson<Outline>(`${base}/${filing.id}`)); }
     catch { setError(`${filing.form} couldn’t be opened.`); setRetry(() => () => void open(filing)); }
     finally { setOpening(null); }
-  }, [base]);
+  }
 
   async function expand(index: number) {
     if (!outline) return;

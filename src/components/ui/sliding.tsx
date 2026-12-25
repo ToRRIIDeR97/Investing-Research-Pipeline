@@ -47,7 +47,7 @@ export function useSlidingIndicator<T extends HTMLElement>({ item = ":scope > :i
       const active = bar.querySelector<HTMLElement>(`${options.current.item}${ACTIVE}`);
       if (!active || active === shown) return;
       shown = active;
-      if (active.offsetLeft < bar.scrollLeft || active.offsetLeft + active.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
+      if (active.offsetLeft < bar.scrollLeft || active.offsetLeft + active.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2 });
     };
 
     bar.setAttribute("data-slide", "");
