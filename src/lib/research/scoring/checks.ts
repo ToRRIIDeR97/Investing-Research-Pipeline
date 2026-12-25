@@ -3,6 +3,8 @@ import { checkReportSubstance } from "../reporting/substance";
 import { reconcileCoverage } from "../reporting/compose";
 import { deriveReview, isPassing } from "../reporting/depth";
 import { MIN_QUESTION_CLAIMS, type SourceCoverage } from "../sources/reading-coverage";
+import { valuationFinancialInputs } from "../valuation/financial-inputs";
+import { valuationInputChecks } from "./valuation-inputs";
 import { latest, type RunSnapshot, type ScoredArtifact } from "./load";
 
 type Row = Record<string, any>;
@@ -118,6 +120,12 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
   const tv = cases.map((c) => c.tv_share_of_ev).filter((v): v is number => typeof v === "number");
   checks.push(result("terminal_share", "Terminal value at most 85% of EV in every case", tv.length ? Math.max(...tv) <= 0.85 : null,
     cases.map((c) => `${c.case} ${c.tv_share_of_ev ?? "null"}`).join(", "), tv.length ? Math.max(...tv) : null));
+  const valuation = latest(artifacts, "valuation_scenario_set");
+  if (valuation) {
+    const set = latest(artifacts, "financial_statement_set");
+    checks.push(...valuationInputChecks({ valuation, claims: snapshot.guidance_claims, financialInputs: Array.isArray(set?.observations)
+      ? valuationFinancialInputs({ statementObservations: set.observations, cutoff: new Date(snapshot.run.cutoff), foreignIssuer: Boolean(set.quarter_coverage) }) : null }));
+  }
   checks.push(result("tail_below_bear", "A permanent-loss case sits below bear", matrix && typeof matrix.permanent_loss_limit === "number"
     ? matrix.permanent_loss_limit !== matrix.bear_return : null, `permanent_loss_limit ${matrix?.permanent_loss_limit ?? "null"}, bear_return ${matrix?.bear_return ?? "null"}`));
   const derived = review ? deriveReview({ ...review, review_verdict: review.model_verdict ?? review.review_verdict }, artifacts) : null;

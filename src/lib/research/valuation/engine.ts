@@ -73,7 +73,7 @@ export function historyRatios(fi: ValuationFinancialInputs | null) {
   const prior = baseIndex > 0 ? fi!.annual[baseIndex - 1] : undefined;
   const ppeNow = base ? cell(fi!, base, "net_ppe") : null, ppeBefore = prior ? cell(fi!, prior, "net_ppe") : null;
   const daNow = base ? cell(fi!, base, "depreciation_amortization") : null;
-  const ppe = ppeNow !== null && ppeNow > 0 && ppeBefore !== null && ppeBefore > 0 && daNow !== null && daNow > 0
+  const ppe = ppeNow !== null && ppeNow > 0 && ppeBefore !== null && ppeBefore > 0 && daNow !== null && daNow > 0 && Math.abs(daNow) < ppeBefore
     ? { opening_net_ppe: ppeNow, depreciation_rate: Number((Math.abs(daNow) / ppeBefore).toFixed(6)), as_of: String(base![0]) } : null;
   const equity = base ? cell(fi!, base, "stockholders_equity") : null, cash = base ? cell(fi!, base, "cash_and_equivalents") : null;
   const invested_capital = equity !== null && cash !== null

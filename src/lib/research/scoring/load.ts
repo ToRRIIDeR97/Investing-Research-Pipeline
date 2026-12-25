@@ -5,6 +5,7 @@ import { mergeObservations } from "../reporting/data-views";
 import { buildReportFacts } from "../reporting/facts";
 import { citedIds } from "../reporting/packet";
 import { effectivePublicationDateSql } from "../reporting/store";
+import type { GuidanceClaim } from "./valuation-inputs";
 
 type Row = Record<string, any>;
 export interface ScoredArtifact { id: string; artifact_type: string; scope_key: string; artifact_version: number; content_json: any; computed?: boolean }
@@ -14,6 +15,7 @@ export interface RunSnapshot {
   review: Row | null;
   document: Row | null;
   claim_use?: ClaimUse;
+  guidance_claims?: GuidanceClaim[];
   hygiene: { accepted_claims: number; claims_after_cutoff: number; undated_claims: number };
 }
 
@@ -53,12 +55,13 @@ export async function loadRunSnapshot(sql: Sql, runId: string): Promise<RunSnaps
     FROM evidence_claims ec JOIN evidence_links el ON el.evidence_claim_id = ec.id
     JOIN source_locations sl ON sl.id = el.source_location_id JOIN source_documents sd ON sd.id = sl.source_document_id
     WHERE ec.research_run_id = ${runId} AND ec.review_status = 'accepted'`;
-  const claims = await sql`SELECT DISTINCT ON (ec.id) ec.id::text AS id, COALESCE(sd.title, '') AS title FROM evidence_claims ec
+  const claims = await sql`SELECT DISTINCT ON (ec.id) ec.id::text AS id, COALESCE(sd.title, '') AS title, ec.claim_text, sd.published_at FROM evidence_claims ec
     JOIN evidence_links el ON el.evidence_claim_id = ec.id JOIN source_locations sl ON sl.id = el.source_location_id JOIN source_documents sd ON sd.id = sl.source_document_id
     WHERE ec.research_run_id = ${runId} AND ec.review_status = 'accepted' ORDER BY ec.id, el.id`;
   const claim_use = claimUse(claims.map((row) => ({ id: String(row.id), title: String(row.title) })), artifacts, document);
   addComputedInputs(artifacts);
-  return { claim_use, run: { id: String(run.id), asset_slug: String(run.slug), asset_name: String(run.canonical_name), status: String(run.status),
+  const guidance_claims = claims.filter((row) => /income/i.test(String(row.claim_text))).map((row) => ({ claim_text: String(row.claim_text), published_at: row.published_at as Date | null }));
+  return { claim_use, guidance_claims, run: { id: String(run.id), asset_slug: String(run.slug), asset_name: String(run.canonical_name), status: String(run.status),
       pipeline_version: Number(run.pipeline_version), created_at: new Date(run.created_at).toISOString(), cutoff, metadata: run.metadata_json ?? {} },
     artifacts, review, document, hygiene: { accepted_claims: Number(hygiene?.accepted_claims ?? 0),
       claims_after_cutoff: Number(hygiene?.claims_after_cutoff ?? 0), undated_claims: Number(hygiene?.undated_claims ?? 0) } };

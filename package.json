@@ -10,6 +10,7 @@
     "test:unit": "tsx --test tests/*.test.ts",
     "test:integration": "RUN_DB_INTEGRATION=1 tsx --test tests/persistence-integration.test.ts",
     "test:db": "node scripts/test-db.cjs",
+    "eval:inputs": "tsx scripts/check-valuation-inputs.ts",
     "eval:score": "tsx scripts/score-research.ts",
     "eval:judge": "tsx scripts/judge-research.ts",
     "eval:reader-thinking": "tsx scripts/compare-reader-thinking.ts",

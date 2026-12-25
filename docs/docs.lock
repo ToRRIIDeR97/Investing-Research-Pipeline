@@ -4,7 +4,7 @@ AGENTS.md	docs/generators.json	4bcbf7e48786
 
 AGENTS.md	eslint.config.mjs	199d602eb58f
 
-AGENTS.md	package.json	26e75b733d43
+AGENTS.md	package.json	1c6651cd2d83
 
 AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
@@ -170,7 +170,7 @@ docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	db8246186eab
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
-docs/local-development.md	package.json	26e75b733d43
+docs/local-development.md	package.json	1c6651cd2d83
 
 docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
 

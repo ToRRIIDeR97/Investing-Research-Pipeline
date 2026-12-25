@@ -12,7 +12,7 @@ import { parseScoreArgs, SCORE_USAGE } from "../src/lib/research/scoring/command
 import { formatTrend, parseScores, scoreTrend } from "../src/lib/research/scoring/trend";
 import { defaultPriorRunId } from "../src/lib/research/lineage/runs";
 
-interface EvalCase { id: string; role: "depth" | "coverage_stress"; asset_slug: string; symbol: string; cutoff: string;
+interface EvalCase { id: string; role: "depth" | "coverage_stress" | "breadth"; asset_slug: string; symbol: string; cutoff: string;
   baseline_runs: string[]; probes: ProbeSpec[]; expected?: { statement_quarters_min?: number } }
 
 function loadEnvFile(fileName: string) {
@@ -114,10 +114,12 @@ async function latestTargets(only?: string) {
   if (only && !selected.length) throw new Error(`No eval case ${only}`);
   const targets: { runId: string; evalCase: EvalCase }[] = [];
   for (const c of selected) {
-    const [asset] = await db()`SELECT id FROM assets WHERE slug = ${c.asset_slug}`;
+    const [asset] = await db()`SELECT a.id FROM assets a WHERE a.status IS DISTINCT FROM 'reference' AND (a.slug = ${c.asset_slug}
+      OR EXISTS (SELECT 1 FROM instruments i JOIN listings l ON l.instrument_id = i.id WHERE i.asset_id = a.id AND upper(l.symbol) = ${c.symbol}))
+      ORDER BY (a.slug = ${c.asset_slug}) DESC, a.created_at LIMIT 1`;
     const runId = asset ? await defaultPriorRunId(db(), String(asset.id)) : null;
     if (runId) targets.push({ runId, evalCase: c });
-    else console.log(`\n${c.id}: no run yet (${asset ? "no completed or approved v3 run" : `no asset ${c.asset_slug}`})`);
+    else console.log(`\n${c.id}: no run yet (${asset ? "no completed or approved v3 run" : `no asset ${c.asset_slug} or ${c.symbol}`})`);
   }
   return targets;
 }
