@@ -63,7 +63,7 @@ async function score(runId: string, evalCase?: EvalCase) {
       human_rating_mean: rated.length ? Number((rated.reduce((n, d) => n + ratings[d.id], 0) / rated.length).toFixed(2)) : null,
       human_rated_dimensions: rated.length,
     },
-    checks, probes, traits, human_ratings: rubric,
+    claim_use: snapshot.claim_use, checks, probes, traits, human_ratings: rubric,
   };
 }
 
@@ -76,7 +76,7 @@ function coverageStress(snapshot: RunSnapshot, evalCase: EvalCase) {
 }
 
 type Scored = Awaited<ReturnType<typeof score>>;
-const CSV_HEADER = "scoring_commit,case,run_id,run_created_at,cutoff,checks_passed,checks_applicable,probes_flagged,probes_total,traits_present,traits_total,figure_trace_rate,reader_leaks,effective_verdict,human_rating_mean,scored_at";
+const CSV_HEADER = "scoring_commit,case,run_id,run_created_at,cutoff,checks_passed,checks_applicable,probes_flagged,probes_total,traits_present,traits_total,figure_trace_rate,reader_leaks,effective_verdict,human_rating_mean,scored_at,claims_accepted,claims_used,claims_cited,figure_conflicts";
 function record(result: Scored) {
   const dir = resolve(process.cwd(), "evals", "results", result.case ?? result.asset);
   mkdirSync(dir, { recursive: true });
@@ -84,7 +84,8 @@ function record(result: Scored) {
   const value = (id: string) => result.checks.find((c) => c.id === id)?.value ?? "";
   const row = [result.scoring_commit, result.case ?? "", result.run_id, result.run_created_at, result.cutoff, result.summary.checks_passed,
     result.summary.checks_applicable, result.summary.probes_flagged, result.summary.probes_total, result.summary.traits_present,
-    result.summary.traits_total, value("figure_trace"), value("reader_leaks"), value("effective_verdict"), result.summary.human_rating_mean ?? "", result.scored_at].join(",");
+    result.summary.traits_total, value("figure_trace"), value("reader_leaks"), value("effective_verdict"), result.summary.human_rating_mean ?? "", result.scored_at,
+    result.claim_use?.accepted ?? "", result.claim_use?.used ?? "", result.claim_use?.cited ?? "", value("figure_conflicts")].join(",");
   const lines = existsSync(SCORES_PATH) ? readFileSync(SCORES_PATH, "utf8").split(/\r?\n/).filter(Boolean).slice(1) : [];
   const kept = lines.filter((line) => !line.startsWith(`${result.scoring_commit},${result.case ?? ""},${result.run_id},`));
   writeFileSync(SCORES_PATH, [CSV_HEADER, ...kept, row].join("\n") + "\n");

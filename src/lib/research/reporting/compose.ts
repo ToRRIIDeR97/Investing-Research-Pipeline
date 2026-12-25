@@ -87,7 +87,7 @@ function composer(input: CompositionInput, actions: CompositionActions, state: {
     return createReport({ ...input, ...state.outline, coverage, sections: state.sections });
   };
   const reconcileFigures = async () => {
-    const scope = consistencyScope(input.asset_name, input.artifacts);
+    const scope = consistencyScope(input.asset_name, input.artifacts, input.evidence);
     const conflicts = actions.repair ? findFigureConflicts(reportTexts(state.sections, state.outline.questions), scope) : [];
     const edits = conflicts.length ? await actions.repair!(conflicts, { outline: state.outline, sections: state.sections, scope }) : [];
     if (!edits.length) return;
@@ -138,7 +138,7 @@ export async function reviewDraftedReport(input: CompositionInput, actions: Comp
   await actions.save("report_document", "document", document);
   const reviewed = await actions.review(document);
   const leaks = checkReportSubstance(document.sections, { questions: document.questions, coverage: document.coverage });
-  const conflicts = conflictFindings(findFigureConflicts(reportTexts(document.sections, document.questions), consistencyScope(input.asset_name, input.artifacts)));
+  const conflicts = conflictFindings(findFigureConflicts(reportTexts(document.sections, document.questions), consistencyScope(input.asset_name, input.artifacts, input.evidence)));
   const review = { ...reviewed, findings: [...reviewed.findings, ...leaks, ...conflicts], ...deriveReview(reviewed, input.artifacts) };
   await actions.save("report_review", `review-${document.content_hash}`, { ...review, report_hash: document.content_hash, input_hash: document.input_hash, round: 0 });
   return { document, review };

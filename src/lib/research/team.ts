@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 import { callResearchAgent, exactJsonPrompt, type ResearchRunContext, type Sql } from "./run-context";
 import { outputContract, type ReportOutline } from "./reporting/contracts";
+import { documentsRead, EVIDENCE_RULE, rankEvidence, stageTerms } from "./evidence-selection";
 import { loadReportInputs, modelVisibleArtifacts, saveReportArtifact } from "./reporting/store";
 import { TEAM_ROLES, BRIEF_ROLES, GAP_OWNER_STAGES, STAGE_DEPENDENCIES, STAGE_OWNERS, dependentStages, stageNeedsBriefs } from "./team-plan";
 import type { AgentOutputFormat } from "@/lib/agent-harness/types";
@@ -158,12 +159,13 @@ export async function requestMissingResearch(sql: Sql, ctx: ResearchRunContext, 
   const rework = reworkRequests(findings);
   const reworking = rework.map(r => ({ stage: r.rework_stage, owner: r.role, reason: r.question }));
   const packet = fitPacket({ asset: { name: ctx.assetName, symbol: ctx.symbol }, ...inputs, artifacts: modelVisibleArtifacts(inputs.artifacts), previous_requests: previous?.requests || [],
+    evidence: rankEvidence(inputs.evidence, stageTerms("report")), documents_read: documentsRead(inputs.evidence),
     findings: findings.filter(f => f.category !== "analysis_rework"), ...(reworking.length ? { reworking } : {}),
     role: "report", output_contract: "team_requests" }, undefined, "evidence");
   const result = await callResearchAgent<{ requests: Request[] }>({ sql, ctx, stageKey,
     taskKey: `team:requests:${previous?.round || 0}`, taskType: "team_requests", agentName: "export-writer", modelTier: "cheap",
     packet, outputFormat: REQUEST_CONTRACT, promptFactory: p => exactJsonPrompt({ agentName: "export-writer",
-      requiredKeys: ["requests"], packet: p, extraRules: [TEAM_ROLES.report.purpose,
+      requiredKeys: ["requests"], packet: p, extraRules: [TEAM_ROLES.report.purpose, EVIDENCE_RULE,
         "Request only specific unanswered investment questions or material inconsistencies, at most 5, most material first. Return an empty requests array when the supplied research is adequate. Do not request information already present or repeat answered/unavailable requests.",
         "Route financial extraction/reconciliation to financials, management/operations/scenarios to business, valuation calculations to valuation, and missing documents to data. Set needs_sources when new external evidence is required; source_role tells the collector where to search. Stored price history and the FRED 10-year Treasury series are answered directly from the run's data. Owners answer from the run's documents without rerunning their analysis; the collector searches once for a missing document, and a stage reruns only when its owner says its own output must be recomputed.",
         "role names the specialist and must be exactly one of: data, financials, business, valuation. Document types such as regulatory_filing or market_data belong in source_role, never in role.",
@@ -399,7 +401,7 @@ async function ownerAnswer(sql: Sql, ctx: ResearchRunContext, request: TeamReque
   const { id, role, question, material, needs_sources, source_role } = request;
   const passages = retrieved ?? (await requestPassages(sql, ctx.runId, request)).passages;
   const packet = { asset: { name: ctx.assetName, symbol: ctx.symbol }, artifacts: inputs.artifacts.filter(a => types.has(a.artifact_type)),
-    evidence: inputs.evidence, role: request.role, output_contract: "team_answer",
+    evidence: rankEvidence(inputs.evidence, request.question), documents_read: documentsRead(inputs.evidence), role: request.role, output_contract: "team_answer",
     request: { id, role, question, material, needs_sources, source_role }, source_search_attempted: searched, passages };
   const response = await callResearchAgent<TeamAnswer>({ sql, ctx, stageKey: owner.stage,
     taskKey: `team:answer:${request.id}`, taskType: "team_answer", agentName: owner.agent, modelTier: "cheap", packet,
@@ -410,7 +412,7 @@ async function ownerAnswer(sql: Sql, ctx: ResearchRunContext, request: TeamReque
       if (answer.status === "answered" && !answer.evidence_ids.length && !answer.artifact_ids.length && !answer.source_ids?.length) errors.push({ path: "references", message: "An answer requires supporting evidence, artifacts or passage sources from the supplied current references" });
       return errors;
     } }, promptFactory: p => exactJsonPrompt({ agentName: owner.agent, requiredKeys: ANSWER_CONTRACT.requiredKeys, packet: p,
-      extraRules: [owner.purpose,
+      extraRules: [owner.purpose, EVIDENCE_RULE,
         "Answer the report agent's exact question from the refreshed artifacts, quoted evidence and passages. passages are excerpts of this run's stored documents for the request's source role; cite a passage by adding its source_id to the optional source_ids array. Use only supplied IDs.",
         "If the question cannot be answered from these inputs and source_search_attempted is false, return needs_sources to send it to the collector once. If source_search_attempted is true, return unavailable and explain the remaining gap. Never treat a search attempt or a finished stage as proof of an answer."] }) });
   const kept = keepCurrentReferences(response, references);

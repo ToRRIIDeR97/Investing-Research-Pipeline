@@ -136,8 +136,8 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
       changed.length ? `overstated: ${changed.join(", ")}` : "consistent"));
     const leaks = checkReportSubstance(document.sections ?? [], { questions: document.questions ?? [], coverage: document.coverage ?? [] });
     checks.push(result("reader_leaks", "No pipeline narration in reader-facing text", leaks.length === 0, `${leaks.length} hits`, leaks.length));
-    const conflicts = findFigureConflicts(reportTexts(document.sections ?? [], document.questions ?? []), consistencyScope(document.asset_name ?? snapshot.run.asset_name, artifacts));
-    checks.push(result("figure_conflicts", "No metric and period with two different values in the report", conflicts.length === 0,
+    const conflicts = findFigureConflicts(reportTexts(document.sections ?? [], document.questions ?? []), consistencyScope(document.asset_name ?? snapshot.run.asset_name, artifacts, document.evidence ?? []));
+    checks.push(result("figure_conflicts", "No contradicting figures, and no read document called unavailable", conflicts.length === 0,
       conflicts.map((c) => `${c.subject}: ${c.mentions.map((m) => m.stated).join(" / ")}`).join("; ") || "none", conflicts.length));
     const trace = figureTrace(document);
     checks.push(result("figure_trace", "Fact-paragraph figures trace to their cited inputs", trace ? trace.unmatched_fact_figures === 0 : null,
@@ -154,6 +154,10 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
       ...(sourceCoverage?.passages_reused ? [`${sourceCoverage.passages_read} passages read this run, ${sourceCoverage.passages_reused} reused`] : []), ...gaps.documents.map((doc) => `${doc.title} ${doc.read}/${doc.eligible}`),
       ...gaps.questions.map((question) => `${question.id} ${question.claims} facts`)].join("; ") : "not recorded for this run",
     gaps && eligible ? Number((read / eligible).toFixed(3)) : null));
+  const use = snapshot.claim_use;
+  checks.push(result("claims_used", "Accepted claims read, used by an analysis and cited in the report", null,
+    use ? `${use.accepted} accepted, ${use.used} used by an analysis artifact, ${use.cited} cited in the report${use.unused_documents.length ? `; no claim used from: ${use.unused_documents.join(", ")}` : ""}` : "not loaded",
+    use?.used ?? null));
   checks.push(result("hygiene_after_cutoff", "No accepted claim from a document published after the cutoff", snapshot.hygiene.claims_after_cutoff === 0,
     `${snapshot.hygiene.claims_after_cutoff} of ${snapshot.hygiene.accepted_claims}; ${snapshot.hygiene.undated_claims} undated`, snapshot.hygiene.claims_after_cutoff));
   return checks;

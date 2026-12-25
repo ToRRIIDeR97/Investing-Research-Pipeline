@@ -1,3 +1,4 @@
+import { documentsRead, wronglyAbsent } from "../evidence-selection";
 import type { ReportSection, ResearchQuestion } from "./contracts";
 
 type Unit = "percent" | "money" | "per_share" | "multiple";
@@ -6,9 +7,9 @@ interface Metric { id: string; label: string; pattern: RegExp; unit: Unit; kind:
 export interface ReportText { location: string; text: string }
 export interface Reference { metric: string; scenario: string; value: number }
 export interface FigureMention { location: string; excerpt: string; stated: string; metric: string; segment: string | null; scenario: string | null; period: string | null }
-export interface FigureConflict { id: string; subject: string; mentions: FigureMention[]; code_values?: { scenario: string; value: string }[] }
+export interface FigureConflict { id: string; subject: string; mentions: FigureMention[]; code_values?: { scenario: string; value: string }[]; documents_read?: { title: string; facts: number }[] }
 export interface ConsistencyEdit { location: string; text: string }
-export interface ConsistencyScope { asset?: string; segments?: string[]; references?: Reference[] }
+export interface ConsistencyScope { asset?: string; segments?: string[]; references?: Reference[]; documents?: { title: string; facts: number }[] }
 interface Parsed extends FigureMention { sentence: string; value: number; decimals: number; approx: boolean; bound: "below" | "above" | null; qualifiers: string; unit: Unit; kind: Kind }
 
 const METRICS: Metric[] = [
@@ -249,13 +250,16 @@ export function findFigureConflicts(texts: ReportText[], scope: ConsistencyScope
         ...(known.length ? { code_values: known.map((item) => ({ scenario: item.scenario, value: shown(item.value, metric.unit) })) } : {}) });
     }
   }
+  for (const { location, text } of texts) for (const absent of wronglyAbsent(text, scope.documents ?? []))
+    conflicts.push({ id: `c${conflicts.length + 1}`, subject: absent.label, documents_read: absent.documents,
+      mentions: [{ location, excerpt: absent.sentence.slice(0, 400), stated: "not available", metric: "document", segment: null, scenario: null, period: null }] });
   return conflicts;
 }
 
 type Artifact = { artifact_type: string; artifact_version?: number; content_json: any };
 const newest = (artifacts: Artifact[], type: string) => artifacts.filter((a) => a.artifact_type === type).sort((a, b) => Number(b.artifact_version ?? 0) - Number(a.artifact_version ?? 0))[0]?.content_json;
 
-export function consistencyScope(asset: string, artifacts: Artifact[]): ConsistencyScope {
+export function consistencyScope(asset: string, artifacts: Artifact[], evidence: Record<string, any>[] = []): ConsistencyScope {
   const references: Reference[] = [];
   for (const schedule of newest(artifacts, "valuation_scenario_set")?.method_inputs ?? []) {
     const scenario = String(schedule?.scenario_type ?? "");
@@ -272,7 +276,7 @@ export function consistencyScope(asset: string, artifacts: Artifact[]): Consiste
     const name = typeof segment === "string" ? segment : segment?.segment_name ?? segment?.name ?? segment?.segment;
     if (typeof name === "string" && name.length <= 60) segments.add(name.replace(/\s+segment$/i, "").trim());
   }
-  return { asset, segments: [...segments].filter((name) => name.length > 2), references };
+  return { asset, segments: [...segments].filter((name) => name.length > 2), references, documents: documentsRead(evidence) };
 }
 
 export function applyConsistencyEdits(sections: ReportSection[], questions: ResearchQuestion[], edits: ConsistencyEdit[]) {
@@ -314,6 +318,9 @@ export function consistencyEditErrors(edits: ConsistencyEdit[], conflicts: Figur
 
 export function conflictFindings(conflicts: FigureConflict[]) {
   return conflicts.map((conflict) => {
+    if (conflict.documents_read) return { section_id: conflict.mentions[0].location.match(/^section:([^:]+)/)?.[1] ?? "", category: "evidence", severity: "medium", source: "consistency_check",
+      issue: `The report says the ${conflict.subject} was unavailable, but this run read ${conflict.documents_read.map((d) => `"${d.title}" (${d.facts} facts)`).join(", ")}: "${conflict.mentions[0].excerpt}"`,
+      repair: "State what the document shows, or name the detail it does not show." };
     const values = conflict.mentions.map((mention) => `${mention.stated} (${mention.location.split(":").slice(0, 2).join(" ")})`).join(", ");
     return { section_id: conflict.mentions.map((mention) => mention.location.match(/^section:([^:]+)/)?.[1]).find(Boolean) ?? "", category: "calculation", severity: "medium", source: "consistency_check",
       issue: `The report gives different values for ${conflict.subject}: ${values}.${conflict.code_values ? ` The valuation uses ${conflict.code_values.map((v) => `${v.value} (${v.scenario})`).join(", ")}.` : ""}`,

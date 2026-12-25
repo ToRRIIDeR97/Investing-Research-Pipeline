@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fitPacket, REPORT_PACKET_BYTES } from "../src/lib/research/reporting/packet";
-import { sectionEvidence, valuationRework, reportSectionCall } from "../src/lib/research/reporting/runtime";
+import { SECTION_EVIDENCE_MAX, SECTION_QUOTED_CLAIMS, sectionEvidence, valuationRework, reportSectionCall } from "../src/lib/research/reporting/runtime";
 import { COVERAGE, REPORT_CHAPTERS, MAX_SECTION_PARAGRAPHS, STANDARD_VERSION, ADAPTIVE_3_STANDARD, fitOutlineToChapters, storedSection,
   validateProductOutline, type ReportOutline } from "../src/lib/research/reporting/contracts";
 import { valuationCheck } from "../src/lib/research/reporting/facts";
@@ -51,7 +51,8 @@ test("a body chapter's packet carries only its claims and stays under the budget
   const outline = fitOutlineToChapters({ sections: [], coverage: [], questions: [] }, []);
   const artifacts = [{ id: "a", artifact_type: "segment_model", content_json: { rows: "r".repeat(200_000) } }];
   const call = reportSectionCall({ evidence_claims: evidence }, artifacts, outline.sections[1], outline, [], []);
-  assert.ok(call.packet.evidence_claims.length <= 40);
+  assert.ok(call.packet.evidence_claims.length <= SECTION_EVIDENCE_MAX);
+  assert.equal(JSON.parse(JSON.stringify(call.packet.evidence_claims)).filter((claim: any) => claim.quote).length <= SECTION_QUOTED_CLAIMS, true);
   assert.ok(size(call.packet) <= REPORT_PACKET_BYTES);
   assert.ok(call.perCallKeys.includes("evidence_claims") && call.perCallKeys.includes("filing_passages"));
 });

@@ -148,7 +148,7 @@ docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
 docs/architecture.md	tools/gen_stages.py	737455645240
 
-docs/local-agent-harness.md	.env.example	25ae20c41761
+docs/local-agent-harness.md	.env.example	5a957991df55
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	dc8e3327145e
 
@@ -202,7 +202,7 @@ docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
 
-docs/security.md	.env.example	25ae20c41761
+docs/security.md	.env.example	5a957991df55
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -230,9 +230,11 @@ docs/system.md	src/lib/research/asset-snapshot.ts	69e594f4b110
 
 docs/system.md	src/lib/research/brief-presentation.ts	bbb9aa125379
 
-docs/system.md	src/lib/research/call-packet.ts	12d126646d6c
+docs/system.md	src/lib/research/call-packet.ts	84e5d2d2631f
 
 docs/system.md	src/lib/research/contract-json-schema.ts	60472872e596
+
+docs/system.md	src/lib/research/evidence-selection.ts	93378527dd01
 
 docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
@@ -260,7 +262,7 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	07eb3611191e
+docs/system.md	src/lib/research/run-context.ts	2a2efea2c01b
 
 docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 
@@ -282,7 +284,7 @@ docs/system.md	src/lib/research/system-pipeline.ts	15c66f3a9c1d
 
 docs/system.md	src/lib/research/team-plan.ts	a7c1adb6905b
 
-docs/system.md	src/lib/research/team.ts	ed9715f38da7
+docs/system.md	src/lib/research/team.ts	7a17303138b5
 
 docs/system.md	src/lib/research/test-assets.ts	654a782e0731
 

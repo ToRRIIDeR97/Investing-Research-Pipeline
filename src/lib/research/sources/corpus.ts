@@ -1950,13 +1950,13 @@ export function evidenceQuote(quote: unknown, claimText: unknown): string | null
 }
 
 export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
-  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 200));
+  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 1000));
   const rows = await sql`
     SELECT DISTINCT ON (ec.id)
       ec.id, ec.claim_text, ec.claim_type, ec.claim_category,
       ec.period_start, ec.period_end, ec.as_of_date, ec.confidence,
       sl.source_document_id AS source_id, sl.document_chunk_id,
-      sl.char_start, sl.char_end, el.quoted_text, ec.metadata_json->'agent_output'->'question_ids' AS question_ids,
+      sl.char_start, sl.char_end, el.quoted_text, sd.title AS source_title, sd.published_at, ec.metadata_json->'agent_output'->'question_ids' AS question_ids,
       COALESCE(ec.period_end, ec.as_of_date, sd.period_end, sd.published_at) AS evidence_date
     FROM evidence_claims ec
     LEFT JOIN evidence_links el ON el.evidence_claim_id = ec.id

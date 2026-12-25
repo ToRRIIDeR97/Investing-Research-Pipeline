@@ -3,6 +3,7 @@ import { FinancialAnalytics, buildFinancialAnalytics } from "../history/analytic
 import { buildStatementSummary } from "../history/statement-summary";
 import { mergeObservations } from "../reporting/data-views";
 import { buildReportFacts } from "../reporting/facts";
+import { citedIds } from "../reporting/packet";
 import { effectivePublicationDateSql } from "../reporting/store";
 
 type Row = Record<string, any>;
@@ -12,7 +13,23 @@ export interface RunSnapshot {
   artifacts: ScoredArtifact[];
   review: Row | null;
   document: Row | null;
+  claim_use?: ClaimUse;
   hygiene: { accepted_claims: number; claims_after_cutoff: number; undated_claims: number };
+}
+
+export interface ClaimUse { accepted: number; used: number; cited: number; documents: number; documents_used: number; unused_documents: string[] }
+
+const NOT_ANALYSIS = /^(?:report_|question_register$|prior_research$|review_|findings$|recommendations$|quality_score$|depth_checks$|financial_statement_set$|market_price_history$)/;
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+export function claimUse(claims: { id: string; title: string }[], artifacts: Pick<ScoredArtifact, "artifact_type" | "content_json">[], document: Row | null): ClaimUse {
+  const named = new Set(artifacts.filter((a) => !NOT_ANALYSIS.test(a.artifact_type)).flatMap((a) => JSON.stringify(a.content_json ?? null).match(UUID) ?? []));
+  const cited = citedIds({ sections: document?.sections ?? [], questions: document?.questions ?? [] }).evidenceIds;
+  const documents = new Map<string, boolean>();
+  for (const claim of claims) documents.set(claim.title, Boolean(documents.get(claim.title)) || named.has(claim.id) || cited.has(claim.id));
+  const unused = [...documents].filter(([, used]) => !used).map(([title]) => title).sort();
+  return { accepted: claims.length, used: claims.filter((claim) => named.has(claim.id)).length, cited: claims.filter((claim) => cited.has(claim.id)).length,
+    documents: documents.size, documents_used: documents.size - unused.length, unused_documents: unused.slice(0, 10) };
 }
 
 export async function loadRunSnapshot(sql: Sql, runId: string): Promise<RunSnapshot> {
@@ -36,8 +53,12 @@ export async function loadRunSnapshot(sql: Sql, runId: string): Promise<RunSnaps
     FROM evidence_claims ec JOIN evidence_links el ON el.evidence_claim_id = ec.id
     JOIN source_locations sl ON sl.id = el.source_location_id JOIN source_documents sd ON sd.id = sl.source_document_id
     WHERE ec.research_run_id = ${runId} AND ec.review_status = 'accepted'`;
+  const claims = await sql`SELECT DISTINCT ON (ec.id) ec.id::text AS id, COALESCE(sd.title, '') AS title FROM evidence_claims ec
+    JOIN evidence_links el ON el.evidence_claim_id = ec.id JOIN source_locations sl ON sl.id = el.source_location_id JOIN source_documents sd ON sd.id = sl.source_document_id
+    WHERE ec.research_run_id = ${runId} AND ec.review_status = 'accepted' ORDER BY ec.id, el.id`;
+  const claim_use = claimUse(claims.map((row) => ({ id: String(row.id), title: String(row.title) })), artifacts, document);
   addComputedInputs(artifacts);
-  return { run: { id: String(run.id), asset_slug: String(run.slug), asset_name: String(run.canonical_name), status: String(run.status),
+  return { claim_use, run: { id: String(run.id), asset_slug: String(run.slug), asset_name: String(run.canonical_name), status: String(run.status),
       pipeline_version: Number(run.pipeline_version), created_at: new Date(run.created_at).toISOString(), cutoff, metadata: run.metadata_json ?? {} },
     artifacts, review, document, hygiene: { accepted_claims: Number(hygiene?.accepted_claims ?? 0),
       claims_after_cutoff: Number(hygiene?.claims_after_cutoff ?? 0), undated_claims: Number(hygiene?.undated_claims ?? 0) } };
