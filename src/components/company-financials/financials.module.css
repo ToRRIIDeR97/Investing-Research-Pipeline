@@ -164,7 +164,7 @@
 .full .scroll { max-height: 100%; }
 
 .panel { width: min(520px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; border: 0; border-radius: 26px 0 0 26px; background: var(--tile); color: var(--ink); box-shadow: var(--shadow-pop); }
-.panel::backdrop { background: rgb(13 27 42 / 32%); }
+.panel::backdrop { background: var(--scrim); }
 .panelBody { display: grid; align-content: start; justify-items: start; gap: 14px; min-height: 100%; padding: 24px; }
 .panelBody > * { width: 100%; }
 .panelBody > button { width: auto; }
