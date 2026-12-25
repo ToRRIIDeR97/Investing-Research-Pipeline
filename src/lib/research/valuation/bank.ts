@@ -177,6 +177,7 @@ export type BankYear = NonNullable<ValuationMethodInput["years"][number]["equity
 
 const fiscalYearEndDate = (year: number, monthDay: string) => `${year}-${/^\d{2}-\d{2}$/.test(monthDay) ? monthDay : "12-31"}`;
 const yearsBetween = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / (365 * DAY);
+const bookToYearEnd = (bookDate: string, yearEnd: string) => Number(Math.max(0, Math.min(1, yearsBetween(bookDate, yearEnd))).toFixed(6));
 
 export function bankYears(input: {
   statements: StatementYear[]; scenario: Pick<BankScenarioAssumptions, "cost_of_equity" | "capital_path">; current: number | null;
@@ -187,14 +188,14 @@ export function bankYears(input: {
   return input.statements.map((year, i) => {
     const path = input.scenario.capital_path.find((p) => p.fiscal_year === year.fiscal_year);
     if (!path) throw new Error(`The capital path misses FY${year.fiscal_year}.`);
-    const fraction = i === 0 ? Math.max(0, Math.min(1, yearsBetween(input.base.book_date, fiscalYearEndDate(year.fiscal_year, input.fiscalYearEnd)))) : 1;
+    const fraction = i === 0 ? bookToYearEnd(input.base.book_date, fiscalYearEndDate(year.fiscal_year, input.fiscalYearEnd)) : 1;
     const netIncome = year.nopat;
     const reported = input.base.first_year_reported_net_income;
     const counted = i > 0 ? netIncome : finite(reported) ? netIncome - reported : netIncome * fraction;
     index *= (1 + path.rwa_growth) ** fraction;
     const scale = input.current !== null && path.target_cet1_ratio !== null ? path.target_cet1_ratio / input.current : 1;
     const closing = b0 * scale * index;
-    const charge = r * opening * fraction;
+    const charge = opening * ((1 + r) ** fraction - 1);
     const row: BankYear = {
       fiscal_year: year.fiscal_year, opening_tangible_equity: opening, net_income: netIncome, counted_net_income: counted, equity_charge: charge,
       rote: opening > 0 && fraction > 0 ? counted / (opening * fraction) : null, rwa_growth: path.rwa_growth, rwa_index: index,
@@ -211,7 +212,10 @@ export type BankScheduleCommon = { base: BankCapitalBase; current: number | null
 export function bankSchedule(statements: StatementYear[], scenario: BankScenarioAssumptions, common: BankScheduleCommon): ValuationMethodInput {
   const years = bankYears({ statements, scenario, current: common.current, base: common.base, valuationDate: common.valuationDate, fiscalYearEnd: common.fiscalYearEnd });
   const firstEnd = fiscalYearEndDate(statements[0].fiscal_year, common.fiscalYearEnd);
-  const discountFraction = Math.max(1 / 365, Math.min(1, yearsBetween(common.valuationDate, firstEnd)));
+  const discountFraction = Number(Math.max(-0.99, Math.min(1, yearsBetween(common.valuationDate, firstEnd))).toFixed(6));
+  const bookFraction = bookToYearEnd(common.base.book_date, firstEnd);
+  const carriedYears = bookFraction - discountFraction;
+  const carriedBook = common.base.tangible_equity * (1 + scenario.cost_of_equity) ** carriedYears;
   const reported = common.base.first_year_reported_net_income;
   const round = (value: number) => Number(value.toFixed(3));
   return {
@@ -228,10 +232,11 @@ export function bankSchedule(statements: StatementYear[], scenario: BankScenario
     }),
     terminal: { type: "excess_return", metric: "tangible_equity", metric_value: round(years.at(-1)!.closing_tangible_equity),
       growth_rate: scenario.terminal_growth, rote: scenario.terminal_rote },
-    equity_bridge: common.base.tangible_equity,
-    equity_bridge_explanation: `Opening tangible common equity at ${common.base.book_date}: stockholders' equity ${common.base.stockholders_equity} less goodwill ${common.base.goodwill}, other intangibles ${common.base.intangibles} and preferred equity ${common.base.preferred_equity}. The excess-return method adds it to the value of returns above the cost of equity; no net debt is subtracted, as deposits and borrowings are the bank's operating funding.`,
+    equity_bridge: carriedBook,
+    opening_book: { book_date: common.base.book_date, tangible_equity: common.base.tangible_equity, carried_years: Number(carriedYears.toFixed(6)), carry: carriedBook - common.base.tangible_equity },
+    equity_bridge_explanation: `Opening tangible common equity at ${common.base.book_date}: stockholders' equity ${common.base.stockholders_equity} less goodwill ${common.base.goodwill}, other intangibles ${common.base.intangibles} and preferred equity ${common.base.preferred_equity}. It is carried forward to the ${common.valuationDate} valuation date at the ${scenario.cost_of_equity} cost of equity (${Number(carriedBook.toFixed(1))}). The excess-return method adds it to the value of returns above the cost of equity; no net debt is subtracted, as deposits and borrowings are the bank's operating funding.`,
     diluted_shares: common.shares,
-    timing: { valuation_date: common.valuationDate, first_year_fraction: Number(discountFraction.toFixed(6)), first_year_reported_cash_flow: 0,
+    timing: { valuation_date: common.valuationDate, first_year_fraction: discountFraction, first_year_reported_cash_flow: 0,
       reported_basis: statements.length && finite(reported) ? (reported === 0 ? "none" : "reported") : "pro_rata" },
     source_notes: common.sourceNotes.length ? common.sourceNotes : ["Built by code from the operating scenarios and the bank capital base."],
   };
@@ -316,11 +321,11 @@ export function buildBankValuation(input: BankValuationInput) {
     return [s.cost_of_equity, s.terminal_rote, r2(value)];
   }));
 
-  const impliedRote = ptbv !== null ? base.terminal_growth + ptbv * (base.cost_of_equity - base.terminal_growth) : null;
+  const impliedRote = ptbv !== null ? base.terminal_growth + marketCap / schedules.base.equity_bridge * (base.cost_of_equity - base.terminal_growth) : null;
   const reverse = {
     artifact_type: "reverse_valuation" as const, implied_growth: null, implied_margin: null,
     implied_rote: r4(impliedRote), price_to_tangible_book: r4(ptbv), cost_of_equity: base.cost_of_equity, terminal_growth: base.terminal_growth,
-    method: "Sustained return on tangible equity the market price implies on today's tangible book: P/TBV = (ROTE - g) / (r - g), at the base cost of equity and terminal growth.",
+    method: "Sustained return on tangible equity the market price implies: P/TBV = (ROTE - g) / (r - g), at the base cost of equity and terminal growth, with tangible book carried from the book date to the valuation date.",
     note: "Revenue growth and margin are not solved for banks; implied_rote is the bank reverse valuation.",
   };
   const tbvps = b0 / shares;

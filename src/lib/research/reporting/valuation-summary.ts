@@ -133,9 +133,9 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
       if(s.terminal?.type==='multiple'&&tv!=null)steps.push({text:`Value the business at the end of ${last} at ${s.terminal.multiple} times ${plainLabel(s.terminal.metric).toLowerCase()}`,value:m(tv)});
       else if(s.terminal?.type==='perpetuity'&&tv!=null)steps.push({text:`Value the business beyond ${last} assuming cash flow grows ${rate(num(s.terminal.growth_rate))} a year`,value:m(tv)});
       else if(s.terminal?.type==='excess_return'&&tv!=null)steps.push({text:`Value the returns above the cost of equity beyond ${last}: ${m(s.terminal.metric_value)} of tangible equity earning ${rate(num(s.terminal.rote))} a year, growing ${rate(num(s.terminal.growth_rate))}`,value:m(tv)});
-      const bridge=num(s.equity_bridge),discount=num(s.discount_rate);
+      const bridge=num(s.equity_bridge),discount=num(s.discount_rate),opening=s.opening_book as Row|undefined;
       if(residual&&num(s.equity_value)!=null&&discount!=null)
-        steps.push({text:`Bring that and the ${years.length} years of excess return back to today at ${rate(discount)} a year, then add ${m(bridge)} of tangible book today`,value:m(s.equity_value)});
+        steps.push({text:`Bring that and the ${years.length} years of excess return back to today at ${rate(discount)} a year, then add ${opening?`${m(opening.tangible_equity)} of tangible book at ${opening.book_date}, carried to the valuation date at the same rate (${m(bridge)})`:`${m(bridge)} of tangible book today`}`,value:m(s.equity_value)});
       else if(num(s.equity_value)!=null&&discount!=null){
         const adjust=bridge==null||bridge===0?'':bridge<0?`, then subtract ${m(-bridge)} of debt`:`, then add ${m(bridge)} of net cash`;
         steps.push({text:`Bring that and the ${years.length} years of cash flow back to today at ${rate(discount)} a year${adjust}`,value:m(s.equity_value)});

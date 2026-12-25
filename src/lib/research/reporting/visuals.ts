@@ -176,7 +176,8 @@ function valuationBridge(spec: Extract<VisualSpec,{kind:'valuation_bridge'}>, ar
   const cash = calc.years.reduce((n, y) => n + y.present_value, 0);
   const money = (v: number) => `${v.toLocaleString('en-US',{maximumFractionDigits:1})} ${calc.currency} millions`;
   const steps: { label:string; value:number; total?:boolean }[] = calc.method === 'residual_income' ? [
-    { label:'Tangible book today', value:calc.equity_bridge },
+    ...(calc.opening_book ? [{ label:`Tangible book at ${calc.opening_book.book_date}`, value:calc.opening_book.tangible_equity },
+      { label:'Cost of equity to the valuation date', value:calc.opening_book.carry }] : [{ label:'Tangible book today', value:calc.equity_bridge }]),
     { label:'Excess returns, discounted', value:cash },
     { label:'Terminal excess return, discounted', value:calc.terminal_present_value },
     { label:'Equity value', value:calc.equity_value, total:true },

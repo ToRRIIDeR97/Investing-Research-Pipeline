@@ -38,8 +38,9 @@ export const ValuationMethodInput = z.object({
     z.object({type:z.literal('value_driver'),metric:z.literal('nopat'),metric_value:z.number(),growth_rate:z.number().min(-1).max(1),ronic:z.number().positive()}),
     z.object({type:z.literal('excess_return'),metric:z.literal('tangible_equity'),metric_value:z.number(),growth_rate:z.number().min(-1).max(1),rote:z.number().gt(-1).lt(1)}),
   ]),
+  opening_book:z.object({book_date:z.string().min(10),tangible_equity:z.number(),carried_years:z.number(),carry:z.number()}).optional(),
   timing:z.object({
-    valuation_date:z.string().min(10), first_year_fraction:z.number().gt(0).max(1),
+    valuation_date:z.string().min(10), first_year_fraction:z.number().gt(-1).max(1),
     first_year_reported_cash_flow:z.number(), reported_basis:z.enum(['reported','pro_rata','none']),
   }).optional(),
 });
@@ -54,6 +55,7 @@ export function calculateValuationSchedule(value:unknown) {
   const residual=model.method==='residual_income';
   if(residual!==(model.terminal.type==='excess_return'))throw new Error('The residual_income method needs the excess_return terminal, and only it.');
   if(model.method!=='fcff'&&!residual&&model.equity_bridge!==0)throw new Error('Equity methods cannot subtract net debt again.');
+  if(!residual&&model.timing&&model.timing.first_year_fraction<=0)throw new Error('The first forecast year must end after the valuation date.');
   const r=model.discount_rate, times=yearTimes(model);
   const years=model.years.map((y,i)=>{
     const counted=i===0&&model.timing?y.cash_flow-model.timing.first_year_reported_cash_flow:y.cash_flow;
