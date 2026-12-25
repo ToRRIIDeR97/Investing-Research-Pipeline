@@ -3,6 +3,7 @@ import { type ListedModel } from "../model-family";
 import { fetchModelList } from "./model-list";
 import { ProviderError, upstreamServerErrorBody, usageLimitBody, type HarnessErrorCategory } from "../errors";
 import { validateEndpointUrl } from "../../net";
+import { supportsThinkingOff } from "../registry";
 
 type ProviderMode = "direct" | "local";
 
@@ -59,7 +60,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     }
   }
 
-  async *stream(request: ModelRequest, signal: AbortSignal, options: { headers?: Record<string, string>; reasoningEffort?: string } = {}): AsyncIterable<ModelEvent> {
+  async *stream(request: ModelRequest, signal: AbortSignal, options: { headers?: Record<string, string>; reasoningEffort?: string; thinkingOff?: boolean } = {}): AsyncIterable<ModelEvent> {
     const body = JSON.stringify({
       model: request.model,
       messages: [
@@ -70,7 +71,8 @@ export class OpenAICompatibleProvider implements ModelProvider {
       stream_options: { include_usage: true },
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
       ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
-      ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
+      ...(options.thinkingOff ?? (request.thinking === "off" && supportsThinkingOff(this.id, request.model, this.baseUrl)) ? { thinking: { type: "disabled" } }
+        : options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
     });
     yield { type: "request.sent", body };
     let response: Response;

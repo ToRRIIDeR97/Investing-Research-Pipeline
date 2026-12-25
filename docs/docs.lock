@@ -4,7 +4,7 @@ AGENTS.md	docs/generators.json	4bcbf7e48786
 
 AGENTS.md	eslint.config.mjs	199d602eb58f
 
-AGENTS.md	package.json	fe5514483561
+AGENTS.md	package.json	26e75b733d43
 
 AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
@@ -148,7 +148,7 @@ docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
 docs/architecture.md	tools/gen_stages.py	737455645240
 
-docs/local-agent-harness.md	.env.example	7083c543a55e
+docs/local-agent-harness.md	.env.example	25ae20c41761
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	dc8e3327145e
 
@@ -160,17 +160,17 @@ docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	3d66ed568d9a
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	a520055181ef
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	56e68bd54027
+docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	acf27d00b59e
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	62203d7acc99
+docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	4b2b46280a2a
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/provider.ts	23df3bedee3e
 
-docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	0a73fed6c2ea
+docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	db8246186eab
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
-docs/local-development.md	package.json	fe5514483561
+docs/local-development.md	package.json	26e75b733d43
 
 docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
 
@@ -202,7 +202,7 @@ docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
 
-docs/security.md	.env.example	7083c543a55e
+docs/security.md	.env.example	25ae20c41761
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -238,7 +238,7 @@ docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
 docs/system.md	src/lib/research/handlers/index.ts	8198b46f77c3
 
-docs/system.md	src/lib/research/model-tiering.ts	40fdd3f525a4
+docs/system.md	src/lib/research/model-tiering.ts	1b2af838c3df
 
 docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
 
@@ -260,7 +260,7 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	9740469ca2e5
+docs/system.md	src/lib/research/run-context.ts	07eb3611191e
 
 docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 

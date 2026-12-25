@@ -101,6 +101,7 @@ Effort (Claude models on `anthropic-direct`, DeepSeek models on `opencode-go-dir
 - **Values:** `low`, `medium`, `high`, `xhigh` or `max`. `default` sends none, leaving the model's own default (`medium` on Opus 5.5 and Haiku 5.5, `high` on Sonnet 5.5).
 - **Wire shape (Claude):** the request sends `output_config: {effort, format}` and `thinking: {type: "adaptive"}`. It never sends `budget_tokens`, which Claude 5.5 models reject with a 400.
 - **Wire shape (DeepSeek):** the request sends `reasoning_effort` as `low`, `high` or `max`; `medium` and `xhigh` are sent as `high`. With no effort sent, DeepSeek uses `high`.
+- **No thinking for the source reader:** `RESEARCH_SOURCE_READER_THINKING=off` sends `thinking: {"type": "disabled"}` ([DeepSeek thinking mode](https://api-docs.deepseek.com/guides/thinking_mode)) and no effort, for DeepSeek models on `opencode-go-direct` or `https://api.deepseek.com`; it has no effect elsewhere. The default keeps thinking on. `RUN_PAID_EVAL=1 npm run eval:reader-thinking -- <run-id> [batches]` (paid) reads a run's stored batches both ways and compares claims, citations, questions, tokens and cost.
 - **Turning it off:** `RESEARCH_ANTHROPIC_EFFORT=0` for Claude, or an effort of `default` for either.
 - **Model coverage:** Haiku 4.5 and older Claude models, OpenAI-compatible endpoints and OpenCode Go's other models get no effort field.
 - **Task reuse:** effort is part of the task fingerprint, so an output made at another effort is not reused.

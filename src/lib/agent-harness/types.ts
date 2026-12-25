@@ -26,6 +26,7 @@ export interface ModelRequest {
   cacheAffinityId?: string;
   outputSchema?: Record<string, unknown>;
   effort?: ReasoningEffort;
+  thinking?: "off";
 }
 
 export type ReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -65,6 +66,7 @@ export interface ExecutionPolicy {
   retryBaseDelayMs: number;
   overloadRetryDelayMs?: number;
   effort?: ReasoningEffort;
+  thinking?: "off";
 }
 
 export interface AgentAttempt {

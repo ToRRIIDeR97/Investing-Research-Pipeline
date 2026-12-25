@@ -292,6 +292,7 @@ async function executePass(params: {
     maxTokens: params.maxOutputTokens ?? params.policy.maxOutputTokens, agentName: params.agentName,
     cacheAffinityId: params.cacheAffinityId, ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
     ...(params.policy.effort ? { effort: params.policy.effort } : {}),
+    ...(params.policy.thinking ? { thinking: params.policy.thinking } : {}),
   }, params.deadline.signal)[Symbol.asyncIterator]();
   try {
     let completed = false;

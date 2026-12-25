@@ -84,7 +84,7 @@ const kpiLabel = (kpi: string) => kpi.replace(/\s*\|\s*/g, " / ");
 export function readerIdentity(kpis: string[], claimsPerPassage: number): ReaderIdentity {
   const execution = taskExecution({ agentName: "source-reader", modelTier: "cheap", stageKey: "evidence_extraction" });
   const rules = sourceReaderPrompt(0, [])({}).split("\n").filter((line) => line && !/^Headline operating KPIs|^Return up to 0 |^Task packet:|^\{\}$/.test(line));
-  return { provider: process.env.RESEARCH_MODEL_PROVIDER || "direct-openai-compatible", model: execution.model, effort: execution.effort ?? null, thinking: null, promptVersion: PROMPT_VERSION,
+  return { provider: process.env.RESEARCH_MODEL_PROVIDER || "direct-openai-compatible", model: execution.model, effort: execution.effort ?? null, thinking: execution.thinking ?? null, promptVersion: PROMPT_VERSION,
     agentPromptVersion: getAgentConfig("source-reader").promptVersion, rules, kpis: kpis.map(kpiLabel), claimsPerPassage };
 }
 
