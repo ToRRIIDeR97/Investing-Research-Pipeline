@@ -171,7 +171,7 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
   options: { kpis?: string[]; questions?: PlanQuestion[]; cutoff?: Date; readCore?: boolean } = {}) {
   const sourceIds = [...new Set(sources.filter((source) => !source.sourceId.startsWith("candidate-")).map((source) => source.sourceId))];
   const chunks: ReturnType<typeof packetChunk>[] = [];
-  const empty = { documents: 0, documents_read: 0, passages: 0, passages_read: 0, core: [] as CoreCoverage[] };
+  const empty = { documents: 0, documents_read: 0, passages: 0, passages_read: 0, passages_reused: 0, documents_reused: 0, claims_reused: 0, core: [] as CoreCoverage[] };
   if (!sourceIds.length) return { chunks, coverage: empty, recentIds: [] as string[], thorough: false };
   const documents = (await runDocuments(sql, ctx.runId)).filter((doc) => sourceIds.includes(doc.id));
   const typeOf = new Map(documents.map((doc) => [doc.id, doc.sourceType]));
@@ -220,6 +220,7 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
   const coverage = {
     documents: documents.length, documents_read: new Set(chunks.map((chunk) => chunk.source_id)).size,
     passages: [...stored.values()].reduce((sum, count) => sum + count, 0), passages_read: chunks.length,
+    passages_reused: 0, documents_reused: 0, claims_reused: 0,
     core: reading.filter((item) => item.eligible > 0).map((item): CoreCoverage => ({ source_id: item.doc.id, title: item.doc.title, kind: item.kind, mode: item.mode,
       stored: stored.get(item.doc.id) || 0, eligible: item.eligible, read: item.passages.length })),
   };

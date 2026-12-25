@@ -41,7 +41,9 @@ test("source-reader batches run four at a time, in the extraction stage and for 
     assert.equal(model.state.peak, Math.min(4, batches.length), "batches overlap up to the pool size");
 
     model.state.peak = 0;
-    const sources = await sql`SELECT id FROM source_documents WHERE research_run_id = ${run.runId}`;
+    await storeDiscoveredSources(sql, corpusCtx(run) as any, ["Q1 results", "Q2 results"].map(title =>
+      payload({ title, content: earningsText(`${title} ${run.runId}`), mimeType: "text/plain", role: "company_investor_relations" })));
+    const sources = await sql`SELECT id FROM source_documents WHERE research_run_id = ${run.runId} AND title IN ('Q1 results', 'Q2 results')`;
     await extractEvidenceForSources(sql, stageCtx(run), sources.map(s => String(s.id)));
     const requested = await sql`SELECT task_key FROM research_tasks WHERE research_run_id = ${run.runId} AND task_key LIKE 'source-reader:requested:%'`;
     assert.ok(requested.length >= 2);

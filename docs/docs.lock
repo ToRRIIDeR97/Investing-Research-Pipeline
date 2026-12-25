@@ -148,7 +148,7 @@ docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
 docs/architecture.md	tools/gen_stages.py	737455645240
 
-docs/local-agent-harness.md	.env.example	8d2f26bc56cd
+docs/local-agent-harness.md	.env.example	7083c543a55e
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	dc8e3327145e
 
@@ -202,7 +202,7 @@ docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
 
-docs/security.md	.env.example	8d2f26bc56cd
+docs/security.md	.env.example	7083c543a55e
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -260,7 +260,7 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	353b690032ab
+docs/system.md	src/lib/research/run-context.ts	9740469ca2e5
 
 docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 
@@ -270,7 +270,7 @@ docs/system.md	src/lib/research/run-queue-error.ts	2d16949823a1
 
 docs/system.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/system.md	src/lib/research/run-service.ts	7b70413eb0a5
+docs/system.md	src/lib/research/run-service.ts	401d6e140fe5
 
 docs/system.md	src/lib/research/run-status.ts	79ec4119142f
 

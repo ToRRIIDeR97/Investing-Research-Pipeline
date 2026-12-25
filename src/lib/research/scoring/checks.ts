@@ -146,7 +146,8 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
   const eligible = sourceCoverage?.core?.reduce((sum, doc) => sum + doc.eligible, 0) ?? 0;
   checks.push(result("source_coverage", "Key documents read and every plan question has facts",
     gaps ? !gaps.documents.length && !gaps.questions.length : null,
-    gaps ? [`${read}/${eligible} key-document passages read`, ...gaps.documents.map((doc) => `${doc.title} ${doc.read}/${doc.eligible}`),
+    gaps ? [`${read}/${eligible} key-document passages covered`,
+      ...(sourceCoverage?.passages_reused ? [`${sourceCoverage.passages_read} passages read this run, ${sourceCoverage.passages_reused} reused`] : []), ...gaps.documents.map((doc) => `${doc.title} ${doc.read}/${doc.eligible}`),
       ...gaps.questions.map((question) => `${question.id} ${question.claims} facts`)].join("; ") : "not recorded for this run",
     gaps && eligible ? Number((read / eligible).toFixed(3)) : null));
   checks.push(result("hygiene_after_cutoff", "No accepted claim from a document published after the cutoff", snapshot.hygiene.claims_after_cutoff === 0,

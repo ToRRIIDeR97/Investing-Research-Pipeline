@@ -22,6 +22,7 @@ import { FILING_PASSAGE_RULE, FILING_PASSAGE_TASKS, loadFilingPassages } from ".
 import { FinancialAnalytics, analyticsDigest } from "./history/analytics";
 import { PRIOR_RESEARCH_RULE, PRIOR_RESEARCH_STAGES } from "./lineage/prior-research";
 import { loadPriorResearch } from "./lineage/runs";
+import { freshReadRequested } from "./sources/claim-reuse";
 import { FRAMING_EXCLUDED_TASKS, FRAMING_RULE } from "./framing";
 export type { ValidationResult };
 
@@ -47,6 +48,7 @@ export interface ResearchRunContext {
   researchQuestion: string;
   budgetLimitUsd: number;
   forecastYears?: number | null;
+  freshRead?: boolean;
   budgetSpentUsd: number;
   budgetRemainingUsd: number;
   testMode: boolean;
@@ -179,6 +181,7 @@ export async function loadRunContext(sql: Sql, runId: string): Promise<ResearchR
     researchFraming: metadata.research_framing && typeof metadata.research_framing === "object"
       ? metadata.research_framing as Record<string, unknown> : null,
     timingHypothesis,
+    freshRead: freshReadRequested(metadata),
   };
 }
 

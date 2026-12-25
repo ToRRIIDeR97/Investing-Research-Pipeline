@@ -38,6 +38,7 @@ export const createResearchRunSchema = z.object({
   forecast_years: z.number().int().min(3).max(10).optional(),
   source_cutoff_at: z.string().datetime().optional(),
   market_data_cutoff_at: z.string().datetime().optional(),
+  fresh_read: z.boolean().optional(),
 });
 
 export const reviewDecisionSchema = z.object({
