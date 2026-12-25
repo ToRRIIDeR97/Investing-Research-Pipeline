@@ -1,3 +1,4 @@
+import { consistencyScope, findFigureConflicts, reportTexts } from "../reporting/consistency";
 import { checkReportSubstance } from "../reporting/substance";
 import { reconcileCoverage } from "../reporting/compose";
 import { deriveReview, isPassing } from "../reporting/depth";
@@ -135,6 +136,9 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
       changed.length ? `overstated: ${changed.join(", ")}` : "consistent"));
     const leaks = checkReportSubstance(document.sections ?? [], { questions: document.questions ?? [], coverage: document.coverage ?? [] });
     checks.push(result("reader_leaks", "No pipeline narration in reader-facing text", leaks.length === 0, `${leaks.length} hits`, leaks.length));
+    const conflicts = findFigureConflicts(reportTexts(document.sections ?? [], document.questions ?? []), consistencyScope(document.asset_name ?? snapshot.run.asset_name, artifacts));
+    checks.push(result("figure_conflicts", "No metric and period with two different values in the report", conflicts.length === 0,
+      conflicts.map((c) => `${c.subject}: ${c.mentions.map((m) => m.stated).join(" / ")}`).join("; ") || "none", conflicts.length));
     const trace = figureTrace(document);
     checks.push(result("figure_trace", "Fact-paragraph figures trace to their cited inputs", trace ? trace.unmatched_fact_figures === 0 : null,
       trace ? `${trace.matched}/${trace.figures} traced (${trace.rate === null ? "n/a" : (trace.rate * 100).toFixed(0)}%), ${trace.unmatched_fact_figures} unmatched in fact paragraphs` : "no report",

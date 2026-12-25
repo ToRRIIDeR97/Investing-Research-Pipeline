@@ -1,6 +1,6 @@
 import { callResearchAgent, exactJsonPrompt, type ResearchRunContext, type Sql } from "../run-context";
 import { AI_REVIEWER_CONTRACT } from "../stage-contracts";
-import { COVERAGE, OUTLINE_CONTRACT, SECTION_CONTRACT, CoverageResult, Outline, Section, ConclusionSectionAnswer, REPORT_CHAPTERS, fitOutlineToChapters, validateProductOutline, storedSection, writerContract, type ReportOutline, type ReportSection, type CoverageCheck, type WriterSection } from "./contracts";
+import { COVERAGE, OUTLINE_CONTRACT, SECTION_CONTRACT, CoverageResult, Outline, Section, ConclusionSectionAnswer, REPORT_CHAPTERS, fitOutlineToChapters, validateProductOutline, storedSection, outputContract, writerContract, type ReportOutline, type ReportSection, type CoverageCheck, type WriterSection } from "./contracts";
 import { buildExhibits, isAvailable, placeExhibits, type BuiltExhibit } from "./exhibits";
 import { composeDraft, draftDocument, reviewDraftedReport, checkFinalCoverage, type CompositionActions, type ReportReview, type WrittenSection, REQUIRED_COVERAGE } from "./compose";
 import { z } from "zod/v4";
@@ -16,7 +16,9 @@ import { buildReportFacts } from "./facts";
 import { cappedArtifactView, citedIds, fitPacket, KEPT_ARTIFACT_FIELDS, REVIEW_PACKET_BYTES } from "./packet";
 import type { TeamRequest } from "../team";
 import { citationRefs } from "./refs";
-import { cleanReaderFields } from "./reader-prose";
+import { cleanReaderFields, readerText } from "./reader-prose";
+import { applyConsistencyEdits, consistencyEditErrors, reportTexts, type ConsistencyEdit } from "./consistency";
+import { ResearchAgentRunError } from "@/lib/agent-harness/errors";
 
 export const SHARED_REPORT_TYPES = ["financial_analytics", "financial_statement_summary", "report_facts"];
 export const REPORT_FACTS_RULE = "financial_analytics (computed history: statistics, segment economics, cash conversion, working capital, capital allocation), financial_statement_summary (which statements were captured) and report_facts (present values, terminal-value share, yields, implied multiples and no-rerating returns computed from the stored schedules, and scenario_assumptions, the yearly driver assumptions of each case) are code-computed. Cite their artifact_id for any figure they hold and never derive it again in prose; for statistics give the median and where the latest value sits. Code builds the report's tables and charts from them and the stored scenario and valuation sets. Report a statement gap only where financial_statement_summary shows one. Describe report_facts.scenario_assumptions as analyst assumptions, never as company figures or guidance, and never report them as unavailable when they are listed. report_facts.valuation_check is code's plausibility check of the valuation; when it is flagged, treat the valuation figures as unreliable and say why.";
@@ -215,6 +217,15 @@ export const PLAIN_LANGUAGE_RULE = "Plain language: never use pipeline vocabular
 export const CONCLUSION_DIGEST_RULE = "completed_sections are code-built digests of the finished chapters: each chapter's implication, one key point per paragraph, its counterevidence and gaps, and every evidence_id and artifact_id it cites. Synthesize from them and refer to a chapter by title; cite the IDs a digest lists for the point you use. Figures not in a digest, report_facts or financial_analytics stay with their chapter. An artifact's omitted_fields were analysed in the chapters that cite it.";
 export const FINAL_COVERAGE_RULE ="packet.provisional_coverage is the planner's coverage, set before any chapter was written. Return coverage with one entry per key, keeping key and section_ids, and set status and rationale to what the completed chapters actually deliver: downgrade a status the chapters do not support. The rationale is reader-facing.";
 
+const REPAIR_CONTRACT = outputContract({ edits: z.array(z.object({ location: z.string().min(1), text: z.string().min(1) })).max(60) });
+export const CONSISTENCY_RULES = [
+  "Code found figures in the finished report that disagree: the same metric, scope and period with different values, or a valuation input that differs from the code value. Correct only these conflicts. Return one edit per text you change, with its exact location and the complete replacement text; a text you don't change needs no edit.",
+  "Decide which figure is right from code_values, computed_values and the cited evidence, never by majority or preference. code_values always win. Check a margin or ratio against its own numerator and denominator when both are given.",
+  "Two figures can both be right when they measure different things: then keep both and name the difference in the same sentence as each figure (its period, segment, product, basis or scenario). If the inputs do not settle which figure is right, remove the unsupported one and say what is not established.",
+  "Keep everything else in each text: its claims, order, tone and length. Correct a conclusion that rested on the wrong figure. Introduce no figure that the inputs do not hold. Plain text only, in an analyst's voice; do not mention the correction, the draft or the conflict.",
+];
+export const REPAIR_EVIDENCE_CHARS = 1200;
+
 export type ReportStageKey = "report_draft" | "ai_reviewer";
 
 export interface StoredDraftState {
@@ -295,6 +306,38 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
         taskKey: `report:section:${section.id}`, taskType: "report_section", agentName: "export-writer", modelTier: "mid", packet, packetTransform: refs.packet,
         perCallKeys, outputFormat: resolved(steps.outputFormat), promptFactory: p => exactJsonPrompt({ agentName: "export-writer", requiredKeys: contract.requiredKeys, packet: p, extraRules: [...extraRules, ...priorRules] }) }), dropped)));
       return finalCoverage ? { ...output.section, final_coverage: output.coverage } : output.section;
+    },
+    async repair(conflicts, draft) {
+      const locations = new Set(conflicts.flatMap(c => c.mentions.map(m => m.location)));
+      const texts = reportTexts(draft.sections, draft.outline.questions);
+      const cites = (location: string) => {
+        const [type, id, field, index] = location.split(":");
+        const source = type === "question" ? draft.outline.questions.find(q => q.id === id) : draft.sections.find(s => s.id === id);
+        const item = type === "section" && source && "paragraphs" in source ? field === "paragraph" ? source.paragraphs[Number(index)] : field === "key_reason" ? source.key_reasons?.[Number(index)] : null : source;
+        return item && "evidence_ids" in item ? item.evidence_ids : [];
+      };
+      const cited = new Set([...locations].flatMap(cites));
+      const claims = evidence.filter(claim => cited.has(claim.id)).map(claim => ({ id: claim.id, claim_text: claim.claim_text, quote: clip(claim.quote, REPAIR_EVIDENCE_CHARS), source_title: claim.source_title }));
+      const packet = fitPacket({ asset: common.asset, source_cutoff: common.source_cutoff, conflicts, texts: texts.filter(t => locations.has(t.location)).map(t => ({ ...t, evidence_ids: cites(t.location) })),
+        evidence_claims: claims, computed_values: shared, artifacts: [], prior_research: null, output_contract: "report_consistency", output_schema: REPAIR_CONTRACT.schema });
+      const support = [JSON.stringify(claims), JSON.stringify(shared)];
+      const tidy = (edits: ConsistencyEdit[]) => refs.resolve({ edits }).edits.map(edit => ({ ...edit, text: readerText(edit.text) }));
+      const outputFormat = checkedContract(REPAIR_CONTRACT, ({ edits }: { edits: ConsistencyEdit[] }) => {
+        const errors = consistencyEditErrors(tidy(edits), conflicts, texts, support, draft.scope);
+        if (errors.length) throw new Error(errors.join("; "));
+        const edited = applyConsistencyEdits(draft.sections, draft.outline.questions, tidy(edits));
+        edited.sections.forEach(section => Section.parse(section));
+      });
+      try {
+        const output = await callResearchAgent<{ edits: ConsistencyEdit[] }>({ sql, ctx, stageKey, taskKey: "report:consistency", taskType: "report_consistency",
+          agentName: "export-writer", modelTier: "mid", packet, packetTransform: refs.packet, outputFormat,
+          promptFactory: p => exactJsonPrompt({ agentName: "export-writer", requiredKeys: ["edits"], packet: p, extraRules: CONSISTENCY_RULES }) });
+        return tidy(output.edits);
+      } catch (error) {
+        if (!(error instanceof ResearchAgentRunError) || ctx.signal?.aborted) throw error;
+        console.warn(`report consistency repair failed for run ${ctx.runId}; the review lists the open conflicts:`, error.message);
+        return [];
+      }
     },
     async review(document) {
       const cited = new Set([...document.sections.flatMap(s => [...s.paragraphs.flatMap(p => p.evidence_ids), ...(s.key_reasons ?? []).flatMap(r => r.evidence_ids)]),

@@ -53,6 +53,7 @@ export function withoutThousands(text: string): string {
   });
 }
 
+export const readerText = (text: string) => withoutThousands(readerProse(text));
 const clean = (value: unknown) => typeof value === "string" ? withoutThousands(readerProse(value)) : value;
 const each = <T>(list: T[] | undefined, fn: (item: T) => T) => Array.isArray(list) ? list.map(fn) : list;
 const withText = (item: any, keys: string[]) => item && typeof item === "object"

@@ -3,6 +3,7 @@ import { createReport, type ReportInput, type ReportDocument } from "./report";
 import { mapWithConcurrency } from "../pipeline-helpers";
 import { checkReportSubstance } from "./substance";
 import { deriveReview, type DepthCheck } from "./depth";
+import { applyConsistencyEdits, conflictFindings, consistencyScope, findFigureConflicts, reportTexts, type ConsistencyEdit, type ConsistencyScope, type FigureConflict } from "./consistency";
 
 const isConclusion = (plan: { coverage: string[] }) => plan.coverage.includes("conclusion");
 
@@ -16,6 +17,7 @@ export interface CompositionActions {
   write(plan: ReportOutline["sections"][number], outline: ReportOutline, feedback: Record<string, any>[], completed: ReportSection[],
     options?: { coverage?: CoverageCheck[] }): Promise<WrittenSection>;
   review(document: ReportDocument): Promise<ReportReview>;
+  repair?(conflicts: FigureConflict[], draft: { outline: ReportOutline; sections: ReportSection[]; scope: ConsistencyScope }): Promise<ConsistencyEdit[]>;
   rework?(review: ReportReview): Promise<Record<string, any>[]>;
   save(type: string, scope: string, value: Record<string, any>): Promise<unknown>;
   retain?(type: string, scopes: string[]): Promise<unknown>;
@@ -84,7 +86,21 @@ function composer(input: CompositionInput, actions: CompositionActions, state: {
     const coverage = reconcileCoverage(state.outline.coverage, state.finalCoverage, { artifacts: input.artifacts, sections: state.sections });
     return createReport({ ...input, ...state.outline, coverage, sections: state.sections });
   };
-  return { write, body, writeConclusions, inOutlineOrder, documentFor };
+  const reconcileFigures = async () => {
+    const scope = consistencyScope(input.asset_name, input.artifacts);
+    const conflicts = actions.repair ? findFigureConflicts(reportTexts(state.sections, state.outline.questions), scope) : [];
+    const edits = conflicts.length ? await actions.repair!(conflicts, { outline: state.outline, sections: state.sections, scope }) : [];
+    if (!edits.length) return;
+    const edited = applyConsistencyEdits(state.sections, state.outline.questions, edits);
+    const touched = (prefix: string) => edits.some(edit => edit.location.startsWith(prefix));
+    state.sections.splice(0, state.sections.length, ...edited.sections.map(section => Section.parse(section)));
+    for (const section of state.sections) if (touched(`section:${section.id}:`)) await actions.save("report_section", section.id, section);
+    if (!touched("question:")) return;
+    state.outline = Outline.parse({ ...state.outline, questions: edited.questions });
+    await actions.save("report_outline", "outline", state.outline);
+    await actions.save("question_register", "questions", { questions: state.outline.questions });
+  };
+  return { write, body, writeConclusions, inOutlineOrder, documentFor, reconcileFigures };
 }
 
 export async function composeDraft(input: CompositionInput, actions: CompositionActions): Promise<ReportDraft> {
@@ -94,7 +110,9 @@ export async function composeDraft(input: CompositionInput, actions: Composition
   await actions.save("question_register", "questions", { questions: state.outline.questions });
   const c = composer(input, actions, state);
   state.sections.push(...await mapWithConcurrency(c.body(state.outline.sections), plan => c.write(plan, [], [])));
+  await c.reconcileFigures();
   await c.writeConclusions(state.outline.sections, [], state.sections);
+  await c.reconcileFigures();
   c.inOutlineOrder(state.sections);
   const document = c.documentFor();
   await actions.save("report_document", "document", document);
@@ -120,7 +138,8 @@ export async function reviewDraftedReport(input: CompositionInput, actions: Comp
   await actions.save("report_document", "document", document);
   const reviewed = await actions.review(document);
   const leaks = checkReportSubstance(document.sections, { questions: document.questions, coverage: document.coverage });
-  const review = { ...reviewed, findings: [...reviewed.findings, ...leaks], ...deriveReview(reviewed, input.artifacts) };
+  const conflicts = conflictFindings(findFigureConflicts(reportTexts(document.sections, document.questions), consistencyScope(input.asset_name, input.artifacts)));
+  const review = { ...reviewed, findings: [...reviewed.findings, ...leaks, ...conflicts], ...deriveReview(reviewed, input.artifacts) };
   await actions.save("report_review", `review-${document.content_hash}`, { ...review, report_hash: document.content_hash, input_hash: document.input_hash, round: 0 });
   return { document, review };
 }
