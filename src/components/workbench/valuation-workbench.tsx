@@ -18,7 +18,7 @@ type Origin = { source: "user" | "assistant"; name: string; rationale: string } 
 
 const ROWS: (Case | "weighted")[] = ["bear", "base", "bull", "weighted"];
 const caseLabel = (c: string) => c === "weighted" ? "Probability-weighted" : c.charAt(0).toUpperCase() + c.slice(1);
-const fieldLabel: Record<string, string> = { discount_rate: "Discount rate %", terminal_growth: "Terminal growth %", ronic: "RONIC %", fade_years: "Fade years",
+const fieldLabel: Record<string, string> = { discount_rate: "Discount rate %", terminal_growth: "Terminal growth %", ronic: "Return on new investment %", fade_years: "Fade years",
   revenue_growth: "Revenue growth %", operating_margin: "Operating margin %" };
 function NewerValuation({ source }: { source: Source }) {
   const newer = source.newer_valuation;
@@ -54,6 +54,7 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
   const [name, setName] = useState("");
   const [rationale, setRationale] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [appliedRef, setAppliedRef] = useState<string | null>(null);
   const request = useRef(0);
 
@@ -115,6 +116,8 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!pending || pending.error !== null) { setStatus(pending?.error ?? "Nothing to save."); return; }
+    if (saving) return;
+    setSaving(true);
     try {
       const res = await fetch(`/api/research-runs/${runId}/workbench/scenarios`, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ name, rationale, source: origin?.source ?? "user", change: pending.change }) });
@@ -122,6 +125,7 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
       setWorkbench((w) => w ? { ...w, scenarios: [...w.scenarios, saved] } : w);
       setStatus(`Saved “${saved.name}”.`);
     } catch (error) { setStatus(error instanceof Error ? error.message : "The scenario could not be saved."); }
+    finally { setSaving(false); }
   }
 
   async function remove(scenario: Scenario) {
@@ -149,7 +153,7 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
       {workbench.newer_valuation && <div className={styles.inset}><NewerValuation source={workbench} /></div>}
       <div className={ui.table}><table>
         <thead><tr><th>Case</th><th className={styles.num}>Weight</th><th className={styles.num}>Value today</th><th className={styles.num}>Return vs {money(shown.price, currency)}</th>
-          <th className={styles.num}>Change vs stored</th><th className={styles.num}>Terminal-year anchor</th></tr></thead>
+          <th className={styles.num}>Change vs stored</th><th className={styles.num}>Value from the final year</th></tr></thead>
         <tbody>{ROWS.map((row) => <tr key={row} data-row={row}>
           <th scope="row">{caseLabel(row)}</th>
           <td className={styles.num}>{row === "weighted" ? "" : percent(shown.probabilities[row], false)}</td>
@@ -196,7 +200,7 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
       <form className={`${ui.tileBody} ${ui.form}`} onSubmit={save} aria-label="Save this scenario">
         <label className={ui.field}>Name<input value={name} maxLength={80} required onChange={(e) => setName(e.target.value)} /></label>
         <label className={ui.field}>Why (optional)<textarea rows={2} maxLength={1000} value={rationale} onChange={(e) => setRationale(e.target.value)} /></label>
-        <div className={styles.row}><button className={ui.primary} type="submit" disabled={!name.trim() || Boolean(problem) || computing}>Save scenario</button>
+        <div className={styles.row}><button className={ui.primary} type="submit" disabled={!name.trim() || Boolean(problem) || computing || saving}>{saving ? "Saving…" : "Save scenario"}</button>
           <button className={ui.secondary} type="button" onClick={() => apply({}, null)}>Reset to stored</button>
           {status && <span className={ui.muted} role="status">{status}</span>}</div>
       </form>
@@ -204,7 +208,7 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
         <div><div className={ui.rowTitle}>{s.name}{s.source === "assistant" ? <span className={styles.tag}><Tag>From the assistant</Tag></span> : null}</div>
           <div className={ui.rowMeta}>Weighted {money(s.result.value_today.weighted, currency)} ({percent(s.result.return_today.weighted)}){s.rationale ? ` · ${s.rationale}` : ""}</div></div>
         <div className={styles.row}><button type="button" className={ui.secondary} onClick={() => apply(s.change, { source: s.source, name: s.name, rationale: s.rationale })}>Load</button>
-          <button type="button" className={ui.secondary} onClick={() => void remove(s)} aria-label={`Delete ${s.name}`}>Delete</button></div>
+          <button type="button" className={ui.secondary} onClick={() => { if (window.confirm(`Delete the scenario “${s.name}”?`)) void remove(s); }} aria-label={`Delete ${s.name}`}>Delete</button></div>
       </div>)}</div> : <p className={ui.empty}>No saved scenarios yet.</p>}
     </Card>
 
