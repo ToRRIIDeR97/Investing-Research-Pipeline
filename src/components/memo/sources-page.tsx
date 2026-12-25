@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { Switch } from "@/components/company-financials/controls";
 import { Fold } from "@/components/ui/fold";
 import { Tag } from "@/components/ui/primitives";
@@ -29,12 +30,12 @@ function Claims({ evidence, sources, memo }: { evidence: Row[]; sources: Row[]; 
   const topicOf = (row: Row) => words(row.metadata_json?.agent_output?.topic ?? row.claim_category);
   const counts = new Map<string, number>();
   for (const row of evidence) counts.set(topicOf(row), (counts.get(topicOf(row)) ?? 0) + 1);
-  const topics = ["All", ...[...counts].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t]) => t)], needle = find.trim().toLowerCase();
+  const topics = ["All", ...[...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t)], needle = find.trim().toLowerCase();
   const rows = evidence.filter((row) => (topic === "All" || topicOf(row) === topic) && (!needle || String(row.claim_text).toLowerCase().includes(needle))).sort((a, b) => Number(!!cited[b.id]) - Number(!!cited[a.id]));
   const documentOf = (row: Row) => byId.get(String(row.metadata_json?.agent_output?.source_id ?? "")) ?? (cited[row.id] ? { title: cited[row.id].title, url: cited[row.id].url, published_at: cited[row.id].publishedAt } : null);
   return <>
     <div className={styles.filters}>{topics.length > 2 ? <Switch label="Topic" options={topics.map((t) => [t, t] as const)} value={topic} onChange={(t) => { setTopic(t); setShown(PAGE); }} /> : null}
-      <input type="search" aria-label="Search the claims" placeholder={`Search ${evidence.length} claims`} value={find} onChange={(e) => { setFind(e.target.value); setShown(PAGE); }} /></div>
+      <span className={styles.search}><Search size={16} aria-hidden="true" /><input type="search" data-page-search="" aria-keyshortcuts="/" aria-label="Search the claims" placeholder={`Search ${evidence.length} claims`} value={find} onChange={(e) => { setFind(e.target.value); setShown(PAGE); }} /></span></div>
     <section className={`${article.card} ${styles.list}`}>
       {rows.length ? rows.slice(0, shown).map((row) => <div key={row.id} className={styles.claim}><p>{plainProse(row.claim_text)}</p><Document source={documentOf(row)} /></div>) : <p className={article.quiet}>Nothing matches.</p>}
       {rows.length > shown ? <button type="button" className={ui.secondary} onClick={() => setShown(shown + 40)}>Show more ({rows.length - shown} left)</button> : null}

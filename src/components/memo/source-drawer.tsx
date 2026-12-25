@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { MemoEvidence } from "@/lib/research/reporting/research-memo";
 import { safeUrl } from "@/lib/research/reporting/presentation.mjs";
 import styles from "./memo.module.css";
+import ui from "@/components/research-ui.module.css";
 
 const day = (value: string | null) => {
   if (!value) return null;
@@ -13,21 +14,20 @@ const day = (value: string | null) => {
 export function SourceDrawer({ ids, active, evidence, onPick, onClose }: {
   ids: string[]; active: string; evidence: Record<string, MemoEvidence>; onPick: (id: string) => void; onClose: () => void;
 }) {
-  const close = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null), pressedBackdrop = useRef(false);
   useEffect(() => {
-    close.current?.focus();
-    const key = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+    const el = dialog.current, opener = document.activeElement as HTMLElement | null;
+    if (el && !el.open) el.showModal();
+    return () => { el?.close(); opener?.focus(); };
+  }, []);
   const item = evidence[active];
   const url = item?.url ? safeUrl(item.url) : null;
-  return <>
-    <div className={styles.scrim} onClick={onClose} aria-hidden="true" />
-    <aside className={styles.drawer} role="dialog" aria-modal="true" aria-labelledby="memo-source-title">
+  return <dialog ref={dialog} className={styles.drawer} aria-labelledby="memo-source-title" onCancel={(e) => { e.preventDefault(); onClose(); }}
+    onPointerDown={(e) => { pressedBackdrop.current = e.target === e.currentTarget; }} onClick={(e) => { if (pressedBackdrop.current && e.target === e.currentTarget) onClose(); }}>
+    <div className={styles.drawerBody}>
       <div className={styles.drawerHead}>
         <h2 id="memo-source-title">Where this comes from</h2>
-        <button ref={close} className={styles.close} onClick={onClose} aria-label="Close">×</button>
+        <button type="button" autoFocus className={styles.close} onClick={onClose} aria-label="Close">×</button>
       </div>
       {item ? <>
         {item.claim && <p className={styles.claim}>{item.claim}</p>}
@@ -35,15 +35,15 @@ export function SourceDrawer({ ids, active, evidence, onPick, onClose }: {
         <dl>
           <dt>Source</dt><dd>{item.title ?? "Untitled source"}</dd>
           {day(item.publishedAt) && <><dt>Published</dt><dd>{day(item.publishedAt)}</dd></>}
-          {url && <><dt>Document</dt><dd><a href={url} target="_blank" rel="noreferrer noopener">Open the document</a></dd></>}
+          {url && <><dt>Document</dt><dd><a className={ui.textLink} href={url} target="_blank" rel="noreferrer noopener">Open the document</a></dd></>}
         </dl>
-      </> : <p className={styles.claim}>This source isn&apos;t in the memo&apos;s evidence. The Audit tab lists every source of the run.</p>}
+      </> : <p className={styles.claim}>This source isn&apos;t in the report&apos;s evidence. The Sources tab lists every source.</p>}
       {ids.length > 1 && <>
         <p className={styles.eyebrow}>Sources for this point ({ids.length})</p>
         <ul className={styles.sourceList}>{ids.map((id, i) => <li key={id}>
           <button aria-current={id === active ? "true" : undefined} onClick={() => onPick(id)}>{i + 1}. {evidence[id]?.title ?? "Source"}</button>
         </li>)}</ul>
       </>}
-    </aside>
-  </>;
+    </div>
+  </dialog>;
 }

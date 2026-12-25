@@ -1,8 +1,10 @@
 
 .eyebrow { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
 
-.scrim { position: fixed; inset: 0; z-index: 60; background: rgb(17 24 39 / 18%); }
-.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(440px, 100vw); overflow-y: auto; padding: 20px 22px; background: var(--tile); border-left: 1px solid var(--line); box-shadow: var(--shadow-pop); }
+.drawer { width: min(440px, 100vw); max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: var(--radius-card) 0 0 var(--radius-card); overflow-y: auto; background: var(--tile); color: var(--ink); box-shadow: var(--shadow-pop); }
+.drawer::backdrop { background: var(--scrim); }
+.drawerBody { min-height: 100%; padding: 20px 22px; }
+@media (max-width: 620px) { .drawer { border-radius: 0; } }
 .drawerHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .drawerHead h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .close { width: 32px; height: 32px; border: 0; border-radius: 8px; background: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -15,3 +17,10 @@
 .sourceList button { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); text-align: left; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
 .sourceList button[aria-current] { border-color: var(--navy-2); background: var(--navy-soft); color: var(--navy); }
 
+.close:hover { background: var(--hover); }
+.sourceList button:hover { background: var(--hover); }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] { animation: drawer-in 300ms var(--ease-out); }
+  .close:active, .sourceList button:active { transform: scale(var(--press-scale)); }
+}
+@keyframes drawer-in { from { translate: 60px 0; opacity: 0; } }

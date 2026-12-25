@@ -78,11 +78,12 @@ function ModelCard({ memo, snapshot, signals, runId, focus, proposalRef }: { mem
 
 const RANGES = ["1M", "3M", "6M", "1Y"] as const;
 function PriceCard({ assetId, memo }: { assetId: string; memo: ResearchMemo | null }) {
-  const [range, setRange] = useState<(typeof RANGES)[number]>("1Y"), [state] = useJson<{ currency: string; points: PricePoint[] }>(`/api/assets/${assetId}/prices?range=${range}`), [kept, setKept] = useState<{ currency: string; points: PricePoint[] } | null>(null);
+  const [range, setRange] = useState<(typeof RANGES)[number]>("1Y"), [state, retry] = useJson<{ currency: string; points: PricePoint[] }>(`/api/assets/${assetId}/prices?range=${range}`), [kept, setKept] = useState<{ currency: string; points: PricePoint[] } | null>(null);
   if (state.status === "ready" && state.data !== kept) setKept(state.data);
   const data = state.status === "ready" ? state.data : kept, base = memo?.verdict.valuationComplete ? memo.verdict.values.base : null;
-  if (!data?.points.length) return null;
-  return <section className={styles.card}><PriceChart points={data.points} currency={data.currency} ranges={RANGES} range={range} onRange={setRange} title="Share price" valueLine={base !== null && base > 0 ? { label: "Worth today, base case", value: base } : null} /></section>;
+  const failed = state.status === "failed" ? <p className={styles.sub} role="alert">The {range} share price couldn’t be loaded.{kept ? " The chart shows the last range that loaded." : ""} <button type="button" className={ui.textLink} onClick={retry}>Try again</button></p> : null;
+  if (!data?.points.length) return state.status === "ready" ? null : <section className={styles.card}>{failed ?? <InlineLoading label="Reading the share price" lines={3} />}</section>;
+  return <section className={styles.card}>{failed}<PriceChart points={data.points} currency={data.currency} ranges={RANGES} range={range} onRange={setRange} title="Share price" valueLine={base !== null && base > 0 ? { label: "Worth today, base case", value: base } : null} /></section>;
 }
 
 function QuantCard({ ticker }: { ticker: string }) {
@@ -146,7 +147,7 @@ function Calculator({ engine }: { engine: FinancialsEngine }) {
 export function ValuationPage({ assetId, name, ticker, memo, snapshot, runId, signals, focus, proposalRef }: {
   assetId: string; name: string; ticker: string | null; memo: ResearchMemo | null; snapshot: AssetSnapshot | null; runId: string | null; signals: Row[]; focus: boolean; proposalRef: string | null;
 }) {
-  const [statements] = useJson<FinancialsData>(`/api/assets/${assetId}/financials`);
+  const [statements, retryStatements] = useJson<FinancialsData>(`/api/assets/${assetId}/financials`);
   const engine = useMemo(() => (statements.status === "ready" ? new FinancialsEngine(statements.data) : null), [statements]);
   const valued = memo?.verdict.valuationComplete && memo.verdict.values.base !== null;
   return <div className={styles.stack}>
@@ -155,7 +156,7 @@ export function ValuationPage({ assetId, name, ticker, memo, snapshot, runId, si
     <PriceCard assetId={assetId} memo={memo} />
     {engine ? <><Multiples engine={engine} name={name} /><Calculator engine={engine} /></>
       : statements.status === "loading" ? <section className={styles.card}><InlineLoading label="Reading the company’s filings and prices" lines={4} /></section>
-      : <section className={styles.card}><h2>No price history to compare</h2><p className={styles.sub}>{statements.status === "failed" ? statements.message : ""}</p></section>}
+      : <section className={styles.card}><h2>The company’s figures couldn’t be loaded</h2><p className={styles.sub} role="alert">{statements.status === "failed" ? statements.message : ""}</p>{statements.status === "failed" && statements.retry ? <button type="button" className={ui.secondary} onClick={retryStatements}>Try again</button> : null}</section>}
     {ticker ? <QuantCard ticker={ticker} /> : null}
   </div>;
 }
