@@ -21,6 +21,7 @@
 .queue { display: grid; gap: 4px; }
 .queueRow { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 8px 10px; border-radius: 14px; color: var(--ink); }
 .queueRow:hover { background: var(--hover); }
+@media (prefers-reduced-motion: no-preference) { .queueRow:active { transform: scale(var(--press-scale)); transition-duration: 80ms; } }
 .queueRow > :first-child { grid-row: 1 / 3; }
 .queueRow > :last-child { justify-self: start; }
 .queueRow strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

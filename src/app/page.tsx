@@ -62,7 +62,7 @@ export default function HomePage() {
     <header className={styles.header}>
       <div>
         <p className={styles.date}>{now ? now.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" }) : " "}</p>
-        <h1>{now ? greeting(now.getHours()) : "Welcome back"}. {loading ? "" : decisions ? `${decisions} ${decisions === 1 ? "thing is" : "things are"} waiting on you.` : "Nothing is waiting on you."}</h1>
+        <h1>{now ? greeting(now.getHours()) : "Welcome back"}. {loading || error ? "" : decisions ? `${decisions} ${decisions === 1 ? "thing is" : "things are"} waiting on you.` : "Nothing is waiting on you."}</h1>
       </div>
     </header>
 
@@ -91,7 +91,7 @@ export default function HomePage() {
         <section aria-labelledby="research-title" className={styles.main}>
           <div className={styles.sectionHead}><h2 id="research-title">Your research</h2><Link href="/assets" className={ui.textLink}>All research</Link></div>
           {assets.length ? <div className={cards.cards}>{assets.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
-            : <Card><p className={ui.empty}>No companies yet. Start research to add one.</p></Card>}
+            : <Card><p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link> to add one.</p></Card>}
         </section>
         <aside className={styles.side}>
           <section aria-labelledby="waiting-title">

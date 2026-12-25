@@ -10,7 +10,7 @@
 .hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin-bottom: 16px; }
 .heroMain { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .heroText { min-width: 0; }
-.heroText h1 { font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--ink); overflow-wrap: anywhere; }
+.heroText h1 { font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; color: var(--ink); overflow-wrap: anywhere; }
 .heroMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; color: var(--ink-2); font-size: 13px; }
 .ticker { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--navy); color: var(--tile); font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: .02em; }
 .dot { color: var(--ink-4); }
@@ -34,4 +34,4 @@
 .miniPerson strong { font-weight: 600; color: var(--ink); }
 .miniPerson em { font-style: normal; color: var(--ink-3); }
 .skeleton { height: 160px; margin: 16px 18px; border-radius: 14px; background: var(--soft); }
-@media (max-width: 600px) { .heroText h1 { font-size: 22px; } .people { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .people { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

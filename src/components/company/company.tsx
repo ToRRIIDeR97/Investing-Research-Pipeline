@@ -73,7 +73,7 @@ export function AssetHero({ assetId, name, ticker, meta, status, actions, eyebro
   const details = (meta ?? []).filter((item): item is string => !!item);
   return <header className={styles.hero}>
     <div className={styles.heroMain}>
-      <CompanyLogo subject={{ asset_id: assetId }} name={name} ticker={ticker} size={60} />
+      <CompanyLogo subject={{ asset_id: assetId }} name={name} ticker={ticker} size={64} />
       <div className={styles.heroText}>
         {eyebrow}
         <h1>{name}</h1>
