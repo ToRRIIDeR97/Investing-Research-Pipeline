@@ -208,8 +208,22 @@ export function periodEndMarketObservations(input: PeriodEndInput): HistoricalOb
   return rows;
 }
 
-export const timedFetch: typeof fetch = (input, init) =>
-  fetch(input, { ...init, headers: { "User-Agent": USER_AGENT, ...(init?.headers as Record<string, string> | undefined) }, signal: AbortSignal.timeout(20_000) });
+const THROTTLE_WAITS_MS = [1_000, 3_000], MAX_RETRY_AFTER_MS = 5_000;
+
+export async function retryThrottled(request: () => Promise<Response>, wait: (ms: number) => Promise<unknown> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<Response> {
+  for (const pause of THROTTLE_WAITS_MS) {
+    const response = await request();
+    if (response.status !== 429) return response;
+    const asked = Number(response.headers.get("retry-after")) * 1_000;
+    if (asked > MAX_RETRY_AFTER_MS) return response;
+    await response.body?.cancel();
+    await wait(Math.max(pause, asked || 0));
+  }
+  return request();
+}
+
+export const timedFetch: typeof fetch = (input, init) => retryThrottled(() =>
+  fetch(input, { ...init, headers: { "User-Agent": USER_AGENT, ...(init?.headers as Record<string, string> | undefined) }, signal: AbortSignal.timeout(20_000) }));
 
 export async function ensureInstrument(sql: Sql, assetId: string, assetName: string, symbol: string): Promise<string> {
   return sql.begin(async (tx) => {
