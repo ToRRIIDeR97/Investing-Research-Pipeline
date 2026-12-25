@@ -1,7 +1,7 @@
 "use client";
 
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { formatAxis, formatSeriesValue, type BuiltChart } from '@/lib/research/reporting/chart-series';
+import { chartTakeaway, formatAxis, formatSeriesValue, type BuiltChart } from '@/lib/research/reporting/chart-series';
 import { periodName } from '@/lib/research/reporting/metric-catalogue';
 import styles from './financials.module.css';
 import { C } from "@/components/ui/palette";
@@ -13,7 +13,7 @@ export function SeriesChart({ chart, height = 230, compact = false, dashedRight 
   const negative = chart.series.some((s) => s.axis === 'left' && s.values.some((v) => v !== null && v < 0));
   const first = chart.periods[0], last = chart.periods.at(-1);
   const summary = `${chart.series.map((s) => s.label).join(', ')}${chart.mode === 'yoy' ? ', change on a year earlier' : ''}${first && last ? `, ${periodName(first)} to ${periodName(last)}` : ''}.`;
-  return <div className={styles.chartCanvas} style={{ height }} role="img" aria-label={`Chart of ${summary}`}>
+  return <div className={styles.chartCanvas} style={{ height }} role="img" aria-label={`Chart of ${summary} ${chartTakeaway(chart, first?.quarter ? 'quarterly' : 'annual')}`}>
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart data={chart.data} margin={{ top: 10, right: compact ? 2 : 6, bottom: 0, left: compact ? -6 : 0 }} barGap={3} barCategoryGap="24%" accessibilityLayer={false}>
         <CartesianGrid vertical={false} stroke={C.lineSoft} />
@@ -25,7 +25,7 @@ export function SeriesChart({ chart, height = 230, compact = false, dashedRight 
           domain={[chart.right.scale.lo, chart.right.scale.hi]} ticks={chart.right.scale.ticks} interval={0}
           tickFormatter={(v: number) => formatAxis(v, chart.right!.kind, chart.right!.currency)} />}
         {negative && <ReferenceLine yAxisId="left" y={0} stroke={C.ink4} />}
-        <Tooltip cursor={{ fill: 'rgba(81,93,112,.07)' }} isAnimationActive={false} content={({ active, label }) => {
+        <Tooltip cursor={{ fill: 'rgb(10 38 66 / 7%)' }} isAnimationActive={false} content={({ active, label }) => {
           if (!active) return null;
           const index = chart.data.findIndex((d) => d.label === label);
           if (index < 0) return null;

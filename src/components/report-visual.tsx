@@ -5,7 +5,7 @@ import { Users, Landmark, FileText, ChartNoAxesColumnIncreasing, Building2, Lapt
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ReportDocument } from '@/lib/research/reporting/report';
 import { buildVisual, historySeries, type BuiltVisual, type ChartVisual, type VisualSpec } from '@/lib/research/reporting/visuals';
-import { SERIES_COLORS } from '@/lib/research/reporting/chart-series';
+import { SERIES } from '@/components/ui/palette';
 import { readerText } from '@/lib/research/reporting/presentation.mjs';
 import styles from './research-report.module.css';
 import { C } from "@/components/ui/palette";
@@ -53,7 +53,7 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
 
 const TICK={fontSize:11,fill:C.ink3};
 const SCENARIO_COLORS=[C.criticalMid,C.navy,C.positiveMid];
-const REPORT_COLORS=SERIES_COLORS.filter(c=>c!==C.cautionMid);
+const REPORT_COLORS=[...SERIES];
 const compact=(v:number)=>Number(v).toLocaleString('en-US',{notation:'compact',maximumFractionDigits:1});
 const zeroDomain:[(v:number)=>number,(v:number)=>number]=[v=>Math.min(0,v),v=>Math.max(0,v)];
 function ChartFigure({visual,chart}:{visual:ChartVisual;chart:BuiltVisual}) {

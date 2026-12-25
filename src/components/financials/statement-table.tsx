@@ -7,6 +7,7 @@ import { BASE_INPUTS, evaluateMetric, metricDef, parsePeriod, type MetricBook } 
 import { METRIC_PREFIX, canAddSeries, resolveSeries, SERIES_COLORS, toggleSeries, type ResolvedSeries, type SeriesSpec } from '@/lib/research/reporting/chart-series';
 import type { Frequency } from '@/lib/research/reporting/metric-catalogue';
 import { ChartToggle } from './chart-toggle';
+import { newestFirst } from './newest-first';
 import { changeTone, formatAmount, formatChange, isKeyLine, isTotalLine, priorYearLabel, statementTree, unitHeading, unitKind, yearChange, type UnitKind } from './statement-rows';
 import styles from './financials.module.css';
 
@@ -38,6 +39,7 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
   selection: SeriesSpec[]; onSelection: (next: SeriesSpec[]) => void; onSources: (rows: Row[], button: HTMLButtonElement) => void; caption: string;
 }) {
   const [showEmpty, setShowEmpty] = useState(false);
+  const [notice, setNotice] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const matrix = useMemo(() => historyMatrix(rows), [rows]);
   const labels = periods.map(periodLabel);
@@ -70,7 +72,11 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
   const shownDerived = new Set<string>();
 
   function toggle(key: string, as: 'bar' | 'line', candidate: ResolvedSeries) {
-    return () => onSelection(toggleSeries(selection, key, as, true, canAddSeries(selected, candidate).ok));
+    return () => {
+      const check = canAddSeries(selected, candidate);
+      setNotice(!check.ok && !selection.some((s) => s.key === key) ? check.reason ?? '' : '');
+      onSelection(toggleSeries(selection, key, as, true, check.ok));
+    };
   }
   function rowClick(key: string, as: 'bar' | 'line', blocked: string | null) {
     return (e: MouseEvent<HTMLTableRowElement>) => {
@@ -108,7 +114,8 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
 
   if (!matrix.rows.length) return <p className={styles.panelNote}>No dated observations for this statement and frequency.</p>;
   return <>
-    <div className={styles.statementScroll} tabIndex={0} role="region" aria-label={`${caption} table, scroll horizontally for all periods`}>
+    <p className={styles.panelNote} role="status">{notice}</p>
+    <div ref={newestFirst} className={styles.statementScroll} tabIndex={0} role="region" aria-label={`${caption} table, scroll horizontally for all periods`}>
       <table className={styles.statementTable}>
         <caption className={styles.srOnly}>{caption}. {unitHeading(mainKind, mainCurrency || null)}. Under each value, its change on the same period a year earlier. Each total is followed by the lines that add up to it. Select a row or its chart button to chart it; select a value for exact amounts and sources.</caption>
         <thead><tr>

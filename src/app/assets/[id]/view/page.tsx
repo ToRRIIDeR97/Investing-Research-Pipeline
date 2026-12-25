@@ -259,7 +259,7 @@ function ViewResearch() {
       return view(!run ? blank("No company measures yet", "Measures only this company reports, such as members or orders, come from a research run.", <>{primary}{toFinancials}</>) : <div className={styles.stack}>
         <Link className={ui.textLink} href={sectionHref("financials")}>← Back to the statements</Link>
         <section className={`${ui.tile} ${styles.wide}`}><KPIDashboard key={run.id} artifacts={viewArtifacts} onRefresh={() => void loadResearch()} refreshing={loading} /></section>
-        {observations.length ? <section className={styles.folded}><Fold title="Figures saved with the research" hint="for checking against the statements"><FinancialStatements key={run.id} observations={observations} filingTables={artifactContent(viewArtifacts, "financial_statement_set").tables ?? []} sources={data.sources} evidence={[...(reportDocument?.evidence ?? []), ...data.evidence]} isTest={reportDocument?.is_test} /></Fold></section> : null}
+        {observations.length ? <section className={styles.folded}><Fold title="Figures saved with the research" hint="for checking against the statements" open={["statement", "frequency", "end", "layout"].some((key) => searchParams.has(key))}><FinancialStatements key={run.id} observations={observations} filingTables={artifactContent(viewArtifacts, "financial_statement_set").tables ?? []} sources={data.sources} evidence={[...(reportDocument?.evidence ?? []), ...data.evidence]} isTest={reportDocument?.is_test} /></Fold></section> : null}
       </div>);
     }
     const section = searchParams.get("section"), openStatements = (next: TabKey) => {

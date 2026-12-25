@@ -1,3 +1,4 @@
+import { C, COMPARE } from '../../../components/ui/palette';
 import { label as plainLabel, lineName } from './presentation.mjs';
 import { MetricBook, evaluateMetric, formatMetric, metricDef, periodKey, periodName, shiftPeriod, yearLag, type Frequency, type MetricKind, type PeriodRef } from './metric-catalogue';
 
@@ -9,7 +10,7 @@ export type ChartMode = 'values' | 'yoy';
 export type SeriesSpec = { key: string; as: SeriesAs; axis?: 'left' | 'right'; label?: string };
 
 export const MAX_SERIES = 6;
-export const SERIES_COLORS = ['#3d4a5f', '#c0862a', '#3f8f6b', '#b5523f', '#7a64a8', '#2f87a3'];
+export const SERIES_COLORS: readonly string[] = [C.navy, ...COMPARE];
 export const METRIC_PREFIX = 'metric:';
 export const SUM_PREFIX = 'sum:';
 const TERM = /([+-])((?:metric:)?[A-Za-z][A-Za-z0-9_]*)/g;
