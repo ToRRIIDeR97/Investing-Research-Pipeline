@@ -31,6 +31,10 @@ const TIERS = [["CHEAP", "Routine work", "Reading sources and copying figures"],
 const agentKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return ""; } };
 const words = (s: string) => s.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+const FIELD_NAME: Record<string, string> = { BASE_URL: "Base URL", API_KEY: "API key", LABEL: "Name", TYPE: "Type", ALLOWED_HOSTS: "Allowed hosts" };
+const readable = (message: string) => message
+  .replace(/PRAGMA_PROVIDER_\d+_([A-Z_]+)/g, (key, field) => FIELD_NAME[field] ?? key)
+  .replace(/RESEARCH_([A-Z0-9_]+?)_(MODEL|EFFORT)\b/g, (_, name, kind) => `The ${String(name).toLowerCase().replace(/_/g, " ")} ${String(kind).toLowerCase()}`);
 
 type Draft = { slot: string; label: string; type: string; base_url: string; api_key: string };
 
@@ -38,6 +42,7 @@ export default function SettingsPage() {
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [where, setWhere] = useState<"providers" | "models">("providers");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [models, setModels] = useState<Record<string, string>>({});
@@ -52,15 +57,15 @@ export default function SettingsPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const save = async (set: Record<string, string>, clear: string[], done: string) => {
-    setBusy(true); setSaved(""); setError("");
+  const save = async (set: Record<string, string>, clear: string[], done: string, from: "providers" | "models" = "providers") => {
+    setWhere(from); setBusy(true); setSaved(""); setError("");
     try {
       const r = await fetch("/api/settings/models", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ set, clear }) });
       const body = await r.json();
       if (!r.ok) throw new Error(body?.error ?? "Settings could not be saved.");
-      setView(body); setModels({}); setSaved(done);
+      setView(body); setSaved(done);
       return true;
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
+    } catch (e) { setError(e instanceof Error ? readable(e.message) : "Settings could not be saved."); return false; }
     finally { setBusy(false); }
   };
 
@@ -98,7 +103,8 @@ export default function SettingsPage() {
     if (await save(set, clear, use ? `${set[`${p}LABEL`]} saved and in use.` : `${set[`${p}LABEL`]} saved.`)) setDraft(null);
   };
 
-  const removeProvider = (slot: string) => {
+  const removeProvider = (slot: string, label: string) => {
+    if (!window.confirm(`Remove ${label}? Its saved API key is deleted too.`)) return;
     const p = `PRAGMA_PROVIDER_${slot}_`;
     const clear = ["TYPE", "LABEL", "BASE_URL", "ALLOWED_HOSTS", "API_KEY"].map((f) => p + f);
     if (active === slot) clear.push("PRAGMA_ACTIVE_PROVIDER");
@@ -107,10 +113,10 @@ export default function SettingsPage() {
 
   const modelValue = (key: string) => (key in models ? models[key] : view.values[key] ?? "");
   const setModel = (key: string, value: string) => setModels((m) => ({ ...m, [key]: value }));
-  const saveModels = () => {
+  const saveModels = async () => {
     const set: Record<string, string> = {}, clear: string[] = [];
     for (const [k, v] of Object.entries(models)) { if (v.trim()) set[k] = v.trim(); else clear.push(k); }
-    void save(set, clear, "Models saved.");
+    if (await save(set, clear, "Models saved.", "models")) setModels({});
   };
   const hint = (key: string) => view.env[key] ? `Set on this computer: ${view.env[key]}` : "Default";
   const resolved = (key: string) => {
@@ -124,11 +130,11 @@ export default function SettingsPage() {
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Settings</h1></div></header>
     <p className={styles.lede}>Which AI models do the research. Changes apply to the next run.</p>
     {view.ignored && <p className={styles.callout} role="note">The app is in test mode, so these choices aren’t used right now. They apply once it runs with a real provider.</p>}
-    {error && <p className={ui.error} role="alert">{error}</p>}
-    {saved && <p className={styles.saved} role="status">{saved}</p>}
 
     <div className={styles.grid}>
       <Card title="Where the models come from" action={freeSlot && !draft ? <button type="button" className={ui.secondary} onClick={() => setDraft({ slot: freeSlot, label: "", type: "direct-openai-compatible", base_url: "", api_key: "" })}>Add provider</button> : undefined}>
+        {where === "providers" && error && <p className={ui.error} role="alert">{error}</p>}
+        {where === "providers" && saved && <p className={styles.saved} role="status">{saved}</p>}
         <div className={styles.providers} role="radiogroup" aria-label="Provider in use">
           <label className={styles.provider} data-on={!active ? "" : undefined}>
             <input type="radio" name="provider" checked={!active} disabled={busy} onChange={() => void save({}, ["PRAGMA_ACTIVE_PROVIDER"], "Using the provider set up on this computer.")} />
@@ -136,17 +142,17 @@ export default function SettingsPage() {
               <small>{envProvider ? `${TYPE_NAME[envProvider] ?? envProvider}${view.env.RESEARCH_MODEL_BASE_URL ? ` · ${hostOf(view.env.RESEARCH_MODEL_BASE_URL)}` : ""}` : "Nothing set up yet"}</small></span>
           </label>
           {providers.map((p) => <div key={p.slot} className={styles.provider} data-on={active === p.slot ? "" : undefined}>
-            <input type="radio" name="provider" aria-label={`Use ${p.label}`} checked={active === p.slot} disabled={busy} onChange={() => void save({ PRAGMA_ACTIVE_PROVIDER: p.slot }, [], `Using ${p.label}.`)} />
-            <span className={styles.providerText}><strong>{p.label}</strong>
-              <small>{[TYPE_NAME[p.type] ?? p.type, hostOf(p.base_url), p.key ? `key set${p.key.last4 ? ` · …${p.key.last4}` : ""}` : p.type === "mock" || p.type === "local-openai-compatible" ? null : "no key"].filter(Boolean).join(" · ")}</small></span>
+            <label className={styles.pickProvider}><input type="radio" name="provider" aria-label={`Use ${p.label}`} checked={active === p.slot} disabled={busy} onChange={() => void save({ PRAGMA_ACTIVE_PROVIDER: p.slot }, [], `Using ${p.label}.`)} />
+              <span className={styles.providerText}><strong>{p.label}</strong>
+                <small>{[TYPE_NAME[p.type] ?? p.type, hostOf(p.base_url), p.key ? `key set${p.key.last4 ? ` · …${p.key.last4}` : ""}` : p.type === "mock" || p.type === "local-openai-compatible" ? null : "no key"].filter(Boolean).join(" · ")}</small></span></label>
             <span className={styles.providerActions}>
               <button type="button" className={ui.textLink} onClick={() => setDraft({ slot: p.slot, label: p.label, type: p.type, base_url: p.base_url, api_key: "" })}>Edit</button>
-              <button type="button" className={ui.textLink} onClick={() => removeProvider(p.slot)}>Remove</button>
+              <button type="button" className={ui.textLink} onClick={() => removeProvider(p.slot, p.label)}>Remove</button>
             </span>
           </div>)}
         </div>
 
-        {draft && <form className={styles.form} onSubmit={(e) => void submitProvider(e, true)} aria-label={view.values[`PRAGMA_PROVIDER_${draft.slot}_TYPE`] ? "Edit provider" : "Add a provider"}>
+        {draft && <form className={styles.form} onSubmit={(e) => void submitProvider(e, (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !== "keep")} aria-label={view.values[`PRAGMA_PROVIDER_${draft.slot}_TYPE`] ? "Edit provider" : "Add a provider"}>
           <h3>{view.values[`PRAGMA_PROVIDER_${draft.slot}_TYPE`] ? "Edit provider" : "Add a provider"}</h3>
           <div className={styles.row2}>
             <label className={styles.field}><span>Name</span><input value={draft.label} placeholder={TYPE_NAME[draft.type]} maxLength={60} onChange={(e) => setDraft({ ...draft, label: e.target.value })} /></label>
@@ -161,13 +167,15 @@ export default function SettingsPage() {
             <small>Stored only in {view.file}; never sent back to this page.</small></label>}
           <div className={styles.actions}>
             <button type="submit" className={ui.primary} disabled={busy}>Save and use</button>
-            <button type="button" className={ui.secondary} disabled={busy} onClick={(e) => void submitProvider(e as unknown as FormEvent, false)}>Save</button>
+            <button type="submit" value="keep" className={ui.secondary} disabled={busy}>Save</button>
             <button type="button" className={ui.textLink} onClick={() => setDraft(null)}>Cancel</button>
           </div>
         </form>}
       </Card>
 
-      <Card title="Models" action={Object.keys(models).length ? <button type="button" className={ui.primary} disabled={busy} onClick={saveModels}>Save models</button> : undefined}>
+      <Card title="Models">
+        {where === "models" && error && <p className={ui.error} role="alert">{error}</p>}
+        {where === "models" && saved && !Object.keys(models).length && <p className={styles.saved} role="status">{saved}</p>}
         <table className={styles.tiers}>
           <thead><tr><th scope="col">Kind of work</th><th scope="col">Model</th><th scope="col">Thinking</th></tr></thead>
           <tbody>{TIERS.map(([k, name, use]) => <tr key={k}>
@@ -192,6 +200,7 @@ export default function SettingsPage() {
               <input value={modelValue(key)} placeholder={hint(key)} onChange={(e) => setModel(key, e.target.value)} />{resolved(key)}</label>;
           })}</div>
         </Fold>
+        {Object.keys(models).length > 0 && <div className={styles.saveRow}><span>You have unsaved model changes.</span><button type="button" className={ui.primary} disabled={busy} onClick={() => void saveModels()}>{busy ? "Saving…" : "Save models"}</button></div>}
       </Card>
     </div>
   </div>;

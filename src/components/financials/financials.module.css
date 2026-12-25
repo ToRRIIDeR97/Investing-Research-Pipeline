@@ -45,7 +45,7 @@
 .titleInput:focus { border-color: var(--fin-border); background: var(--tile); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--fin-border); border-radius: 20px; padding: 3px 4px 3px 10px; font-size: 12px; background: var(--tile); }
-.chip small { color: var(--ink-3); font-size: 11px; }
+.chip small { color: var(--ink-3); font-size: 12px; }
 .swatch { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .chipRemove { border: 0; background: transparent; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; padding: 0; color: var(--fin-muted); cursor: pointer; }
 .chipRemove:hover { background: var(--soft); }
@@ -97,7 +97,7 @@
 .panelFoot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 18px; padding-top: 12px; margin-top: 10px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--ink-3); }
 .panelFoot { align-items: center; }
 .command { position: relative; margin-bottom: 12px; }
-.commandField { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px 0 16px; border-radius: var(--radius-pill); background: var(--soft); border: 1px solid transparent; color: var(--ink-3); transition: background-color 150ms, box-shadow 150ms, border-color 150ms; }
+.commandField { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px 0 16px; border-radius: var(--radius-pill); background: var(--soft); border: 1px solid transparent; color: var(--ink-3); transition: background-color var(--dur-fast), box-shadow var(--dur-fast), border-color var(--dur-fast); }
 .commandField:focus-within { background: var(--tile); border-color: var(--navy-2); box-shadow: 0 0 0 4px var(--navy-soft); }
 .commandField input:focus-visible { outline: none; }
 .commandField input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); }
@@ -108,7 +108,7 @@
 .commandRow[data-active] { background: var(--hover); }
 .commandRow[aria-disabled] { opacity: .45; cursor: not-allowed; }
 .commandRow b { display: block; font-weight: 500; font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.commandRow small { display: block; font-size: 11.5px; color: var(--ink-3); }
+.commandRow small { display: block; font-size: 12px; color: var(--ink-3); }
 .commandIcon { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--soft); color: var(--ink-3); font-weight: 700; font-size: 12px; }
 .commandIcon[data-kind=bundle] { background: var(--navy-soft); color: var(--navy); }
 .commandValue { font-weight: 600; font-size: 13px; color: var(--ink); }
@@ -116,7 +116,7 @@
 .bundleDots { display: inline-flex; gap: 2px; }
 .bundleDots i { width: 6px; height: 6px; border-radius: 2px; }
 .bundles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -2px 0 12px; }
-.bundlePill { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--tile); font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); cursor: pointer; transition: transform 150ms var(--ease-spring), border-color 150ms, background-color 150ms; }
+.bundlePill { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--tile); font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast), background-color var(--dur-fast); }
 .bundlePill:hover { transform: translateY(-1px); border-color: var(--navy-2); }
 .bundlePill[aria-current] { background: var(--navy-soft); border-color: var(--navy-2); }
 .preset[data-kind=sum] { color: var(--navy); border-color: var(--navy-2); font-weight: 600; }
@@ -141,7 +141,7 @@
 .statementTable :is(th,td):first-child { position: sticky; left: 0; z-index: 1; background: var(--tile); }
 .statementTable :is(thead,tbody) th:nth-child(2) { position: sticky; left: 44px; z-index: 1; }
 @media (max-width: 600px) { .statementTable tbody th { min-width: 140px; } }
-.statementTable tbody th small { display: block; color: var(--ink-3); font-size: 11px; font-weight: 400; margin-top: 2px; }
+.statementTable tbody th small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; margin-top: 2px; }
 .statementTable td { color: var(--ink-2); background: var(--tile); }
 .statementTable td small { display: block; font-size: 12px; font-weight: 600; margin-top: 3px; min-height: 14px; color: var(--ink-2); }
 .statementTable td small[data-tone=good] { color: var(--positive); }
@@ -156,9 +156,9 @@
 .rowLabel { min-width: 0; }
 .rowText { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .disclose, .discloseSpace { flex: none; width: 22px; height: 22px; }
-.disclose { display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink-3); cursor: pointer; transition: background-color 120ms; }
+.disclose { display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--ink-3); cursor: pointer; transition: background-color var(--dur-fast); }
 .disclose:hover { background: var(--line-soft); color: var(--ink); }
-.disclose svg { transition: transform 200ms var(--ease-out); }
+.disclose svg { transition: transform var(--dur-base) var(--ease-out); }
 .disclose[aria-expanded=false] svg { transform: rotate(-90deg); }
 .statementTable tr[data-role=total] > * { font-weight: 600; }
 .statementTable tr[data-role=total] :is(th,td) { color: var(--ink); }
@@ -171,7 +171,7 @@
 .derivedRow :is(th,td) { color: var(--ink-3) !important; font-weight: 500 !important; }
 .derivedRow th { padding-left: calc(32px + var(--depth, 0) * 20px) !important; }
 .toggleCell { width: 44px; padding: 0 2px 0 10px !important; }
-.rowChart { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); background: var(--tile); color: var(--navy-3); opacity: .7; cursor: pointer; transition: opacity 120ms, transform 150ms var(--ease-spring), background-color 120ms; }
+.rowChart { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-strong); background: var(--tile); color: var(--navy-3); opacity: .7; cursor: pointer; transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-spring), background-color var(--dur-fast); }
 .rowChart:hover:not(:disabled) { transform: translateY(-1px); background: var(--navy-soft); }
 .rowChart:active:not(:disabled) { transform: scale(var(--press-scale, .96)); }
 .rowChart[aria-pressed=true] { opacity: 1; }
@@ -200,7 +200,7 @@ tr:hover .rowChart:not(:disabled), .rowChart:focus-visible { opacity: 1; }
 .metricGroup h2 button:hover { background: var(--hover); }
 .metricGroup h2 button > span { font-family: var(--fin-heading); font-size: 17px; font-weight: 600; flex: 1; }
 .metricGroup h2 small { font-size: 12px; color: var(--fin-muted); }
-.chevron { transition: transform 160ms; color: var(--ink-2); }
+.chevron { transition: transform var(--dur-fast); color: var(--ink-2); }
 .metricGroup h2 button[aria-expanded=true] .chevron { transform: rotate(90deg); }
 .metricScroll { overflow-x: auto; border-top: 1px solid var(--fin-border); }
 .metricTable { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -210,7 +210,7 @@ tr:hover .rowChart:not(:disabled), .rowChart:focus-visible { opacity: 1; }
 .metricTable tbody th { text-align: left; font-weight: 400; padding: 0 12px; white-space: nowrap; height: 42px; }
 .metricTable tbody td { padding: 3px 4px; text-align: right; }
 .metricTable tbody tr:hover :is(th,td) { background: var(--hover); }
-.metricValue { border: 0; border-radius: 4px; padding: 6px 8px; min-height: 32px; min-width: 76px; text-align: right; font: inherit; font-variant-numeric: tabular-nums; background: transparent; color: inherit; cursor: pointer; transition: background-color 120ms; }
+.metricValue { border: 0; border-radius: 4px; padding: 6px 8px; min-height: 32px; min-width: 76px; text-align: right; font: inherit; font-variant-numeric: tabular-nums; background: transparent; color: inherit; cursor: pointer; transition: background-color var(--dur-fast); }
 .metricValue:hover { background: var(--soft); }
 .metricValue[data-missing] { color: var(--ink-3); }
 .metricValue[data-negative] { color: var(--fin-neg); }
@@ -234,7 +234,7 @@ tr:hover .rowChart:not(:disabled), .rowChart:focus-visible { opacity: 1; }
 .formula span { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 3px; }
 .inputs { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; margin-bottom: 12px; }
 .inputs th { text-align: left; font-weight: 400; padding: 6px 0; border-top: 1px solid var(--fin-border); }
-.inputs th small { display: block; font-size: 11px; color: var(--fin-muted); }
+.inputs th small { display: block; font-size: 12px; color: var(--fin-muted); }
 .inputs td { text-align: right; padding: 6px 0; border-top: 1px solid var(--fin-border); white-space: nowrap; vertical-align: top; }
 .inputs td[data-missing] { color: var(--ink-3); }
 .detailNote { font-size: 12px; color: var(--ink-2); margin: 0 0 12px; line-height: 1.6; }

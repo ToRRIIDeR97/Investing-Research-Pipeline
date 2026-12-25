@@ -23,7 +23,7 @@
 .kpiTable thead .statusHead { text-align:left;color:var(--ink-3);padding-left:16px; }
 .kpiTable thead th:last-child { color:var(--ink-3);padding-right:20px; }
 .groupRow th { text-align:left;padding:12px 14px 4px;font-size:12px;font-weight:600;color:var(--ink);background:var(--tile); }
-.kRow :is(th,td) { border-top:1px solid var(--hover);padding:6px 14px;text-align:right;white-space:nowrap;background:var(--tile);transition:background-color 120ms; }
+.kRow :is(th,td) { border-top:1px solid var(--hover);padding:6px 14px;text-align:right;white-space:nowrap;background:var(--tile);transition:background-color var(--dur-fast); }
 .kRow:hover :is(th,td) { background:var(--hover); }
 .kRow th { position:sticky;left:0;z-index:1;text-align:left;font-weight:400;padding:6px 20px; }
 .kRow .hist { color:var(--ink-3); }
@@ -32,7 +32,7 @@
 .kRow .yoy { font-size:13px;color:var(--ink-2);padding-right:20px; }
 .kpiTable .nameButton { color:var(--ink);border:0;background:transparent;padding:0;text-align:left;display:flex;gap:8px;align-items:center;min-height:40px;white-space:normal; }
 .nameButton:hover span { text-decoration:underline; }
-.chev { flex:0 0 10px;transition:transform 160ms; }
+.chev { flex:0 0 10px;transition:transform var(--dur-fast); }
 [aria-expanded=true]>.chev,details[open]>summary>.chev { transform:rotate(90deg); }
 .latest { display:inline-block;min-width:76px;text-align:right;padding:2px 0;font-weight:600;color:var(--ink); }
 .latest small { display:block;font-size:12px;font-weight:500;opacity:.8; }
@@ -123,7 +123,7 @@
 .flatAccordion { margin:0 -14px -12px;border:0;border-radius:0;border-top:1px solid var(--line-soft); }
 .flatAccordion details:first-child { border-top:0; }
 
-.also { display:block;max-width:300px;margin-top:1px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;font-weight:400;color:var(--ink-3); }
+.also { display:block;max-width:300px;margin-top:1px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size: 12px;font-weight:400;color:var(--ink-3); }
 .unitNote { font-weight:400;color:var(--ink-3); }
 .kpiTable th[scope=row] { min-width:300px; }
 @media (max-width:760px) { .kpiTable th[scope=row] { min-width:150px;max-width:170px; } .kRow .nameButton span { min-width:0; } .also { max-width:130px; } }

@@ -7,21 +7,25 @@ import ui from "@/components/research-ui.module.css";
 import { CompanyLogo } from "@/components/company/company";
 import styles from "../themes.module.css";
 import type { ThemeResult } from "@/lib/research/themes/pipeline";
-import { PageLoading } from "@/components/ui/loading";
+import { PageLoading, StepProgress } from "@/components/ui/loading";
 
 type Theme = { id: string; theme: string; status: string; request: Record<string, any>; result: ThemeResult | null; error: string | null; cost_usd: number;
-  created_at: string; completed_at: string | null };
+  created_at: string; started_at?: string | null; completed_at: string | null };
+const STALE_MS = 15 * 60_000;
+const STEPS = [{ label: "Looking for companies", seconds: 40 }, { label: "Reading their filings", seconds: 90 }, { label: "Scoring and ranking", seconds: 60 }];
 const ROLE: Record<string, string> = { supplier: "suppliers", operator: "operators", other: "others" };
 const pct = (n: number | null | undefined, digits = 0) => n === null || n === undefined ? "—" : `${(n * 100).toFixed(digits)}%`;
 const sentence = (value: string | null | undefined) => value ? value.replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase()) : "—";
 const num = (n: number | null | undefined, digits = 1) => n === null || n === undefined ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: digits });
-const millions = (n: number | null | undefined) => n === null || n === undefined ? "—" : `${(n / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })}M`;
+const millions = (n: number | null | undefined) => n === null || n === undefined ? "—" : (n / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 });
 
 export default function ThemePage() {
   const id = String(useParams().id);
   const [theme, setTheme] = useState<Theme | null>(null);
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/themes/${id}`, { cache: "no-store" });
@@ -29,7 +33,13 @@ export default function ThemePage() {
     if (!res.ok) throw new Error(body?.error ?? "Unable to load the theme.");
     return body as Theme;
   }, [id]);
-  useEffect(() => { let live = true; load().then((t) => { if (live) setTheme(t); }, (e) => { if (live) setError(e instanceof Error ? e.message : String(e)); }); return () => { live = false; }; }, [load]);
+  useEffect(() => { let live = true; load().then((t) => { if (live) setTheme(t); }, (e) => { if (live) setError(e instanceof Error ? e.message : String(e)); }); return () => { live = false; }; }, [load, attempt]);
+  const active = theme?.status === "running";
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => { setNow(Date.now()); load().then(setTheme, () => undefined); }, 5000);
+    return () => clearInterval(timer);
+  }, [active, load]);
 
   async function run() {
     setRunning(true); setError("");
@@ -41,17 +51,21 @@ export default function ThemePage() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); } finally { setRunning(false); }
   }
 
-  if (!theme) return <div className={ui.page}>{error ? <p role="alert" className={ui.error}>{error}</p> : <PageLoading shape="detail" label="Loading the theme" />}</div>;
+  if (!theme) return <div className={`${ui.page} ${ui.withBack}`}><Link href="/themes" className={ui.back}><ArrowLeft size={14} />Themes</Link>{error ? <p role="alert" className={ui.error}>{error}<button type="button" onClick={() => { setError(""); setAttempt((n) => n + 1); }}>Try again</button></p> : <PageLoading shape="detail" label="Loading the theme" />}</div>;
+  const stale = theme.status === "running" && !!theme.started_at && now - new Date(theme.started_at).getTime() > STALE_MS;
+  const working = running || (theme.status === "running" && !stale);
   const r = theme.result, req = theme.request;
   return <div className={`${ui.page} ${ui.withBack}`}>
     <Link href="/themes" className={ui.back}><ArrowLeft size={14} />Themes</Link>
     <header className={ui.heading}><div className={ui.titleGroup}><h1>{theme.theme}</h1>
       <span className={ui.muted}>{req.horizon_years} years ahead · {(req.roles as string[]).map((role) => ROLE[role] ?? role).join(", ")} · at least {pct(req.min_exposure)} of sales · {req.us_only ? "US-listed only" : "any market"}</span></div>
-      <div className={ui.headActions}><button type="button" className={ui.primary} onClick={() => void run()} disabled={running || theme.status === "running"}>{running || theme.status === "running" ? "Researching…" : r ? "Run again" : "Start theme research"}</button></div>
+      <div className={ui.headActions}><button type="button" className={ui.primary} onClick={() => void run()} disabled={working}>{working ? "Researching…" : r ? "Run again" : "Start theme research"}</button></div>
     </header>
     {error && <p role="alert" className={ui.error}>{error}</p>}
     {theme.error && <p role="alert" className={ui.error}>{theme.error}</p>}
-    {!r ? <section className={ui.tile}><p className={ui.empty}>{theme.status === "running" ? "Research is running." : "Not researched yet. Starting costs a little, within the theme’s budget."}</p></section> : <>
+    {working ? <section className={ui.tile}><div className={ui.tileBody}><StepProgress title="Researching the theme" subtitle="You can leave this page." steps={STEPS} startedAt={!running && theme.started_at ? new Date(theme.started_at).getTime() : undefined} /></div></section> : null}
+    {stale ? <p className={ui.notice}>The last run stopped answering. You can start it again.</p> : null}
+    {!r ? working ? null : <section className={ui.tile}><p className={ui.empty}>Not researched yet. Starting costs a little, within the theme’s budget.</p></section> : <>
       <section className={ui.tile} aria-labelledby="t-shortlist">
         <div className={ui.tileHead}><h2 id="t-shortlist">The best fits</h2></div>
         <div className={styles.shortlist}>{r.shortlist.length ? r.shortlist.map((s, i) => <div key={s.ticker} className={styles.pick}>
@@ -100,8 +114,8 @@ export default function ThemePage() {
 
       <section className={`${ui.tile} ${ui.section}`} aria-labelledby="t-scorecard">
         <div className={ui.tileHead}><h2 id="t-scorecard">Side by side</h2></div>
-        <div className={ui.table}><table><thead><tr><th>Ticker</th><th>Year end</th><th className={ui.num}>Revenue</th><th className={ui.num}>Growth, 1 year</th><th className={ui.num}>Growth a year, 5 years</th>
-          <th className={ui.num}>Operating margin</th><th className={ui.num}>Net debt</th><th className={ui.num}>Free cash flow</th><th className={ui.num}>Years to repay debt</th><th className={ui.num}>P/E</th><th className={ui.num}>Fit score</th></tr></thead>
+        <div className={ui.table}><table><thead><tr><th>Ticker</th><th>Year end</th><th className={ui.num}>Revenue (millions)</th><th className={ui.num}>Growth, 1 year</th><th className={ui.num}>Growth a year, 5 years</th>
+          <th className={ui.num}>Operating margin</th><th className={ui.num}>Net debt (millions)</th><th className={ui.num}>Free cash flow (millions)</th><th className={ui.num}>Years to repay debt</th><th className={ui.num}>P/E</th><th className={ui.num}>Fit score</th></tr></thead>
           <tbody>{r.scorecard.map((s) => { const rank = r.ranked.find((x) => x.ticker === s.ticker); return <tr key={s.ticker}>
             <td className={ui.mono}>{s.ticker}</td>{s.error ? <td colSpan={10}>{s.error}</td> : <>
             <td>{s.fiscal_year_end ?? "—"}</td><td className={ui.num}>{millions(s.revenue)}</td><td className={ui.num}>{pct(s.revenue_growth_1y, 1)}</td><td className={ui.num}>{pct(s.revenue_cagr_5y, 1)}</td>

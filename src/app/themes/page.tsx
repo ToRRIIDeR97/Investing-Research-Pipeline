@@ -6,6 +6,7 @@ import ui from "@/components/research-ui.module.css";
 import { CompanyLogo } from "@/components/company/company";
 import styles from "./themes.module.css";
 import { Fold } from "@/components/ui/fold";
+import { InlineLoading } from "@/components/ui/loading";
 import { Card, Tag, type TagTone } from "@/components/ui/primitives";
 
 function themeStatus(status: string): [string, TagTone] {
@@ -22,7 +23,8 @@ const ROLES = [["supplier", "Suppliers (picks and shovels)"], ["operator", "Oper
 
 export default function ThemesPage() {
   const router = useRouter();
-  const [themes, setThemes] = useState<Theme[]>([]);
+  const [themes, setThemes] = useState<Theme[] | null>(null);
+  const [listFailed, setListFailed] = useState(false), [attempt, setAttempt] = useState(0);
   const [theme, setTheme] = useState("");
   const [horizon, setHorizon] = useState(15);
   const [roles, setRoles] = useState<string[]>(["supplier"]);
@@ -33,7 +35,7 @@ export default function ThemesPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { fetch("/api/themes", { cache: "no-store" }).then((r) => r.ok ? r.json() : Promise.reject(new Error())).then(setThemes).catch(() => setError("Unable to load past themes.")); }, []);
+  useEffect(() => { fetch("/api/themes", { cache: "no-store" }).then((r) => r.ok ? r.json() : Promise.reject(new Error())).then((list) => { setThemes(list); setListFailed(false); }).catch(() => setListFailed(true)); }, [attempt]);
 
   async function create(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
@@ -81,7 +83,9 @@ export default function ThemesPage() {
         </form>
       </Card>
       <Card title="Your themes" className={ui.s5}>
-        {themes.length ? <div className={ui.list}>{themes.map((t) => <Link key={t.id} href={`/themes/${t.id}`} className={ui.row}>
+        {listFailed ? <p role="alert" className={ui.empty}>Your past themes couldn’t be loaded. <button type="button" className={ui.textLink} onClick={() => { setListFailed(false); setAttempt((n) => n + 1); }}>Try again</button></p>
+          : !themes ? <InlineLoading label="Loading your themes" lines={4} />
+          : themes.length ? <div className={ui.list}>{themes.map((t) => <Link key={t.id} href={`/themes/${t.id}`} className={ui.row}>
           <div><div className={ui.rowTitle}>{t.theme}</div><div className={styles.meta}><Tag tone={themeStatus(t.status)[1]}>{themeStatus(t.status)[0]}</Tag>{t.shortlist.length ? <span>{t.shortlist.map((s) => s.ticker).join(", ")}</span> : null}<span>{new Date(t.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</span></div></div>
           {t.shortlist.length > 0 && <div className={styles.logoStack} aria-hidden="true">{t.shortlist.slice(0, 4).map((s) => <CompanyLogo key={s.ticker} subject={{ name: s.title || s.ticker, ticker: s.ticker, kind: "equity" }} name={s.title || s.ticker} ticker={s.ticker} size={30} shape="round" />)}</div>}
         </Link>)}</div> : <p className={ui.empty}>No themes yet. The first one you create shows up here.</p>}

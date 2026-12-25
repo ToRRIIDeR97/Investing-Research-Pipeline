@@ -25,7 +25,7 @@
 .personName { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
 .personName a:hover { text-decoration: underline; }
 .personRole { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--navy-soft); color: var(--navy); font-size: 11px; font-weight: 600; }
-.credit { padding: 0 18px 14px; color: var(--ink-3); font-size: 11px; line-height: 1.5; }
+.credit { padding: 0 18px 14px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
 .credit a { text-decoration: underline; text-underline-offset: 2px; }
 .peopleRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .peopleRow .avatar { width: 36px; height: 36px; font-size: 13px; border-width: 1.5px; }
