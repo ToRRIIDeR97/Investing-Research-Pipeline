@@ -1,4 +1,5 @@
 import { fetchCapped, validateEndpointUrl } from "@/lib/net";
+import { repairShareUnits } from "./share-units";
 
 type Row = Record<string, any>;
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -226,7 +227,7 @@ export async function loadCompanyFacts(input: {
     try {
       const apiKey = String(env.XBRL_WAREHOUSE_API_KEY ?? "").trim() || null;
       const { companyFacts, accessions } = await warehouseCompanyFacts({ base, cik: Number(input.cik), submissions: input.submissions, cutoffDate: input.cutoffDate, fetchImpl, apiKey });
-      return { companyFacts, origin: { provider: "xbrl_warehouse", url: base.href, accessions } };
+      return { companyFacts: repairShareUnits(companyFacts), origin: { provider: "xbrl_warehouse", url: base.href, accessions } };
     } catch (error) {
       reason = `XBRL warehouse ${error instanceof Error ? error.message : String(error)}; used SEC companyfacts`;
       console.warn(`${reason} (CIK ${input.cik})`);
@@ -235,5 +236,5 @@ export async function loadCompanyFacts(input: {
   const url = `https://data.sec.gov/api/xbrl/companyfacts/CIK${input.cik}.json`;
   const response = await fetchImpl(url, { headers: { "User-Agent": input.userAgent } });
   if (!response.ok) throw new Error(`SEC companyfacts failed: ${response.status}`);
-  return { companyFacts: await response.json(), origin: { provider: "sec_companyfacts", url, ...(reason ? { reason } : {}) } };
+  return { companyFacts: repairShareUnits(await response.json()), origin: { provider: "sec_companyfacts", url, ...(reason ? { reason } : {}) } };
 }

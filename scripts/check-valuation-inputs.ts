@@ -1,3 +1,4 @@
+import { repairShareUnits } from "../src/lib/research/history/share-units";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { codeOnlyValuation, extractFiledFacts, type FiledFacts } from "../src/lib/research/scoring/filed-facts";
@@ -18,7 +19,7 @@ async function main() {
       const response = await fetch(`https://data.sec.gov/api/xbrl/companyfacts/CIK${item.cik}.json`, { headers: { "User-Agent": SEC_USER_AGENT } });
       if (!response.ok) throw new Error(`${item.id}: SEC answered ${response.status}`);
       mkdirSync(DIR, { recursive: true });
-      const facts = extractFiledFacts(await response.json(), { case: item.id, cik: item.cik, cutoff: item.cutoff });
+      const facts = extractFiledFacts(repairShareUnits(await response.json()), { case: item.id, cik: item.cik, cutoff: item.cutoff });
       const lines = Object.entries(facts.facts).map(([name, cells]) => `${JSON.stringify(name)}:${JSON.stringify(cells)}`).join(",\n");
       writeFileSync(path, `${JSON.stringify({ ...facts, facts: undefined }).slice(0, -1)},"facts":{\n${lines}\n}}\n`);
     }
