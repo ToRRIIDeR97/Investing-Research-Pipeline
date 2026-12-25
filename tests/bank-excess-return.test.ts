@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  bankAssumptionsFormat, bankSchedule, buildBankValuation, currentCet1Ratio, isDepositFundedBank, type BankAssumptions,
+  bankAssumptionsFormat, bankSchedule, buildBankValuation, currentCet1Ratio, filedCet1Ratios, isDepositFundedBank, type BankAssumptions,
 } from "../src/lib/research/valuation/bank";
 import { calculateValuationSchedule } from "../src/lib/research/valuation/schedules";
 import { valuationPricePath } from "../src/lib/research/valuation/engine";
@@ -35,6 +35,34 @@ test("the current CET1 ratio prefers the targets' basis, then the filings, and r
   assert.equal(currentCet1Ratio({ base: null, metrics, targetKeys: [] }).ratio, 0.169);
   assert.equal(currentCet1Ratio({ base: { cet1_ratio: 0.12, cet1_ratio_source: "tag" } as any, metrics, targetKeys: [] }).ratio, 0.12);
   assert.equal(currentCet1Ratio({ base: null, metrics: [{ metric_key: "cet1_minimum_ratio", value_numeric: 0.07 }], targetKeys: [] }).ratio, null);
+});
+
+const capitalTable = `The risk- and leverage-based capital ratios and amounts are presented below:
+September 30, 2026 | December 31, 2025
+($ in thousands) | Amount | Ratio | Amount | Ratio | Required Minimum(1) | Well-Capitalized Minimum(2)
+SoFi Technologies(3)
+CET1 risk-based capital | $ | 9,520,479 | 16.9 | % | $ | 8,473,542 | 22.8 | % | 7.0 | % | n/a
+Tier 1 risk-based capital | 9,520,479 | 16.9 | % | 8,473,542 | 22.8 | % | 8.5 | % | n/a
+SoFi Bank
+CET1 risk-based capital | $ | 8,033,912 | 14.9 | % | $ | 5,789,629 | 16.4 | % | 7.0 | % | 6.5 | %`;
+
+test("the filings' capital table gives the holding company and bank CET1 ratios at the book date only", () => {
+  const read = (text: string, issuerName = "SoFi Technologies, Inc.", bookDate = "2026-09-30") => filedCet1Ratios(text, { issuerName, bookDate });
+  assert.deepEqual(read(capitalTable), { issuer: 0.169, bank: 0.149 });
+  assert.deepEqual(read(capitalTable, "SoFi Technologies, Inc.", "2025-12-31"), { issuer: null, bank: null }, "a prior-period column is never read as current");
+  assert.deepEqual(read(capitalTable, "Another Lender Corp."), { issuer: null, bank: 0.149 });
+  assert.deepEqual(read("CET1 risk-based capital | $ | 9,520,479 | 16.9 | %"), { issuer: null, bank: null }, "no entity or date");
+  assert.deepEqual(read("September 30, 2026\nJPMorgan Chase & Co.\nCommon equity Tier 1 | 15.1% | 12.3%\nJPMorgan Chase Bank, N.A.\nCommon equity Tier 1 | 16.2% | 7.0%", "JPMorgan Chase & Co."), { issuer: 0.151, bank: 0.162 });
+});
+
+test("the filed CET1 ratio is used on the same basis as the scenarios' targets", () => {
+  const filed = filedCet1Ratios(capitalTable, { issuerName: "SoFi Technologies, Inc.", bookDate: "2026-09-30" });
+  const ratio = (targetKeys: string[], from = filed) => currentCet1Ratio({ base: null, metrics: [], targetKeys, filed: from }).ratio;
+  assert.equal(ratio([]), 0.169);
+  assert.equal(ratio(["cet1_ratio"]), 0.169);
+  assert.equal(ratio(["sofi_bank_cet1_ratio"]), 0.149);
+  assert.equal(ratio(["bank_holding_company_cet1_ratio"]), 0.169);
+  assert.equal(ratio(["sofi_bank_cet1_ratio"], { issuer: 0.169, bank: null }), null, "a holding company ratio never pairs with bank targets");
 });
 
 test("code defaults take RWA growth from loan growth, CET1 targets from the scenarios and the CAPM cost of equity", () => {
@@ -151,4 +179,19 @@ test("the valuation summary reads a bank: excess-return rows, the book in the st
   assert.match(base.steps.map((s) => s.text).join(" "), /tangible book today/);
   assert.equal(base.note, null, "the schedule's end value reconciles with the path's anchor");
   assert.match(summary.priceImplies.join(" "), /about 21% on its tangible equity for good, against a 13% cost of equity \(1\.81 times tangible book\)/);
+});
+
+test("the bank assumptions contract keeps the terminal ROTE near the default and the reported CET1 ratio", () => {
+  const { defaults } = sofiInputs();
+  const format = bankAssumptionsFormat({ riskFree: SOFI.riskFree, horizon: [2026, 2027, 2028, 2029, 2030], defaults: defaults.assumptions });
+  const answer = (change: (a: any) => void) => {
+    const a = structuredClone({ artifact_type: "bank_valuation_assumptions", ...defaults.assumptions, omitted_methods: [], source_notes: [] });
+    change(a);
+    return format.validate!({ bank_valuation_assumptions: a }).map((e) => e.message).join(" | ");
+  };
+  assert.equal(answer(() => {}), "");
+  assert.equal(answer((a) => { a.scenarios[1].terminal_rote = 0.1329; }), "");
+  assert.equal(answer((a) => { a.scenarios[1].terminal_rote = 0.1529; }), "");
+  assert.match(answer((a) => { a.scenarios[1].terminal_rote = 0.1267; }), /base terminal_rote 0.1267 must stay within 0.01 of the default 0.1429 \(0.1329 to 0.1529\)/);
+  assert.match(answer((a) => { a.current_cet1_ratio = 0.169; }), /current_cet1_ratio must be 0.149/);
 });

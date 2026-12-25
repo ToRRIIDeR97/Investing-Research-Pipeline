@@ -26,7 +26,7 @@ import {
 } from "../valuation/v2";
 import { FinancialAnalytics, tableRows } from "../history/analytics";
 import {
-  BANK_METHOD_RULES, CET1_KEY, bankAssumptionsFormat, bankCapitalBase, buildBankValuation, currentCet1Ratio, defaultBankAssumptions,
+  BANK_METHOD_RULES, CET1_KEY, bankAssumptionsFormat, bankCapitalBase, buildBankValuation, currentCet1Ratio, defaultBankAssumptions, filedCet1Ratios,
   isDepositFundedBank, type BankAssumptions, type BankAssumptionsOutput, type ScenarioInput,
 } from "../valuation/bank";
 import { readStoredText } from "@/lib/storage/stored-file";
@@ -498,13 +498,26 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
       const scenarioInputs = scenarioList.map((entry) => ({ scenario_type: entry.scenario_type, numeric_assumptions: entry.numeric_assumptions })) as ScenarioInput[];
       const targetKeys = [...new Set(scenarioInputs.flatMap((entry) => (entry.numeric_assumptions ?? [])
         .map((a) => String(a.driver_key ?? "")).filter((key) => CET1_KEY.test(key))))];
-      const current = currentCet1Ratio({ base, targetKeys, metrics: metricRows.map((row) => ({ metric_key: String(row.metric_key), value_numeric: row.value_numeric,
+      const capitalChunks = await sql`
+        SELECT dc.text
+        FROM research_run_sources rrs
+        JOIN source_documents sd ON sd.id = rrs.source_document_id
+        JOIN document_parses dp ON dp.source_document_id = sd.id
+        JOIN document_chunks dc ON dc.document_parse_id = dp.id
+        WHERE rrs.research_run_id = ${ctx.runId} AND sd.source_type LIKE 'sec_filing%' AND sd.published_at >= ${base.book_date}
+          AND dp.parser_name <> 'system-source-payload' AND dc.text ~* '(cet1|common equity tier (1|one))[^|\n]*\|'
+        ORDER BY (sd.metadata_json->>'form' IN ('10-Q', '10-K', '10-Q/A', '10-K/A')) DESC NULLS LAST, sd.published_at DESC, dc.chunk_index
+        LIMIT 60
+      `;
+      const filed = capitalChunks.map((row) => filedCet1Ratios(String(row.text), { issuerName: ctx.assetName, bookDate: base.book_date }))
+        .reduce((all, one) => ({ issuer: all.issuer ?? one.issuer, bank: all.bank ?? one.bank }), { issuer: null, bank: null });
+      const current = currentCet1Ratio({ base, targetKeys, filed, metrics: metricRows.map((row) => ({ metric_key: String(row.metric_key), value_numeric: row.value_numeric,
         period_end: row.period_end instanceof Date ? row.period_end.toISOString() : row.period_end })) });
       const capm = costOfCapital.capm_cost_of_equity?.rate ?? null;
       const valuationDate = String(valuationPrice?.trading_date ?? cutoff.toISOString()).slice(0, 10);
       const defaults = defaultBankAssumptions({ scenarios: scenarioInputs, statements, base, current, capm, riskFree: riskFree?.rate ?? null,
         valuationDate, fiscalYearEnd: fiscalMonthDay, shares: dilutedMillions! });
-      const outputFormat = bankAssumptionsFormat({ riskFree: riskFree?.rate ?? null, horizon: bankHorizon });
+      const outputFormat = bankAssumptionsFormat({ riskFree: riskFree?.rate ?? null, horizon: bankHorizon, defaults: defaults.assumptions });
       const netIncomeRow = (year: ReturnType<typeof buildScenarioStatements>[number]) => ({ fiscal_year: year.fiscal_year, revenue: Number(year.revenue.toFixed(1)),
         revenue_growth: Number(year.revenue_growth.toFixed(4)), operating_income: Number(year.operating_income.toFixed(1)), tax_rate: year.tax_rate,
         net_income: Number(year.nopat.toFixed(1)) });

@@ -14,6 +14,7 @@ const DAY = 86_400_000;
 
 export const DEPOSIT_FUNDED_SHARE = 0.3;
 export const MIN_TARGET_CET1 = 0.07;
+export const MAX_TERMINAL_ROTE_MOVE = 0.01;
 
 export type BankCapitalBase = {
   book_date: string;
@@ -93,7 +94,38 @@ function yearly(scenario: ScenarioInput | undefined, key: RegExp, year: number, 
   return found ? { value: Number(found.value), key: String(found.driver_key) } : null;
 }
 
-export function currentCet1Ratio(input: { base: BankCapitalBase | null; metrics: { metric_key: string; value_numeric: unknown; period_end?: unknown }[]; targetKeys: string[] }) {
+export type FiledCet1 = { issuer: number | null; bank: number | null };
+const CET1_ROW = /^(?:cet1|common equity tier (?:1|one))\b/i;
+const LEGAL_SUFFIX = /\b(?:the|inc|incorporated|corp|corporation|company|co|ltd|limited|plc|group|holdings?)\b/g;
+const entityName = (text: string) => text.toLowerCase().replace(/\(\w{1,2}\)/g, " ").replace(/[^a-z0-9]+/g, " ").replace(LEGAL_SUFFIX, " ").replace(/\s+/g, " ").trim();
+const longDate = /\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},\s*\d{4}\b/i;
+
+export function filedCet1Ratios(text: string, input: { issuerName: string; bookDate: string }): FiledCet1 {
+  const found: FiledCet1 = { issuer: null, bank: null };
+  const issuer = entityName(input.issuerName);
+  let period: string | null = null, entity: "issuer" | "bank" | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const cells = line.split("|").map((cell) => cell.trim()).filter(Boolean);
+    if (!cells.length) continue;
+    if (CET1_ROW.test(cells[0]) && cells.length > 1) {
+      const at = cells.findIndex((cell, i) => i > 0 && (/^\d+(?:\.\d+)?\s*%$/.test(cell) || (/^\d+(?:\.\d+)?$/.test(cell) && cells[i + 1] === "%")));
+      const ratio = at < 0 ? null : Number((Number.parseFloat(cells[at]) / 100).toFixed(6));
+      if (entity && period === input.bookDate && ratio !== null && ratio >= 0.045 && ratio <= 0.6) found[entity] ??= ratio;
+      continue;
+    }
+    const date = cells[0].length < 60 ? cells[0].match(longDate) : null;
+    if (date) { period = new Date(`${date[0]} UTC`).toISOString().slice(0, 10); entity = null; continue; }
+    if (cells.length > 1) continue;
+    const name = entityName(cells[0]);
+    if (cells[0].length > 80) entity = null;
+    else if (name && (issuer === name || issuer.startsWith(`${name} `))) entity = "issuer";
+    else if (/\bbank\b/.test(name)) entity = "bank";
+    else entity = null;
+  }
+  return found;
+}
+
+export function currentCet1Ratio(input: { base: BankCapitalBase | null; metrics: { metric_key: string; value_numeric: unknown; period_end?: unknown }[]; targetKeys: string[]; filed?: FiledCet1 | null }) {
   const ratios = input.metrics.flatMap((row) => {
     const raw = Number(row.value_numeric);
     if (!CET1_KEY.test(row.metric_key) || !/ratio/i.test(row.metric_key) || /minimum|required|buffer/i.test(row.metric_key) || !finite(raw)) return [];
@@ -103,6 +135,9 @@ export function currentCet1Ratio(input: { base: BankCapitalBase | null; metrics:
   const sameBasis = ratios.find((row) => input.targetKeys.includes(row.key));
   if (sameBasis) return { ratio: sameBasis.value, source: `Accepted metric ${sameBasis.key} at ${sameBasis.period}, the same basis as the scenarios' CET1 targets.` };
   if (finite(input.base?.cet1_ratio)) return { ratio: input.base!.cet1_ratio!, source: input.base!.cet1_ratio_source ?? "CET1 ratio tagged in the filings." };
+  const bankTargets = input.targetKeys.length > 0 && input.targetKeys.every((key) => /bank/i.test(key) && !/holding|bhc/i.test(key));
+  const filed = bankTargets ? input.filed?.bank : input.filed?.issuer;
+  if (finite(filed)) return { ratio: filed, source: `${bankTargets ? "Bank subsidiary" : "Holding company"} CET1 ratio in the filings' regulatory capital table at ${input.base?.book_date ?? "the book date"}.` };
   if (ratios[0]) return { ratio: ratios[0].value, source: `Accepted metric ${ratios[0].key} at ${ratios[0].period}.` };
   return { ratio: null, source: "No CET1 ratio in the filings or accepted metrics: tangible equity holds its current ratio to risk-weighted assets." };
 }
@@ -334,7 +369,9 @@ const BankAssumptionsOutput = z.object({ bank_valuation_assumptions: z.object({
 }) });
 export type BankAssumptionsOutput = z.infer<typeof BankAssumptionsOutput>["bank_valuation_assumptions"];
 
-export function validateBankAssumptions(value: BankAssumptions, input: { riskFree: Num; horizon: number[] }): { path: string; message: string }[] {
+export type BankAssumptionChecks = { riskFree: Num; horizon: number[]; defaults?: BankAssumptions };
+
+export function validateBankAssumptions(value: BankAssumptions, input: BankAssumptionChecks): { path: string; message: string }[] {
   const errors: { path: string; message: string }[] = [];
   const types = value.scenarios.map((s) => s.scenario_type);
   if (SCENARIOS.some((type) => types.filter((t) => t === type).length !== 1)) {
@@ -342,6 +379,9 @@ export function validateBankAssumptions(value: BankAssumptions, input: { riskFre
   }
   const current = value.current_cet1_ratio;
   if (current !== null && (current < 0.045 || current > 0.6)) errors.push({ path: "bank_valuation_assumptions.current_cet1_ratio", message: `current_cet1_ratio ${current} must be a decimal between 0.045 and 0.6.` });
+  const reported = input.defaults?.current_cet1_ratio ?? null;
+  if (reported !== null && (current === null || Math.abs(current - reported) > 1e-6)) errors.push({ path: "bank_valuation_assumptions.current_cet1_ratio",
+    message: `current_cet1_ratio must be ${reported}, the reported ratio in default_bank_assumptions; got ${current}.` });
   value.scenarios.forEach((s, i) => {
     const path = `bank_valuation_assumptions.scenarios.${i}`;
     if (input.riskFree !== null && s.cost_of_equity <= input.riskFree) errors.push({ path: `${path}.cost_of_equity`, message: `${s.scenario_type} cost_of_equity ${s.cost_of_equity} must exceed the risk-free rate ${input.riskFree} (FRED DGS10).` });
@@ -349,6 +389,9 @@ export function validateBankAssumptions(value: BankAssumptions, input: { riskFre
     if (s.terminal_growth >= s.cost_of_equity) errors.push({ path: `${path}.terminal_growth`, message: `${s.scenario_type} terminal_growth must be below its cost_of_equity.` });
     if (input.riskFree !== null && s.terminal_growth > input.riskFree + 1e-9) errors.push({ path: `${path}.terminal_growth`, message: `${s.scenario_type} terminal_growth ${s.terminal_growth} must not exceed the risk-free rate ${input.riskFree}.` });
     if (s.terminal_rote <= s.terminal_growth || s.terminal_rote > 0.5) errors.push({ path: `${path}.terminal_rote`, message: `${s.scenario_type} terminal_rote ${s.terminal_rote} must exceed terminal_growth ${s.terminal_growth} and not exceed 0.5.` });
+    const usual = input.defaults?.scenarios.find((entry) => entry.scenario_type === s.scenario_type)?.terminal_rote;
+    if (finite(usual) && Math.abs(s.terminal_rote - usual) > MAX_TERMINAL_ROTE_MOVE + 1e-9) errors.push({ path: `${path}.terminal_rote`,
+      message: `${s.scenario_type} terminal_rote ${s.terminal_rote} must stay within ${MAX_TERMINAL_ROTE_MOVE} of the default ${usual} (${r4(usual - MAX_TERMINAL_ROTE_MOVE)} to ${r4(usual + MAX_TERMINAL_ROTE_MOVE)}).` });
     for (const year of input.horizon) {
       const row = s.capital_path.find((p) => p.fiscal_year === year);
       if (!row) { errors.push({ path: `${path}.capital_path`, message: `${s.scenario_type} capital_path misses FY${year}.` }); continue; }
@@ -361,7 +404,7 @@ export function validateBankAssumptions(value: BankAssumptions, input: { riskFre
   return errors;
 }
 
-export function bankAssumptionsFormat(input: { riskFree: Num; horizon: number[] }): AgentOutputFormat {
+export function bankAssumptionsFormat(input: BankAssumptionChecks): AgentOutputFormat {
   return {
     requiredKeys: ["bank_valuation_assumptions"],
     schema: contractJsonSchema(BankAssumptionsOutput, { target: "draft-7", io: "input", reused: "inline" }) as Record<string, unknown>,
@@ -376,8 +419,8 @@ export function bankAssumptionsFormat(input: { riskFree: Num; horizon: number[] 
 export const BANK_METHOD_RULES = [
   "This is a deposit-funded bank. The application values it by excess return on tangible equity (residual income): value = opening tangible common equity + PV of (net income - cost of equity x opening tangible equity) + a terminal excess return on the final tangible equity, B_T x (ROTE - r) / (r - g). Net income comes from the operating scenarios' statements (operating income after tax). Supply only bank_valuation_assumptions.",
   "Tangible equity follows the regulatory capital constraint: each year it is the capital the risk-weighted assets need at the target CET1 ratio, B_t = B_0 x target_cet1_ratio / current_cet1_ratio x RWA_t / RWA_0. Net income above that is distributable; a shortfall is capital the bank must raise, which the application reports. Deposits and borrowings fund the rest of the balance sheet: never deduct loan or balance-sheet growth.",
-  "default_bank_assumptions holds the code-prepared assumptions and default_bank_assumptions_basis says where each came from: start from them. capital_path gives every forecast year an rwa_growth (decimal; loan growth is the usual proxy when RWA growth is not sourced) and a target_cet1_ratio (decimal, at least 0.07; null holds today's ratio, and must be null when current_cet1_ratio is null). Use the same basis (holding company or bank) for current_cet1_ratio and the targets, and say which in current_cet1_ratio_source.",
-  "cost_of_equity must exceed risk_free_rate.rate. terminal_growth must be below cost_of_equity and not above risk_free_rate.rate. terminal_rote is the return on tangible equity the bank sustains after the forecast: above terminal_growth and at most 0.5. A terminal_rote above the cost of equity needs a moat the evidence supports; state it in rationale.",
+  "default_bank_assumptions holds the code-prepared assumptions and default_bank_assumptions_basis says where each came from: start from them. capital_path gives every forecast year an rwa_growth (decimal; loan growth is the usual proxy when RWA growth is not sourced) and a target_cet1_ratio (decimal, at least 0.07; null holds today's ratio, and must be null when current_cet1_ratio is null). When default_bank_assumptions gives a current_cet1_ratio, copy it unchanged with its source. Use the same basis (holding company or bank) for current_cet1_ratio and the targets, and say which in current_cet1_ratio_source.",
+  `cost_of_equity must exceed risk_free_rate.rate. terminal_growth must be below cost_of_equity and not above risk_free_rate.rate. terminal_rote is the return on tangible equity the bank sustains after the forecast: above terminal_growth, at most 0.5, and within ${MAX_TERMINAL_ROTE_MOVE} of that scenario's terminal_rote in default_bank_assumptions, which already fades the forecast halfway to the cost of equity. Move it inside that range only for a reason the evidence supports. A terminal_rote above the cost of equity needs a moat the evidence supports; state it in rationale.`,
   "Use the valuation specialist's team_context.brief. Do not return schedules, per-share values or a reverse valuation; the application computes them. Name sources and calibration in source_notes and list methods judged inappropriate, with the reason, in omitted_methods.",
   "Follow output_schema exactly.",
 ];
