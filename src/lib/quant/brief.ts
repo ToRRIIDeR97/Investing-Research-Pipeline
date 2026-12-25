@@ -114,15 +114,23 @@ function compare(range: BriefRange, actual: number[]): BriefVerdict {
   return low > Math.max(...actual) ? "demanding" : high < Math.min(...actual) ? "undemanding" : "in_line";
 }
 
-export function buildQuantBrief(input: {
+export type BriefInput = {
   facts: BriefFacts | null; price: number; priceDay: string; currency: string; sector: SectorInfo; splits: SplitEvent[];
   discountRate: Num; stage: Num; reason: string | null; modelValue?: Num;
-}): QuantBrief {
+};
+export type BriefValuer = {
+  kind: "cash_flow"; start: { growth: number[]; margin: number; margins: number[] };
+  value: (growth: number, marginInYearFive: number) => number;
+} | { kind: "return"; start: { returns: number[] }; value: (returnOnEquity: number) => number };
+
+export const buildQuantBrief = (input: BriefInput): QuantBrief => buildBriefModel(input).brief;
+
+export function buildBriefModel(input: BriefInput): { brief: QuantBrief; valuer: BriefValuer | null } {
   const rate = input.discountRate ?? DEFAULT_DISCOUNT_RATE;
-  const empty = (reason: string): QuantBrief => ({
+  const empty = (reason: string) => ({ valuer: null, brief: {
     status: "unavailable", reason, through: null, verdict: { key: "unknown", title: "No brief for this company", line: reason }, implied: null,
     discount_rate: rate, margin_label: "Operating margin", periods: [], net_cash: null, market_cap: null, signals: [], gaps: [],
-  });
+  } satisfies QuantBrief });
   if (!input.facts) return empty(input.reason ?? "The company's filed figures could not be read; try Refresh later.");
   const { annual_form } = input.facts, filed = lenderRevenue(input.facts.filed);
   if (filed.currency !== input.currency) return empty(`Statements are in ${filed.currency} but the listing trades in ${input.currency}.`);
@@ -159,6 +167,7 @@ export function buildQuantBrief(input: {
   const netCash = financial || cash === null || hiddenDebt ? null : cash - debt;
 
   const gaps: string[] = [];
+  let valuer: BriefValuer | null = null;
   let implied: QuantBrief["implied"] = null, withheld: string | null = null;
   const growthActual = [...(recent !== null ? [{ label: table.yearToDate !== null ? "This year so far" : "Last fiscal year", value: recent }] : []),
     ...(average !== null ? [{ label: `Average of the last ${years} years`, value: average }] : [])];
@@ -171,6 +180,9 @@ export function buildQuantBrief(input: {
     if (!book || book.value <= 0) withheld = "Tangible book value is zero or negative, so the return the price needs can't be calculated.";
     else {
       const need = (r: number) => ({ value: TERMINAL_GROWTH + (marketCap / book.value) * (r - TERMINAL_GROWTH), capped: null });
+      const tangible = book.value;
+      valuer = { kind: "return", start: { returns: netIncome !== null ? [netIncome / tangible] : [] },
+        value: (earned) => tangible * (earned - TERMINAL_GROWTH) / (rate - TERMINAL_GROWTH) / shares };
       implied = { kind: "return", range: rangeOf(need, rate, [0, 1])!, actual: netIncome !== null ? [{ label: "Last 12 months", value: netIncome / book.value }] : [] };
     }
   } else {
@@ -181,14 +193,16 @@ export function buildQuantBrief(input: {
     else if (!bridge) withheld = "The filings hold no balance sheet that code can read.";
     else {
       const start = Number(last[1]);
-      const statements = (growth: number, at: number) => buildScenarioStatements({ baseRevenue: revenue, baseYear: start, ratios,
-        drivers: Array.from({ length: YEARS }, (_, i) => ({ fiscal_year: start + 1 + i, revenue_growth: growth, operating_margin: at })) });
+      const statements = (growth: number, at: number, from = at) => buildScenarioStatements({ baseRevenue: revenue, baseYear: start, ratios,
+        drivers: Array.from({ length: YEARS }, (_, i) => ({ fiscal_year: start + 1 + i, revenue_growth: growth, operating_margin: from + (at - from) * (i + 1) / YEARS })) });
       const pace = Math.max(0.03, Math.min(0.25, recent ?? average ?? 0.05));
       const ronic = Math.max(TERMINAL_GROWTH + 0.02, ronicDefault({ historyRoic: null, baseStatements: statements(pace, Math.max(margin, 0.02)), discountRate: rate }).ronic);
       const net = bridge.amount + bridgeDebt - (profitKey === "pretax_income" ? 0 : debt);
-      const perShare = (growth: number, at: number, r: number) => calculateValuationSchedule(driverSchedule(statements(growth, at), "base",
+      const perShare = (growth: number, at: number, r: number, from = at) => calculateValuationSchedule(driverSchedule(statements(growth, at, from), "base",
         { set: "base", discount_rate: r, terminal_growth: TERMINAL_GROWTH, ronic, fade_years: FADE_YEARS, rationale: "Price-implied expectations" },
         { bridge: net, shares, currency: filed.currency, sourceNotes: ["Filed facts only."], bridgeExplanation: "Latest filed balance sheet." })).value_per_share;
+      valuer = { kind: "cash_flow", start: { growth: growthActual.map((item) => item.value), margin, margins: periods.map((period) => period.margin).filter(finite) },
+        value: (growth, at) => perShare(growth, at, rate, margin) };
       const find = (value: (x: number, r: number) => number, [low, high]: readonly [number, number]) => (r: number) => {
         const x = solve((guess) => value(guess, r), low, high, input.price);
         return { value: x, capped: x !== null ? null : value(high, r) < input.price ? "above" as const : value(low, r) > input.price ? "below" as const : null };
@@ -263,9 +277,9 @@ export function buildQuantBrief(input: {
   if (input.discountRate === null && implied) gaps.push(`No company-specific discount rate was available, so ${pct(DEFAULT_DISCOUNT_RATE)} is used.`);
 
   const tidy = (value: Num): Num => value === null ? null : Number(value.toFixed(1));
-  return {
+  return { valuer, brief: {
     status: implied ? "complete" : "partial", reason: withheld, through: table.through, verdict, implied, discount_rate: rate,
     margin_label: marginName, net_cash: tidy(netCash), market_cap: tidy(marketCap),
     periods: periods.map((period) => ({ ...period, revenue: tidy(period.revenue), net_income: tidy(period.net_income), free_cash_flow: financial ? null : tidy(period.free_cash_flow) })), signals, gaps,
-  };
+  } };
 }

@@ -68,6 +68,27 @@ const STATIC: Record<string, unknown> = {
   "export-writer": { artifact_type: "report", title: "Investment Research Report", sections: [], tables: [], charts: [], disclosures: [], source_index: [], open_questions: [] },
 };
 
+function quickBriefResponse(packet: Record<string, any>) {
+  const cite = (i: number) => [String((packet.facts ?? packet.figures)?.[i % Math.max(1, packet.facts?.length ?? 1)]?.id ?? "")];
+  const point = (text: string, i = 0) => ({ text: `Synthetic ${text}, for workflow testing only.`, cites: cite(i) });
+  switch (packet.output_contract) {
+    case "quick_brief_read":
+      return { facts: (packet.passages as { id: string; section: string; text: string }[]).slice(0, 4).map((passage, i) => ({ passage_id: passage.id, topic: ["change", "business", "risk", "outlook"][i % 4],
+        statement: `Synthetic reading of passage ${"abcd"[i]} in ${passage.section.replace(/\d+/g, "") || "the filing"}.`, quote: passage.text.trim().slice(0, 90) })) };
+    case "quick_brief_analysis":
+      return { business: point("business description"), changes: [point("recent change", 1)], strengths: [point("strength", 2)], risks: [point("first risk", 3), point("second risk", 4)] };
+    case "quick_brief_cash_cases": {
+      const margin = Number(packet.today?.operating_margin ?? 0.1), round = (value: number) => Number(Math.max(0.01, Math.min(0.6, value)).toFixed(3));
+      return Object.fromEntries([["bear", 0, 0.8], ["base", 0.05, 1], ["bull", 0.1, 1.15]].map(([name, growth, share]) =>
+        [name, { revenue_growth: growth, operating_margin: round(Math.max(margin, 0.05) * Number(share)), why: `Synthetic ${name} case, for workflow testing only.`, cites: cite(0) }]));
+    }
+    case "quick_brief_return_cases":
+      return Object.fromEntries([["bear", 0.06], ["base", 0.12], ["bull", 0.18]].map(([name, earned]) => [name, { return_on_tangible_equity: earned, why: `Synthetic ${name} case, for workflow testing only.`, cites: cite(0) }]));
+    default:
+      return { view: point("view"), reasons: [point("first reason", 1), point("second reason", 2), point("third reason", 3)], risks: [point("first risk", 4), point("second risk", 5), point("third risk", 6)], would_change: [point("event to watch", 7)] };
+  }
+}
+
 function packetFromPrompt(prompt: string) {
   for (const value of extractJsonObjects(prompt)) {
     try {
@@ -833,6 +854,8 @@ export class MockProvider implements ModelProvider {
         : [c("PWR", "supplier", 0.95), c("HUBB", "supplier", 0.65), c("ETN", "supplier", null), c("MTZ", "supplier", 0.7), c("SIEGY", "supplier", 0.3)] };
     } else if (packet.output_contract === "theme_sic") {
       response = { sic_codes: [{ code: "1623", label: "Water, sewer, pipeline and power line construction" }] };
+    } else if (String(packet.output_contract).startsWith("quick_brief_")) {
+      response = quickBriefResponse(packet);
     } else if (packet.output_contract === "checklist_judgement") {
       const first = ((packet.evidence as any[]) || [])[0]?.id;
       response = { results: ((packet.items as any[]) || []).map((item, i) => ({ id: item.id, status: i % 3 === 2 ? "unclear" : i % 3 === 1 ? "not_met" : "met",

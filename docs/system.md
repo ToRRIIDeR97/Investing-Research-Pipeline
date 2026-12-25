@@ -472,6 +472,17 @@ The valuation summary shows it as **Rating and trend** (`src/components/report/s
 - **Fundamentals detail.** IFRS filers use `ifrs-full` concepts. Debt is the combined total if filed, else long-term (total or parts) plus short-term; cash adds marketable securities. The latest four discrete quarters of revenue and operating income (Q4 derived from the year) feed Pragma's falling-margin check. Pharma (SIC 2834–2836) that is pre-revenue or loss-making is valued as Biotechnology, so it routes to engine B2.
 - **Fuzz.** `fixtures/pragma_fuzz.py` mutates the eight fixtures into 400 cases (other engines, credit z, short and null-ridden statements, quarterly margins, forward EPS), and `p2c-fuzz.test.ts` checks each against Pragma's own result. The port sums with Python's compensated `sum()` (`pySum`) so weighted-median ties break the same way.
 
+### Written brief
+
+The Brief tab can also write a short first look with a model (`src/lib/research/quick-brief/`, `POST /api/quick-brief/[ticker]`; the page polls `GET`). It runs in the app process, not the worker, writes only `quick_briefs`, and is not a research run: it has no gates and no run reads it. It needs a company that files 10-K and 10-Q reports.
+
+1. **Gather** (40 s): Quant inputs, plus about 40-50 passages from the newest 10-K, 10-Q and earnings release, chosen by section.
+2. **Read** (70 s): up to eight parallel cheap-tier calls, with thinking off where the provider supports it. Code keeps a fact only if its quote is in the passage.
+3. **Analyse** (90 s): two parallel mid-tier calls, one for business and risks, one for bear, base and bull assumptions. Code calculates the values with the Quant brief's own inputs, then the grade with `buildStockRating`.
+4. **Write** (60 s): one mid-tier call for the view, reasons, risks and what would change the view.
+
+Every call has one attempt and the whole brief stops at 290 s. A late or invalid step is shown as not available. Statements without a valid source, or with a number that isn't in the cited text, are deleted and counted. No value or grade is given when the filed inputs are missing, the cases are out of order or the base case has no support.
+
 ## Watchlist
 
 Stocks starred on the Quant rail or a company's research header (`WatchStar`, `src/components/watchlist/watch-star.tsx`) live in `watchlist_items`, one row per ticker (migration `0026_watchlist`), linked to a researched asset when one lists the ticker. `GET /api/watchlist` lists them newest first, each with its newest Quant snapshot summary; `POST` adds (idempotent), `DELETE /api/watchlist/:ticker` removes (`src/lib/api/watchlist.ts`). Home and the Quant finder show them as cards (`watchlist.tsx`). Reader data only; never a research input. `store:sync` doesn't copy it.

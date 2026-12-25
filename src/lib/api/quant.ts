@@ -5,7 +5,7 @@ import { computePragValue, type PragValue } from "@/lib/quant/value";
 import { valuationEngine, valuationIndustry } from "@/lib/quant/sic";
 import { toPragmaData } from "@/lib/quant/value/adapter";
 import { computePragTrend, type PragTrend } from "@/lib/quant/trend";
-import { buildQuantBrief, type QuantBrief } from "@/lib/quant/brief";
+import { buildBriefModel, type QuantBrief } from "@/lib/quant/brief";
 import { weeklyCloses } from "@/lib/quant/trend/stage";
 
 type Sql = ReturnType<typeof postgres>;
@@ -63,6 +63,15 @@ export async function pruneQuantSnapshots(sql: Sql, ticker?: string): Promise<nu
   return rows.length;
 }
 
+export function quantBriefModel(inputs: QuantInputs, value: PragValue | null, trend: PragTrend) {
+  const dcf = value && !value.dcf.dcf_skipped ? value.dcf : null;
+  return buildBriefModel({
+    facts: inputs.brief_facts ?? null, price: inputs.bars[inputs.bars.length - 1].close, priceDay: inputs.as_of, currency: inputs.currency, sector: inputs.sector,
+    splits: inputs.splits ?? [], discountRate: dcf ? dcf.discount_rate : null, stage: trend.stage?.stage_number ?? null, modelValue: dcf ? dcf.intrinsic_value_base : null,
+    reason: inputs.cik ? inputs.fundamentals_reason : "The brief reads SEC filings, and this company doesn't file with the SEC.",
+  });
+}
+
 export function buildQuantSnapshot(inputs: QuantInputs, research: QuantSnapshot["research"], now: Date): QuantSnapshot {
   const notes = [...inputs.notes];
   let value: PragValue | null = null;
@@ -86,12 +95,7 @@ export function buildQuantSnapshot(inputs: QuantInputs, research: QuantSnapshot[
   const computed = computePragTrend(inputs.bars, inputs.benchmark.bars, inputs.sector_etf);
   const trend = { ...computed, stage_history: computed.stage_history.map((w) => (w.week > inputs.as_of ? { ...w, week: inputs.as_of } : w)) };
   const price = inputs.bars[inputs.bars.length - 1].close;
-  const brief = buildQuantBrief({
-    facts: inputs.brief_facts ?? null, price, priceDay: inputs.as_of, currency: inputs.currency, sector: inputs.sector, splits: inputs.splits ?? [],
-    discountRate: value && !value.dcf.dcf_skipped ? value.dcf.discount_rate : null, stage: trend.stage?.stage_number ?? null,
-    modelValue: value && !value.dcf.dcf_skipped ? value.dcf.intrinsic_value_base : null,
-    reason: inputs.cik ? inputs.fundamentals_reason : "The brief reads SEC filings, and this company doesn't file with the SEC.",
-  });
+  const { brief } = quantBriefModel(inputs, value, trend);
   return {
     ticker: inputs.ticker, name: inputs.name, cik: inputs.cik, sic: inputs.sic, sic_description: inputs.sic_description,
     sector: inputs.sector.sector, industry: inputs.sector.industry, sector_etf: inputs.sector.etf,

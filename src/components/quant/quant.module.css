@@ -262,3 +262,13 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .needTrack > i { position: absolute; top: -3px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: var(--navy); }
 .careList { list-style: disc; display: grid; gap: 8px; margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
 @media (max-width: 640px) { .needs > div { grid-template-columns: minmax(0, 1fr) auto; } .needTrack { grid-column: 1 / -1; } }
+
+.written { display: grid; gap: 18px; }
+.points { display: grid; gap: 8px; min-width: 0; }
+.points h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); }
+.sources { display: inline-flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink-3); }
+.sources a { color: var(--ink-3); text-decoration: underline; text-underline-offset: 2px; }
+.sources a:hover { color: var(--ink); }
+.writtenFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.writtenFoot p { flex: 1 1 260px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink-3); }
+.writtenFoot > div { display: flex; flex-wrap: wrap; gap: 8px; }

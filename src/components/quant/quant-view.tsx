@@ -435,7 +435,7 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
         <p className={styles.unavailable}>Refresh failed ({refreshError.replace(/[.\s]+$/, "")}). The figures below are from the last snapshot.</p>
         {onDismissError && <button type="button" className={ui.secondary} onClick={onDismissError}>Dismiss</button>}
       </div>}
-      {tab === "brief" ? <BriefTab s={snapshot} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} /> : <TrendTab s={snapshot} />}
+      {tab === "brief" ? <BriefTab s={snapshot} deeperHref={researchHref(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} /> : <TrendTab s={snapshot} />}
     </main>
     </div>
   </QuantCurrency.Provider>;

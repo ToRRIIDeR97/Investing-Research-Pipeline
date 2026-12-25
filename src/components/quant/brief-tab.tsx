@@ -2,6 +2,7 @@
 import { Card } from "@/components/ui/primitives";
 import type { QuantSnapshot } from "@/lib/api/quant";
 import type { QuantBrief } from "@/lib/quant/brief";
+import { WrittenBrief } from "./written-brief";
 import styles from "./quant.module.css";
 
 const DASH = "—";
@@ -35,7 +36,7 @@ function PriceNeeds({ brief }: { brief: QuantBrief }) {
   </Card>;
 }
 
-export function BriefTab({ s }: { s: QuantSnapshot }) {
+export function BriefTab({ s, deeperHref }: { s: QuantSnapshot; deeperHref?: string }) {
   const brief = s.brief;
   if (!brief || brief.status === "unavailable") return <Card title="Brief"><p className={styles.unavailable}>{brief?.reason ?? "This snapshot has no brief. Reload the page to build one."}</p></Card>;
   const currency = s.currency ?? "USD";
@@ -43,7 +44,7 @@ export function BriefTab({ s }: { s: QuantSnapshot }) {
     <Card title={brief.verdict.title} action={<span className={styles.sub}>First look, not a research run</span>}>
       <p className={styles.patternLead}>{brief.verdict.line}</p>
       <div className={styles.chartFoot}>
-        <p>Calculated from filed figures and the share price. No model was used, and no one has reviewed it.</p>
+        <p>Calculated from filed figures and the share price. No model was used for this part, and no one has reviewed it.</p>
         <dl className={styles.footStats}>
           <div><dt>Market value</dt><dd>{compact(brief.market_cap, currency)}</dd></div>
           <div><dt>{brief.net_cash !== null && brief.net_cash < 0 ? "Net debt" : "Net cash"}</dt><dd>{compact(brief.net_cash === null ? null : Math.abs(brief.net_cash), currency)}</dd></div>
@@ -51,6 +52,7 @@ export function BriefTab({ s }: { s: QuantSnapshot }) {
         </dl>
       </div>
     </Card>
+    {deeperHref && <WrittenBrief key={s.ticker} ticker={s.ticker} deeperHref={deeperHref} deeperLabel={s.research ? "Open research" : "Go deeper"} />}
     <PriceNeeds brief={brief} />
     {brief.signals.length > 0 && <Card title="What stands out">
       <div className={styles.rules}>{brief.signals.map((signal) => <div key={signal.text} className={styles.rule} data-rule={signal.tone === "good" ? "pass" : "fail"}>

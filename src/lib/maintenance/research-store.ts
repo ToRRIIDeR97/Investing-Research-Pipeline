@@ -8,7 +8,7 @@ import { GZ_SUFFIX } from "../storage/stored-file";
 type Sql = postgres.Sql;
 
 export const STORE_FORMAT = 1;
-export const EXCLUDED_TABLES = new Set(["research_run_jobs", "research_worker_heartbeats", "company_profiles", "quant_snapshots", "watchlist_items"]);
+export const EXCLUDED_TABLES = new Set(["research_run_jobs", "research_worker_heartbeats", "company_profiles", "quant_snapshots", "watchlist_items", "quick_briefs"]);
 export const MAX_FILE_BYTES = 95 * 1024 * 1024;
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 16 * 1024 * 1024;
