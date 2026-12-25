@@ -44,9 +44,10 @@ test("a probe flags a stored fact the report calls unavailable or never mentions
   assert.equal(probeStatus(3, revenue, probeReport(revenue, sentences)).status, "reported");
 });
 
-test("the eval set names the five cases, and JD is a coverage stress case", () => {
+test("the eval set names varied cases, and JD is a coverage stress case", () => {
   const set = JSON.parse(readFileSync(new URL("../evals/eval-set.json", import.meta.url), "utf8"));
-  assert.deepEqual(set.cases.map((c: any) => c.id), ["META", "SOFI", "DECK", "MELI", "JD"]);
+  assert.deepEqual(set.cases.map((c: any) => c.id), ["META", "SOFI", "DECK", "MELI", "JD", "ITW", "RIVN", "UBER", "NVO", "USB", "PGR", "ADBE", "COST", "CVX", "UNH", "PLD", "NVDA"]);
+  for (const item of set.cases) assert.match(item.cik, /^\d{10}$/);
   assert.equal(set.cases.find((c: any) => c.id === "JD").role, "coverage_stress");
   for (const probe of set.cases.flatMap((c: any) => c.probes)) { new RegExp(probe.report.topic, "i"); if (probe.report.value) new RegExp(probe.report.value, "i"); }
   assert.equal(set.cases.find((c: any) => c.id === "META").probes.length, 8);

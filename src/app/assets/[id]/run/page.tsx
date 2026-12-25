@@ -307,8 +307,8 @@ function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
 }
 
 function SourceCoverageCard({ coverage }: { coverage: SourceCoverage }) {
-  return <Card flush className={ui.s12} title="Source coverage" action={<span className={styles.count}>{coverage.passages_read.toLocaleString()} of {coverage.passages.toLocaleString()} passages</span>}>
-    <div className={styles.inset}><p className={ui.muted}>{coverage.claims} facts from {coverage.documents_read} of {coverage.documents} documents.{coverage.core.length ? " Key documents are read in full or by section; the rest are sampled." : " Documents were sampled."}</p></div>
+  return <Card flush className={ui.s12} title="Source coverage" action={<span className={styles.count}>{(coverage.passages_read + (coverage.passages_reused ?? 0)).toLocaleString()} of {coverage.passages.toLocaleString()} passages</span>}>
+    <div className={styles.inset}><p className={ui.muted}>{coverage.claims} facts from {coverage.documents_read + (coverage.documents_reused ?? 0)} of {coverage.documents} documents.{(coverage.passages_reused ?? 0) > 0 && ` This run read ${coverage.passages_read.toLocaleString()} passages and reused ${(coverage.claims_reused ?? 0).toLocaleString()} facts from ${coverage.passages_reused!.toLocaleString()} unchanged passages an earlier run had read.`}{coverage.core.length ? " Key documents are read in full or by section; the rest are sampled." : " Documents were sampled."}</p></div>
     {coverage.core.length > 0 && <div className={ui.table}><table><thead><tr><th>Key document</th><th>Reading</th><th className={ui.num}>Passages read</th></tr></thead><tbody>
       {coverage.core.map((doc) => <tr key={doc.source_id}><td>{doc.title}</td><td>{doc.mode === "full" ? "In full" : "Main sections"}</td><td className={ui.num}>{doc.read} of {doc.eligible}</td></tr>)}
     </tbody></table></div>}
@@ -390,6 +390,7 @@ export default function RunResearchPage() {
   const [marketDataCutoffAt, setMarketDataCutoffAt] = useState("");
   const [budgetLimitUsd, setBudgetLimitUsd] = useState("");
   const [runType, setRunType] = useState("deep_dive");
+  const [freshRead, setFreshRead] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const activeRunRef = useRef<string | null>(null);
   const progressRequest = useRef(0);
@@ -510,6 +511,7 @@ export default function RunResearchPage() {
           ...(sourceCutoffAt ? { source_cutoff_at: new Date(sourceCutoffAt).toISOString() } : {}),
           ...(marketDataCutoffAt ? { market_data_cutoff_at: new Date(marketDataCutoffAt).toISOString() } : {}),
           ...(budgetLimitUsd ? { budget_limit_usd: Number(budgetLimitUsd) } : {}),
+          ...(freshRead ? { fresh_read: true } : {}),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).error || "Unable to create run");
@@ -893,6 +895,7 @@ export default function RunResearchPage() {
             <label className={ui.field}>Spending cap (USD)<input type="number" min="0" step="0.01" value={budgetLimitUsd} onChange={(event) => setBudgetLimitUsd(event.target.value)} disabled={isProcessing} placeholder="No cap" /></label>
             <label className={ui.field}>Use sources up to<input type="datetime-local" value={sourceCutoffAt} onChange={(event) => setSourceCutoffAt(event.target.value)} disabled={isProcessing} /></label>
             <label className={ui.field}>Use prices up to<input type="datetime-local" value={marketDataCutoffAt} onChange={(event) => setMarketDataCutoffAt(event.target.value)} disabled={isProcessing} /></label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={freshRead} onChange={(event) => setFreshRead(event.target.checked)} disabled={isProcessing} />Read every document again (slower, costs more)</label>
           </div>
         </details>
         <div className={ui.actions}><span className={ui.muted}>Next we draft a plan. The run stops there for your approval.</span><button className={ui.primary} disabled={isProcessing || !input.trim()}>{isProcessing ? "Creating…" : "Draft the plan"}</button></div>

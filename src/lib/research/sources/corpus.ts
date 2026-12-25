@@ -171,7 +171,7 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
   options: { kpis?: string[]; questions?: PlanQuestion[]; cutoff?: Date; readCore?: boolean } = {}) {
   const sourceIds = [...new Set(sources.filter((source) => !source.sourceId.startsWith("candidate-")).map((source) => source.sourceId))];
   const chunks: ReturnType<typeof packetChunk>[] = [];
-  const empty = { documents: 0, documents_read: 0, passages: 0, passages_read: 0, core: [] as CoreCoverage[] };
+  const empty = { documents: 0, documents_read: 0, passages: 0, passages_read: 0, passages_reused: 0, documents_reused: 0, claims_reused: 0, core: [] as CoreCoverage[] };
   if (!sourceIds.length) return { chunks, coverage: empty, recentIds: [] as string[], thorough: false };
   const documents = (await runDocuments(sql, ctx.runId)).filter((doc) => sourceIds.includes(doc.id));
   const typeOf = new Map(documents.map((doc) => [doc.id, doc.sourceType]));
@@ -220,6 +220,7 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
   const coverage = {
     documents: documents.length, documents_read: new Set(chunks.map((chunk) => chunk.source_id)).size,
     passages: [...stored.values()].reduce((sum, count) => sum + count, 0), passages_read: chunks.length,
+    passages_reused: 0, documents_reused: 0, claims_reused: 0,
     core: reading.filter((item) => item.eligible > 0).map((item): CoreCoverage => ({ source_id: item.doc.id, title: item.doc.title, kind: item.kind, mode: item.mode,
       stored: stored.get(item.doc.id) || 0, eligible: item.eligible, read: item.passages.length })),
   };
@@ -1949,13 +1950,13 @@ export function evidenceQuote(quote: unknown, claimText: unknown): string | null
 }
 
 export async function loadAcceptedEvidencePacket(sql: Sql, ctx: RunContext) {
-  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 200));
+  const limit = Math.max(1, Number(process.env.RESEARCH_EVIDENCE_PACKET_LIMIT || 1000));
   const rows = await sql`
     SELECT DISTINCT ON (ec.id)
       ec.id, ec.claim_text, ec.claim_type, ec.claim_category,
       ec.period_start, ec.period_end, ec.as_of_date, ec.confidence,
       sl.source_document_id AS source_id, sl.document_chunk_id,
-      sl.char_start, sl.char_end, el.quoted_text, ec.metadata_json->'agent_output'->'question_ids' AS question_ids,
+      sl.char_start, sl.char_end, el.quoted_text, sd.title AS source_title, sd.published_at, ec.metadata_json->'agent_output'->'question_ids' AS question_ids,
       COALESCE(ec.period_end, ec.as_of_date, sd.period_end, sd.published_at) AS evidence_date
     FROM evidence_claims ec
     LEFT JOIN evidence_links el ON el.evidence_claim_id = ec.id

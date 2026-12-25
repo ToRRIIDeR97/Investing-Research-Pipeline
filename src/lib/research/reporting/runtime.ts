@@ -1,6 +1,6 @@
 import { callResearchAgent, exactJsonPrompt, type ResearchRunContext, type Sql } from "../run-context";
 import { AI_REVIEWER_CONTRACT } from "../stage-contracts";
-import { COVERAGE, OUTLINE_CONTRACT, SECTION_CONTRACT, CoverageResult, Outline, Section, ConclusionSectionAnswer, REPORT_CHAPTERS, fitOutlineToChapters, validateProductOutline, storedSection, writerContract, type ReportOutline, type ReportSection, type CoverageCheck, type WriterSection } from "./contracts";
+import { COVERAGE, OUTLINE_CONTRACT, SECTION_CONTRACT, CoverageResult, Outline, Section, ConclusionSectionAnswer, REPORT_CHAPTERS, fitOutlineToChapters, validateProductOutline, storedSection, outputContract, writerContract, type ReportOutline, type ReportSection, type CoverageCheck, type WriterSection } from "./contracts";
 import { buildExhibits, isAvailable, placeExhibits, type BuiltExhibit } from "./exhibits";
 import { composeDraft, draftDocument, reviewDraftedReport, checkFinalCoverage, type CompositionActions, type ReportReview, type WrittenSection, REQUIRED_COVERAGE } from "./compose";
 import { z } from "zod/v4";
@@ -16,7 +16,11 @@ import { buildReportFacts } from "./facts";
 import { cappedArtifactView, citedIds, fitPacket, KEPT_ARTIFACT_FIELDS, REVIEW_PACKET_BYTES } from "./packet";
 import type { TeamRequest } from "../team";
 import { citationRefs } from "./refs";
-import { cleanReaderFields } from "./reader-prose";
+import { planQuestions } from "../sources/reading-coverage";
+import { documentsRead, EVIDENCE_RULE, rankEvidence, stageTerms } from "../evidence-selection";
+import { cleanReaderFields, readerText } from "./reader-prose";
+import { applyConsistencyEdits, consistencyEditErrors, reportTexts, type ConsistencyEdit } from "./consistency";
+import { ResearchAgentRunError } from "@/lib/agent-harness/errors";
 
 export const SHARED_REPORT_TYPES = ["financial_analytics", "financial_statement_summary", "report_facts"];
 export const REPORT_FACTS_RULE = "financial_analytics (computed history: statistics, segment economics, cash conversion, working capital, capital allocation), financial_statement_summary (which statements were captured) and report_facts (present values, terminal-value share, yields, implied multiples and no-rerating returns computed from the stored schedules, and scenario_assumptions, the yearly driver assumptions of each case) are code-computed. Cite their artifact_id for any figure they hold and never derive it again in prose; for statistics give the median and where the latest value sits. Code builds the report's tables and charts from them and the stored scenario and valuation sets. Report a statement gap only where financial_statement_summary shows one. Describe report_facts.scenario_assumptions as analyst assumptions, never as company figures or guidance, and never report them as unavailable when they are listed. report_facts.valuation_check is code's plausibility check of the valuation; when it is flagged, treat the valuation figures as unreliable and say why.";
@@ -100,20 +104,17 @@ export const CONCLUSION_FIELD_BYTES = 4096;
 export const CONCLUSION_KEPT_FIELDS = KEPT_ARTIFACT_FIELDS;
 export const conclusionArtifactView = <T extends { content_json: any }>(artifact: T) => cappedArtifactView(artifact, CONCLUSION_FIELD_BYTES);
 
-export const SECTION_EVIDENCE_MAX = 40;
-const WORD = /[a-z][a-z0-9-]{2,}/g;
-const STOP_WORDS = new Set(["the", "and", "for", "with", "from", "that", "this", "its", "are", "was", "were", "has", "have", "what", "which", "how", "not", "but", "into", "over", "each", "than", "their", "they"]);
-const wordsOf = (text: string) => new Set((text.toLowerCase().match(WORD) ?? []).filter(w => !STOP_WORDS.has(w)));
+export const SECTION_EVIDENCE_MAX = 80;
+export const SECTION_QUOTED_CLAIMS = 40;
+const CHAPTER_TERMS: Record<string, string> = { management: "proxy board director chief executive compensation incentive bonus ownership insider voting", business: "segment fee customer member product", history: "quarter year reported", moat: "competitor market share retention", valuation: "equity share guidance capital tax", downside: "charge-off default loss litigation", monitoring: "guidance target threshold", constraints: "capital funding capacity" };
 
 export function sectionEvidence<E extends { id: string; claim_text?: unknown }>(evidence: E[], section: ReportOutline["sections"][number],
   artifacts: { content_json: unknown }[], max = SECTION_EVIDENCE_MAX): E[] {
   if (evidence.length <= max) return evidence;
   const cited = JSON.stringify(artifacts.map(a => a.content_json));
-  const terms = wordsOf([section.title, section.purpose, ...(section.key_figures ?? []), ...section.coverage.map(key => COVERAGE[key as keyof typeof COVERAGE] ?? key)].join(" "));
-  const score = (claim: E) => { const words = wordsOf(String(claim.claim_text ?? "")); let n = 0; for (const term of terms) if (words.has(term)) n += 1; return n; };
-  return evidence.map((claim, index) => ({ claim, index, cited: cited.includes(claim.id), score: score(claim) }))
-    .sort((a, b) => Number(b.cited) - Number(a.cited) || b.score - a.score || a.index - b.index)
-    .slice(0, max).sort((a, b) => a.index - b.index).map(r => r.claim);
+  const terms = [section.title, section.purpose, ...(section.key_figures ?? []), ...section.coverage.flatMap(key => [COVERAGE[key as keyof typeof COVERAGE] ?? key, CHAPTER_TERMS[key] ?? ""])].join(" ");
+  const kept = new Set(rankEvidence(evidence, terms, { first: new Set(evidence.filter(claim => cited.includes(claim.id)).map(claim => claim.id)), everyDocument: false }).slice(0, max));
+  return evidence.filter(claim => kept.has(claim));
 }
 
 export const REQUEST_ANSWER_CHARS = 600;
@@ -139,14 +140,14 @@ export function reportSectionCall<A extends { id: string; content_json: any }>(c
   const contract = conclusion ? (finalCoverage ? CONCLUSION_CONTRACT : CONCLUSION_SECTION_CONTRACT) : SECTION_CONTRACT;
   const artifacts = selected.length ? selected : packetArtifacts;
   const placed = !conclusion && exhibits ? exhibits : null;
-  const evidence = conclusion ? conclusion.evidence : sectionEvidence(common.evidence_claims, section, artifacts);
+  const evidence = conclusion ? conclusion.evidence : sectionEvidence(common.evidence_claims, section, artifacts).map((claim, i) => i < SECTION_QUOTED_CLAIMS ? claim : { ...claim, quote: undefined });
   const packet = fitPacket({ ...common, evidence_claims: evidence, ...(conclusion ? { filing_passages: [] } : {}),
     artifacts: conclusion ? artifacts.map(conclusionArtifactView) : artifacts, section_plan: section, ...(placed ? { section_exhibits: placed.map(compactExhibit) } : {}),
     outline: conclusion ? { ...outline, sections: outline.sections.map(({ id, title, coverage, key_figures }) => ({ id, title, coverage, ...(key_figures ? { key_figures } : {}) })) } : outlineView(outline),
     feedback, completed_sections: conclusion?.chapters ?? [], ...(finalCoverage ? { provisional_coverage: finalCoverage } : {}),
     visual_guidelines: VISUAL_GUIDELINES, output_contract: "report_section", output_schema: contract.schema });
   return { packet, contract, perCallKeys: ["evidence_claims", "filing_passages", "artifacts", "section_plan", "section_exhibits", "completed_sections", "provisional_coverage"],
-    extraRules: [REPORT_FACTS_RULE, ...SECTION_RULES, ...(placed ? [SECTION_EXHIBITS_RULE] : []), ...(conclusion ? [CONCLUSION_DIGEST_RULE, VERDICT_RULE, KEY_REASONS_RULE, PLAIN_LANGUAGE_RULE] : []), ...(finalCoverage ? [FINAL_COVERAGE_RULE] : [])] };
+    extraRules: [REPORT_FACTS_RULE, EVIDENCE_RULE, ...SECTION_RULES, ...(placed ? [SECTION_EXHIBITS_RULE] : []), ...(conclusion ? [CONCLUSION_DIGEST_RULE, VERDICT_RULE, KEY_REASONS_RULE, PLAIN_LANGUAGE_RULE] : []), ...(finalCoverage ? [FINAL_COVERAGE_RULE] : [])] };
 }
 
 export async function saveReportFacts(sql: Sql, ctx: ResearchRunContext) {
@@ -215,6 +216,17 @@ export const PLAIN_LANGUAGE_RULE = "Plain language: never use pipeline vocabular
 export const CONCLUSION_DIGEST_RULE = "completed_sections are code-built digests of the finished chapters: each chapter's implication, one key point per paragraph, its counterevidence and gaps, and every evidence_id and artifact_id it cites. Synthesize from them and refer to a chapter by title; cite the IDs a digest lists for the point you use. Figures not in a digest, report_facts or financial_analytics stay with their chapter. An artifact's omitted_fields were analysed in the chapters that cite it.";
 export const FINAL_COVERAGE_RULE ="packet.provisional_coverage is the planner's coverage, set before any chapter was written. Return coverage with one entry per key, keeping key and section_ids, and set status and rationale to what the completed chapters actually deliver: downgrade a status the chapters do not support. The rationale is reader-facing.";
 
+const REPAIR_CONTRACT = outputContract({ edits: z.array(z.object({ location: z.string().min(1), text: z.string().min(1) })).max(60) });
+export const CONSISTENCY_RULES = [
+  "Code found figures in the finished report that disagree: the same metric, scope and period with different values, or a valuation input that differs from the code value. Correct only these conflicts. Return one edit per text you change, with its exact location and the complete replacement text; a text you don't change needs no edit.",
+  "Decide which figure is right from code_values, computed_values and the cited evidence, never by majority or preference. code_values always win. Check a margin or ratio against its own numerator and denominator when both are given.",
+  "Two figures can both be right when they measure different things: then keep both and name the difference in the same sentence as each figure (its period, segment, product, basis or scenario). If the inputs do not settle which figure is right, remove the unsupported one and say what is not established.",
+  "A conflict with documents_read means the text says a document was unavailable although it was read: replace that statement with what its facts in evidence_claims show, or name the exact detail they do not show.",
+  "Keep everything else in each text: its claims, order, tone and length. Correct a conclusion that rested on the wrong figure. Introduce no figure that the inputs do not hold. Plain text only, in an analyst's voice; do not mention the correction, the draft or the conflict.",
+];
+export const REPAIR_EVIDENCE_CHARS = 1200;
+const REPAIR_DOCUMENT_CLAIMS = 15;
+
 export type ReportStageKey = "report_draft" | "ai_reviewer";
 
 export interface StoredDraftState {
@@ -251,9 +263,12 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
   const [run] = await sql`SELECT metadata_json FROM research_runs WHERE id = ${ctx.runId}`;
   const prior = await loadPriorResearch(sql, ctx.runId);
   const priorRules = prior ? [PRIOR_RESEARCH_RULE] : [];
+  const citedText = JSON.stringify(artifacts.map(a => a.content_json));
+  const ranked = rankEvidence(evidence, [ctx.researchQuestion, stageTerms("report"), ...planQuestions(ctx.researchFraming).map(q => q.question)].join(" "),
+    { first: new Set(evidence.filter(claim => citedText.includes(claim.id)).map(claim => claim.id)) });
   const common = { asset: { assetName: ctx.assetName, symbol: ctx.symbol, profile: ctx.profileKey },
     research_question: ctx.researchQuestion, source_cutoff: ctx.cutoffAt.toISOString(),
-    coverage_requirements: COVERAGE, ...shared, artifacts: packetArtifacts, evidence_claims: reportEvidenceView(evidence), specialist_requests: compactRequests(teamRequests?.requests ?? []),
+    coverage_requirements: COVERAGE, ...shared, artifacts: packetArtifacts, evidence_claims: reportEvidenceView(ranked), documents_read: documentsRead(evidence), specialist_requests: compactRequests(teamRequests?.requests ?? []),
     human_revision_request: run?.metadata_json?.report_revision_request || null, ...(prior ? { prior_research: prior } : {}) };
   const reportInput = { asset_name: ctx.assetName, cutoff: ctx.cutoffAt.toISOString(), is_test: ctx.testMode,
     required_coverage: REQUIRED_COVERAGE, artifacts, evidence };
@@ -270,7 +285,7 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
             paragraphs: [{ kind: "analysis", text: section.purpose, evidence_ids: [], artifact_ids: section.artifact_ids }],
             counterevidence: "Outline validation", implication: "Outline validation", gaps: [], tables: [] })) });
         }, value => usableOutline(value, check))), promptFactory: p => exactJsonPrompt({ agentName: "asset-analyst", requiredKeys: ["outline"], packet: p,
-          extraRules: [REPORT_FACTS_RULE,
+          extraRules: [REPORT_FACTS_RULE, EVIDENCE_RULE,
             "The report has exactly the chapters in report_chapters, in that order, with their ids and coverage: return one section per chapter with the same id and coverage. Give each a company-specific title and a purpose naming the question it answers, and choose the artifact_ids it should read. Cover every coverage_requirements key once in coverage. Backtest and market-timing evidence belongs in the monitoring chapter, because it tests timing indicators, not the fundamental thesis.",
             "Use full artifacts and evidence to investigate the questions. Record an answer, evidence/artifact IDs, materiality, status, and specific next evidence needed. Add questions discovered from contradictions or missing disclosures. Do not claim you fetched new evidence.",
             "Coverage states: satisfied for evidenced analysis including a no-moat finding; qualified for usable analysis with explained limits; blocked for a decision-critical gap; not_applicable only with asset-specific justification. A missing artifact is not evidence of inapplicability.",
@@ -296,6 +311,41 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
         perCallKeys, outputFormat: resolved(steps.outputFormat), promptFactory: p => exactJsonPrompt({ agentName: "export-writer", requiredKeys: contract.requiredKeys, packet: p, extraRules: [...extraRules, ...priorRules] }) }), dropped)));
       return finalCoverage ? { ...output.section, final_coverage: output.coverage } : output.section;
     },
+    async repair(conflicts, draft) {
+      const locations = new Set(conflicts.flatMap(c => c.mentions.map(m => m.location)));
+      const texts = reportTexts(draft.sections, draft.outline.questions);
+      const cites = (location: string) => {
+        const [type, id, field, index] = location.split(":");
+        const source = type === "question" ? draft.outline.questions.find(q => q.id === id) : draft.sections.find(s => s.id === id);
+        const item = type === "section" && source && "paragraphs" in source ? field === "paragraph" ? source.paragraphs[Number(index)] : field === "key_reason" ? source.key_reasons?.[Number(index)] : null : source;
+        return item && "evidence_ids" in item ? item.evidence_ids : [];
+      };
+      const cited = new Set([...locations].flatMap(cites));
+      const absent = conflicts.flatMap(c => c.documents_read ? [c] : []);
+      const fromDocuments = absent.flatMap(c => rankEvidence(evidence.filter(claim => c.documents_read!.some(d => claim.source_title.startsWith(d.title))),
+        c.mentions.map(m => m.excerpt).join(" "), { everyDocument: false }).slice(0, REPAIR_DOCUMENT_CLAIMS));
+      const claims = [...new Set([...evidence.filter(claim => cited.has(claim.id)), ...fromDocuments])].map(claim => ({ id: claim.id, claim_text: claim.claim_text, quote: clip(claim.quote, REPAIR_EVIDENCE_CHARS), source_title: claim.source_title }));
+      const packet = fitPacket({ asset: common.asset, source_cutoff: common.source_cutoff, conflicts, texts: texts.filter(t => locations.has(t.location)).map(t => ({ ...t, evidence_ids: cites(t.location) })),
+        evidence_claims: claims, computed_values: shared, artifacts: [], prior_research: null, output_contract: "report_consistency", output_schema: REPAIR_CONTRACT.schema });
+      const support = [JSON.stringify(claims), JSON.stringify(shared)];
+      const tidy = (edits: ConsistencyEdit[]) => refs.resolve({ edits }).edits.map(edit => ({ ...edit, text: readerText(edit.text) }));
+      const outputFormat = checkedContract(REPAIR_CONTRACT, ({ edits }: { edits: ConsistencyEdit[] }) => {
+        const errors = consistencyEditErrors(tidy(edits), conflicts, texts, support, draft.scope);
+        if (errors.length) throw new Error(errors.join("; "));
+        const edited = applyConsistencyEdits(draft.sections, draft.outline.questions, tidy(edits));
+        edited.sections.forEach(section => Section.parse(section));
+      });
+      try {
+        const output = await callResearchAgent<{ edits: ConsistencyEdit[] }>({ sql, ctx, stageKey, taskKey: "report:consistency", taskType: "report_consistency",
+          agentName: "export-writer", modelTier: "mid", packet, packetTransform: refs.packet, outputFormat,
+          promptFactory: p => exactJsonPrompt({ agentName: "export-writer", requiredKeys: ["edits"], packet: p, extraRules: CONSISTENCY_RULES }) });
+        return tidy(output.edits);
+      } catch (error) {
+        if (!(error instanceof ResearchAgentRunError) || ctx.signal?.aborted) throw error;
+        console.warn(`report consistency repair failed for run ${ctx.runId}; the review lists the open conflicts:`, error.message);
+        return [];
+      }
+    },
     async review(document) {
       const cited = new Set([...document.sections.flatMap(s => [...s.paragraphs.flatMap(p => p.evidence_ids), ...(s.key_reasons ?? []).flatMap(r => r.evidence_ids)]),
         ...document.questions.flatMap(q => q.evidence_ids)]);
@@ -306,7 +356,7 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
       const review = answer(await callResearchAgent<ReportReview>({ sql, ctx, stageKey, taskKey: "report:review", taskType: "ai_review",
         agentName: "research-reviewer", modelTier: "mid", packet, packetTransform: refs.packet, outputFormat: resolved(AI_REVIEWER_CONTRACT),
         promptFactory: p => exactJsonPrompt({ agentName: "research-reviewer", requiredKeys: AI_REVIEWER_CONTRACT.requiredKeys, packet: p,
-          extraRules: [REPORT_FACTS_RULE,
+          extraRules: [REPORT_FACTS_RULE, EVIDENCE_RULE,
             "Review the exact report_document against source passages AND complete analytical artifacts. Check citation entailment, unsupported facts/numbers, historical causes, counterarguments, operating-to-valuation links, contradictions across sections, numerical consistency and unjustified confidence. Flag analysis that lists figures without explaining what drove them, and figures repeated across sections.",
             "Review every organization or process visual under visual_guidelines: verify that the cited source entails each node, arrow and caption, and distinguish documented links from hypotheses. A correct reference alone does not prove the diagram; flag misleading causality or accounting as evidence/calculation defects.",
             "The report is supplied as complete structured sections, questions, coverage and hashes. Each section's exhibits name the tables and charts code built from the stored artifacts supplied alongside it, so their numbers are not the writer's; check that the prose agrees with them. Citations refer to evidence_claims; rendered Markdown is omitted to avoid repeating that content. Review all sections and all referenced data.",

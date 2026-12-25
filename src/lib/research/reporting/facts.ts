@@ -15,11 +15,11 @@ export const REPORT_FACT_DEFINITIONS: Record<string, string> = {
   return_to_pv: "PV per share ÷ market price − 1 (not annualized)",
   terminal_price_target: "Undiscounted value per share at the end of the terminal year (the scenario anchor)",
   undiscounted_return_to_terminal: "Terminal price target ÷ market price − 1, cumulative and undiscounted",
-  tv_share_of_ev: "Present value of the terminal value alone (after any fade years) ÷ enterprise value; for a bank's excess-return method, the terminal excess return ÷ the whole equity value, today's tangible book included",
+  tv_share_of_ev: "Present value of the terminal value alone (after any fade years) ÷ enterprise value; for a bank's excess-return method, the terminal excess return ÷ the whole equity value, tangible book included",
   value_beyond_explicit_share: "Present value of everything after the explicit forecast (fade years and terminal value) ÷ enterprise value (÷ equity value for the excess-return method); information, not a gate",
-  explicit_cash_flow_sum: "Sum of the explicit-year cash flows, undiscounted (currency millions); fade years excluded. For the excess-return method, the sum of excess returns (net income − cost of equity × opening tangible equity)",
+  explicit_cash_flow_sum: "Sum of the explicit-year cash flows, undiscounted (currency millions); fade years excluded. For the excess-return method, the sum of excess returns (net income − cost of equity on opening tangible equity)",
   no_rerating_return: "Return to the terminal year if today's multiple holds: (today's EV/NOPAT × terminal-year NOPAT + equity bridge + explicit cash flows) ÷ diluted shares ÷ market price − 1; for equity methods (FCFE, dividends) today's P/E × terminal-year net income; for a bank's excess-return method, the valuation stage's figure: today's price-to-tangible-book × terminal-year tangible equity plus capital distributed",
-  tangible_book_per_share: "Opening tangible common equity ÷ diluted shares (excess-return method)",
+  tangible_book_per_share: "Tangible common equity at the latest filed balance sheet ÷ diluted shares (excess-return method)",
   price_to_tangible_book: "Market price ÷ tangible book per share (excess-return method)",
   no_rerating_return_annualized: "no_rerating_return compounded per explicit year",
   scenario_assumptions: "The operating scenarios' analyst assumptions by driver, case and fiscal year, in the stated unit; model inputs, not company figures or guidance",
@@ -97,7 +97,7 @@ export function buildReportFacts(artifacts: Row[]) {
   const base = schedule("base");
   const residual = base?.method === "residual_income";
   const shares = base?.diluted_shares ?? null, bridge = residual ? 0 : base?.equity_bridge ?? null;
-  const tangibleBook = residual && shares ? base!.equity_bridge / shares : null;
+  const tangibleBook = residual && shares ? (base!.opening_book?.tangible_equity ?? base!.equity_bridge) / shares : null;
   const marketCap = price !== null && shares !== null ? price * shares : null;
   const ev = marketCap !== null && bridge !== null ? marketCap - bridge : null;
   const multiple = ev !== null && nopatTtm !== null && nopatTtm > 0 ? ev / nopatTtm : null;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ModelEvent, ModelProvider, ModelRequest, ProviderHealth, ReasoningEffort } from "../types";
 import { AnthropicCompatibleProvider } from "./anthropic-compatible";
 import { OpenAICompatibleProvider } from "./openai-compatible";
+import { supportsThinkingOff } from "../registry";
 
 const DEEPSEEK_EFFORT: Record<ReasoningEffort, string> = { low: "low", medium: "high", high: "high", xhigh: "high", max: "max" };
 
@@ -32,6 +33,6 @@ export class OpenCodeGoProvider implements ModelProvider {
     if (/^(qwen|minimax)/i.test(request.model)) return this.anthropic.stream(request, signal, options);
     const providerRequest = /^kimi-/i.test(request.model) ? { ...request, temperature: undefined } : request;
     const reasoningEffort = /^deepseek-/i.test(request.model) && request.effort ? DEEPSEEK_EFFORT[request.effort] : undefined;
-    return this.openai.stream(providerRequest, signal, { ...options, reasoningEffort });
+    return this.openai.stream(providerRequest, signal, { ...options, reasoningEffort, thinkingOff: request.thinking === "off" && supportsThinkingOff(this.id, request.model) });
   }
 }

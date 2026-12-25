@@ -1,4 +1,5 @@
 import { cappedArtifactView } from "./reporting/packet";
+import { leanClaim } from "./evidence-selection";
 
 type Row = Record<string, any>;
 
@@ -80,12 +81,15 @@ export function fitAnalysisPacket<P extends Record<string, any>>(packet: P, budg
   mapArtifacts(list => list.map(artifact => isArtifact(artifact) ? { ...artifact, content_json: tabulateRows(artifact.content_json) } : artifact));
   if (fits()) return done();
 
+  const evidenceKey = EVIDENCE_KEYS.find(key => Array.isArray(current[key]));
+  if (evidenceKey) current = { ...current, [evidenceKey]: current[evidenceKey].map((claim: any) => isPlain(claim) ? leanClaim(claim) : claim) };
+  if (fits()) return done();
+
   for (const fieldBytes of [8192, 2048]) {
     mapArtifacts(list => list.map(artifact => isArtifact(artifact) ? cappedArtifactView(artifact, fieldBytes) : artifact));
     if (fits()) return done();
   }
 
-  const evidenceKey = EVIDENCE_KEYS.find(key => Array.isArray(current[key]));
   if (evidenceKey) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const claims: any[] = current[evidenceKey].map((claim: any) => isPlain(claim) ? (({ quote, ...rest }) => rest)(claim) : claim);

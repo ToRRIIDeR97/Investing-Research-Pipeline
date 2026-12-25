@@ -16,6 +16,7 @@ export interface CreateResearchRunInput {
   sourceCutoffAt: Date | null;
   marketDataCutoffAt: Date | null;
   priorRunId?: string | null;
+  freshRead?: boolean;
 }
 export async function createResearchRunWithStages(input: CreateResearchRunInput) {
   const sql = pipelineSql();
@@ -32,7 +33,7 @@ export async function createResearchRunWithStages(input: CreateResearchRunInput)
         ${input.requestedBy}, ${input.profileId}, ${input.profileVersion},
         ${input.budgetLimitUsd === null ? null : String(input.budgetLimitUsd)}, ${input.forecastYears ?? null},
         COALESCE(${input.sourceCutoffAt}::timestamptz, NOW()), ${input.marketDataCutoffAt},
-        ${CURRENT_PIPELINE_VERSION}, '{}'::jsonb, ${priorRunId}, NOW(), NOW()
+        ${CURRENT_PIPELINE_VERSION}, ${tx.json(input.freshRead ? { fresh_read: true } : {})}, ${priorRunId}, NOW(), NOW()
       )
       RETURNING *
     `;

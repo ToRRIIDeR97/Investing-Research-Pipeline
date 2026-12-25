@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BASE_INPUTS, MetricBook, shiftPeriod, type InputValue, type PeriodRef } from "../reporting/metric-catalogue";
 import { sharesAtPeriodEnd } from "@/lib/market-data/price-history";
 import { computeStartPeriod, enumerateQuarters } from "./normalizer";
+import { normalTaxRate, type TaxPeriod } from "../valuation/tax-rate";
 import { columnKind, type Kind } from "./column-kind";
 
 export { columnKind };
@@ -21,7 +22,7 @@ export const FinancialAnalytics = z.object({
   currency: z.string().nullable(),
   units: z.string(),
   window: z.object({ start: z.string(), end: z.string(), quarters: z.number().int() }),
-  tax_rate: z.object({ normalized: z.number(), quarters_used: z.number().int(), method: z.string() }),
+  tax_rate: z.object({ normalized: z.number(), quarters_used: z.number().int(), method: z.string(), source: z.string().optional() }),
   statistics: Table,
   quarterly: Table,
   segments: z.object({ members: Table, quarterly: Table, annual: Table }),
@@ -139,7 +140,13 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
     const rate = pretax !== null && pretax > 0 && tax !== null ? tax / pretax : null;
     return rate !== null && rate >= 0 && rate <= 0.5 ? [rate] : [];
   });
-  const taxRate = rates.length ? median(rates) : 0.21;
+  const lastTaxYear = input.endFiscalQuarter === 4 ? input.endFiscalYear : input.endFiscalYear - 1;
+  const annualBook = new MetricBook(rows, "annual");
+  const taxAt = (source: MetricBook, p: PeriodRef): TaxPeriod => ({ period: p.quarter ? label(p) : `FY${p.year}`, pretax: source.get("pretax_income", p).value, tax: source.get("income_tax", p).value });
+  const yearToDate = window.filter((p) => p.year > lastTaxYear);
+  const chosenTax = normalTaxRate({ annual: [2, 1, 0].map((back) => taxAt(annualBook, { year: lastTaxYear - back, quarter: null })),
+    yearToDate: yearToDate.map((p) => taxAt(book, p)), priorYearToDate: yearToDate.map((p) => taxAt(book, shiftPeriod(p, -4))) });
+  const taxRate = chosenTax.normal_history && rates.length ? median(rates) : chosenTax.rate;
 
   const quarterly = window.map((p) => {
     const revenue = tracked("revenue", p, book.get("revenue", p));
@@ -256,7 +263,8 @@ export function buildFinancialAnalytics(input: AnalyticsInput): FinancialAnalyti
     units: "Amounts in currency millions, shares in millions, ratios as decimals, days as days.",
     window: { start: periods[0], end: periods.at(-1)!, quarters: periods.length },
     tax_rate: { normalized: Number(taxRate.toFixed(4)), quarters_used: rates.length,
-      method: rates.length ? "Median quarterly effective tax rate (tax ÷ pretax income) over the window, quarters outside 0-50% excluded" : "No usable quarterly tax rate; 21% statutory default" },
+      source: chosenTax.source,
+      method: chosenTax.normal_history && rates.length ? "Median quarterly effective tax rate (tax ÷ pretax income) over the window, quarters outside 0-50% excluded" : `The ${chosenTax.note}` },
     statistics: toTable(statistics, false),
     quarterly: toTable(quarterly),
     segments: { members: toTable(segments.members, false), quarterly: toTable(segments.quarterly), annual: toTable(segments.annual) },

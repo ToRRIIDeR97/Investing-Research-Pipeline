@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import type postgres from "postgres";
 import type { ExecutionPolicy } from "@/lib/agent-harness/types";
-import { MODEL_TIERS, TIER_EFFORT, resolveTaskEffort, resolveTaskModel, taskSettingVariables, type ResearchAgentName } from "@/lib/agent-harness/registry";
+import { MODEL_TIERS, TIER_EFFORT, resolveTaskEffort, resolveTaskModel, resolveTaskThinking, taskSettingVariables, type ResearchAgentName } from "@/lib/agent-harness/registry";
 import { calculateCost } from "@/lib/agent-harness/telemetry";
 
 type Sql = ReturnType<typeof postgres>;
@@ -26,7 +26,7 @@ const isTier = (tier: string) => (MODEL_TIERS as readonly string[]).includes(tie
 export type TaskExecution = {
   tier: string; model: string; modelSource: string; fallbackModel?: string | null;
   modelVariable?: string | null; effortVariable?: string | null;
-  effort?: ExecutionPolicy["effort"]; policy: Partial<ExecutionPolicy>; reserveUsd: number;
+  effort?: ExecutionPolicy["effort"]; thinking?: "off"; policy: Partial<ExecutionPolicy>; reserveUsd: number;
 };
 
 const deepseekEffortDefault = (model: string, input: { agentName: ResearchAgentName; modelTier: string }) =>
@@ -35,9 +35,11 @@ const deepseekEffortDefault = (model: string, input: { agentName: ResearchAgentN
 
 export function taskExecution(input: { agentName: ResearchAgentName; modelTier: string; stageKey: string }): TaskExecution {
   const resolved = resolveTaskModel({ agentName: input.agentName, tier: input.modelTier, stageKey: input.stageKey });
-  const effort = resolveTaskEffort({ tier: input.modelTier, stageKey: input.stageKey, stageDefault: STAGE_EFFORT_DEFAULTS[input.stageKey] ?? deepseekEffortDefault(resolved.model, input) });
+  const thinking = resolveTaskThinking(input.agentName, resolved.model);
+  const effort = thinking ? undefined : resolveTaskEffort({ tier: input.modelTier, stageKey: input.stageKey, stageDefault: STAGE_EFFORT_DEFAULTS[input.stageKey] ?? deepseekEffortDefault(resolved.model, input) });
   const policy: Partial<ExecutionPolicy> = {
     ...(effort ? { effort } : {}),
+    ...(thinking ? { thinking } : {}),
     ...(LONG_OUTPUT_STAGES.has(input.stageKey) ? { maxOutputTokens: LONG_OUTPUT_TOKENS } : {}),
     ...(input.modelTier === "premium" ? { totalTimeoutMs: positive("RESEARCH_PREMIUM_TIMEOUT_MS") ?? PREMIUM_TIMEOUT_MS } : {}),
   };
@@ -47,7 +49,7 @@ export function taskExecution(input: { agentName: ResearchAgentName; modelTier: 
   const reserveUsd = tierReserve ?? Math.max(floor, Number(calculateCost(resolved.model, RESERVE_PROMPT_TOKENS, outputLimit, {}, "peak").toFixed(4)));
   const variables = taskSettingVariables({ agentName: input.agentName, tier: input.modelTier, stageKey: input.stageKey });
   return { tier: input.modelTier, model: resolved.model, modelSource: resolved.source, modelVariable: variables.model, effortVariable: variables.effort,
-    ...(resolved.fallbackModel !== undefined ? { fallbackModel: resolved.fallbackModel } : {}), effort, policy, reserveUsd };
+    ...(resolved.fallbackModel !== undefined ? { fallbackModel: resolved.fallbackModel } : {}), effort, ...(thinking ? { thinking } : {}), policy, reserveUsd };
 }
 
 const host = (url: string | undefined) => { try { return url ? new URL(url).host : null; } catch { return null; } };
@@ -72,6 +74,7 @@ export function effectiveRunConfig() {
     tier_efforts: Object.fromEntries(MODEL_TIERS.map((tier) => [tier, env(`RESEARCH_${tier.toUpperCase()}_EFFORT`) ?? TIER_EFFORT[tier]])),
     stage_models: Object.fromEntries(Object.entries(process.env).filter(([key]) => /^RESEARCH_STAGE_[A-Z0-9_]+_(MODEL|EFFORT)$/.test(key))),
     forecast_years_default: env("RESEARCH_FORECAST_YEARS"),
+    source_reader_thinking: env("RESEARCH_SOURCE_READER_THINKING"),
     agent_concurrency: env("RESEARCH_AGENT_CONCURRENCY"),
     evidence_passages_max: env("RESEARCH_EVIDENCE_PASSAGES_MAX"),
     core_passages_max: env("RESEARCH_CORE_PASSAGES_MAX"),
@@ -103,7 +106,7 @@ const recordedTaskConfigs = new Map<string, string>();
 export async function recordEffectiveTaskConfig(sql: Sql, runId: string, taskType: string, execution: TaskExecution & { agentName: string }) {
   const entry = { agent: execution.agentName, tier: execution.tier, model: execution.model, model_source: execution.modelSource,
     model_variable: execution.modelVariable ?? null, effort_variable: execution.effortVariable ?? null,
-    effort: execution.effort ?? null, max_output_tokens: execution.policy.maxOutputTokens ?? null,
+    effort: execution.effort ?? null, ...(execution.thinking ? { thinking: execution.thinking } : {}), max_output_tokens: execution.policy.maxOutputTokens ?? null,
     total_timeout_ms: execution.policy.totalTimeoutMs ?? null, reserve_usd: execution.reserveUsd };
   const type = String(taskType), model = String(execution.model), run = String(runId), json = JSON.stringify(entry);
   const memo = `${run}:${type}`;

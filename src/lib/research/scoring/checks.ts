@@ -1,7 +1,10 @@
+import { consistencyScope, findFigureConflicts, reportTexts } from "../reporting/consistency";
 import { checkReportSubstance } from "../reporting/substance";
 import { reconcileCoverage } from "../reporting/compose";
 import { deriveReview, isPassing } from "../reporting/depth";
 import { MIN_QUESTION_CLAIMS, type SourceCoverage } from "../sources/reading-coverage";
+import { valuationFinancialInputs } from "../valuation/financial-inputs";
+import { valuationInputChecks } from "./valuation-inputs";
 import { latest, type RunSnapshot, type ScoredArtifact } from "./load";
 
 type Row = Record<string, any>;
@@ -117,6 +120,12 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
   const tv = cases.map((c) => c.tv_share_of_ev).filter((v): v is number => typeof v === "number");
   checks.push(result("terminal_share", "Terminal value at most 85% of EV in every case", tv.length ? Math.max(...tv) <= 0.85 : null,
     cases.map((c) => `${c.case} ${c.tv_share_of_ev ?? "null"}`).join(", "), tv.length ? Math.max(...tv) : null));
+  const valuation = latest(artifacts, "valuation_scenario_set");
+  if (valuation) {
+    const set = latest(artifacts, "financial_statement_set");
+    checks.push(...valuationInputChecks({ valuation, claims: snapshot.guidance_claims, financialInputs: Array.isArray(set?.observations)
+      ? valuationFinancialInputs({ statementObservations: set.observations, cutoff: new Date(snapshot.run.cutoff), foreignIssuer: Boolean(set.quarter_coverage) }) : null }));
+  }
   checks.push(result("tail_below_bear", "A permanent-loss case sits below bear", matrix && typeof matrix.permanent_loss_limit === "number"
     ? matrix.permanent_loss_limit !== matrix.bear_return : null, `permanent_loss_limit ${matrix?.permanent_loss_limit ?? "null"}, bear_return ${matrix?.bear_return ?? "null"}`));
   const derived = review ? deriveReview({ ...review, review_verdict: review.model_verdict ?? review.review_verdict }, artifacts) : null;
@@ -135,6 +144,9 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
       changed.length ? `overstated: ${changed.join(", ")}` : "consistent"));
     const leaks = checkReportSubstance(document.sections ?? [], { questions: document.questions ?? [], coverage: document.coverage ?? [] });
     checks.push(result("reader_leaks", "No pipeline narration in reader-facing text", leaks.length === 0, `${leaks.length} hits`, leaks.length));
+    const conflicts = findFigureConflicts(reportTexts(document.sections ?? [], document.questions ?? []), consistencyScope(document.asset_name ?? snapshot.run.asset_name, artifacts, document.evidence ?? []));
+    checks.push(result("figure_conflicts", "No contradicting figures, and no read document called unavailable", conflicts.length === 0,
+      conflicts.map((c) => `${c.subject}: ${c.mentions.map((m) => m.stated).join(" / ")}`).join("; ") || "none", conflicts.length));
     const trace = figureTrace(document);
     checks.push(result("figure_trace", "Fact-paragraph figures trace to their cited inputs", trace ? trace.unmatched_fact_figures === 0 : null,
       trace ? `${trace.matched}/${trace.figures} traced (${trace.rate === null ? "n/a" : (trace.rate * 100).toFixed(0)}%), ${trace.unmatched_fact_figures} unmatched in fact paragraphs` : "no report",
@@ -146,9 +158,14 @@ export function runChecks(snapshot: RunSnapshot): CheckResult[] {
   const eligible = sourceCoverage?.core?.reduce((sum, doc) => sum + doc.eligible, 0) ?? 0;
   checks.push(result("source_coverage", "Key documents read and every plan question has facts",
     gaps ? !gaps.documents.length && !gaps.questions.length : null,
-    gaps ? [`${read}/${eligible} key-document passages read`, ...gaps.documents.map((doc) => `${doc.title} ${doc.read}/${doc.eligible}`),
+    gaps ? [`${read}/${eligible} key-document passages covered`,
+      ...(sourceCoverage?.passages_reused ? [`${sourceCoverage.passages_read} passages read this run, ${sourceCoverage.passages_reused} reused`] : []), ...gaps.documents.map((doc) => `${doc.title} ${doc.read}/${doc.eligible}`),
       ...gaps.questions.map((question) => `${question.id} ${question.claims} facts`)].join("; ") : "not recorded for this run",
     gaps && eligible ? Number((read / eligible).toFixed(3)) : null));
+  const use = snapshot.claim_use;
+  checks.push(result("claims_used", "Accepted claims read, used by an analysis and cited in the report", null,
+    use ? `${use.accepted} accepted, ${use.used} used by an analysis artifact, ${use.cited} cited in the report${use.unused_documents.length ? `; no claim used from: ${use.unused_documents.join(", ")}` : ""}` : "not loaded",
+    use?.used ?? null));
   checks.push(result("hygiene_after_cutoff", "No accepted claim from a document published after the cutoff", snapshot.hygiene.claims_after_cutoff === 0,
     `${snapshot.hygiene.claims_after_cutoff} of ${snapshot.hygiene.accepted_claims}; ${snapshot.hygiene.undated_claims} undated`, snapshot.hygiene.claims_after_cutoff));
   return checks;

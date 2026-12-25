@@ -1,3 +1,4 @@
+import { repairShareUnits } from "@/lib/research/history/share-units";
 import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
@@ -57,7 +58,7 @@ async function factsOf(cik: string, fetchImpl: FetchLike): Promise<Facts | null>
   const response = await fetchImpl(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { headers: { "User-Agent": SEC_AGENT } }).catch(() => null);
   if (response?.status === 404) return null;
   if (!response?.ok) throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly.");
-  return ((await response.json()) as Facts).facts ?? {};
+  return repairShareUnits((await response.json()) as Facts).facts ?? {};
 }
 
 export function joinFacts(current: Facts, earlier: Facts, earlierCik?: string): Facts {

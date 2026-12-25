@@ -1,7 +1,7 @@
 export type ScoreRow = Record<string, string | number | null>;
 
 const NUMERIC = new Set(["checks_passed", "checks_applicable", "probes_flagged", "probes_total", "traits_present", "traits_total",
-  "figure_trace_rate", "reader_leaks", "human_rating_mean"]);
+  "figure_trace_rate", "reader_leaks", "human_rating_mean", "claims_accepted", "claims_used", "claims_cited", "figure_conflicts"]);
 
 export function parseScores(csv: string): ScoreRow[] {
   const lines = csv.split(/\r?\n/).filter((line) => line.trim() !== "");

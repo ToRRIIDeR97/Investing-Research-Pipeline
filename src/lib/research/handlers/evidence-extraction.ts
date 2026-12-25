@@ -15,6 +15,10 @@ import {
   mergeSourceReaderOutputs,
   sourceReaderBatchFingerprint,
 } from "../source-reader-batching";
+import { loadReusedReadings, type ReaderIdentity } from "../sources/claim-reuse";
+import { PROMPT_VERSION } from "../run-context";
+import { taskExecution } from "../model-tiering";
+import { getAgentConfig } from "@/lib/agent-harness/registry";
 import postgres from "postgres";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "../version";
@@ -62,7 +66,7 @@ const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<s
     "Each evidence_claim must include claim_text, claim_type, claim_category, source_id and document_chunk_id copied exactly from source_corpus, plus char_start/char_end within the original document when available, as_of_date or period_end, and confidence.",
     "Give each evidence_claim a quoted_text: the supporting sentence or table row copied exactly from content_excerpt, at most 300 characters.",
     "claim_category must be exactly one of: fact, estimate, assumption, opinion. Put topical labels such as strategy or funding in claim_type, never in claim_category.",
-    `Headline operating KPIs for this asset (synonyms separated by /): ${kpis.map((kpi) => kpi.replace(/\s*\|\s*/g, " / ")).join("; ")}. When source_corpus reports one, extract each reported value as its own fact claim with claim_type operating_kpi, stating the figure, unit and period, before other claims from that chunk.`,
+    `Headline operating KPIs for this asset (synonyms separated by /): ${kpis.map(kpiLabel).join("; ")}. When source_corpus reports one, extract each reported value as its own fact claim with claim_type operating_kpi, stating the figure, unit and period, before other claims from that chunk.`,
     `Return up to ${target} distinct, decision-relevant evidence claims supported by this batch. Never return schema examples or placeholder values.`,
     "Use only source_corpus in this packet. Do not invent or alter source or chunk identifiers.",
     NO_META_CLAIMS,
@@ -74,6 +78,15 @@ const sourceReaderPrompt = (target: number, kpis: string[]) => (packet: Record<s
     "For source_role=industry_primary or peer_company_primary, prioritize independent industry structure and comparative evidence rather than repeating issuer claims.",
   ],
 });
+
+const kpiLabel = (kpi: string) => kpi.replace(/\s*\|\s*/g, " / ");
+
+export function readerIdentity(kpis: string[], claimsPerPassage: number): ReaderIdentity {
+  const execution = taskExecution({ agentName: "source-reader", modelTier: "cheap", stageKey: "evidence_extraction" });
+  const rules = sourceReaderPrompt(0, [])({}).split("\n").filter((line) => line && !/^Headline operating KPIs|^Return up to 0 |^Task packet:|^\{\}$/.test(line));
+  return { provider: process.env.RESEARCH_MODEL_PROVIDER || "direct-openai-compatible", model: execution.model, effort: execution.effort ?? null, thinking: execution.thinking ?? null, promptVersion: PROMPT_VERSION,
+    agentPromptVersion: getAgentConfig("source-reader").promptVersion, rules, kpis: kpis.map(kpiLabel), claimsPerPassage };
+}
 
 export async function runHeadlineKpis(sql: ReturnType<typeof postgres>, ctx: ResearchRunContext): Promise<string[]> {
   const [row] = await sql`
@@ -131,10 +144,14 @@ export async function extractEvidenceForSources(sql: ReturnType<typeof postgres>
     content: "", title: String(row.title), sourceType: String(row.sourceType), metadata: (row.metadata as Record<string, any>) || {} }));
   const kpis = await runHeadlineKpis(sql, ctx);
   const { chunks: sourcePacket } = await buildSourcePacket(sql, v2Ctx, sources, { kpis });
-  const batches = createSourceReaderBatches(sourcePacket, {
+  const limits = {
     maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
     maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
-  });
+  };
+  const stored = await loadReusedReadings(sql, { runId: ctx.runId, assetId: ctx.assetId, cutoff: ctx.cutoffAt, chunks: sourcePacket,
+    questions: planQuestions(ctx.researchFraming), freshRead: ctx.freshRead,
+    reader: readerIdentity(kpis, 5 * createSourceReaderBatches(sourcePacket, limits).length / Math.max(1, sourcePacket.length)) });
+  const batches = createSourceReaderBatches(stored.fresh, limits);
   const outputs = await mapWithConcurrency(batches, batch => callResearchAgent<Record<string, unknown>>({
     sql, ctx, stageKey: "evidence_extraction",
     taskKey: `source-reader:requested:${batch.id}:${sourceReaderBatchFingerprint(batch)}`,
@@ -142,7 +159,7 @@ export async function extractEvidenceForSources(sql: ReturnType<typeof postgres>
     packet: { asset: v2Ctx, batch: { id: batch.id, count: batches.length, claim_target: 5 }, source_corpus: batch.chunks },
     promptFactory: sourceReaderPrompt(5, kpis), perCallKeys: BATCH_KEYS,
   }));
-  return persistEvidence(sql, v2Ctx, sources, mergeSourceReaderOutputs(outputs, batches));
+  return persistEvidence(sql, v2Ctx, sources, mergeSourceReaderOutputs([...outputs, stored.output], [...batches, stored.batch]));
 }
 
 export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = {
@@ -234,13 +251,15 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       maxChunks: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_CHUNKS || 8),
       maxBytes: Number(process.env.RESEARCH_SOURCE_READER_BATCH_MAX_BYTES || 36_000),
     };
-    const batches = createSourceReaderBatches(sourcePacket, batchLimits);
-
-    if (!batches.length) {
+    const plannedBatches = createSourceReaderBatches(sourcePacket, batchLimits).length;
+    if (!plannedBatches) {
       throw new Error("Source-reader has no persisted source chunks to analyze");
     }
-
-    const batchTarget = Math.max(5, Math.ceil(evidenceTarget / batches.length) + 1);
+    const batchTarget = Math.max(5, Math.ceil(evidenceTarget / plannedBatches) + 1);
+    const stored = await loadReusedReadings(sql, { runId: ctx.runId, assetId: ctx.assetId, cutoff: ctx.cutoffAt, chunks: sourcePacket, questions,
+      reader: readerIdentity(kpis, batchTarget * plannedBatches / sourcePacket.length), freshRead: ctx.freshRead });
+    const batches = createSourceReaderBatches(stored.fresh, batchLimits);
+    const readIds = new Set([...stored.sameRunIds, ...stored.fresh.map((chunk) => chunk.document_chunk_id)]);
     const promptFactory = (target: number) => sourceReaderPrompt(target, kpis);
 
     const outputs = await mapWithConcurrency(batches, batch => {
@@ -259,7 +278,8 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       });
     });
 
-    let evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+    const mergeAll = () => mergeSourceReaderOutputs([...outputs, stored.output], [...batches, stored.batch]);
+    let evidenceOutput = mergeAll();
 
     const usableClaims = (out: any) => Array.isArray(out?.evidence_claims) ? out.evidence_claims : [];
     const hasFounderOriginClaim = (out: any) => usableClaims(out).some((claim: any) => {
@@ -278,13 +298,12 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
         promptFactory: promptFactory(batchTarget),
       }));
       outputs.push(...gapOutputs);
-      evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+      evidenceOutput = mergeAll();
     }
 
     const searchedAgain = new Set<string>();
     if (thorough) {
       const counts = claimsPerQuestion(evidenceOutput.evidence_claims, questions);
-      const readIds = new Set(sourcePacket.map((chunk) => chunk.document_chunk_id));
       const followUps = [];
       for (const question of questions.filter((item) => counts[item.id] < MIN_QUESTION_CLAIMS)) {
         searchedAgain.add(question.id);
@@ -303,9 +322,7 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
       if (answers.length) {
         outputs.unshift(...answers);
         batches.unshift(...followUps.map((item) => item.batch));
-        evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
-        coverage.passages_read += followUps.reduce((sum, item) => sum + item.batch.chunks.length, 0);
-        coverage.documents_read = new Set(batches.flatMap((batch) => batch.chunks.map((chunk) => chunk.source_id))).size;
+        evidenceOutput = mergeAll();
       }
     }
 
@@ -354,13 +371,20 @@ export const evidenceExtractionHandler: StageHandler<Record<string, unknown>> = 
         });
         outputs.unshift(founderOutput);
         batches.unshift(roleBatch);
-        evidenceOutput = mergeSourceReaderOutputs(outputs, batches);
+        evidenceOutput = mergeAll();
       }
     }
 
+    const readChunks = [...batches.flatMap((batch) => batch.chunks), ...stored.batch.chunks.filter((chunk) => stored.sameRunIds.has(chunk.document_chunk_id))];
+    const readNow = new Set(readChunks.map((chunk) => chunk.document_chunk_id));
+    const reusedChunks = stored.batch.chunks.filter((chunk) => stored.otherRunIds.has(chunk.document_chunk_id) && !readNow.has(chunk.document_chunk_id));
+    const documentsRead = new Set(readChunks.map((chunk) => chunk.source_id));
+    Object.assign(coverage, { passages_read: readNow.size, documents_read: documentsRead.size, passages_reused: reusedChunks.length,
+      documents_reused: new Set(reusedChunks.map((chunk) => chunk.source_id).filter((id) => !documentsRead.has(id))).size });
+
     for (const claim of usableClaims(evidenceOutput)) claim.question_ids = cleanQuestionIds(claim.question_ids, questions);
     let persistedEvidenceCount = await persistEvidence(sql, v2Ctx, sources, evidenceOutput,
-      evidenceTarget + Math.max(10, batches.length) + searchedAgain.size * batchLimits.maxChunks);
+      evidenceTarget + Math.max(10, plannedBatches, batches.length) + searchedAgain.size * batchLimits.maxChunks);
 
     if (persistedEvidenceCount < evidenceFloor) {
       const fallbackEvidence = deterministicEvidenceFallback(v2Ctx, sources, {}, evidenceFloor - persistedEvidenceCount);

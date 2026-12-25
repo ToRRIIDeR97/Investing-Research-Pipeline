@@ -12,7 +12,7 @@ import { parseScoreArgs, SCORE_USAGE } from "../src/lib/research/scoring/command
 import { formatTrend, parseScores, scoreTrend } from "../src/lib/research/scoring/trend";
 import { defaultPriorRunId } from "../src/lib/research/lineage/runs";
 
-interface EvalCase { id: string; role: "depth" | "coverage_stress"; asset_slug: string; symbol: string; cutoff: string;
+interface EvalCase { id: string; role: "depth" | "coverage_stress" | "breadth"; asset_slug: string; symbol: string; cutoff: string;
   baseline_runs: string[]; probes: ProbeSpec[]; expected?: { statement_quarters_min?: number } }
 
 function loadEnvFile(fileName: string) {
@@ -63,7 +63,7 @@ async function score(runId: string, evalCase?: EvalCase) {
       human_rating_mean: rated.length ? Number((rated.reduce((n, d) => n + ratings[d.id], 0) / rated.length).toFixed(2)) : null,
       human_rated_dimensions: rated.length,
     },
-    checks, probes, traits, human_ratings: rubric,
+    claim_use: snapshot.claim_use, checks, probes, traits, human_ratings: rubric,
   };
 }
 
@@ -76,7 +76,7 @@ function coverageStress(snapshot: RunSnapshot, evalCase: EvalCase) {
 }
 
 type Scored = Awaited<ReturnType<typeof score>>;
-const CSV_HEADER = "scoring_commit,case,run_id,run_created_at,cutoff,checks_passed,checks_applicable,probes_flagged,probes_total,traits_present,traits_total,figure_trace_rate,reader_leaks,effective_verdict,human_rating_mean,scored_at";
+const CSV_HEADER = "scoring_commit,case,run_id,run_created_at,cutoff,checks_passed,checks_applicable,probes_flagged,probes_total,traits_present,traits_total,figure_trace_rate,reader_leaks,effective_verdict,human_rating_mean,scored_at,claims_accepted,claims_used,claims_cited,figure_conflicts";
 function record(result: Scored) {
   const dir = resolve(process.cwd(), "evals", "results", result.case ?? result.asset);
   mkdirSync(dir, { recursive: true });
@@ -84,7 +84,8 @@ function record(result: Scored) {
   const value = (id: string) => result.checks.find((c) => c.id === id)?.value ?? "";
   const row = [result.scoring_commit, result.case ?? "", result.run_id, result.run_created_at, result.cutoff, result.summary.checks_passed,
     result.summary.checks_applicable, result.summary.probes_flagged, result.summary.probes_total, result.summary.traits_present,
-    result.summary.traits_total, value("figure_trace"), value("reader_leaks"), value("effective_verdict"), result.summary.human_rating_mean ?? "", result.scored_at].join(",");
+    result.summary.traits_total, value("figure_trace"), value("reader_leaks"), value("effective_verdict"), result.summary.human_rating_mean ?? "", result.scored_at,
+    result.claim_use?.accepted ?? "", result.claim_use?.used ?? "", result.claim_use?.cited ?? "", value("figure_conflicts")].join(",");
   const lines = existsSync(SCORES_PATH) ? readFileSync(SCORES_PATH, "utf8").split(/\r?\n/).filter(Boolean).slice(1) : [];
   const kept = lines.filter((line) => !line.startsWith(`${result.scoring_commit},${result.case ?? ""},${result.run_id},`));
   writeFileSync(SCORES_PATH, [CSV_HEADER, ...kept, row].join("\n") + "\n");
@@ -113,10 +114,12 @@ async function latestTargets(only?: string) {
   if (only && !selected.length) throw new Error(`No eval case ${only}`);
   const targets: { runId: string; evalCase: EvalCase }[] = [];
   for (const c of selected) {
-    const [asset] = await db()`SELECT id FROM assets WHERE slug = ${c.asset_slug}`;
+    const [asset] = await db()`SELECT a.id FROM assets a WHERE a.status IS DISTINCT FROM 'reference' AND (a.slug = ${c.asset_slug}
+      OR EXISTS (SELECT 1 FROM instruments i JOIN listings l ON l.instrument_id = i.id WHERE i.asset_id = a.id AND upper(l.symbol) = ${c.symbol}))
+      ORDER BY (a.slug = ${c.asset_slug}) DESC, a.created_at LIMIT 1`;
     const runId = asset ? await defaultPriorRunId(db(), String(asset.id)) : null;
     if (runId) targets.push({ runId, evalCase: c });
-    else console.log(`\n${c.id}: no run yet (${asset ? "no completed or approved v3 run" : `no asset ${c.asset_slug}`})`);
+    else console.log(`\n${c.id}: no run yet (${asset ? "no completed or approved v3 run" : `no asset ${c.asset_slug} or ${c.symbol}`})`);
   }
   return targets;
 }

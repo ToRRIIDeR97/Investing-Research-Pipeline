@@ -1,10 +1,10 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	54d2a9942256
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	de516985586c
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
 AGENTS.md	eslint.config.mjs	199d602eb58f
 
-AGENTS.md	package.json	fe5514483561
+AGENTS.md	package.json	1c6651cd2d83
 
 AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
@@ -36,7 +36,7 @@ DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	54d2a9942256
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	de516985586c
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -90,6 +90,8 @@ docs/architecture.md	drizzle/0026_watchlist.sql	92157212821e
 
 docs/architecture.md	drizzle/0027_foreign_key_indexes.sql	77446580feee
 
+docs/architecture.md	drizzle/0028_quick_briefs.sql	845570aa14f7
+
 docs/architecture.md	src/db/schema/ai.ts	eafa8c6d4c83
 
 docs/architecture.md	src/db/schema/backtesting.ts	0b5297d7cc8e
@@ -114,7 +116,7 @@ docs/architecture.md	src/db/schema/notebook.ts	6cfa181feec9
 
 docs/architecture.md	src/db/schema/profiles.ts	cb8fceb9a5f6
 
-docs/architecture.md	src/db/schema/quant.ts	cd9a86006a6d
+docs/architecture.md	src/db/schema/quant.ts	613d8de8fdb4
 
 docs/architecture.md	src/db/schema/research-artifacts.ts	0d6645d50a7d
 
@@ -148,7 +150,7 @@ docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
 docs/architecture.md	tools/gen_stages.py	737455645240
 
-docs/local-agent-harness.md	.env.example	8d2f26bc56cd
+docs/local-agent-harness.md	.env.example	5a957991df55
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-cache.ts	dc8e3327145e
 
@@ -156,21 +158,21 @@ docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-schema.ts	1cbb9b540f5a
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	3d66ed568d9a
+docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	f6655ffd832d
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	a520055181ef
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	56e68bd54027
+docs/local-agent-harness.md	src/lib/agent-harness/providers/openai-compatible.ts	acf27d00b59e
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	62203d7acc99
+docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	4b2b46280a2a
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/provider.ts	23df3bedee3e
 
-docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	0a73fed6c2ea
+docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	db8246186eab
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
-docs/local-development.md	package.json	fe5514483561
+docs/local-development.md	package.json	1c6651cd2d83
 
 docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
 
@@ -186,7 +188,7 @@ docs/operations.md	scripts/research-store.ts	607410dacc4a
 
 docs/operations.md	scripts/storage-gc.ts	3035e81cccc5
 
-docs/operations.md	src/lib/maintenance/research-store.ts	5fb5973bf8ba
+docs/operations.md	src/lib/maintenance/research-store.ts	411968150959
 
 docs/operations.md	src/lib/maintenance/storage-compact.ts	bcfcab489ce9
 
@@ -202,7 +204,7 @@ docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
 
-docs/security.md	.env.example	8d2f26bc56cd
+docs/security.md	.env.example	5a957991df55
 
 docs/security.md	.gitignore	8ba09d1efc94
 
@@ -214,7 +216,7 @@ docs/security.md	src/lib/api/auth.ts	8a49fccad0c8
 
 docs/security.md	src/lib/html-scan.ts	582c4615cd3c
 
-docs/security.md	src/lib/maintenance/research-store.ts	5fb5973bf8ba
+docs/security.md	src/lib/maintenance/research-store.ts	411968150959
 
 docs/security.md	src/lib/net.ts	248f3994affa
 
@@ -230,15 +232,17 @@ docs/system.md	src/lib/research/asset-snapshot.ts	69e594f4b110
 
 docs/system.md	src/lib/research/brief-presentation.ts	bbb9aa125379
 
-docs/system.md	src/lib/research/call-packet.ts	12d126646d6c
+docs/system.md	src/lib/research/call-packet.ts	84e5d2d2631f
 
 docs/system.md	src/lib/research/contract-json-schema.ts	60472872e596
+
+docs/system.md	src/lib/research/evidence-selection.ts	93378527dd01
 
 docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
 docs/system.md	src/lib/research/handlers/index.ts	8198b46f77c3
 
-docs/system.md	src/lib/research/model-tiering.ts	40fdd3f525a4
+docs/system.md	src/lib/research/model-tiering.ts	1b2af838c3df
 
 docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
 
@@ -260,7 +264,7 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	353b690032ab
+docs/system.md	src/lib/research/run-context.ts	2a2efea2c01b
 
 docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
 
@@ -270,7 +274,7 @@ docs/system.md	src/lib/research/run-queue-error.ts	2d16949823a1
 
 docs/system.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/system.md	src/lib/research/run-service.ts	7b70413eb0a5
+docs/system.md	src/lib/research/run-service.ts	401d6e140fe5
 
 docs/system.md	src/lib/research/run-status.ts	79ec4119142f
 
@@ -282,7 +286,7 @@ docs/system.md	src/lib/research/system-pipeline.ts	15c66f3a9c1d
 
 docs/system.md	src/lib/research/team-plan.ts	a7c1adb6905b
 
-docs/system.md	src/lib/research/team.ts	ed9715f38da7
+docs/system.md	src/lib/research/team.ts	7a17303138b5
 
 docs/system.md	src/lib/research/test-assets.ts	654a782e0731
 

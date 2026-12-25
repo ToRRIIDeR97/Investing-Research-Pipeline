@@ -811,6 +811,16 @@ export function resolveTaskEffort(input: { tier?: string | null; stageKey?: stri
   return isModelTier(input.tier) ? TIER_EFFORT[input.tier] : undefined;
 }
 
+export function supportsThinkingOff(provider: string | undefined, model: string, baseUrl?: string): boolean {
+  if (!/^(?:latest:)?deepseek-/i.test(model)) return false;
+  return provider === "opencode-go-direct" || (/^direct-openai-compatible$/.test(provider ?? "direct-openai-compatible") && /^https:\/\/api\.deepseek\.com(?:[/:]|$)/i.test(baseUrl ?? ""));
+}
+
+export function resolveTaskThinking(agentName: ResearchAgentName, model: string): "off" | undefined {
+  if (agentName !== "source-reader" || process.env.RESEARCH_SOURCE_READER_THINKING?.trim().toLowerCase() !== "off") return undefined;
+  return supportsThinkingOff(process.env.RESEARCH_MODEL_PROVIDER, model, process.env.RESEARCH_MODEL_BASE_URL) ? "off" : undefined;
+}
+
 export function taskSettingVariables(input: { agentName: ResearchAgentName; tier?: string | null; stageKey?: string | null }):
   { model: string | null; effort: string | null } {
   const set = (name: string | undefined) => (name && process.env[name] ? name : undefined);

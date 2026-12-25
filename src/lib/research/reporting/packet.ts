@@ -109,8 +109,16 @@ export function fitPacket<P extends Record<string, any>>(packet: P, budget = REP
     }
     if (fits()) return current as P;
     if (keep) dropArtifacts(() => true);
-    while (!fits() && current[evidenceKey].length > 20)
-      current = { ...current, [evidenceKey]: current[evidenceKey].slice(0, Math.max(20, Math.floor(current[evidenceKey].length / 2))) };
+    const claims: Row[] = current[evidenceKey];
+    if (claims.length > 20) {
+      let [low, high] = [20, claims.length];
+      while (low < high) {
+        const count = Math.ceil((low + high) / 2);
+        current = { ...current, [evidenceKey]: claims.slice(0, count) };
+        if (fits()) low = count; else high = count - 1;
+      }
+      current = { ...current, [evidenceKey]: claims.slice(0, low) };
+    }
     if (fits()) return current as P;
   }
   dropArtifacts(() => true);
