@@ -68,7 +68,7 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .table td[data-tone="good"] { color: var(--positive); font-weight: 600; }
 .table td[data-tone="bad"] { color: var(--critical); font-weight: 600; }
 
-.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 14px; }
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 28px) / 3, (760px - 100%) * 999, 100%), 1fr)); gap: 14px; }
 .caseTile { position: relative; overflow: hidden; display: grid; gap: 10px; padding: 18px 20px; text-align: left; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: 20px; box-shadow: var(--shadow-card); color: var(--ink); }
 .caseTile[aria-pressed="true"] { box-shadow: 0 0 0 1.5px var(--case-color), var(--shadow-card); }
 .caseName { font-size: 12.5px; font-weight: 700; color: var(--case-ink, var(--case-color)); }
