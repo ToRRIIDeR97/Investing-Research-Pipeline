@@ -32,7 +32,7 @@ function PriceNeeds({ brief }: { brief: QuantBrief }) {
         <span className={styles.needTrack} aria-hidden="true"><i style={{ left: `${at(item.value)}%` }} /></span>
       </div>)}
     </dl>
-    <p className={styles.caption}>The band runs from {range.text}: what the price needs if you want one point less or one point more than {percent(brief.discount_rate)} a year.</p>
+    <p className={styles.caption}>The band runs from {range.text}: what the price needs if you want one point less or one point more than {percent(brief.discount_rate)} a year.{brief.rate_basis && ` ${brief.rate_basis}`}</p>
   </Card>;
 }
 

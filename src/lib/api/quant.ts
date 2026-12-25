@@ -67,7 +67,7 @@ export function quantBriefModel(inputs: QuantInputs, value: PragValue | null, tr
   const dcf = value && !value.dcf.dcf_skipped ? value.dcf : null;
   return buildBriefModel({
     facts: inputs.brief_facts ?? null, price: inputs.bars[inputs.bars.length - 1].close, priceDay: inputs.as_of, currency: inputs.currency, sector: inputs.sector,
-    splits: inputs.splits ?? [], discountRate: dcf ? dcf.discount_rate : null, stage: trend.stage?.stage_number ?? null, modelValue: dcf ? dcf.intrinsic_value_base : null,
+    splits: inputs.splits ?? [], discountRate: dcf ? dcf.discount_rate : null, treasuryYield: inputs.treasury_yield ?? null, stage: trend.stage?.stage_number ?? null, modelValue: dcf ? dcf.intrinsic_value_base : null,
     reason: inputs.cik ? inputs.fundamentals_reason : "The brief reads SEC filings, and this company doesn't file with the SEC.",
   });
 }

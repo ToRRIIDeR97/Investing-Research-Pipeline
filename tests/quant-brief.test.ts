@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildQuantBrief, DEFAULT_DISCOUNT_RATE } from "../src/lib/quant/brief";
+import { buildBriefModel, buildQuantBrief, DEFAULT_DISCOUNT_RATE, marketRate } from "../src/lib/quant/brief";
 import { briefFacts, totalDebt, yearlyInterest } from "../src/lib/quant/brief-facts";
+import { treasuryYield } from "../src/lib/quant/inputs";
 import { buildQuantSnapshot, getQuantSnapshot, type QuantSnapshot } from "../src/lib/api/quant";
 import type { FiledFacts } from "../src/lib/research/scoring/filed-facts";
 
@@ -14,8 +15,9 @@ import type { FiledFacts } from "../src/lib/research/scoring/filed-facts";
 type Input = Parameters<typeof buildQuantBrief>[0];
 const fixture = (name: string) => JSON.parse(readFileSync(`evals/fixtures/${name}.json`, "utf8")) as FiledFacts;
 const sector = (name = "Technology", industry = "Software") => ({ sector: name, industry, etf: null }) as Input["sector"];
-const brief = (name: string, price: number, over: Partial<Input> = {}, filed = fixture(name)) => buildQuantBrief({
+const input = (name: string, price: number, over: Partial<Input> = {}, filed = fixture(name)): Input => ({
   facts: { filed, annual_form: "10-K" }, price, priceDay: filed.cutoff, currency: "USD", sector: sector(), splits: [], discountRate: 0.1, stage: null, reason: null, ...over });
+const brief = (...args: Parameters<typeof input>) => buildQuantBrief(input(...args));
 
 test("a profitable company gets the revenue growth its price needs, and a higher price needs more", () => {
   const low = brief("META", 400), high = brief("META", 3000);
@@ -66,7 +68,31 @@ test("a split after the filing raises the share count, so the market value holds
 test("the discount rate falls back openly", () => {
   const result = brief("META", 600, { discountRate: null });
   assert.equal(result.discount_rate, DEFAULT_DISCOUNT_RATE);
-  assert.ok(result.gaps.some((gap) => /No company-specific discount rate/.test(gap)));
+  assert.ok(result.gaps.some((gap) => /market rates weren't available, so a 10\.0% discount rate/.test(gap)));
+});
+
+test("the rate follows today's market when the Treasury yield is known", () => {
+  const market = (treasury: number, debt = 0, companySpread = 0) => marketRate({ treasury, day: "2026-10-01", marketCap: 100, debt, companySpread });
+  assert.equal(market(0.05)!.rate, 0.0923);
+  assert.equal(market(0.05, 100)!.rate, Number(((0.0923 + 0.065 * 0.79) / 2).toFixed(4)));
+  assert.equal(market(0.05, 900)!.rate, market(0.05, 100)!.rate);
+  assert.equal(market(0.05, 0, 0.02)!.rate, 0.1123);
+  assert.equal(market(0.005)!.rate, 0.06);
+  for (const bad of [0, -0.01, 5, Number.NaN]) assert.equal(market(bad), null);
+  const fixed = buildBriefModel(input("META", 600)), live = buildBriefModel(input("META", 600, { treasuryYield: 0.04 }));
+  assert.ok(live.brief.discount_rate < 0.1 && /10-year Treasury yield \(4\.0%\)/.test(live.brief.rate_basis!));
+  assert.ok(fixed.brief.gaps.some((gap) => /market rates weren't available/.test(gap)) && !live.brief.gaps.some((gap) => /market rates/.test(gap)));
+  if (live.valuer?.kind !== "cash_flow" || fixed.valuer?.kind !== "cash_flow") throw new Error("no cash-flow value");
+  assert.ok(live.valuer.value(0.1, 0.4) > fixed.valuer.value(0.1, 0.4));
+});
+
+test("the Treasury yield comes from Yahoo, then FRED, then not at all", async () => {
+  const now = new Date("2026-10-02T12:00:00Z"), refused = (async () => new Response("", { status: 429 })) as typeof fetch;
+  const quote = (async () => Response.json({ chart: { result: [{ meta: { symbol: "^TNX", currency: "USD", regularMarketPrice: 4.5, regularMarketTime: 1790900000 }, timestamp: [], indicators: { quote: [{}] } }] } })) as typeof fetch;
+  const fred = async () => new Response("observation_date,DGS10\n2026-09-30,4.10\n2026-10-01,.\n2026-10-09,9.99\n");
+  assert.equal(await treasuryYield(quote, fred, now), 0.045);
+  assert.ok(Math.abs((await treasuryYield(refused, fred, now))! - 0.041) < 1e-9);
+  assert.equal(await treasuryYield(refused, refused, now), null);
 });
 
 const facts = (rows: Record<string, [string | null, string, number][]>): FiledFacts => ({ case: "X", cik: "1", cutoff: "2026-01-01", currency: "USD",

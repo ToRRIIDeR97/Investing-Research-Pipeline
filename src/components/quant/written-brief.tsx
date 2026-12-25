@@ -58,7 +58,7 @@ export function WrittenResult({ result }: { result: QuickBriefResult }) {
         </table></div>
         <ul className={styles.careList}>{CASES.map(([key, label]) => { const item = valuation.cases[key]; return item.why && <li key={key}><b>{label}:</b> {item.why} <Sources cites={item.cites} result={result} /></li>; })}
           {valuation.flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
-        <p className={styles.caption}>The model chose the growth and margins. Code calculated the values with a {percent(valuation.discount_rate)} discount rate, against a price of {money(result.price)} on {result.price_day}.
+        <p className={styles.caption}>The model chose the growth and margins. Code calculated the values with a {percent(valuation.discount_rate)} discount rate, against a price of {money(result.price)} on {result.price_day}.{result.first_look.rate_basis && ` ${result.first_look.rate_basis}`}
           {rating.status === "rated" ? ` Rating from code: ${rating.composite_label}, confidence ${rating.confidence} of 100. It can differ from the PQ Grade, which uses its own assumptions.` : ` No rating: ${rating.reason ?? "inputs are missing."}`}</p>
       </> : <p className={styles.unavailable}>No value and no rating. {result.valuation_reason}</p>}
     </section>

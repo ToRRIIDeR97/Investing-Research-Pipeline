@@ -26,7 +26,7 @@ export type BriefFigure = { id: string; text: string };
 export type BriefCase = { growth: number | null; margin: number | null; return_on_equity: number | null; value: number; versus_price: number; why: string | null; cites: string[] };
 export type QuickBriefResult = {
   version: 1; ticker: string; name: string; currency: string; price: number; price_day: string;
-  first_look: Pick<QuantBrief, "status" | "reason" | "verdict" | "implied" | "discount_rate" | "gaps">;
+  first_look: Pick<QuantBrief, "status" | "reason" | "verdict" | "implied" | "discount_rate" | "rate_basis" | "gaps">;
   documents: BriefDocument[]; facts: BriefFact[]; figures: BriefFigure[];
   analysis: AnalysisAnswer | null;
   valuation: { kind: BriefValuer["kind"]; discount_rate: number; cases: Record<typeof CASES[number], BriefCase>; flags: string[] } | null;
@@ -299,7 +299,7 @@ export async function runQuickBrief(ticker: string, briefId: string, deps: Quick
 
     return {
       version: 1, ticker: snapshot.ticker, name: snapshot.name, currency, price, price_day: snapshot.as_of,
-      first_look: { status: brief.status, reason: brief.reason, verdict: brief.verdict, implied: brief.implied, discount_rate: brief.discount_rate, gaps: brief.gaps },
+      first_look: { status: brief.status, reason: brief.reason, verdict: brief.verdict, implied: brief.implied, discount_rate: brief.discount_rate, rate_basis: brief.rate_basis, gaps: brief.gaps },
       documents: filings.documents, facts, figures, analysis, valuation: valued, valuation_reason: valued ? null : valuationReason,
       rating: { status: rating.status, composite_grade: rating.composite_grade, composite_label: rating.composite_label, confidence: rating.confidence, data_quality: rating.data_quality, reason: rating.withheld_reason ?? null },
       page, dropped, notes: filings.missing, steps, seconds: Number(((Date.now() - started) / 1000).toFixed(1)), model,

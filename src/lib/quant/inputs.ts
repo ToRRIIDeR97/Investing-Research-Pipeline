@@ -5,6 +5,7 @@ import {
   syncAssetPriceHistory, syncBenchmarkPriceHistory, timedFetch, type SplitEvent, type StoredBar,
 } from "@/lib/market-data/price-history";
 import { createYahooMarketDataProvider } from "@/lib/market-data/providers/yahoo";
+import { parseFredCsv } from "@/lib/research/sources/demand";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { loadCompanyFacts, type CompanyFactsOrigin } from "@/lib/research/history/xbrl-warehouse";
 import { searchListedCompanies } from "@/lib/market-data/company-search";
@@ -48,6 +49,7 @@ export type QuantInputs = {
   transient: string[];
   brief_facts?: BriefFacts | null;
   splits?: SplitEvent[];
+  treasury_yield?: number | null;
 };
 
 import { TICKER_PATTERN } from "./ticker";
@@ -213,7 +215,9 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   };
   const etfHistory = async (): Promise<{ etf: QuantInputs["sector_etf"]; synced: boolean }> => sector.etf
     ? io.sectorEtf(sector.etf).catch(() => ({ etf: null, synced: false })) : { etf: null, synced: false };
-  const [prices, bench, sectorFund, unit] = await Promise.all([priceHistory(), indexHistory(), etfHistory(), listingCurrency(ticker, yahooFetch).catch(() => null)]);
+  const [prices, bench, sectorFund, unit, treasury] = await Promise.all([priceHistory(), indexHistory(), etfHistory(), listingCurrency(ticker, yahooFetch).catch(() => null),
+    filed ? (options.fetchImpl ? treasuryYield : currentTreasury)(yahooFetch, fetchImpl, now).catch(() => null) : null]);
+  if (filed && treasury === null) transient.push("treasury");
   const { stored } = prices, benchBars = bench.bars, benchSynced = bench.synced, sectorEtf = sectorFund.etf, etfSynced = sectorFund.synced;
   const priced = priceSyncOutcome(ticker, prices.synced, stored.bars.length);
   notes.push(...priced.notes);
@@ -240,6 +244,7 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
     as_of: stored.bars[stored.bars.length - 1].day,
     notes: [...notes, `Prices: ${PRIMARY_PRICE_PROVIDER} daily closes; volume where the provider gave it.`],
     transient,
+    treasury_yield: treasury,
     brief_facts: filed,
     splits: stored.splits,
   };
@@ -249,6 +254,26 @@ async function yahooProfile(ticker: string, fetchImpl: typeof fetch): Promise<{ 
   const hits = await searchListedCompanies(ticker, fetchImpl, { international: true, withQuotes: false });
   const hit = hits.find((h) => h.symbol === ticker);
   return hit ? { name: hit.name, sector: hit.sector, industry: hit.industry } : null;
+}
+
+const FRED_TREASURY_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10", TREASURY_KEEP_MS = 3_600_000;
+let keptTreasury: { at: number; value: number } | null = null;
+
+export async function treasuryYield(yahooFetch: typeof fetch, fetchImpl: FetchLike, now: Date): Promise<number | null> {
+  try {
+    const { price } = await createYahooMarketDataProvider(yahooFetch).getQuote("^TNX");
+    if (Number.isFinite(price) && price > 0) return price / 100;
+  } catch {}
+  const response = await fetchImpl(FRED_TREASURY_URL, { headers: { "User-Agent": SEC_USER_AGENT } });
+  const latest = response.ok ? parseFredCsv(await response.text(), now.toISOString().slice(0, 10)).at(-1)?.value : undefined;
+  return latest !== undefined && latest > 0 ? latest / 100 : null;
+}
+
+async function currentTreasury(yahooFetch: typeof fetch, fetchImpl: FetchLike, now: Date): Promise<number | null> {
+  if (keptTreasury && Date.now() - keptTreasury.at < TREASURY_KEEP_MS) return keptTreasury.value;
+  const value = await treasuryYield(yahooFetch, fetchImpl, now);
+  if (value !== null) keptTreasury = { at: Date.now(), value };
+  return value;
 }
 
 async function listingCurrency(ticker: string, fetchImpl: typeof fetch): Promise<{ currency: string; factor: number } | null> {

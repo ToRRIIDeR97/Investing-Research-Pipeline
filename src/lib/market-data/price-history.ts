@@ -208,7 +208,7 @@ export function periodEndMarketObservations(input: PeriodEndInput): HistoricalOb
   return rows;
 }
 
-const THROTTLE_WAITS_MS = [1_000, 3_000], MAX_RETRY_AFTER_MS = 5_000;
+const THROTTLE_WAITS_MS = [1_000, 2_000, 4_000, 6_000], MAX_RETRY_AFTER_MS = 5_000;
 
 export async function retryThrottled(request: () => Promise<Response>, wait: (ms: number) => Promise<unknown> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<Response> {
   for (const pause of THROTTLE_WAITS_MS) {
