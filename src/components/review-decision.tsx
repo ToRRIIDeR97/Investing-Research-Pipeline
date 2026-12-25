@@ -5,8 +5,9 @@ import { Activity, Eye, Lock, Undo2, X } from "lucide-react";
 import { RUBRIC_DIMENSIONS, RUBRIC_LEVELS } from "@/lib/research/scoring/rubric";
 import { NO_REVIEW, REVIEW_FAILED, type DecisionOptions, type ReviewChoice } from "@/lib/review/review-view";
 import styles from "./review-decision.module.css";
+import ui from "./research-ui.module.css";
 
-export interface DecisionExtras { ack: boolean; conviction: string; whatWouldChangeMind: string; ratings: Record<string, string> }
+export interface DecisionExtras { ack: boolean; conviction: string; whatWouldChangeMind: string; ratings: Record<string, string>; whatShouldChange: string }
 
 const CONVICTIONS = ["high", "medium", "low", "speculative"];
 
@@ -22,6 +23,7 @@ export function ReviewDecision({ options, onSubmit, submitting = false, disabled
   const [conviction, setConviction] = useState("");
   const [whatWouldChangeMind, setWhatWouldChangeMind] = useState("");
   const [ratings, setRatings] = useState<Record<string, string>>({});
+  const [whatShouldChange, setWhatShouldChange] = useState("");
 
   const noReview = options.position.reasons.includes(NO_REVIEW);
   const trackingReason = options.tracking.reason ?? (noReview ? NO_REVIEW : REVIEW_FAILED);
@@ -51,6 +53,10 @@ export function ReviewDecision({ options, onSubmit, submitting = false, disabled
     </div>
     {needsAck && <label className={styles.ack}><input type="checkbox" checked={ack} disabled={submitting} onChange={(event) => setAck(event.target.checked)} />
       <span>I&apos;ve read the <a href="#ai-review">serious findings</a> the AI review left open.</span></label>}
+    {choice === "back" && <div className={styles.noteBody}>
+      <label>What should change?<textarea rows={3} maxLength={2000} value={whatShouldChange} disabled={submitting} onChange={(event) => setWhatShouldChange(event.target.value)} /></label>
+      <p className={styles.cost}>Sending it back runs the report and AI review steps again, which spends more on models.</p>
+    </div>}
     <details className={styles.note}>
       <summary>Add a note</summary>
       <div className={styles.noteBody}>
@@ -67,7 +73,7 @@ export function ReviewDecision({ options, onSubmit, submitting = false, disabled
       </div>
     </details>
     {error && <p className={styles.error} role="alert">{error}</p>}
-    <button type="button" className={styles.record} disabled={!ready}
-      onClick={() => { if (choice && ready) void onSubmit(choice, { ack, conviction, whatWouldChangeMind, ratings }); }}>{submitting ? "Saving…" : "Record decision"}</button>
+    <button type="button" className={`${ui.primary} ${styles.record}`} disabled={!ready}
+      onClick={() => { if (choice && ready) void onSubmit(choice, { ack, conviction, whatWouldChangeMind, ratings, whatShouldChange }); }}>{submitting ? "Saving…" : "Record decision"}</button>
   </section>;
 }

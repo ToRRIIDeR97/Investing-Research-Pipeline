@@ -50,12 +50,14 @@ function Reviews() {
   const [items, setItems] = useState<ReviewQueueItem[] | null>(null);
   const [error, setError] = useState("");
   const [assets, setAssets] = useState<AssetOverview[]>([]);
+  const [overview, setOverview] = useState<"loading" | "ready" | "failed">("loading");
+  const [overviewAttempt, setOverviewAttempt] = useState(0);
   const [decided, setDecided] = useState<string | null>(null);
 
   const load = useCallback(() => fetchQueue().then((data) => { setError(""); setItems(data); }, () => setError("Your reviews couldn’t be loaded.")), []);
   useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => { fetch("/api/assets/overview").then((res) => res.ok ? res.json() : []).then((data) => setAssets(Array.isArray(data) ? data : []), () => undefined); }, [items]);
+  useEffect(() => { fetch("/api/assets/overview").then((res) => { if (!res.ok) throw new Error(); return res.json(); }).then((data) => { setAssets(Array.isArray(data) ? data : []); setOverview("ready"); }, () => setOverview("failed")); }, [items, overviewAttempt]);
 
   if (runId) {
     const item = items?.find((i) => i.run_id === runId);
@@ -76,9 +78,10 @@ function Reviews() {
     {decided && <p className={ui.banner} role="status">{decided}</p>}
     {error ? <p className={ui.error} role="alert">{error}<button type="button" onClick={() => void load()}>Try again</button></p>
       : !items ? <PageLoading shape="list" label="Loading reviews" />
-      : !current.length && !plans.length ? <Card><div className={styles.clear}><h2>All clear</h2><p>Finished reports and new plans show up here.</p><Link href="/assets" className={ui.secondary}>See all research</Link></div></Card>
+      : !current.length && !plans.length && overview === "loading" ? <PageLoading shape="list" label="Loading reviews" />
+      : !current.length && !plans.length && overview === "ready" ? <Card><div className={styles.clear}><h2>All clear</h2><p>Finished reports and new plans show up here.</p><Link href="/assets" className={ui.secondary}>See all research</Link></div></Card>
       : <div className={styles.queue}>{plans.map((plan) => <section key={plan.run_id} className={styles.queueCard} aria-label={plan.asset_name}>
-          <div className={styles.who}><CompanyLogo subject={{ asset_id: plan.asset_id }} name={plan.asset_name} ticker={plan.ticker} size={44} /><div><h2>{plan.asset_name}</h2><span>Nothing is spent until you approve the plan.</span></div></div>
+          <div className={styles.who}><CompanyLogo subject={{ asset_id: plan.asset_id }} name={plan.asset_name} ticker={plan.ticker} size={44} /><div><h2>{plan.asset_name}</h2><span>The main research starts only after you approve the plan.</span></div></div>
           <div className={styles.outcome}><Tag tone="waiting">{plan.label}</Tag></div><span aria-hidden="true" />
           <Link href={plan.href} className={ui.primary} aria-label={`Check the plan for ${plan.asset_name}`}>Check the plan</Link>
         </section>)}{current.map((item) => {
@@ -95,6 +98,7 @@ function Reviews() {
           <Link href={`/review?run=${item.run_id}`} className={ui.primary} aria-label={`Open ${item.asset_name} review`}>Open</Link>
         </section>;
       })}</div>}
+    {overview === "failed" && <p className={ui.error} role="alert">Plans waiting for approval couldn’t be loaded.<button type="button" onClick={() => setOverviewAttempt((n) => n + 1)}>Try again</button></p>}
     {past.length > 0 && <><h2 className={styles.past}>Decided</h2><Card><div className={cards.list}>{past.map((asset) => <AssetRow key={asset.id} asset={asset} />)}</div></Card></>}
   </div>;
 }
@@ -119,6 +123,7 @@ function donutGroups(review: Row | null, sections: { id: string; title: string }
 function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (message: string) => void }) {
   const [report, setReport] = useState<LoadedReport | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<CaseKey>("base");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -138,7 +143,7 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
       setReport({ document, memo: data.memo ?? null, review, unchecked: required && (!document || !CHECKED_REPORT.has(status)) });
     }).catch(() => { if (!cancelled) setLoadError("The report couldn't be loaded."); });
     return () => { cancelled = true; };
-  }, [item.run_id]);
+  }, [item.run_id, attempt]);
 
   const document = report?.document ?? null;
   const gate = report?.review ? reviewGate(report.review) : null;
@@ -164,7 +169,8 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...reviewBody(choice, { ack: extras.ack, reportHash: document?.content_hash ?? null }), reviewedBy: "user",
           ...(extras.conviction ? { conviction: extras.conviction } : {}), ...(extras.whatWouldChangeMind.trim() ? { whatWouldChangeMind: extras.whatWouldChangeMind.trim() } : {}),
-          ...(Object.keys(ratings).length ? { rubricRatings: ratings } : {}) }),
+          ...(Object.keys(ratings).length ? { rubricRatings: ratings } : {}),
+          ...(choice === "back" && extras.whatShouldChange.trim() ? { openQuestions: extras.whatShouldChange.trim() } : {}) }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -186,7 +192,7 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
       </div>
       <Link href={`/assets/${item.asset_id}/view?view=memo&run=${item.run_id}`} className={ui.secondary}>Open full report<ArrowUpRight size={14} /></Link>
     </header>
-    {loadError && <p className={ui.error} role="alert">{loadError}</p>}
+    {loadError && <p className={ui.error} role="alert">{loadError}<button type="button" onClick={() => { setLoadError(""); setAttempt((n) => n + 1); }}>Try again</button></p>}
     <div className={styles.layout}>
       <div className={styles.main}>
         <Card title="What it's worth">

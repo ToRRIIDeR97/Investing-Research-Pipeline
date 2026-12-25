@@ -1,5 +1,5 @@
 .stepper { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 4px; margin: 0 0 22px; padding: 0; list-style: none; }
-.stepper li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-4); }
+.stepper li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
 .stepper li + li::before { content: ""; width: 32px; height: 2px; border-radius: 1px; background: var(--line); margin-right: 4px; }
 .stepDot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--hover); font-size: 12px; }
 .stepper li[data-state="done"] { color: var(--ink-2); }
@@ -13,7 +13,8 @@
 .phaseHead span { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .track li[data-state="active"] .phaseHead strong, .track li[data-state="waiting"] .phaseHead strong { color: var(--navy); }
 .phaseBar { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
-.phaseBar i { display: block; height: 100%; border-radius: 3px; background: var(--navy); transition: width var(--dur-slide) var(--ease-out); }
+.phaseBar i { display: block; height: 100%; border-radius: 3px; background: var(--navy); }
+@media (prefers-reduced-motion: no-preference) { .phaseBar i { transition: width var(--dur-slide) var(--ease-out); } }
 .track li[data-state="done"] .phaseBar i { background: var(--positive); }
 .track li[data-state="failed"] .phaseBar i { background: var(--critical); }
 .phaseMeta { color: var(--ink-3); font-size: 12px; line-height: 1.4; }
@@ -23,7 +24,7 @@
 .feed { display: grid; margin: 0; padding: 0; list-style: none; }
 .feed li { display: grid; grid-template-columns: 72px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line-soft); color: var(--ink-2); font-size: 13px; }
 .feed li:first-child { border-top: 0; }
-.feed time { color: var(--ink-4); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.feed time { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .feed li[data-now] { color: var(--ink); font-weight: 600; }
 .feed li[data-now] time { color: var(--navy); }
 .empty { color: var(--ink-3); font-size: 13px; }

@@ -5,6 +5,7 @@ import ui from "@/components/research-ui.module.css";
 import { CompanyLogo } from "@/components/company/company";
 import { Tag } from "@/components/ui/primitives";
 import { FlowStepper } from "@/components/run-flow";
+import { InlineLoading } from "@/components/ui/loading";
 import styles from "./new.module.css";
 
 export default function NewResearchPage() {
@@ -38,7 +39,8 @@ function NewResearch() {
   const [ticker, setTicker] = useState(prefillTicker);
   const input = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { fetch("/api/assets").then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then(setAssets).catch(() => setError("Unable to load your companies. Reload to try again.")); }, []);
+  const [loadFailed, setLoadFailed] = useState(false), [attempt, setAttempt] = useState(0);
+  useEffect(() => { fetch("/api/assets").then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then((data) => { setAssets(data); setLoadFailed(false); }).catch(() => setLoadFailed(true)); }, [attempt]);
 
   const q = query.trim();
   useEffect(() => {
@@ -111,7 +113,7 @@ function NewResearch() {
     const i = index++;
     const isTheme = fromTheme && (hit.kind === "mine" ? hit.asset.slug : hit.listed.symbol.toLowerCase()) === prefillTicker.toLowerCase();
     const key = hit.kind === "mine" ? hit.asset.id : hit.listed.symbol;
-    const common = { id: `company-option-${i}`, role: "option", "aria-selected": i === active, className: styles.hit, onMouseEnter: () => setSel(i), onClick: () => pick(hit) } as const;
+    const common = { id: `company-option-${i}`, role: "option", "aria-selected": i === active, className: styles.hit, onMouseEnter: () => setSel(i), onClick: () => pick(hit), disabled: !!busy, "aria-busy": busy === (hit.kind === "mine" ? hit.asset.slug : hit.listed.symbol.toLowerCase()) } as const;
     if (hit.kind === "mine") {
       const a = hit.asset;
       return <button type="button" key={key} {...common}>
@@ -127,7 +129,7 @@ function NewResearch() {
       <span className={styles.hitName}><strong>{l.name}</strong><span>{[l.symbol, l.exchange, l.industry].filter(Boolean).join(" · ")}</span></span>
       {isTheme && <Tag tone="neutral">From your theme</Tag>}
       {l.price !== null && <span className={styles.hitPrice}>{money(l.price, l.currency)}{l.change_pct !== null && <span data-dir={l.change_pct >= 0 ? "up" : "down"}>{l.change_pct >= 0 ? "+" : ""}{l.change_pct.toFixed(1)}%</span>}</span>}
-      <span className={styles.hitGo}>{busy === l.symbol.toLowerCase() ? "Adding…" : "Add & start →"}</span>
+      <span className={styles.hitGo} data-busy={busy === l.symbol.toLowerCase() ? "" : undefined}>{busy === l.symbol.toLowerCase() ? "Adding…" : "Add & start →"}</span>
     </button>;
   };
 
@@ -139,8 +141,9 @@ function NewResearch() {
       <h2>Which company?</h2>
       <p className={styles.lead}>Search every listed company on Yahoo Finance, or pick one you&apos;ve researched.</p>
       {error && <p role="alert" className={ui.error}>{error}</p>}
+      {loadFailed && <p role="alert" className={ui.error}>Your companies couldn’t be loaded.<button type="button" onClick={() => setAttempt((n) => n + 1)}>Try again</button></p>}
       <label className={styles.bar}>
-        {searching ? <span className={styles.spin} aria-hidden /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>}
+        {searching ? <svg className={styles.searching} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>}
         <span className="sr-only">Search companies</span>
         <input ref={input} type="search" value={query} autoFocus autoComplete="off" spellCheck={false} role="combobox" aria-expanded={!!q} aria-controls="company-results"
           aria-autocomplete="list" aria-activedescendant={q && flat.length ? `company-option-${active}` : undefined}
@@ -151,7 +154,7 @@ function NewResearch() {
       {q && <div className={styles.drop}>
         <div id="company-results" role="listbox" className={styles.results}>
           {hits.mine.length > 0 && <><p className={styles.group}><span>Your companies</span><span>{hits.mine.length}</span></p>{hits.mine.map((asset) => row({ kind: "mine", asset }))}</>}
-          {searching && <><p className={styles.group}><span>From Yahoo Finance</span></p><p className={styles.status}><span className={styles.spin} aria-hidden />Searching Yahoo Finance…</p></>}
+          {searching && <><p className={styles.group}><span>From Yahoo Finance</span></p><InlineLoading label="Searching Yahoo Finance" lines={2} /></>}
           {!searching && hits.yahoo.length > 0 && <><p className={styles.group}><span>From Yahoo Finance</span><span>{hits.yahoo.length}</span></p>{hits.yahoo.map((listed) => row({ kind: "yahoo", listed }))}</>}
           {!searching && remote.state === "down" && <p className={styles.status}>Yahoo Finance isn&apos;t answering, so only your companies are shown.</p>}
           {!searching && remote.state === "ok" && !flat.length && <div className={styles.empty}><strong>No listed company matches &quot;{q}&quot;</strong>Check the spelling or try the ticker. Only US-style tickers (letters, digits, hyphens) can be researched.</div>}
