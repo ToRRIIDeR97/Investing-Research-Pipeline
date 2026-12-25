@@ -44,6 +44,11 @@ function ContextStrip({ label, badge, title, line, figures, explain, about }: {
   const id = `ctx-${label.replace(/\W+/g, "-").toLowerCase()}`;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLElement>(null);
+  const [origin, setOrigin] = useState<Record<string, string>>({});
+  const toggle = (badge: HTMLElement) => {
+    setOrigin({ "--badge-x": `${badge.offsetLeft + badge.offsetWidth / 2}px`, "--badge-y": `${badge.offsetTop + badge.offsetHeight / 2}px`, "--badge-pad": `${badge.offsetLeft + badge.offsetWidth + 18}px` });
+    setOpen((o) => !o);
+  };
   useEffect(() => {
     if (!open) return;
     const outside = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
@@ -52,19 +57,20 @@ function ContextStrip({ label, badge, title, line, figures, explain, about }: {
     window.addEventListener("keydown", esc);
     return () => { window.removeEventListener("pointerdown", outside); window.removeEventListener("keydown", esc); };
   }, [open]);
-  return <section ref={box} className={styles.context} aria-label={label} data-open={open ? "" : undefined}>
+  return <section ref={box} className={styles.context} aria-label={label} data-open={open ? "" : undefined} style={origin}>
     {explain && <span className={styles.contextFill} aria-hidden="true" />}
     {explain ? <button type="button" className={styles.contextBadge} aria-expanded={open} aria-controls={id}
-      title={open ? "Hide explanation" : "What does this mean?"} onClick={() => setOpen((o) => !o)}>{badge}</button>
+      title={open ? "Hide explanation" : "What does this mean?"} onClick={(e) => toggle(e.currentTarget)}>{badge}</button>
       : <span className={styles.contextBadge}>{badge}</span>}
     <div className={styles.contextText}><strong>{title}</strong><span>{line}</span></div>
     {figures.length > 0 && <dl className={styles.contextFigures}>{figures.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
-    {about && <button type="button" className={styles.aboutLink} aria-expanded={about.open} aria-controls={about.controls} onClick={about.onToggle}>About {about.name}</button>}
+    {about && <button type="button" className={`${ui.textLink} ${styles.aboutLink}`} aria-expanded={about.open} aria-controls={about.controls} onClick={about.onToggle}>About {about.name}</button>}
     {explain && <p className={styles.contextExplain} id={id} aria-hidden={!open}>{explain}</p>}
   </section>;
 }
 
-function AboutCard({ kind, id, onClose }: { kind: "value" | "trend"; id: string; onClose: () => void }) {
+function AboutCard({ kind, id, onClose: close }: { kind: "value" | "trend"; id: string; onClose: () => void }) {
+  const onClose = () => { document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus(); close(); };
   return <Card title={kind === "value" ? "About PragValue" : "About PragTrend"} titleId={`${id}-title`}
     action={<button type="button" className={ui.textLink} onClick={onClose}>Close</button>}>
     <div id={id}><QuantExplainer kind={kind} /></div>
@@ -163,7 +169,7 @@ function ExitMultiples({ s }: { s: QuantSnapshot }) {
       {exits.map((e) => <div key={e.k} data-case={e.k}>
         <span className={styles.exitName}>{e.k[0].toUpperCase() + e.k.slice(1)}</span>
         <b>{e.x ? `${e.x.toFixed(1)}x` : "—"}</b>
-        <span className={styles.exitBar}><span style={{ width: `${Math.max(4, ((e.x || 0) / max) * 100)}%` }} /></span>
+        <span className={styles.exitBar}>{e.x ? <span style={{ width: `${Math.max(4, (e.x / max) * 100)}%` }} /> : null}</span>
       </div>)}
     </div> : <p className={styles.unavailable}>No exit multiples: the DCF was skipped.</p>}
     <p className={styles.caption}>Each case values the company in year 5 at {blend ? `${metric} multiples` : `this ${metric} multiple`}, set from the low, middle and high of its own history.</p>
@@ -293,8 +299,8 @@ function SignalTile({ name, color, value, tone, side, meter, scale, door, label 
   name: string; color: string; value: string; tone?: "good" | "bad"; side: ReactNode; meter: ReactNode; scale: [string, string];
   door: { k: string; v: string }[]; label: string;
 }) {
-  return <div className={styles.caseTile} data-signal="" tabIndex={0} aria-label={label}
-    style={{ ["--case-color" as string]: color, ["--case-tint" as string]: `color-mix(in srgb, ${color} 12%, var(--tile))` }}>
+  return <div className={styles.caseTile} data-signal="" role="group" tabIndex={0} aria-label={label}
+    style={{ ["--case-color" as string]: color, ["--case-ink" as string]: color === C.caution ? C.cautionInk : color, ["--case-tint" as string]: `color-mix(in srgb, ${color} 12%, var(--tile))` }}>
     <span className={styles.caseName}>{name}</span>
     <span className={styles.caseRow}><span className={styles.caseUp} data-tone={tone}>{value}</span><span className={styles.caseValue}>{side}</span></span>
     {meter}
@@ -430,13 +436,13 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
     </div>
     <div className={styles.layout}>
     <Rail s={snapshot} />
-    <main className={styles.main}>
+    <div className={styles.main}>
       {refreshError && <div className={styles.alertRow} role="alert">
         <p className={styles.unavailable}>Refresh failed ({refreshError.replace(/[.\s]+$/, "")}). The figures below are from the last snapshot.</p>
         {onDismissError && <button type="button" className={ui.secondary} onClick={onDismissError}>Dismiss</button>}
       </div>}
       {tab === "brief" ? <BriefTab s={snapshot} deeperHref={researchHref(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} /> : <TrendTab s={snapshot} />}
-    </main>
+    </div>
     </div>
   </QuantCurrency.Provider>;
 }

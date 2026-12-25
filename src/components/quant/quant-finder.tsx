@@ -36,13 +36,16 @@ function RecentCard({ s }: { s: FinderSnapshot }) {
 
 export function QuantFinder() {
   const [recent, setRecent] = useState<FinderSnapshot[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     fetch("/api/quant-finder", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (alive) setRecent(Array.isArray(d?.recent) ? d.recent : []); }).catch(() => { if (alive) setRecent([]); });
+      .then((d) => { if (!alive) return; setRecent(Array.isArray(d?.recent) ? d.recent : []); setFailed(!d || d.recentFailed === true); })
+      .catch(() => { if (alive) { setRecent([]); setFailed(true); } });
     return () => { alive = false; };
-  }, []);
+  }, [attempt]);
 
   return <div className={ui.page}>
     <section className={styles.hero} aria-labelledby="quant-title">
@@ -62,6 +65,7 @@ export function QuantFinder() {
       <div className={styles.sectionHead}><h2 id="recent-title">Recently checked</h2>{recent && recent.length > 0 && <span>{recent.length} {recent.length === 1 ? "stock" : "stocks"}</span>}</div>
       {recent === null ? <div className={styles.recentGrid} aria-hidden="true">{[0, 1, 2, 3].map((i) => <span key={i} className={styles.skeleton} />)}</div>
         : recent.length ? <div className={styles.recentGrid}>{recent.map((s) => <RecentCard key={s.ticker} s={s} />)}</div>
+        : failed ? <Card><p className={ui.error} role="alert">Recently checked stocks couldn’t be loaded.<button type="button" onClick={() => { setRecent(null); setFailed(false); setAttempt((n) => n + 1); }}>Try again</button></p></Card>
         : <Card><p className={ui.empty}>Nothing checked yet. Search above or try one of the quick picks.</p></Card>}
     </section>
 

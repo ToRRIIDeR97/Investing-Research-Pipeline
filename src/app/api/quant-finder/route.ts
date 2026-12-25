@@ -8,8 +8,9 @@ export async function GET(request: NextRequest) {
     const { mergeFinderMatches, recentSnapshots, searchDirectory, secDirectory, snapshotsFor } = await import("@/lib/quant/directory");
     const { searchListedCompanies } = await import("@/lib/market-data/company-search");
     const sql = pipelineSql();
-    const recent = await recentSnapshots(sql, 8).catch(() => []);
-    if (!q.trim()) return successResponse({ recent, results: [], directory: "ok" });
+    let recentFailed = false;
+    const recent = await recentSnapshots(sql, 8).catch(() => { recentFailed = true; return []; });
+    if (!q.trim()) return successResponse({ recent, recentFailed, results: [], directory: "ok" });
     let directory: "ok" | "unavailable" = "ok";
     let listings = "ok";
     const [sec, yahoo] = await Promise.all([
