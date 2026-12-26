@@ -3,7 +3,7 @@ import { calculateValuationSchedule, type ValuationMethodInput } from "../valuat
 
 type Row = Record<string, any>;
 
-export const REWORK_STAGES = ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis",
+export const REWORK_STAGES = ["company_genesis", "historical_diagnosis", "financial_analysis", "business_process_analysis", "moat_analysis",
   "operating_model", "operating_scenarios", "asset_valuation", "decision_synthesis"] as const;
 export type ReworkStage = typeof REWORK_STAGES[number];
 
@@ -19,11 +19,11 @@ export const DEPTH_CHECKS: DepthCheckDefinition[] = [
     ask: "Share classes, voting versus economic control, entity structure and how value reaches the holder." },
   { id: "segment_economics", critical: true, owner_stage: "business_process_analysis", label: "Segment economics",
     ask: "Which segments earn and which burn: segment revenue, operating income, margin and share of group profit." },
-  { id: "history_statistics", critical: true, owner_stage: "historical_diagnosis", label: "History statistics",
+  { id: "history_statistics", critical: true, owner_stage: "financial_analysis", label: "History statistics",
     ask: "Current growth, margins and capex intensity positioned against their multi-year history (median, range, percentile)." },
-  { id: "cash_conversion", critical: true, owner_stage: "historical_diagnosis", label: "Cash conversion",
+  { id: "cash_conversion", critical: true, owner_stage: "financial_analysis", label: "Cash conversion",
     ask: "Free cash flow, FCF/net income and capex/D&A over time, and why conversion moved." },
-  { id: "working_capital", critical: false, owner_stage: "historical_diagnosis", label: "Working capital",
+  { id: "working_capital", critical: false, owner_stage: "financial_analysis", label: "Working capital",
     ask: "Receivable, inventory and payable days or the cash-conversion cycle where they matter." },
   { id: "capital_allocation", critical: true, owner_stage: "company_genesis", label: "Capital allocation and per-share outcomes",
     ask: "Net cash, share count change, buybacks and dividends against FCF, and the SBC offset." },

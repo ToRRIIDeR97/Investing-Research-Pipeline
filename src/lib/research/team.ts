@@ -320,7 +320,7 @@ export async function rerunRequestStages(tx: Sql, runId: string, batch: RequestB
       AND task_type != 'team_brief'`;
   await tx`UPDATE research_artifacts SET status = 'needs_more_work', updated_at = NOW()
     WHERE research_run_id = ${runId} AND artifact_type = ANY(${types}::text[]) AND status IN ('validated', 'accepted')`;
-  await tx`UPDATE research_runs SET metadata_json = metadata_json - 'report_approval', updated_at = NOW() WHERE id = ${runId}`;
+  await tx`UPDATE research_runs SET metadata_json = metadata_json - 'report_approval' - 'report_settlement', updated_at = NOW() WHERE id = ${runId}`;
   const owners = Object.entries(GAP_OWNER_STAGES).filter(([, stage]) => affected.includes(stage)).map(([owner]) => owner);
   if (owners.length) await tx`UPDATE source_gaps SET status = 'resolved', resolved_at = NOW(), resolution_note = ${note}
     WHERE research_run_id = ${runId} AND status = 'open' AND owner = ANY(${owners}::text[])`;

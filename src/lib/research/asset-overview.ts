@@ -1,3 +1,4 @@
+import { outcomeOf, type RunOutcome } from "./reporting/outcome";
 import { sqlClient } from "@/db";
 import { assetSnapshot, type AssetSnapshot } from "./asset-snapshot";
 import { primaryRunChoice } from "./primary-run";
@@ -9,6 +10,7 @@ interface OverviewRun {
   id: string; status: string; created_at: string;
   waiting_stage_key: string | null;
   latest_decision: string | null;
+  outcome: RunOutcome | null;
 }
 
 export interface AssetOverview {
@@ -31,9 +33,9 @@ export async function listAssetOverviews(): Promise<AssetOverview[]> {
       (SELECT s.stage_key FROM research_stages s WHERE s.research_run_id = latest.id AND s.status = 'waiting_for_human'
        ORDER BY (s.stage_key IN ('research_plan', 'human_review')) DESC, s.stage_order ASC LIMIT 1) AS waiting_stage_key,
       (SELECT rd.status FROM review_decisions rd WHERE rd.research_run_id = latest.id
-       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision
+       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision, latest.settlement
     FROM assets a
-    LEFT JOIN LATERAL (SELECT rr.id, rr.status, rr.run_type, rr.created_at FROM research_runs rr WHERE rr.asset_id = a.id
+    LEFT JOIN LATERAL (SELECT rr.id, rr.status, rr.run_type, rr.created_at, rr.metadata_json->'report_settlement' AS settlement FROM research_runs rr WHERE rr.asset_id = a.id
       ORDER BY rr.created_at DESC LIMIT 1) latest ON true
     WHERE a.status IS DISTINCT FROM 'reference'
     ORDER BY a.canonical_name ASC`;
@@ -44,14 +46,14 @@ export async function listAssetOverviews(): Promise<AssetOverview[]> {
       (SELECT s.stage_key FROM research_stages s WHERE s.research_run_id = rr.id AND s.status = 'waiting_for_human'
        ORDER BY (s.stage_key IN ('research_plan', 'human_review')) DESC, s.stage_order ASC LIMIT 1) AS waiting_stage_key,
       (SELECT rd.status FROM review_decisions rd WHERE rd.research_run_id = rr.id
-       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision
+       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision, rr.metadata_json->'report_settlement' AS settlement
     FROM research_runs rr
     WHERE rr.asset_id = ANY(${assetIds}::uuid[])
       AND EXISTS (SELECT 1 FROM research_artifacts ra WHERE ra.research_run_id = rr.id AND ra.artifact_type = 'report_facts' AND ra.status <> 'superseded')` : [];
   const candidates = new Map<string, OverviewRun[]>();
   for (const r of valued) {
     const list = candidates.get(String(r.asset_id)) ?? [];
-    list.push({ id: String(r.id), status: String(r.status), created_at: iso(r.created_at), waiting_stage_key: textOrNull(r.waiting_stage_key), latest_decision: textOrNull(r.latest_decision) });
+    list.push({ id: String(r.id), status: String(r.status), created_at: iso(r.created_at), waiting_stage_key: textOrNull(r.waiting_stage_key), latest_decision: textOrNull(r.latest_decision), outcome: outcomeOf({ report_settlement: r.settlement }) });
     candidates.set(String(r.asset_id), list);
   }
   const shown = new Map<string, OverviewRun>();
@@ -81,7 +83,7 @@ export async function listAssetOverviews(): Promise<AssetOverview[]> {
       sector: (a.sector as string | null) ?? null, status: (a.status as string | null) ?? null,
       ticker: a.asset_kind === "equity" && a.ticker ? String(a.ticker) : null,
       latest_run: a.run_id ? { id: String(a.run_id), status: String(a.run_status), run_type: String(a.run_type), created_at: iso(a.run_created_at),
-        waiting_stage_key: textOrNull(a.waiting_stage_key), latest_decision: textOrNull(a.latest_decision) } : null,
+        waiting_stage_key: textOrNull(a.waiting_stage_key), latest_decision: textOrNull(a.latest_decision), outcome: outcomeOf({ report_settlement: a.settlement }) } : null,
       snapshot: snapshotRun ? assetSnapshot(byRun.get(snapshotRun.id) ?? []) : null,
       snapshot_run: snapshotRun,
     };

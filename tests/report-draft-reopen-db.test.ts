@@ -35,7 +35,7 @@ describe("report draft reopen", { skip: process.env.RUN_DB_INTEGRATION !== "1" }
     await sql`INSERT INTO research_runs (id, asset_id, run_type, status, pipeline_version, source_cutoff_at)
       VALUES (${runId}, ${assetId}, 'deep_dive', ${runStatus}, 3, ${cutoffAt.toISOString()})`;
     await createStagesForRun(runId);
-    await sql`UPDATE research_stages SET status = 'completed' WHERE research_run_id = ${runId} AND stage_order <= 21`;
+    await sql`UPDATE research_stages SET status = 'completed' WHERE research_run_id = ${runId} AND stage_order <= 20`;
     await sql`UPDATE research_stages SET status = 'running', transient_failures = 1, last_transient_error = 'HTTP 529',
       validation_result_json = ${sql.json({ retryCount: 1 })} WHERE research_run_id = ${runId} AND stage_key = 'ai_reviewer'`;
     return runId;
@@ -104,7 +104,7 @@ describe("report draft reopen", { skip: process.env.RUN_DB_INTEGRATION !== "1" }
     }
   });
 
-  test("the stage list still has report_draft at 21 and ai_reviewer at 22", () => {
-    assert.deepEqual(STAGE_CONFIGS.slice(20, 22).map(s => [s.key, s.order]), [["report_draft", 21], ["ai_reviewer", 22]]);
+  test("the stage list still has report_draft at 20 and ai_reviewer at 21", () => {
+    assert.deepEqual(STAGE_CONFIGS.slice(19, 21).map(s => [s.key, s.order]), [["report_draft", 20], ["ai_reviewer", 21]]);
   });
 });

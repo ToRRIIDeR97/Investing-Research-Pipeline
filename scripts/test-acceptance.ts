@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
-import { createStagesForRun, approveResearchPlan, approveHumanReview } from "../src/lib/workflow/orchestrator";
+import { createStagesForRun, approveResearchPlan } from "../src/lib/workflow/orchestrator";
 import { runSystemResearchPipeline } from "../src/lib/research/system-pipeline";
 import { getAllStagesForRun } from "../src/lib/workflow/stages";
 import {
@@ -93,20 +93,6 @@ async function main() {
       result = await runSystemResearchPipeline(runId);
     }
 
-    const [hrStage] = await sql`
-      SELECT status FROM research_stages
-      WHERE research_run_id = ${runId} AND stage_key = 'human_review'
-    `;
-    if (result.status === "waiting_for_human" && hrStage?.status === "waiting_for_human") {
-      console.log("  → Inserting review decision and approving human review gate...");
-      await sql`
-        INSERT INTO review_decisions (research_run_id, asset_id, status, reviewed_by, reviewed_at)
-        VALUES (${runId}, (SELECT asset_id FROM research_runs WHERE id = ${runId}), 'approved_for_tracking', 'test-harness', NOW())
-      `;
-      await approveHumanReview(runId, "test-harness");
-      result = await runSystemResearchPipeline(runId);
-    }
-
     console.log("\n📋 Stage verification:");
     const stages = await sql`
       SELECT stage_key, status, failure_reason, completed_at
@@ -158,10 +144,8 @@ async function main() {
       ...OPERATING_SCENARIOS_CONTRACT.requiredKeys,
       ...VALUATION_CONTRACT.requiredKeys,
       ...DECISION_SYNTHESIS_CONTRACT.requiredKeys,
-      "indicator_catalog",
-      "strategy_combination_catalog",
-      "backtest_execution_summary",
-      "backtest_review",
+      "income_statement_analysis", "balance_sheet_analysis", "cash_flow_analysis", "financial_cross_check",
+      "signal_plan", "signal_results",
       "synthetic_report", "refresh_schedule"
     ];
 

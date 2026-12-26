@@ -45,7 +45,7 @@ RESEARCH_ALL_AGENTS_MODEL=claude-haiku-5-5
 
 Every research call names a tier at its call site (`modelTier` in `callResearchAgent`):
 
-- **premium**: `business_process_analysis` and its `management_assessment` call, `moat_analysis`, `operating_model`, `operating_scenarios`, `asset_valuation`, and the thesis half of `decision_synthesis`;
+- **premium**: `financial_analysis`, `signal_design`, `business_process_analysis` and its `management_assessment` call, `moat_analysis`, `operating_model`, `operating_scenarios`, `asset_valuation`, and the thesis half of `decision_synthesis`;
 - **mid**: the plan stage's `research_framing` call, `company_genesis`, the report outline, report sections, the AI review and the statement repair agent;
 - **cheap**: team briefs, team requests, team answers, the decision registers, evidence extraction, metric normalization, source review and the depth review.
 

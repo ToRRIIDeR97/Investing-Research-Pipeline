@@ -1,3 +1,4 @@
+import { SIGNAL_RESULTS_RULE } from "../signals/rules";
 import type { ResearchRunContext, StageHandler } from "../run-context";
 import { callResearchAgent, exactJsonPrompt } from "../run-context";
 import { OPERATING_SCENARIOS_CONTRACT } from "../stage-contracts";
@@ -75,6 +76,7 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
       extraRules: [
         "Establish probabilistic base, bull, and bear scenario assumptions for all forecast drivers.",
         "Every case needs numeric_assumptions for each material driver and forecast year: driver_key, fiscal_year, numeric value, explicit unit, rationale and source_ids. Analyst assumptions may have no source IDs but must explain their calibration. No qualitative placeholder substitutes for a numeric assumption. Keep them consistent with the resulting financial statements.",
+        SIGNAL_RESULTS_RULE,
         "Follow output_schema exactly and return exactly one bear, one base, and one bull scenario.",
         "Keep the base scenario consistent with forecast_artifacts; explain deviations in bear and bull assumptions.",
         "Copy the operating_model base revenue, operating income, and segment values exactly. Copy reinvestment_model working_capital_forecast exactly for the base case; it is a funding-surplus proxy, not a negative working-capital balance.",

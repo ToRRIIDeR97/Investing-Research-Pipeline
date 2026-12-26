@@ -9,7 +9,7 @@ import { readyStages, dependentStages } from "@/lib/research/team-plan";
 import { getStageOutputContract } from "@/lib/research/stage-contracts";
 import { FOUNDER_GAP_ERROR } from "@/lib/research/handlers/evidence-extraction";
 import { getTeamRequests, rerunRequestStages, skipRequestRerun } from "@/lib/research/team";
-import { getAllStagesForRun, getStageConfig } from "./stages";
+import { STAGE_CONFIGS, getAllStagesForRun, getStageConfig } from "./stages";
 import { evaluateResearchQuality, type ResearchQualityGateResult } from "./quality-gates";
 import {
   validateStageCompletion,
@@ -61,7 +61,10 @@ export async function createStagesForRun(runId: string): Promise<void> {
     throw new Error(`Research run not found: ${runId}`);
   }
 
-  const runType = runs[0].run_type;
+  await insertStages(sql, runId, runs[0].run_type);
+}
+
+async function insertStages(sql: Sql, runId: string, runType: string): Promise<void> {
   const { applicable, skipped } = getAllStagesForRun(runType);
 
   for (const stage of applicable) {
@@ -115,6 +118,29 @@ export async function createStagesForRun(runId: string): Promise<void> {
       ON CONFLICT (research_run_id, stage_key) DO NOTHING
     `;
   }
+}
+
+export async function alignStageLedger(runId: string): Promise<void> {
+  const sql = pipelineSql();
+  const known = STAGE_CONFIGS.map((stage) => stage.key);
+  await sql.begin(async (tx) => {
+    const [run] = await tx`SELECT run_type FROM research_runs WHERE id = ${runId} FOR UPDATE`;
+    const rows = await tx`SELECT id, stage_key, stage_order, status FROM research_stages WHERE research_run_id = ${runId}`;
+    const retired = rows.filter((row) => !known.includes(String(row.stage_key)));
+    if (!run || !retired.length) return;
+    const planned = known.slice(0, known.indexOf("research_plan") + 1);
+    const started = rows.some((row) => !planned.includes(String(row.stage_key)) && !["pending", "skipped"].includes(String(row.status)));
+    if (started) {
+      await tx`UPDATE research_stages SET status = 'skipped', failure_reason = 'This step was removed from the research process', completed_at = NOW(), updated_at = NOW()
+        WHERE id = ANY(${retired.map((row) => String(row.id))}::uuid[]) AND status NOT IN ('completed', 'skipped')`;
+      return;
+    }
+    await tx`DELETE FROM research_stages WHERE id = ANY(${retired.map((row) => String(row.id))}::uuid[])`;
+    await tx`UPDATE research_stages SET stage_order = stage_order + 1000 WHERE research_run_id = ${runId}`;
+    for (const stage of STAGE_CONFIGS) await tx`UPDATE research_stages SET stage_order = ${stage.order}, max_retries = ${stage.maxRetries}, updated_at = NOW()
+      WHERE research_run_id = ${runId} AND stage_key = ${stage.key}`;
+    await insertStages(tx as unknown as Sql, runId, String(run.run_type));
+  });
 }
 
 export async function startRun(runId: string): Promise<void> {
@@ -657,7 +683,7 @@ export async function startNextStage(
       await sql`
         UPDATE research_runs
         SET status = 'needs_more_work', completed_at = NOW(), updated_at = NOW(),
-            failure_reason = ${`Cannot enter human review with failed stages: ${failedRequiredStages.map((stage) => stage.stage_key).join(", ")}`}
+            failure_reason = ${`Cannot finish the report with failed stages: ${failedRequiredStages.map((stage) => stage.stage_key).join(", ")}`}
         WHERE id = ${runId}
       `;
       return undefined;
@@ -700,8 +726,7 @@ export async function startReadyStages(runId: string): Promise<string[]> {
     const [run] = await tx`SELECT status FROM research_runs WHERE id = ${runId} FOR UPDATE`;
     if (run?.status !== "running") return [];
     const stages = await tx`SELECT stage_key, status FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`;
-    const keys = readyStages(stages.map(s => ({ stage_key: String(s.stage_key), status: String(s.status) })))
-      .filter(key => key !== "human_review");
+    const keys = readyStages(stages.map(s => ({ stage_key: String(s.stage_key), status: String(s.status) })));
     if (keys.length) await tx`UPDATE research_stages SET status = 'running',
       started_at = COALESCE(started_at, NOW()), updated_at = NOW()
       WHERE research_run_id = ${runId} AND stage_key = ANY(${keys}::text[]) AND status = 'pending'`;
@@ -934,7 +959,7 @@ export async function resumeResearchRun(runId: string) {
     const stages = allStages.filter((stage) =>
       ["failed", "running", "waiting_for_human"].includes(String(stage.status)) || failedDelivery(stage));
     if (!stages.length) throw new Error("Cannot resume: expected failed stages and no active stage");
-    const gate = stages[0].status === "waiting_for_human" || stages[0].stage_key === "human_review";
+    const gate = stages[0].status === "waiting_for_human";
     const leftActive = stages
       .filter((stage, i) => stage.status !== "failed" && !failedDelivery(stage) && !(gate && i === 0))
       .map((stage) => String(stage.id));

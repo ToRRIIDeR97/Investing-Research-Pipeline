@@ -482,6 +482,43 @@ function v3BusinessProcessResponse(packet: Record<string, unknown>) {
   };
 }
 
+function financialAnalysisResponse(packet: Record<string, unknown>) {
+  const lines = packet.statement_lines as Record<string, { rows: unknown[][] }> | undefined;
+  const claim = (packet.evidence_claims as { id: string }[] | undefined)?.[0]?.id;
+  const support = (statement: string) => {
+    const key = lines?.[statement]?.rows?.[0]?.[0];
+    return { data_paths: key ? [`statement_lines.${statement}.${key}`] : ["financial_analytics.quarterly.revenue"], supporting_claim_ids: claim ? [claim] : [] };
+  };
+  const analysis = (statement: string, type: string, topics: string[]) => ({ [type]: {
+    artifact_type: type, conclusion: `Synthetic reading of the ${statement} statement.`, rating: { level: "adequate", reason: "Synthetic rating for workflow testing." },
+    findings: topics.map((topic) => ({ topic, finding: `Synthetic finding on ${topic}.`, cause: "Synthetic cause.", recurring: "recurring", consequence: "Synthetic consequence for the forecast.", ...support(statement) })),
+    source_gaps: [], ...(statement === "income" ? { one_offs: [] } : {}) } });
+  switch (packet.output_contract) {
+    case "financial_analysis_income": return analysis("income", "income_statement_analysis", ["Growth", "Margin", "Earnings quality"]);
+    case "financial_analysis_balance": return analysis("balance", "balance_sheet_analysis", ["Funding", "Asset quality", "Capital"]);
+    case "financial_analysis_cash": return analysis("cashflow", "cash_flow_analysis", ["Cash conversion", "Investment", "Share issuance"]);
+    default: return { financial_cross_check: { artifact_type: "financial_cross_check", conclusion: "Synthetic cross-check: the statements agree.",
+      checks: ["Did profit become capital?", "Did funding keep pace with assets?", "Did the share count offset growth?"].map((question) => ({ question, statements: ["income", "balance"], result: "agrees", explanation: "Synthetic explanation.", ...support("income") })),
+      forecast_inputs: ["Revenue growth", "Operating margin", "Tax rate"].map((driver) => ({ driver, normal_level: "Synthetic level", range: "Synthetic range", basis: "Synthetic basis", ...support("income") })),
+      open_questions: [], source_gaps: [] } };
+  }
+}
+
+function signalDesignResponse(packet: Record<string, unknown>) {
+  const metrics = packet.company_metrics as { key: string; kind: string }[];
+  const claim = (packet.evidence_claims as { id: string }[] | undefined)?.[0]?.id;
+  const target = metrics[0].key, other = (metrics[1] ?? metrics[0]).key;
+  const signal = (key: string, name: string, condition: Record<string, unknown>, metric: string, direction: string, shares: string) => ({ key, name, reason: "Synthetic mechanism for workflow testing.",
+    why_this_company: "Synthetic link to this company.", supporting_claim_ids: claim ? [claim] : [], conditions: [{ over_quarters: 1, threshold: 0, ...condition }], events: [],
+    own_result: { metric, direction, lead_quarters: 1 }, shares: { direction: shares, reason: "Synthetic share effect." }, disproved_by: "Synthetic disproof." });
+  return { signal_plan: { artifact_type: "signal_plan", source_gaps: [], signals: [
+    signal("rates_rise", "Interest rates rise", { source: "economic", input: "DFEDTARU", measure: "change", trigger: "above" }, target, "down", "lag"),
+    signal("rates_fall", "Interest rates fall", { source: "economic", input: "DFEDTARU", measure: "change", trigger: "below" }, target, "up", "beat"),
+    metrics.length > 1 ? signal("own_metric_weakens", "A company figure weakens", { source: "company", input: other, measure: "change", trigger: "below", over_quarters: 4 }, target, "down", "lag")
+      : signal("unemployment_rises", "Unemployment rises", { source: "economic", input: "UNRATE", measure: "change", trigger: "above" }, target, "down", "lag"),
+  ] } };
+}
+
 function v3MoatResponse(packet: Record<string, unknown>) {
   return {
     moat_assessment: {
@@ -882,6 +919,10 @@ export class MockProvider implements ModelProvider {
         response = v3BusinessProcessResponse(packet);
       } else if (contract?.startsWith("moat_analysis")) {
         response = v3MoatResponse(packet);
+      } else if (contract?.startsWith("financial_analysis_")) {
+        response = financialAnalysisResponse(packet);
+      } else if (contract === "signal_design") {
+        response = signalDesignResponse(packet);
       } else if (contract?.startsWith("operating_model")) {
         response = v3OperatingModelResponse(packet);
       } else if (contract === "operating_scenarios") {

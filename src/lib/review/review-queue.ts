@@ -18,6 +18,7 @@ export interface ReviewSummary {
 export interface ReviewQueueItem extends ReviewQueueRow {
   replaced_by: string | null;
   summary: ReviewSummary | null;
+  settled?: boolean;
 }
 
 const iso = (value: unknown) => value == null ? null : new Date(value as string).toISOString();
@@ -64,7 +65,7 @@ export async function assembleReviewQueue(rows: ReviewQueueRow[], loadSummary: (
   return grouped.map((item, i) => ({ ...item, summary: summaries[i] }));
 }
 
-export async function loadReviewQueue(sql: Sql, { summaries = true }: { summaries?: boolean } = {}): Promise<ReviewQueueItem[]> {
+export async function loadReviewQueue(sql: Sql, { summaries = true, runId = null }: { summaries?: boolean; runId?: string | null } = {}): Promise<ReviewQueueItem[]> {
   const rows = await sql`
     SELECT rr.id AS run_id, rr.asset_id, rr.run_type, rr.research_question, rr.created_at, rr.completed_at,
       a.canonical_name AS asset_name, a.slug AS asset_slug, a.asset_kind,
@@ -92,9 +93,17 @@ export async function loadReviewQueue(sql: Sql, { summaries = true }: { summarie
     ORDER BY rr.created_at DESC
     LIMIT 50
   `;
-  return assembleReviewQueue(rows.map((r) => ({
+  const settled = runId && !rows.some((row) => String(row.run_id) === runId) ? await sql`
+    SELECT rr.id AS run_id, rr.asset_id, rr.run_type, rr.research_question, rr.created_at, rr.completed_at,
+      a.canonical_name AS asset_name, a.slug AS asset_slug, a.asset_kind, NULL AS priority, NULL AS latest_decision
+    FROM research_runs rr JOIN assets a ON rr.asset_id = a.id
+    WHERE rr.id::text = ${runId} AND rr.pipeline_version = ${CURRENT_PIPELINE_VERSION} AND rr.status = 'completed'
+      AND rr.metadata_json->'report_settlement' IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM review_decisions rd WHERE rd.research_run_id = rr.id AND rd.reviewed_at > (rr.metadata_json->'report_settlement'->>'settled_at')::timestamptz)` : [];
+  const queue = await assembleReviewQueue([...rows, ...settled].map((r) => ({
     run_id: String(r.run_id), asset_id: String(r.asset_id), run_type: String(r.run_type), research_question: r.research_question ?? null,
     asset_name: String(r.asset_name), asset_slug: String(r.asset_slug), asset_kind: String(r.asset_kind), priority: r.priority ?? null,
     created_at: iso(r.created_at)!, completed_at: iso(r.completed_at), latest_decision: r.latest_decision == null ? null : String(r.latest_decision),
   })), summaries ? (runId) => loadReviewSummary(sql, runId) : null);
+  return settled.length ? queue.map((item) => item.run_id === runId ? { ...item, settled: true } : item) : queue;
 }

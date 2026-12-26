@@ -15,6 +15,8 @@ import { validateMoatAssessment, validateMoatAttackMatrix, validateNoMoatCounter
 import { validateDriverTree, validateOperatingModel, validateOperatingScenarioSet, validateTopDownBottomUpReconciliation } from "./forecast/validation";
 import { validateInvestmentThesis, validateRiskRegister, validateCatalystRegister, validateThesisBreakers, validateMonitoringDashboard, validateExpectedReturnMatrix } from "./decision/validation";
 import { validateValuationScenarioSet, validateReverseValuation } from "./valuation/validation";
+import { IncomeStatementAnalysis, BalanceSheetAnalysis, CashFlowAnalysis, FinancialCrossCheck } from "./financials/contracts";
+import { SignalPlan, SignalResults } from "./signals/contracts";
 import { DepthCheck, REWORK_STAGES, depthCheckErrors } from "./reporting/depth";
 
 type ContentValidation = { valid: boolean; errors: string[]; warnings: string[] };
@@ -79,6 +81,14 @@ export const MOAT_CONTRACT = artifactContract({
 });
 export const MOAT_ASSESSMENT_CONTRACT = artifactContract({ moat_assessment: MoatAssessment });
 export const MOAT_ATTACK_CONTRACT = artifactContract({ moat_attack_matrix: MoatAttackMatrix, no_moat_counterfactual: NoMoatCounterfactual });
+export const INCOME_STATEMENT_CONTRACT = artifactContract({ income_statement_analysis: IncomeStatementAnalysis });
+export const BALANCE_SHEET_CONTRACT = artifactContract({ balance_sheet_analysis: BalanceSheetAnalysis });
+export const CASH_FLOW_CONTRACT = artifactContract({ cash_flow_analysis: CashFlowAnalysis });
+export const FINANCIAL_CROSS_CHECK_CONTRACT = artifactContract({ financial_cross_check: FinancialCrossCheck });
+export const FINANCIAL_ANALYSIS_CONTRACT = artifactContract({ income_statement_analysis: IncomeStatementAnalysis, balance_sheet_analysis: BalanceSheetAnalysis,
+  cash_flow_analysis: CashFlowAnalysis, financial_cross_check: FinancialCrossCheck });
+export const SIGNAL_DESIGN_CONTRACT = artifactContract({ signal_plan: SignalPlan });
+export const SIGNAL_TEST_CONTRACT = artifactContract({ signal_results: SignalResults });
 export const OPERATING_MODEL_CONTRACT = artifactContract({
   driver_tree: DriverTree, operating_model: OperatingModel,
   top_down_bottom_up_reconciliation: TopDownBottomUpReconciliation, reinvestment_model: ReinvestmentModel,
@@ -130,6 +140,7 @@ export const AI_REVIEWER_CONTRACT: AgentOutputFormat = {
 export const STAGE_OUTPUT_CONTRACTS: Record<string, AgentOutputFormat> = {
   company_genesis: COMPANY_GENESIS_CONTRACT, historical_diagnosis: HISTORICAL_DIAGNOSIS_CONTRACT,
   business_process_analysis: BUSINESS_STAGE_OUTPUTS, moat_analysis: MOAT_CONTRACT,
+  financial_analysis: FINANCIAL_ANALYSIS_CONTRACT, signal_design: SIGNAL_DESIGN_CONTRACT, signal_test: SIGNAL_TEST_CONTRACT,
   operating_model: OPERATING_MODEL_CONTRACT, operating_scenarios: OPERATING_SCENARIOS_CONTRACT,
   asset_valuation: VALUATION_CONTRACT, decision_synthesis: DECISION_SYNTHESIS_CONTRACT,
   ai_reviewer: AI_REVIEWER_CONTRACT,

@@ -3,12 +3,13 @@ import {kpiCandidateKeys} from './dashboard-series';
 import {money,percent,plainLabel,price} from './plain-english';
 import {withheldValuationReason} from '../valuation/contracts';
 import {isFinalDecision} from '../run-status';
+import type {ReportSettlement} from './outcome';
 
 type Row=Record<string,any>;
 export type MemoCase='bear'|'base'|'bull';
 export const MEMO_CASES:MemoCase[]=['bear','base','bull'];
 
-export type MemoStatusKey='researching'|'needs_plan_approval'|'needs_decision'|'needs_more_work'|'decided'|'failed';
+export type MemoStatusKey='researching'|'needs_plan_approval'|'needs_decision'|'needs_more_work'|'decided'|'passed'|'open_problems'|'failed';
 export interface MemoStatus {key:MemoStatusKey;label:string}
 export type SignalStatus='near_bear'|'weaker'|'base'|'better';
 export interface MemoSignal {
@@ -53,11 +54,12 @@ export interface ResearchMemo {
   risks:MemoRisk[];
   snapshot:{period:string;prior:string;rows:MemoSnapshotRow[]}|null;
   openQuestions:MemoQuestion[];
+  openProblems:{chapter:string|null;issue:string}[];
   evidence:Record<string,MemoEvidence>;
 }
 
 export interface MemoRunState {runStatus?:string|null;humanReviewStatus?:string|null;latestDecision?:string|null;
-  newerValuation?:{version:number;createdAt:string}|null}
+  newerValuation?:{version:number;createdAt:string}|null;settlement?:ReportSettlement|null}
 
 const num=(v:unknown):number|null=>{
   if(typeof v==='number'&&Number.isFinite(v))return v;
@@ -77,7 +79,7 @@ export function memoStatus(state:MemoRunState):MemoStatus|null {
   if(run==='needs_more_work')return {key:'needs_more_work',label:'Stopped'};
   if(state.humanReviewStatus==='waiting_for_human')return {key:'needs_decision',label:'Needs your decision'};
   if(run==='waiting_for_human')return state.humanReviewStatus==null?{key:'needs_decision',label:'Needs your decision'}:{key:'needs_plan_approval',label:'Needs plan approval'};
-  if(['completed','approved'].includes(run))return {key:'decided',label:'Decided'};
+  if(['completed','approved'].includes(run))return state.settlement?.status==='passed'?{key:'passed',label:'Passed'}:state.settlement?{key:'open_problems',label:'Finished with open problems'}:{key:'decided',label:'Decided'};
   return {key:'researching',label:'Researching'};
 }
 
@@ -310,7 +312,8 @@ export function buildResearchMemo(artifacts:Row[],document:Row|null,state:MemoRu
     version:1,
     currency,
     status:memoStatus(state),
-    reviewOpen:state.humanReviewStatus==='waiting_for_human',
+    reviewOpen:state.humanReviewStatus==='waiting_for_human'||(Boolean(state.settlement)&&['completed','approved'].includes(String(state.runStatus??'').toLowerCase())&&!isFinalDecision(state.latestDecision)),
+    openProblems:(state.settlement?.problems??[]).map(p=>({chapter:((document?.sections??[]) as Row[]).find(s=>s.id===p.section_id)?.title??null,issue:p.issue})),
     newerValuation:state.newerValuation??null,
     verdict:{
       price,priceVerified:source.verified===true,priceDate:text(source.trading_date),

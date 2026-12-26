@@ -275,7 +275,7 @@ export async function runQuickBrief(ticker: string, briefId: string, deps: Quick
     const rating = buildStockRating({
       valuation: valued ? { current_market_price: price, value_today_bear: valued.cases.bear.value, value_today_base: valued.cases.base.value, value_today_bull: valued.cases.bull.value,
         sanity: { flags: [...valued.flags, ...brief.gaps] } } : { valuation_status: "withheld", current_market_price: price, withheld_reason: valuationReason },
-      priceHistory: null, stockCloses: inputs.bars.map(({ day, close }) => ({ day, close })), benchmarkCloses: inputs.benchmark.bars.map(({ day, close }) => ({ day, close })),
+      priceHistory: null,
       yearsCaptured: brief.periods.filter((period) => period.label.startsWith("FY")).length,
     });
     if (valued) {

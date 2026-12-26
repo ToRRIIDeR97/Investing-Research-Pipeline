@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 export interface ResearchReportData {
   report_document?: import("@/lib/research/reporting/report").ReportDocument;
+  open_problems?: string;
   runId: string;
   asset: {
     canonical_name: string;
@@ -154,7 +155,7 @@ export interface ResearchReportData {
 }
 
 export function generateMarkdownReport(data: ResearchReportData): string {
-  if (data.report_document) return data.report_document.markdown;
+  if (data.report_document) return `${data.open_problems ?? ""}${data.report_document.markdown}`;
   const sections: string[] = [];
 
   const addHeading = (num: number, title: string) => {

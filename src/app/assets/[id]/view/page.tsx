@@ -31,6 +31,7 @@ import { artifactContent, pickShownRun, researchObservations, runIsTerminal } fr
 import { decisionLabel, shortName } from "@/lib/research/reporting/display";
 import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
 import { runProgressIsLive } from "@/lib/research/run-polling";
+import { OpenProblems } from "@/components/memo/open-problems";
 import { runStatusWord, statusTone, type StatusWord } from "@/lib/research/run-status";
 
 type ResearchRecord = Record<string, any>;
@@ -222,7 +223,7 @@ function ViewResearch() {
   const listing = (asset.listings?.find((item) => item.is_primary) ?? asset.listings?.[0])?.symbol ?? null, ticker = asset.asset_kind === "equity" ? listing?.replace(/_TEST.*$/, "") ?? null : null;
   const memo = (data.report?.memo ?? null) as ResearchMemo | null, reportDocument = data.report?.report_document ?? null;
   const reportHash = typeof reportDocument?.content_hash === "string" ? reportDocument.content_hash : null;
-  const word: StatusWord = runStatusWord(run?.status, run?.waiting_stage_key, run?.latest_decision), runLink = `/assets/${assetId}/run${run ? `?run=${encodeURIComponent(String(run.id))}` : ""}`, newRun = `/assets/${assetId}/run?new=1`;
+  const word: StatusWord = runStatusWord(run?.status, run?.waiting_stage_key, run?.latest_decision, run?.outcome), runLink = `/assets/${assetId}/run${run ? `?run=${encodeURIComponent(String(run.id))}` : ""}`, newRun = `/assets/${assetId}/run?new=1`;
   const viewArtifacts = [...data.artifacts, ...(reportDocument?.artifacts ?? []).filter((a: ResearchRecord) => !data.artifacts.some((b) => b.id === a.id))];
   const current = tabOf(activeTab);
 
@@ -234,6 +235,7 @@ function ViewResearch() {
   const menu: MenuItem[] = [
     { label: "Notebook", ...(activeTab === "notebook" ? { href: sectionHref("notebook") } : { onSelect: () => window.dispatchEvent(new Event(NOTEBOOK_OPEN_EVENT)) }) },
     ...(ticker ? [{ label: "Quant estimate", href: `/quant/${encodeURIComponent(ticker)}` }] : []),
+    ...(memo?.reviewOpen && word !== "Needs your decision" ? [{ label: "Record your decision", onSelect: () => setDeciding(true) }] : []),
     { label: "About the company", href: `/assets/${assetId}` },
     ...(run ? [{ label: "Open the run", href: runLink }, { label: "New research", href: newRun }] : []),
     { label: "Print", onSelect: () => window.setTimeout(() => window.print(), 60) },
@@ -284,6 +286,7 @@ function ViewResearch() {
 
   if (!run) return view(blank(`No research on ${who} yet`, "A report answers one question: is it worth the price? Until then, the financials and valuation are ready to read.", toFinancials));
   if (activeTab === "thesis" && reportDocument) return view(<div className={styles.stack}><Link className={ui.textLink} href={sectionHref("memo")}>← Back to the short version</Link>
+    {memo?.openProblems?.length ? <OpenProblems problems={memo.openProblems} /> : null}
     <ResearchReport key={run.id} document={reportDocument} liveArtifacts={viewArtifacts} financialsHref={sectionHref("financials")} /></div>);
   if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Check what it will look into and what it may cost. Nothing runs until you approve it.", toFinancials)
     : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, "The report shows up here once it has a value to give. You can follow each step on the run page.", toFinancials)

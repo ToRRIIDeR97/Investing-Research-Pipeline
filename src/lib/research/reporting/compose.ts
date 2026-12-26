@@ -119,6 +119,28 @@ export async function composeDraft(input: CompositionInput, actions: Composition
   return { ...state, document };
 }
 
+export async function repairDraft(input: CompositionInput, actions: CompositionActions, draft: ReportDraft, findings: Record<string, any>[]): Promise<ReportDraft> {
+  const state = { outline: draft.outline, sections: [...draft.sections], finalCoverage: draft.finalCoverage };
+  const c = composer(input, actions, state);
+  const previous = (id: string) => draft.sections.filter(section => section.id === id).map(section => ({ previous_version: section }));
+  const named = c.body(state.outline.sections).filter(plan => findings.some(finding => finding.section_id === plan.id));
+  const rewritten = await mapWithConcurrency(named, plan => c.write(plan, [...findings.filter(finding => finding.section_id === plan.id), ...previous(plan.id)], []));
+  const conclusionIds = new Set(state.outline.sections.filter(isConclusion).map(plan => plan.id));
+  state.sections.splice(0, state.sections.length, ...draft.sections.filter(section => !conclusionIds.has(section.id))
+    .map(section => rewritten.find(next => next.id === section.id) ?? section));
+  await c.reconcileFigures();
+  const bodyIds = new Set(state.sections.map(section => section.id));
+  await c.writeConclusions(state.outline.sections, [...findings.filter(finding => !bodyIds.has(finding.section_id)), ...[...conclusionIds].flatMap(previous)], state.sections);
+  await c.reconcileFigures();
+  c.inOutlineOrder(state.sections);
+  await actions.save("report_outline", "outline", state.outline);
+  await actions.save("question_register", "questions", { questions: state.outline.questions });
+  for (const section of state.sections) await actions.save("report_section", section.id, section);
+  const document = c.documentFor();
+  await actions.save("report_document", "document", document);
+  return { ...state, document };
+}
+
 export function draftDocument(input: CompositionInput, parts: Omit<ReportDraft, "document">): ReportDraft {
   const state = { outline: parts.outline, sections: parts.sections, finalCoverage: parts.finalCoverage };
   const c = composer(input, {} as CompositionActions, state);

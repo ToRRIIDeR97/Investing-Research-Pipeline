@@ -22,12 +22,12 @@ export const GAP_OWNER_STAGES: Record<string, string> = {
 export const STAGE_OWNERS: Record<string, TeamRole> = {
   source_discovery: "data", source_ingestion: "data", evidence_extraction: "data",
   historical_record: "financials", company_genesis: "business", historical_diagnosis: "business",
+  financial_analysis: "financials", signal_design: "business", signal_test: "business",
   business_process_analysis: "business", moat_analysis: "business", operating_model: "business",
-  operating_scenarios: "business", asset_valuation: "valuation", indicator_design: "business",
-  strategy_design: "business", backtest_execution: "business", backtest_review: "business",
+  operating_scenarios: "business", asset_valuation: "valuation",
   decision_synthesis: "report", report_draft: "report", ai_reviewer: "report", export: "report",
 };
-export const BRIEF_FREE_STAGES: ReadonlySet<string> = new Set(["indicator_design", "strategy_design", "backtest_execution", "backtest_review"]);
+export const BRIEF_FREE_STAGES: ReadonlySet<string> = new Set(["signal_test"]);
 export function stageNeedsBriefs(stageKey: string): boolean {
   const role = STAGE_OWNERS[stageKey];
   return role !== undefined && BRIEF_ROLES.includes(role) && !BRIEF_FREE_STAGES.has(stageKey);
@@ -38,12 +38,12 @@ export const STAGE_DEPENDENCIES: Record<string, string[]> = {
   research_plan: ["archetype_composition"], source_discovery: ["research_plan"],
   source_ingestion: ["source_discovery"], evidence_extraction: ["source_ingestion"],
   historical_record: ["evidence_extraction"], company_genesis: ["evidence_extraction", "historical_record"],
-  historical_diagnosis: ["historical_record"], business_process_analysis: ["company_genesis", "historical_diagnosis"],
-  moat_analysis: ["business_process_analysis"], operating_model: ["historical_diagnosis", "moat_analysis"],
-  operating_scenarios: ["operating_model"], asset_valuation: ["operating_scenarios"],
-  indicator_design: ["research_plan"], strategy_design: ["indicator_design"],
-  backtest_execution: ["strategy_design"], backtest_review: ["backtest_execution"],
-  decision_synthesis: ["asset_valuation", "backtest_review"], report_draft: ["decision_synthesis"], ai_reviewer: ["report_draft"],
+  historical_diagnosis: ["historical_record"], financial_analysis: ["historical_record", "historical_diagnosis"],
+  business_process_analysis: ["company_genesis"], moat_analysis: ["business_process_analysis"],
+  signal_design: ["moat_analysis", "financial_analysis"], signal_test: ["signal_design"],
+  operating_model: ["historical_diagnosis", "moat_analysis", "financial_analysis"],
+  operating_scenarios: ["operating_model", "signal_design", "signal_test"], asset_valuation: ["operating_scenarios", "financial_analysis"],
+  decision_synthesis: ["asset_valuation", "financial_analysis", "signal_design", "signal_test"], report_draft: ["decision_synthesis"], ai_reviewer: ["report_draft"],
   human_review: ["ai_reviewer"], export: ["human_review"], refresh_schedule: ["export"],
 };
 
@@ -51,7 +51,7 @@ export interface StageState { stage_key: string; status: string }
 export function readyStages(stages: StageState[]): string[] {
   const state = new Map(stages.map(s => [s.stage_key, s.status]));
   return stages.filter(s => ["pending", "running"].includes(s.status) &&
-    STAGE_DEPENDENCIES[s.stage_key]?.every(key => ["completed", "skipped"].includes(state.get(key) || "")))
+    STAGE_DEPENDENCIES[s.stage_key]?.every(key => !state.has(key) || ["completed", "skipped"].includes(state.get(key)!)))
     .map(s => s.stage_key);
 }
 
