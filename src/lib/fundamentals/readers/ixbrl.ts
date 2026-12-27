@@ -32,6 +32,7 @@ function canonicalPrefix(uri: string): string | null {
   if (/fasb\.org\/us-gaap\//.test(uri)) return "us-gaap";
   if (/xbrl\.sec\.gov\/dei\//.test(uri)) return "dei";
   if (uri.includes("/tifrs/bsci/")) return "tifrs-bsci";
+  if (uri.includes("/tifrs/scf/")) return "tifrs-scf";
   if (uri === "http://www.xbrl.org/2013/inlineXBRL" || uri === "http://www.xbrl.org/2008/inlineXBRL") return "ix";
   if (uri === "http://www.xbrl.org/2003/instance") return "xbrli";
   if (uri === "http://xbrl.org/2006/xbrldi") return "xbrldi";
@@ -152,7 +153,11 @@ export function parseInstance(bytes: Uint8Array): Instance {
 }
 
 /** For each code: the tags to try in order, and sums used only when no single tag is filed. */
-export type Mapping = Partial<Record<CanonicalCode, { tags: string[]; sum?: string[] }>>;
+export type Mapping = Partial<Record<CanonicalCode, {
+  tags: string[]; sum?: string[];
+  /** A total in `sum` that already includes other listed tags, which are then left out. */
+  includes?: Record<string, string[]>;
+}>>;
 
 export const DEFAULT_MAPPING: Mapping = Object.fromEntries(ALL_CODES.map((code) => [code, {
   tags: [...CONCEPTS[code].gaap.map((t) => `us-gaap:${t}`), ...CONCEPTS[code].ifrs.map((t) => `ifrs-full:${t}`)],
@@ -202,7 +207,9 @@ export function statementsFromInstances(instances: Instance[], origin: Fundament
       if (rule.sum) {
         const spans = new Map<string, Fact[]>();
         for (const tag of rule.sum) for (const f of facts(tag)) spans.set(`${f.start}|${f.end}`, [...(spans.get(`${f.start}|${f.end}`) ?? []), f]);
-        for (const parts of spans.values()) {
+        for (const all of spans.values()) {
+          const covered = new Set(all.flatMap((f) => rule.includes?.[f.concept] ?? []));
+          const parts = all.filter((f) => !covered.has(f.concept));
           place(parts[0], make(parts.reduce((s, f) => s + f.value, 0), parts.length > 1 ? `derived:${parts.map((p) => p.concept).join(" + ")}` : parts[0].concept));
         }
       }
