@@ -33,6 +33,7 @@ from sec_xbrl_warehouse.logging import get_logger
 from sec_xbrl_warehouse.sources.base import DiscoveryRequest, DiscoveryResult, SourcePolicy
 from sec_xbrl_warehouse.sources.keyed import (
     EntityKeys,
+    add_company,
     read_error_body,
     redacted,
     required_key,
@@ -64,6 +65,8 @@ REPORT_PERIODS = {ANNUAL: "FY", HALF_YEAR: "H1", FIRST_QUARTER: "Q1", THIRD_QUAR
 
 _KST = timezone(timedelta(hours=9))
 _CORP_CODE = re.compile(r"[0-9]{8}")
+_STOCK_CODE = re.compile(r"[0-9]{6}")
+_MARKETS = {"Y": ("KS", "KOSPI"), "K": ("KQ", "KOSDAQ")}
 _RCEPT_NO = re.compile(r"[0-9]{14}")
 _REPORT = re.compile(
     r"^\s*(?P<tags>(?:\[[^\]]*\]\s*)*)(?P<kind>사업보고서|반기보고서|분기보고서)\s*"
@@ -95,6 +98,15 @@ def _add_months(day: date, months: int) -> date:
     index = day.month - 1 + months
     year, month = day.year + index // 12, index % 12 + 1
     return date(year, month, min(day.day, calendar.monthrange(year, month)[1]))
+
+
+def dart_ticker(stock_code: object, corp_class: object) -> tuple[str, str] | None:
+    """The Yahoo symbol and exchange of a KOSPI or KOSDAQ company, e.g. 005930.KS."""
+    market = _MARKETS.get(corp_class) if isinstance(corp_class, str) else None
+    if market is None or not isinstance(stock_code, str):
+        return None
+    code = stock_code.strip()
+    return (f"{code}.{market[0]}", market[1]) if _STOCK_CODE.fullmatch(code) else None
 
 
 def report_code(report_name: str) -> tuple[str, date, bool] | None:
@@ -190,8 +202,10 @@ class DartSourceAdapter:
                     if filing is None or filing.accession in filings:
                         continue
                     filings[filing.accession] = filing
-                    companies.setdefault(
-                        filing.cik, Company(cik=filing.cik, name=filing.company_name)
+                    add_company(
+                        companies,
+                        filing,
+                        dart_ticker(item.get("stock_code"), item.get("corp_cls")),
                     )
                 number += 1
         return DiscoveryResult(filings=tuple(filings.values()), companies=tuple(companies.values()))
