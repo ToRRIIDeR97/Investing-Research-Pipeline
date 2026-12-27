@@ -4,7 +4,6 @@ import type { GridTable, ReadDocument } from "@/lib/research/history/kpi-tables"
 import type { KpiReading } from "../kpis";
 import { bivaKpis } from "./biva";
 import { cninfoKpis } from "./cninfo";
-import { cvmKpis } from "./cvm";
 import { hkexKpis } from "./hkex";
 
 export type KpiReaderDeps = {
@@ -29,7 +28,7 @@ export type KpiReader = {
   read: (filing: ListedFiling, context: { code: string; fiscalYearEnd: string }, deps: KpiReaderDeps) => Promise<KpiReading>;
 };
 
-export const KPI_READERS: KpiReader[] = [hkexKpis, cninfoKpis, bivaKpis, cvmKpis];
+export const KPI_READERS: KpiReader[] = [hkexKpis, cninfoKpis, bivaKpis];
 
 export const kpiReaderFor = (symbol: string) => KPI_READERS.find((r) => r.codeOf(symbol) !== null) ?? null;
 

@@ -13,9 +13,24 @@ test("a ticker maps to its issuer only when the rest is a share series", () => {
   assert.deepEqual(issuerOf("ACTINVRB.MX", CODES), { clave: "ACTINVR", unit: false });
   assert.deepEqual(issuerOf("CEMEXCPO.MX", CODES), { clave: "CEMEX", unit: true });
   assert.deepEqual(issuerOf("FEMSAUBD.MX", CODES), { clave: "FEMSA", unit: true });
-  assert.equal(issuerOf("RA.MX", CODES), null, "Regional's ticker isn't the issuer called R");
+  assert.deepEqual(issuerOf("RA.MX", CODES), { clave: "R", unit: false }, "Regional, series A");
+  assert.equal(issuerOf("RB.MX", CODES), null, "no other series of a one-letter code is guessed");
+  assert.equal(issuerOf("RA.MX", ["WALMEX"]), null);
   assert.equal(issuerOf("ACME.MX", CODES), null);
   assert.equal(issuerOf("WALMEX", CODES), null);
+});
+
+test("asterisk series, three-series units and ampersands in a code", () => {
+  const codes = [...CODES, "LACOMER", "LAB", "PE&OLES", "Q"];
+  assert.deepEqual(issuerOf("WALMEX*.MX", codes), { clave: "WALMEX", unit: false });
+  assert.deepEqual(issuerOf("WALMEX.MX", codes), { clave: "WALMEX", unit: false });
+  assert.deepEqual(issuerOf("Q*.MX", codes), { clave: "Q", unit: false });
+  assert.deepEqual(issuerOf("LACOMERUBC.MX", codes), { clave: "LACOMER", unit: true });
+  assert.deepEqual(issuerOf("LABB.MX", codes), { clave: "LAB", unit: false });
+  assert.deepEqual(issuerOf("PE&OLES.MX", codes), { clave: "PE&OLES", unit: false });
+  assert.deepEqual(issuerOf("PE&OLES*.MX", codes), { clave: "PE&OLES", unit: false });
+  assert.equal(issuerOf("LACOMERXYZ.MX", codes), null);
+  assert.equal(issuerOf("PE.MX", codes), null);
 });
 
 const row = (period: string, published: number, over: object = {}) => ({

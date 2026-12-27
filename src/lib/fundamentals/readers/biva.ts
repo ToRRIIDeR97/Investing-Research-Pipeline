@@ -35,17 +35,20 @@ async function claves(deps: ReaderDeps): Promise<string[]> {
   return found;
 }
 
-/** Share series that may follow an issuer's code in a ticker, e.g. AMXB, GCARSOA1, LIVEPOLC-1, CEMEXCPO. */
-const SERIES = /^(|[ABCDLOTV]|[ABC]-?\d|CPO|UB[DL]?|1[0-9])$/;
+/** Share series that may follow an issuer's code in a ticker, e.g. AMXB, GCARSOA1, LIVEPOLC-1, CEMEXCPO, LACOMERUBC, WALMEX*. */
+const SERIES = /^(|\*|[ABCDLOTV]|[ABC]-?\d|CPO|UB|UB[CDL]|1[0-9])$/;
 /** A unit holds several shares, so per-share figures in the report aren't per listed unit. */
-const UNIT = /^(CPO|UB[DL]?)$/;
+const UNIT = /^(CPO|UB|UB[CDL])$/;
+/** Tickers that are a one-letter issuer's code and its series. Each is listed here, since no rule could tell them apart. */
+const ONE_LETTER: Record<string, string> = { RA: "R" }; // Regional, series A
 
 export function issuerOf(symbol: string, codes: string[]): { clave: string; unit: boolean } | null {
-  const ticker = /^([A-Z0-9-]+)\.MX$/i.exec(symbol)?.[1].toUpperCase();
+  const ticker = /^([A-Z0-9&-]{1,20}\*?)\.MX$/i.exec(symbol)?.[1].toUpperCase();
   if (!ticker) return null;
+  if (Object.hasOwn(ONE_LETTER, ticker)) return codes.includes(ONE_LETTER[ticker]) ? { clave: ONE_LETTER[ticker], unit: false } : null;
   const clave = codes.filter((c) => c && ticker.startsWith(c) && SERIES.test(ticker.slice(c.length))).sort((a, b) => b.length - a.length)[0];
-  // One-letter issuers would match unrelated tickers, so they need the exact code.
-  if (!clave || (clave.length === 1 && ticker !== clave)) return null;
+  // One-letter issuers would otherwise match unrelated tickers, so they need the exact code.
+  if (!clave || (clave.length === 1 && ticker.replace("*", "") !== clave)) return null;
   return { clave, unit: UNIT.test(ticker.slice(clave.length)) };
 }
 

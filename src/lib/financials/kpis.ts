@@ -124,8 +124,9 @@ export function joinKpis(readings: KpiReading[]): KpiSeriesRow[] {
     }
   }
   all.forEach(dropMisscaled);
-  // The same figure under two names: the fuller name stays.
-  const repeats = (a: KpiSeriesRow, b: KpiSeriesRow) => a !== b && a.unit === b.unit && a.points.size > 1 && [...a.points].every(([id, p]) => long(p.value) && b.points.get(id)?.value === p.value);
+  // The same figure under two names: the fuller name stays. Sales and production can be equal, and are still two measures.
+  const kindOf = (label: string) => (/\b(sales|sold|deliver\w*)\b/i.test(label) ? "sold" : /\b(production|produced|generated)\b/i.test(label) ? "made" : "");
+  const repeats = (a: KpiSeriesRow, b: KpiSeriesRow) => a !== b && !(kindOf(a.label) && kindOf(b.label) && kindOf(a.label) !== kindOf(b.label)) && a.unit === b.unit && a.points.size > 1 && [...a.points].every(([id, p]) => long(p.value) && b.points.get(id)?.value === p.value);
   return all.filter((a) => !all.some((b) => repeats(a, b) && (!repeats(b, a) || b.label.length > a.label.length || (b.label.length === a.label.length && all.indexOf(b) < all.indexOf(a)))));
 }
 
