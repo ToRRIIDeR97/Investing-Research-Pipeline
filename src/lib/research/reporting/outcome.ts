@@ -5,6 +5,8 @@ export interface ReportSettlement {
   status: "passed" | "open_problems"; problems: ReportProblem[];
   report_hash: string | null; input_hash: string | null; repaired: boolean; settled_at: string;
 }
+export const findingText = (finding: Row): string => String(finding.issue ?? finding.finding ?? finding.message ?? finding.description ?? "").trim();
+
 export type RunOutcome = ReportSettlement["status"];
 
 const metadataOf = (metadata: unknown): Row => {

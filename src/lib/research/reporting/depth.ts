@@ -1,3 +1,4 @@
+import { findingText as reviewerText } from "./outcome";
 import { z } from "zod/v4";
 import { calculateValuationSchedule, type ValuationMethodInput } from "../valuation/schedules";
 
@@ -184,7 +185,7 @@ export function deriveReview(review: { review_verdict: unknown; findings?: Row[]
   const blocking = blockingFindings(review.findings ?? [], flags);
   return { model_verdict: model, review_verdict: verdict, effective_verdict: blocking.length ? worst(verdict, "needs_more_work") : verdict,
     depth_checks: checks, code_flags: flags.map(({ id, message }) => ({ id, message })),
-    blocking: blocking.map(({ finding, reason }) => ({ reason, section_id: finding.section_id, issue: String(finding.issue ?? finding.message ?? finding.description ?? "") })) };
+    blocking: blocking.map(({ finding, reason }) => ({ reason, section_id: finding.section_id, issue: reviewerText(finding) })) };
 }
 
 export const isPassing = (verdict: unknown) => verdict === "pass" || verdict === "conditional_pass";

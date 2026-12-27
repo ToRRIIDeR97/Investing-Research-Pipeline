@@ -9,7 +9,7 @@ export const hasCodeExhibits = (standard: unknown) => typeof standard === 'strin
 export type ExhibitKey =
   | 'quarterly_results' | 'history_statistics' | 'operating_margin_trend' | 'segment_economics' | 'cash_conversion'
   | 'capital_allocation' | 'scenario_drivers' | 'scenario_values' | 'valuation_bridge' | 'valuation_matrix'
-  | 'sensitivity_grid' | 'stress_cases' | 'operating_measures' | 'segment_profit' | 'capital_raises' | 'bank_sensitivity_grid' | 'company_signals';
+  | 'sensitivity_grid' | 'stress_cases' | 'operating_measures' | 'segment_profit' | 'capital_raises' | 'share_issuance' | 'bank_sensitivity_grid' | 'company_signals';
 export type ExhibitEntry = { key: ExhibitKey; title: string; home: string; fallback: string[] };
 
 export const EXHIBITS: readonly ExhibitEntry[] = [
@@ -28,6 +28,7 @@ export const EXHIBITS: readonly ExhibitEntry[] = [
   { key: 'operating_measures', title: 'Customers, volumes and other operating measures', home: 'business', fallback: ['history'] },
   { key: 'segment_profit', title: 'Segment profit as reported', home: 'business', fallback: ['history'] },
   { key: 'capital_raises', title: 'New capital needed by scenario', home: 'valuation', fallback: ['downside'] },
+  { key: 'share_issuance', title: 'New shares and value per share by scenario', home: 'valuation', fallback: ['downside'] },
   { key: 'bank_sensitivity_grid', title: 'Sensitivity to cost of equity and terminal return on tangible equity', home: 'valuation', fallback: ['downside'] },
   { key: 'company_signals', title: 'Company signals and what testing them showed', home: 'monitoring', fallback: ['valuation'] },
 ];
@@ -320,7 +321,27 @@ function capitalRaises(ctx: Context): Built {
   if (!years.length) throw new Unavailable('The valuation needs no new capital, or stores none.');
   return { kind: 'table', table: { columns: [{ key: 'fiscal_year', label: 'Year', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
     rows: years.map(y => [`FY${y}`, ...byCase.map(m => formatCell(m.get(y), 'money'))]) },
-    caption: `New common equity the forecast needs in each case, in ${priceCurrency(c)} millions. It lowers value per share.`, notes: ['A dash means no new capital that year.'] };
+    caption: `New common equity the forecast needs in each case, in ${priceCurrency(c)} millions.`, notes: ['A dash means no new capital that year.'] };
+}
+
+function shareIssuance(ctx: Context): Built {
+  const c = valuationSet(ctx);
+  const cases = SCENARIOS.map(t => c.share_issuance?.[t]).map(s => s && typeof s === 'object' && Array.isArray(s.issues) ? s : null);
+  if (!cases.some(Boolean)) throw new Unavailable('The valuation needs no new shares, or stores none.');
+  const rows: [string, Kind, (s: any) => unknown][] = [
+    ['Shares today (millions)', 'shares', s => s.shares_today],
+    ['New shares sold (millions)', 'shares', s => s.shares_end - s.shares_today],
+    ['Shares after the last sale (millions)', 'shares', s => s.shares_end],
+    ['Share of the company a holder of today keeps', 'ratio', s => s.stake_kept],
+    ['Value per share, shares sold at what they are worth', 'per_share', s => s.value_per_share?.at_value],
+    ['Value per share, shares sold 20% below that', 'per_share', s => s.value_per_share?.at_20pct_below_value],
+    ["Value per share, shares sold at today's market price", 'per_share', s => s.value_per_share?.at_market_price],
+    ['Value per share, no new shares and slower growth', 'per_share', s => s.value_per_share?.no_new_shares],
+  ];
+  return { kind: 'table', table: { columns: [{ key: 'item', label: 'Item', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
+    rows: rows.map(([name, kind, read]) => [name, ...cases.map(s => formatCell(s ? read(s) : null, kind))]) },
+    caption: `Shares sold to raise the capital in the table above, and value per share today in ${priceCurrency(c)}.`,
+    notes: ['The main value per share assumes new shares are sold at what they are worth in that year.', 'A dash means the case needs no new shares, or the figure cannot be computed.'] };
 }
 
 function bankSensitivityGrid(ctx: Context): Built {
@@ -358,7 +379,7 @@ const BUILDERS: Record<ExhibitKey, (ctx: Context) => Built> = {
   scenario_drivers: scenarioDrivers, scenario_values: scenarioValues, valuation_bridge: valuationBridge,
   valuation_matrix: valuationMatrix, sensitivity_grid: sensitivityGrid, stress_cases: stressCases,
   operating_measures: reportedMeasures('operating'), segment_profit: reportedMeasures('segment_profit'),
-  capital_raises: capitalRaises, bank_sensitivity_grid: bankSensitivityGrid, company_signals: companySignals,
+  capital_raises: capitalRaises, share_issuance: shareIssuance, bank_sensitivity_grid: bankSensitivityGrid, company_signals: companySignals,
 };
 
 export function buildExhibits(artifacts: ReportArtifact[], options: { cutoff?: string } = {}): Exhibit[] {

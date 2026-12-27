@@ -4,6 +4,7 @@ import { callResearchAgent, exactJsonPrompt } from "../run-context";
 import { OPERATING_SCENARIOS_CONTRACT } from "../stage-contracts";
 import { createArtifactRepository } from "../artifacts/repository";
 import { pipelineDb, pipelineSql } from "@/db/pipeline-sql";
+import { LOSS_RULE, loadLossHistory, lossAssumptionErrors } from "../valuation/credit-losses";
 import { valuationFinancialInputs } from "../valuation/financial-inputs";
 import { buildScenarioStatements, forecastHorizon, forecastYears, historyRatios, operatingModelFirstYear, validateScenarioDriverCoverage } from "../valuation/engine";
 
@@ -53,6 +54,7 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
     const ratios = historyRatios(financialInputs);
     const baseYear = ratios.base_year?.fiscal_year ?? cutoff.getUTCFullYear() - 1;
     const horizon = forecastHorizon(baseYear, forecastYears(ctx.forecastYears));
+    const losses = await loadLossHistory(sql, ctx.runId);
     const packet = {
       asset: {
         runId: ctx.runId,
@@ -65,6 +67,7 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
       forecast_artifacts: forecastArtifacts,
       forecast_horizon: { base_fiscal_year: baseYear, years: horizon },
       history_ratios: { units: `${financialInputs?.currency ?? "reporting currency"} millions`, ...ratios },
+      ...(losses ? { credit_loss_history: { lowest: losses.lowest, highest: losses.highest, reported: losses.rates.map(({ rate, claim_id }) => ({ rate, claim_id })) } } : {}),
       output_contract: "operating_scenarios",
       output_schema: OPERATING_SCENARIOS_CONTRACT.schema,
     };
@@ -77,6 +80,7 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
         "Establish probabilistic base, bull, and bear scenario assumptions for all forecast drivers.",
         "Every case needs numeric_assumptions for each material driver and forecast year: driver_key, fiscal_year, numeric value, explicit unit, rationale and source_ids. Analyst assumptions may have no source IDs but must explain their calibration. No qualitative placeholder substitutes for a numeric assumption. Keep them consistent with the resulting financial statements.",
         SIGNAL_RESULTS_RULE,
+        ...(losses ? [LOSS_RULE] : []),
         "Follow output_schema exactly and return exactly one bear, one base, and one bull scenario.",
         "Keep the base scenario consistent with forecast_artifacts; explain deviations in bear and bull assumptions.",
         "Copy the operating_model base revenue, operating income, and segment values exactly. Copy reinvestment_model working_capital_forecast exactly for the base case; it is a funding-surplus proxy, not a negative working-capital balance.",
@@ -92,7 +96,8 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
       outputFormat: { ...OPERATING_SCENARIOS_CONTRACT, validate(value: unknown) {
         const errors = OPERATING_SCENARIOS_CONTRACT.validate?.(value) || [];
         if (errors.length) return errors;
-        return validateScenarioDriverCoverage((value as any)?.operating_scenario_set, horizon)
+        const set = (value as any)?.operating_scenario_set;
+        return [...validateScenarioDriverCoverage(set, horizon), ...lossAssumptionErrors(set, horizon, losses)]
           .map((message) => ({ path: "operating_scenario_set.scenarios", message }));
       } },
     });

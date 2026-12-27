@@ -604,16 +604,17 @@ function addAnalysisCoverage(
     uncovered = uncovered.filter((moduleKey) => !text.includes(String(moduleKey).toLowerCase()));
   }
 
+  const settled = Boolean(currentSettlement(data));
   for (const moduleKey of uncovered) {
     const item: MissingCoverageItem = {
       key: `analysis_${moduleKey}`,
       severity: data.run.run_type === "quick_scan" ? "medium" : "high",
       area: "analysis coverage",
       description: `Required analysis module "${moduleKey}" has no substantive task, evidence, metric, or explicit source-gap coverage.`,
-      requiredForCompletion: data.run.run_type !== "quick_scan",
+      requiredForCompletion: !settled && data.run.run_type !== "quick_scan",
     };
     missingCoverage.push(item);
-    errors.push(item.description);
+    (settled ? warnings : errors).push(item.description);
   }
 }
 

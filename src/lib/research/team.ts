@@ -14,6 +14,7 @@ import { costOfCapitalInputs } from "./valuation/cost-of-capital";
 import { latestRiskFreeRate } from "./valuation/engine";
 import { REWORK_STAGES, type ReworkStage } from "./reporting/depth";
 import { fitPacket } from "./reporting/packet";
+import { findingText } from "./reporting/outcome";
 
 const Role = z.enum(["data", "financials", "business", "valuation"]);
 export const ResearchRequest = z.object({
@@ -39,9 +40,11 @@ export interface RequestBatch { round: number; state: "queued" | "processing" | 
 export type RequestPhase = "pre_draft";
 export const MAX_PRE_DRAFT_ROUNDS = 1;
 const MAX_REQUESTS = 5;
+const withSourceRole = (request: any) => request?.needs_sources === false && !SOURCE_ROLES.includes(request.source_role)
+  ? { ...request, source_role: "regulatory_filing" } : request;
 const firstRequests = <T>(value: T): T => {
   const requests = (value as { requests?: unknown })?.requests;
-  return Array.isArray(requests) && requests.length > MAX_REQUESTS ? { ...value, requests: requests.slice(0, MAX_REQUESTS) } : value;
+  return Array.isArray(requests) ? { ...value, requests: requests.slice(0, MAX_REQUESTS).map(withSourceRole) } : value;
 };
 const REQUESTS_SCHEMA = outputContract({ requests: z.array(ResearchRequest).max(MAX_REQUESTS) });
 export const REQUEST_CONTRACT: AgentOutputFormat = { ...REQUESTS_SCHEMA, validate: value => REQUESTS_SCHEMA.validate!(firstRequests(value)) };
@@ -143,7 +146,7 @@ export function reworkRequests(findings: Record<string, any>[]): (Request & Pick
     if (f.category === "analysis_rework" && (REWORK_STAGES as readonly string[]).includes(stage) && !byStage.has(stage)) byStage.set(stage, f);
   }
   return [...byStage].map(([stage, f]) => {
-    const issue = String(f.issue ?? f.message ?? f.description ?? f.repair ?? "").trim();
+    const issue = findingText(f) || String(f.repair ?? "").trim();
     return { role: REWORK_ROLE[stage] ?? "business", material: true, needs_sources: false, source_role: "regulatory_filing" as const,
       question: `Rework ${stage}: ${issue || "the reviewer found the analysis incomplete"}`.slice(0, 1500),
       rework_stage: stage, ...(f.section_id ? { section_id: String(f.section_id) } : {}) };

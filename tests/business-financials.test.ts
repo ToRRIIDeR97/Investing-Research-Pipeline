@@ -43,13 +43,16 @@ test("the new tables come from stored results", () => {
   const artifact = (artifact_type: string, content_json: unknown) => ({ id: artifact_type, artifact_type, artifact_version: 1, content_json });
   const test_ = { verdict: "supported", hits: 5, tested: 6 };
   const exhibits = new Map(buildExhibits([
-    artifact("valuation_scenario_set", { artifact_type: "valuation_scenario_set", currency: "USD", capital_raises: { base: [{ fiscal_year: 2027, amount: 500 }], bear: [{ fiscal_year: 2026, amount: 900 }], bull: [] },
+    artifact("valuation_scenario_set", { artifact_type: "valuation_scenario_set", currency: "USD", share_issuance: { bear: null, base: { issues: [{ fiscal_year: 2027, amount: 500 }], shares_today: 1000, shares_end: 1050, stake_kept: 0.9524, value_per_share: { at_value: 10, at_market_price: 10.4, at_20pct_below_value: 9.88, no_new_shares: null } }, bull: null }, capital_raises: { base: [{ fiscal_year: 2027, amount: 500 }], bear: [{ fiscal_year: 2026, amount: 900 }], bull: [] },
       sensitivity_grid: { columns: ["case", "cost_of_equity", "terminal_rote", "value_per_share"], rows: [["base", 0.1, 0.15, 20], ["base", 0.1, 0.18, 24], ["base", 0.11, 0.15, 17], ["base", 0.11, 0.18, 21]] } }),
     artifact("signal_results", { artifact_type: "signal_results", window: { start: "2018-03-31", end: "2025-12-31", quarters: 32 }, limitations: ["Eight years only."],
       signals: [{ name: "Rates falling", rule: "Fed funds fell over 1 quarter", state: "on", occurrences: 6, own_results: test_, shares: { verdict: "too_few_to_judge", hits: 1, tested: 3 } }] }),
     artifact("reported_measures", { artifact_type: "reported_measures", measures: [{ group: "operating", claim_id: "c", period_end: "2025-09-30", statement: "Members reached 12.6 million." }] }),
   ] as any).filter(isAvailable).map(e => [e.key as string, e as any]));
   assert.deepEqual(exhibits.get("capital_raises").table.rows.map((r: string[]) => r[0]), ["FY2026", "FY2027"]);
+  const issued = exhibits.get("share_issuance").table;
+  assert.deepEqual(issued.rows[1].slice(1), ["—", "50", "—"]);
+  assert.equal(issued.rows[3][2], "95.2%");
   assert.equal(exhibits.get("bank_sensitivity_grid").table.rows.length, 2);
   assert.equal(exhibits.get("bank_sensitivity_grid").table.columns.length, 3);
   const [signal] = exhibits.get("company_signals").table.rows;

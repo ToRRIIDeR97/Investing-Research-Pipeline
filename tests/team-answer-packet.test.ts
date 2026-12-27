@@ -31,6 +31,12 @@ test("team requests past the fifth are dropped before validation instead of fail
   assert.ok(validateSchema({ requests: invalid }, REQUEST_CONTRACT).length > 0, "the kept requests are still validated");
 });
 
+test("a request that needs no sources may leave out the source type; one that needs them may not", () => {
+  const request = { role: "valuation", question: "Recalculate value per share at the market price.", material: true, needs_sources: false };
+  assert.deepEqual(validateSchema({ requests: [request] }, REQUEST_CONTRACT), []);
+  assert.ok(validateSchema({ requests: [{ ...request, needs_sources: true }] }, REQUEST_CONTRACT).length > 0);
+});
+
 test("a valuation answer gets valuation and scenario artifacts only, and may still cite any current artifact", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const run = await createRun(sql);

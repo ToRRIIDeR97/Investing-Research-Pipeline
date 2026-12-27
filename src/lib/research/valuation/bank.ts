@@ -249,6 +249,57 @@ export function bankSchedule(statements: StatementYear[], scenario: BankScenario
   };
 }
 
+export type ShareIssue = { fiscal_year: number; amount: number; issue_price: number; new_shares: number; shares_after: number };
+export type ShareIssuance = { issues: ShareIssue[]; shares_today: number; shares_end: number; stake_kept: number;
+  value_per_share: { at_value: number; at_market_price: Num; at_20pct_below_value: Num; no_new_shares: Num } };
+const ISSUE_DISCOUNT = 0.2;
+
+function issuePath(schedule: ValuationMethodInput, priceOf: (value: number) => number): { value: number; issues: ShareIssue[]; shares: number } | null {
+  const r = schedule.discount_rate, times = yearTimes(schedule), terminal = schedule.terminal;
+  if (terminal.type !== "excess_return" || schedule.years.some((year) => !year.equity_build)) return null;
+  const flows = schedule.years.map((year) => year.equity_build!.distributable);
+  const after = flows.map(() => 0);
+  after[after.length - 1] = terminal.metric_value * (1 + (terminal.rote - r) / (r - terminal.growth_rate));
+  for (let i = after.length - 2; i >= 0; i--) after[i] = (flows[i + 1] + after[i + 1]) / (1 + r) ** (times[i + 1] - times[i]);
+  let shares = schedule.diluted_shares, paid = 0;
+  const issues: ShareIssue[] = [];
+  for (const [i, flow] of flows.entries()) {
+    if (flow >= -0.5) { paid += flow / shares / (1 + r) ** times[i]; continue; }
+    const value = (after[i] + flow) / shares, price = priceOf(value);
+    if (!(value > 0) || !(price > 0)) return null;
+    const added = -flow / price;
+    shares += added;
+    issues.push({ fiscal_year: schedule.years[i].fiscal_year, amount: r1(-flow), issue_price: r2(price)!, new_shares: r1(added), shares_after: r1(shares) });
+  }
+  return { value: paid + after.at(-1)! / shares / (1 + r) ** times.at(-1)!, issues, shares };
+}
+
+export function selfFundedValue(statements: StatementYear[], scenario: BankScenarioAssumptions, common: BankScheduleCommon): Num {
+  const planned = bankYears({ statements, scenario, current: common.current, base: common.base, valuationDate: common.valuationDate, fiscalYearEnd: common.fiscalYearEnd });
+  const profits = statements.map((year) => ({ ...year })), path = planned.map((year) => ({ fiscal_year: year.fiscal_year, rwa_growth: year.rwa_growth, target_cet1_ratio: year.target_cet1_ratio }));
+  const years = () => bankYears({ statements: profits, scenario: { ...scenario, capital_path: path }, current: common.current, base: common.base, valuationDate: common.valuationDate, fiscalYearEnd: common.fiscalYearEnd });
+  const firstEnd = fiscalYearEndDate(statements[0].fiscal_year, common.fiscalYearEnd);
+  for (let i = 0; i < path.length; i++) {
+    if (i > 0) profits[i].nopat = planned[i].net_income * years()[i].opening_tangible_equity / planned[i].opening_tangible_equity;
+    const year = years()[i], fraction = i === 0 ? bookToYearEnd(common.base.book_date, firstEnd) : 1;
+    const affordable = year.opening_tangible_equity + year.counted_net_income;
+    if (year.closing_tangible_equity <= affordable + 0.5) continue;
+    if (!(affordable > 0) || !(fraction > 0)) return null;
+    path[i].rwa_growth = (1 + path[i].rwa_growth) * (affordable / year.closing_tangible_equity) ** (1 / fraction) - 1;
+  }
+  return r2(valueToday(bankSchedule(profits, { ...scenario, capital_path: path }, common)));
+}
+
+export function shareIssuance(statements: StatementYear[], scenario: BankScenarioAssumptions, common: BankScheduleCommon, marketPrice: number): ShareIssuance | null {
+  const schedule = bankSchedule(statements, scenario, common);
+  const fair = issuePath(schedule, (value) => value);
+  if (!fair?.issues.length) return null;
+  const at = (priceOf: (value: number) => number) => r2(issuePath(schedule, priceOf)?.value ?? null);
+  return { issues: fair.issues, shares_today: r1(schedule.diluted_shares), shares_end: r1(fair.shares), stake_kept: r4(schedule.diluted_shares / fair.shares)!,
+    value_per_share: { at_value: r2(fair.value)!, at_market_price: marketPrice > 0 ? at(() => marketPrice) : null, at_20pct_below_value: at((value) => value * (1 - ISSUE_DISCOUNT)),
+      no_new_shares: selfFundedValue(statements, scenario, common) } };
+}
+
 export type BankLensValue = { lens: string; value_per_share: Num; value_to_price: Num; signal: string; cheapness_score: Num; basis: string; reason?: string };
 const lensSignal = (value: Num, price: number) => {
   if (value === null || !(price > 0)) return { value_to_price: null, signal: "not_applicable", cheapness_score: null };
@@ -287,6 +338,8 @@ export function buildBankValuation(input: BankValuationInput) {
   const raises = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, schedules[scenario].years
     .filter((year) => (year.equity_build?.distributable ?? 0) < -0.5).map((year) => ({ fiscal_year: year.fiscal_year, amount: r1(-year.equity_build!.distributable) }))]));
 
+  const issuance = Object.fromEntries(SCENARIOS.map((scenario) => [scenario, shareIssuance(input.statements[scenario], by(scenario), common, price)])) as Record<Scenario, ShareIssuance | null>;
+
   const no_rerating = Object.fromEntries(SCENARIOS.map((scenario) => {
     const years = schedules[scenario].years, last = years.at(-1)!;
     const distributed = years.reduce((sum, year) => sum + (year.equity_build?.distributable ?? 0), 0);
@@ -303,7 +356,7 @@ export function buildBankValuation(input: BankValuationInput) {
     if (share !== null && share > 0.85) sanity.push({ flag: `terminal_share_${scenario}`, value: r4(share), threshold: "> 0.85",
       message: `The terminal excess return is ${Math.round(share * 100)}% of the ${scenario} value; the forecast and today's book decide little.` });
     if (raises[scenario].length) sanity.push({ flag: `capital_raise_${scenario}`, value: r1(raises[scenario].reduce((sum, row) => sum + (row.amount ?? 0), 0)), threshold: "> 0",
-      message: `The ${scenario} case needs ${raises[scenario].map((row) => `${row.amount}m in FY${row.fiscal_year}`).join(", ")} of new capital to hold its CET1 target; valued as raised at intrinsic value, which leaves today's value per share unchanged but dilutes holders who do not take part.` });
+      message: `The ${scenario} case needs ${raises[scenario].map((row) => `${row.amount}m in FY${row.fiscal_year}`).join(", ")} of new capital to hold its CET1 target; the value per share assumes shares are sold at what they are worth${issuance[scenario] ? `, taking the count from ${issuance[scenario].shares_today}m to ${issuance[scenario].shares_end}m; sold 20% below that, value today is ${issuance[scenario].value_per_share.at_20pct_below_value ?? "not computed"}, and without new shares and with slower growth ${issuance[scenario].value_per_share.no_new_shares ?? "not computed"}` : ""}.` });
   }
   const today = weightedToday ?? set.value_today_base;
   const ratio = price > 0 ? today / price : null;
@@ -352,6 +405,7 @@ export function buildBankValuation(input: BankValuationInput) {
       bank_assumptions: input.assumptions,
       capital_schedule: capital,
       capital_raises: raises,
+      share_issuance: issuance,
       terminal_value_share: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, share(scenario)])),
       value_beyond_explicit_share: Object.fromEntries(SCENARIOS.map((scenario) => [scenario, share(scenario)])),
       cross_checks: {

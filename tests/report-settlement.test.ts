@@ -13,6 +13,11 @@ test("a clean review passes; a severe finding asks for a repair and stays listed
   assert.deepEqual(reportProblems(review({ findings: [finding("high"), finding("high")] })).map(p => p.issue), ["Wrong figure"]);
 });
 
+test("a problem says what is wrong, not only how to repair it", () => {
+  const problems = reportProblems(review({ findings: [{ section_id: "valuation", severity: "high", finding: "The bridge does not foot.", repair: "Relabel the bridge." }] }));
+  assert.deepEqual(problems.map(p => p.issue), ["The bridge does not foot."]);
+});
+
 test("an unreviewed report can never pass", () => {
   assert.equal(reportProblems(null).length, 1);
   assert.ok(reportProblems(review({ review_verdict: "needs_more_work", effective_verdict: "needs_more_work" })).length > 0, "a failing verdict without findings is still a problem");

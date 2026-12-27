@@ -30,6 +30,7 @@ Reports of standards `asset-framework-2.1-adaptive-3` and `-adaptive-4` (seven f
 | Sensitivity to discount rate and terminal growth | table | valuation | downside | `valuation_scenario_set.sensitivity_grid`, discount rate by terminal growth |
 | Sensitivity to cost of equity and terminal return on tangible equity | table | valuation | downside | `valuation_scenario_set.sensitivity_grid` of a bank |
 | New capital needed by scenario | table | valuation | downside | `valuation_scenario_set.capital_raises` |
+| New shares and value per share by scenario | table | valuation | downside | `valuation_scenario_set.share_issuance` |
 | Stress cases | table | downside | valuation | `valuation_scenario_set.stress_cases` |
 | Customers, volumes and other operating measures | table | business | history | `reported_measures`, group `operating`: statements quoted from accepted claims |
 | Segment profit as reported | table | business | history | `reported_measures`, group `segment_profit` |

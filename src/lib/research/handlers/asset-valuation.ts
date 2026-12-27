@@ -815,10 +815,15 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         treatment: "No quarterly SEC diluted-share fact; the latest captured diluted count (financial_inputs) is the minimum forecast denominator. Further issuance is an unquantified source gap.",
       };
     }
+    if (scenarioSet.dilution_assumption && Object.values(scenarioSet.share_issuance ?? {}).some(Boolean)) {
+      scenarioSet.dilution_assumption.treatment = "Reported diluted shares are today's count. share_issuance adds the shares each case must sell to hold its CET1 target; value per share assumes they are sold at what they are worth in that year.";
+    }
     if (!withheldReason) {
       scenarioSet.source_gaps = [
         ...(Array.isArray(scenarioSet.source_gaps) ? scenarioSet.source_gaps : []),
-        "No sourced future share issuance schedule is available beyond the reported diluted share count.",
+        Object.values(scenarioSet.share_issuance ?? {}).some(Boolean)
+          ? "New shares are modeled from the capital the forecast needs (share_issuance); the company has announced no such schedule."
+          : "No sourced future share issuance schedule is available beyond the reported diluted share count.",
         scenarioSet.engine_version === "bank-excess-return-v1"
           ? "No dividend per share is forecast: capital above the CET1 target is counted as distributable (capital_schedule) and the price path includes it."
           : "No dividend forecast: dividend_per_share is 0 in every year.",

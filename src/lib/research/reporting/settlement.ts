@@ -3,7 +3,7 @@ import { ResearchRequestsPending } from "../team";
 import { reviewGate } from "./depth";
 import { acceptCurrentArtifacts, getReportState, loadReportInputs } from "./store";
 import type { ReportDocument } from "./report";
-import type { ReportProblem, ReportSettlement } from "./outcome";
+import { findingText, type ReportProblem, type ReportSettlement } from "./outcome";
 
 export { settlementOf, problemsMarkdown } from "./outcome";
 
@@ -26,7 +26,7 @@ export class ReportStale extends ResearchRequestsPending {
 
 const TAIL = ["report_draft", "ai_reviewer", "human_review"];
 const severe = (finding: Row) => ["high", "critical"].includes(String(finding.severity ?? "").toLowerCase());
-const issueOf = (finding: Row) => String(finding.issue ?? finding.message ?? finding.description ?? finding.repair ?? "The reviewer gave no description.").trim();
+const issueOf = (finding: Row) => findingText(finding) || String(finding.repair ?? "The reviewer gave no description.").trim();
 const sectionOf = (finding: Row) => typeof finding.section_id === "string" && finding.section_id ? finding.section_id : null;
 
 export function reportProblems(review: Row | null, conclusionStatus?: string): ReportProblem[] {

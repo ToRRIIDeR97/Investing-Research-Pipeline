@@ -202,7 +202,7 @@ docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	bab46a9d
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	c7eb0e50ab49
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	ff28d15bcf85
+docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	82a99f2adf81
 
 docs/security.md	.env.example	5a957991df55
 
@@ -286,7 +286,7 @@ docs/system.md	src/lib/research/system-pipeline.ts	15c66f3a9c1d
 
 docs/system.md	src/lib/research/team-plan.ts	da97237993c8
 
-docs/system.md	src/lib/research/team.ts	4ea94f7c2f50
+docs/system.md	src/lib/research/team.ts	dc70034b8932
 
 docs/system.md	src/lib/research/test-assets.ts	654a782e0731
 
@@ -296,7 +296,7 @@ docs/system.md	src/lib/research/version.ts	e118cfb628e4
 
 docs/system.md	src/lib/workflow/orchestrator.ts	81093dfef677
 
-docs/system.md	src/lib/workflow/quality-gates.ts	b375108fc114
+docs/system.md	src/lib/workflow/quality-gates.ts	c1ac1140836a
 
 docs/system.md	src/lib/workflow/stages.ts	92c6fd17ee98
 

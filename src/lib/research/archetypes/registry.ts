@@ -234,7 +234,7 @@ export const businessArchetypes: BusinessArchetype[] = [
     required_scenario_drivers: [
       { driver_key: "loan_origination", required: true, rationale: "New loan volume" },
       { driver_key: "portfolio_yield", required: true, rationale: "Interest income" },
-      { driver_key: "credit_loss_rate", required: true, rationale: "Losses" },
+      { driver_key: "credit_cost", required: true, rationale: "Losses" },
       { driver_key: "funding_cost", required: true, rationale: "Cost of funds" },
     ],
     monitoring_kpis: [

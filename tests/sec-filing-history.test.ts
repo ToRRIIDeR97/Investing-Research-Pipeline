@@ -90,3 +90,17 @@ test('Q4 diluted weighted-average shares are not derived as annual minus nine-mo
   const shares=statementObservations(tables).filter(o=>o.metric_key==='us_gaap_WeightedAverageNumberOfDilutedSharesOutstanding');
   assert.deepEqual(shares.map(o=>[o.periodicity,o.fiscal_quarter]),[['annual',null]]);
 });
+
+test('the fourth quarter is still derived after a later 10-Q repeats the nine-month comparative',()=>{
+  const doc=(year:number,fp:string,end:string,columns:[string,string,string][])=>`<ix:nonNumeric name="dei:DocumentFiscalYearFocus">${year}</ix:nonNumeric><ix:nonNumeric name="dei:DocumentFiscalPeriodFocus">${fp}</ix:nonNumeric><ix:nonNumeric name="dei:DocumentPeriodEndDate">${end}</ix:nonNumeric>
+<xbrli:unit id="usd"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>${columns.map(([from,to],i)=>`<xbrli:context id="p${i}"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>${from}</xbrli:startDate><xbrli:endDate>${to}</xbrli:endDate></xbrli:period></xbrli:context>`).join('')}
+<h2>Consolidated Statements of Income</h2><table><tr><td>Net income</td>${columns.map(([,,value],i)=>`<td><ix:nonFraction id="n${i}" name="us-gaap:NetIncomeLoss" contextRef="p${i}" unitRef="usd" scale="6" format="ixt:num-dot-decimal">${value}</ix:nonFraction></td>`).join('')}</tr></table>`;
+  const filed=(html:string,id:number,published_at:string,period_end:string,form:string)=>extractFilingStatements(html,{...source,id:`00000000-0000-4000-8000-00000000001${id}`,published_at,period_end,metadata_json:{form}});
+  const observations=statementObservations([
+    ...filed(doc(2025,'Q3','2025-09-30',[['2025-01-01','2025-09-30','300']]),1,'2025-11-05','2025-09-30','10-Q'),
+    ...filed(doc(2025,'FY','2025-12-31',[['2025-01-01','2025-12-31','480']]),2,'2026-02-20','2025-12-31','10-K'),
+    ...filed(doc(2026,'Q3','2026-09-30',[['2026-01-01','2026-09-30','560'],['2025-01-01','2025-09-30','300']]),3,'2026-11-05','2026-09-30','10-Q'),
+  ]);
+  const quarter=observations.find(o=>o.metric_key==='net_income'&&o.periodicity==='quarterly'&&o.fiscal_year===2025&&o.fiscal_quarter===4);
+  assert.equal(quarter?.value_numeric,180_000_000);
+});
