@@ -9,8 +9,9 @@ import { ActivityTab } from "./activity-tab";
 import { AllocationTab } from "./allocation-tab";
 import { HoldingsTab } from "./holdings-tab";
 import styles from "./portfolio.module.css";
+import { StrategyTab } from "./strategy-tab";
 
-const TABS = { holdings: "Holdings", allocation: "Allocation", activity: "Activity" } as const;
+const TABS = { holdings: "Holdings", allocation: "Allocation", tests: "Strategy tests", activity: "Activity" } as const;
 type Tab = keyof typeof TABS;
 const LABELS = Object.values(TABS);
 
@@ -45,6 +46,6 @@ export function PortfolioView({ tab: initial }: { tab: string }) {
       </>}
     </PageHead>
     {prefs && (tab === "holdings" ? <HoldingsTab currency={prefs.currency} hidden={prefs.hidden} />
-      : tab === "allocation" ? <AllocationTab /> : <ActivityTab hidden={prefs.hidden} />)}
+      : tab === "allocation" ? <AllocationTab /> : tab === "tests" ? <StrategyTab /> : <ActivityTab hidden={prefs.hidden} />)}
   </div>;
 }
