@@ -190,6 +190,13 @@
       "when": 1793145600000,
       "tag": "0028_quick_briefs",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793232000000,
+      "tag": "0029_finance_port",
+      "breakpoints": true
     }
   ]
 }

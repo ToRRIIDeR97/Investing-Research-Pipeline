@@ -21,6 +21,7 @@ import * as checklistsSchema from "./schema/checklists";
 import * as themesSchema from "./schema/themes";
 import * as companyProfilesSchema from "./schema/company-profiles";
 import * as quantSchema from "./schema/quant";
+import * as financePortSchema from "./schema/finance-port";
 
 export const schema = {
   ...coreSchema,
@@ -46,4 +47,5 @@ export const schema = {
   ...themesSchema,
   ...companyProfilesSchema,
   ...quantSchema,
+  ...financePortSchema,
 };

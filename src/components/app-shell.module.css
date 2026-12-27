@@ -31,13 +31,15 @@
 }
 @keyframes results-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
 .shell:has([data-login]) > .header { display: none; }
-@media (max-width: 1260px) {
-  .bar { column-gap: 16px; }
-  .brand span { display: none; }
-  .nav a { padding: 0 12px; }
-  .search input { width: 160px; }
+@media (max-width: 1440px) {
+  .bar { column-gap: 14px; }
+  .nav a { padding: 0 10px; }
+  .search input { width: 150px; }
 }
-@media (max-width: 920px) {
+@media (max-width: 1260px) {
+  .brand span { display: none; }
+}
+@media (max-width: 1080px) {
   .nav { order: 3; max-width: 100%; min-width: 0; overflow-x: auto; margin-bottom: 8px; scrollbar-width: none; }
   .nav::-webkit-scrollbar { display: none; }
 }

@@ -21,7 +21,7 @@ export function Tag({ tone = "neutral", children }: { tone?: TagTone; children: 
 }
 
 export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void }) {
-  const bar = useSlidingIndicator<HTMLDivElement>();
+  const bar = useSlidingIndicator<HTMLDivElement>({ dragTouch: options.length < 4 });
   return <div ref={bar} role="group" aria-label={label} className={styles.segmented}>
     <SlideLayers />
     {options.map((option) => <button type="button" key={option} aria-pressed={option === value ? "true" : "false"} onClick={() => onChange(option)}>{option}</button>)}
