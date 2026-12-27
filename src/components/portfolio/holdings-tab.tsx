@@ -64,7 +64,7 @@ export function HoldingsTab({ currency, hidden }: { currency: string; hidden: bo
         <Card title="What you own">{data.classes.length ? <ShareBars items={data.classes.map((c) => ({ label: CLASS_NAMES[c.name] ?? c.name, share: c.share }))} /> : <p className={ui.empty}>Nothing could be priced.</p>}</Card>
       </div>
       {data.not_counted.length > 0 && <Card title={`Not counted (${data.not_counted.length})`}>
-        <ul className={kit.bars}>{data.not_counted.map((n) => <li key={n.id}><span>{n.symbol}</span><span>{n.reason}</span></li>)}</ul>
+        <ul className={styles.notCounted}>{data.not_counted.map((n) => <li key={n.id}><b>{n.symbol}</b><span>{n.reason}</span></li>)}</ul>
         <p className={kit.note} style={{ marginTop: 12 }}>These are left out of the total, not counted as zero. Give them your own price to include them.</p>
       </Card>}
       <Card title="Holdings" flush action={<><button type="button" className={ui.textLink} onClick={() => setPanel({ kind: "import" })}>Import CSV</button> <button type="button" className={ui.primary} onClick={() => setPanel({ kind: "form", id: null })}>Add holding</button></>}>
