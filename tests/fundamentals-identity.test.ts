@@ -15,7 +15,7 @@ test("every suffix with a benchmark is in the exchange table", () => {
   assert.deepEqual(exchangeFor("7203.T").sources, ["edinet"]);
   assert.deepEqual(exchangeFor("INFY.NS").sources, ["nse", "mca"]);
   assert.deepEqual(exchangeFor("SAP.DE").sources, ["esef"]);
-  assert.deepEqual(exchangeFor("0700.HK").sources, []);
+  assert.deepEqual(exchangeFor("0700.HK").sources, ["hkex"]);
   assert.deepEqual(exchangeFor("BRK-B").sources, ["sec"]);
   assert.equal(localCode("005930.KS"), "005930");
 });
@@ -49,8 +49,9 @@ test("an exchange with no parser says so and never matches a US cross-listing by
   const { fetchImpl, calls } = fakeFetch(secTickers({ TCEHY: 1293451 }), yahooListing({ "0700.HK": { name: "Tencent Holdings Limited" } }));
   const id = await resolveIdentity("0700.HK", { store: memoryIdentityStore(), fetchImpl, now: NOW, env: WAREHOUSE_ENV });
   assert.equal(id.status, "unmapped");
-  assert.equal(id.filing_source, null);
-  assert.match(id.reason!, /No filing parser covers Hong Kong/);
+  assert.equal(id.filing_source, "hkex");
+  assert.equal(id.entity_scheme, null);
+  assert.match(id.reason!, /No reader for HKEX filings is installed yet/);
   assert.ok(!calls.some((c) => c.includes("127.0.0.1")));
 });
 

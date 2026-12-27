@@ -10,13 +10,20 @@ import { exchangeFor, localCode } from "./exchanges";
 import { sqlIdentityStore, type IdentityStore } from "./identity-store";
 import { limited } from "./limit";
 import { normalizeName, searchTerms } from "./names";
+import type { FilingReader } from "./readers";
+import { NO_READER, READERS } from "./readers/registry";
+import { findCrossListing, type CrossListing } from "./readers/sec-cross-listing";
 import { warehouseClient, warehouseCompanies, warehouseEntityId, type Warehouse, type WarehouseCompany } from "./warehouse";
 import { yahooProfile } from "./yahoo-profile";
 
 type Sql = ReturnType<typeof postgres>;
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
-export type IdentityDeps = { sql?: Sql; store?: IdentityStore; fetchImpl?: FetchLike; now?: Date; env?: NodeJS.ProcessEnv };
+export type IdentityDeps = {
+  sql?: Sql; store?: IdentityStore; fetchImpl?: FetchLike; now?: Date; env?: NodeJS.ProcessEnv;
+  /** Installed filing readers; tests replace them. */
+  readers?: Partial<Record<FilingSource, FilingReader>>;
+};
 export type Candidate = SecurityIdentity["candidates"][number];
 
 const DAY = 86_400_000;
@@ -24,8 +31,14 @@ const MAPPED_MS = 30 * DAY;
 const OTHER_MS = DAY;
 const SCHEMES: Record<FilingSource, SecurityIdentity["entity_scheme"]> = {
   sec: "cik", esef: "lei", edinet: "edinet_code", dart: "dart_corp_code", nse: "isin", mca: "local_code", acra: "local_code",
+  cvm: "cvm_code", twse: "local_code", cninfo: "local_code", hkex: "local_code", idx: "local_code", bmv: "local_code", report: "local_code",
 };
-const SOURCE_LABEL: Record<FilingSource, string> = { sec: "SEC", esef: "ESEF", edinet: "EDINET", dart: "DART", nse: "NSE", mca: "MCA", acra: "ACRA" };
+const SOURCE_LABEL: Record<FilingSource, string> = {
+  sec: "SEC", esef: "ESEF", edinet: "EDINET", dart: "DART", nse: "NSE", mca: "MCA", acra: "ACRA",
+  cvm: "CVM", twse: "TWSE", cninfo: "CNINFO", hkex: "HKEX", idx: "IDX", bmv: "BMV", report: "report",
+};
+/** Sources the XBRL warehouse holds; the rest have readers of their own. */
+export const WAREHOUSE_SOURCES: FilingSource[] = ["esef", "edinet", "dart", "nse", "mca", "acra"];
 
 export function cleanSymbol(raw: string): string {
   const symbol = raw.trim().toUpperCase();
@@ -48,6 +61,7 @@ export function identityFetchers(deps: { fetchImpl?: FetchLike }) {
   return {
     sec: deps.fetchImpl ? limited(deps.fetchImpl) : secCached,
     yahoo: limited(deps.fetchImpl ?? timedFetch) as typeof fetch,
+    submissions: deps.fetchImpl ? limited(deps.fetchImpl) : limited((url: string, init?: RequestInit) => fetchCapped(url, init, { timeoutMs: 20_000, maxBytes: 16_000_000 })),
     warehouse: deps.fetchImpl ?? ((url: string, init?: RequestInit) => fetchCapped(url, init, { timeoutMs: 20_000, maxBytes: 8_000_000 })),
   };
 }
@@ -115,7 +129,36 @@ async function lookUp(symbol: string, deps: IdentityDeps, now: Date): Promise<Lo
   identity.name = profile.name;
 
   const [primary] = exchange.sources;
-  if (!primary) return done({ reason: `No filing parser covers ${exchange.place} yet.` }, { upstreamFailed: secFailed });
+  if (primary && !WAREHOUSE_SOURCES.includes(primary) && primary !== "sec") {
+    const reader = (deps.readers ?? READERS)[primary];
+    let failed = false;
+    if (reader) {
+      try {
+        const known = await reader.identify(symbol, { fetchImpl: deps.fetchImpl, now, env: deps.env, sql: deps.sql });
+        if (known) return done({ name: identity.name ?? (known.name || null), filing_source: primary, entity_scheme: known.entity_scheme, entity_id: known.entity_id, match: "exchange_code", status: "mapped" });
+      } catch (error) {
+        console.warn(`${SOURCE_LABEL[primary]} could not identify ${symbol}: ${error instanceof Error ? error.message : String(error)}`);
+        failed = true;
+      }
+    }
+    const why = failed ? `${SOURCE_LABEL[primary]} couldn't be reached to identify the company.`
+      : reader ? `${SOURCE_LABEL[primary]} doesn't list ${symbol}.` : NO_READER[primary] ?? `No reader for ${SOURCE_LABEL[primary]} filings is installed yet.`;
+    // A missing or unreachable reader is not remembered, so it is tried again.
+    return crossOr({ filing_source: primary, reason: why }, { upstreamFailed: failed || secFailed, cacheable: !!reader && !failed });
+  }
+  if (!primary) return crossOr({ reason: `No filing parser covers ${exchange.place} yet.` }, { upstreamFailed: secFailed });
+  // Declared here so every miss below can still find the company among SEC filers.
+  async function crossOr(patch: Partial<SecurityIdentity>, extra: Partial<Lookup> = {}): Promise<Lookup> {
+    try {
+      const found = await findCrossListing(symbol, identity.name, { tickers: fetchers.sec, submissions: fetchers.submissions });
+      if (found) return done(secLink(found), { cacheable: extra.cacheable ?? true });
+    } catch (error) {
+      console.warn(`The SEC cross-listing check for ${symbol} failed: ${error instanceof Error ? error.message : String(error)}`);
+      return done(patch, { ...extra, upstreamFailed: true });
+    }
+    return done(patch, extra);
+  }
+
   if (primary === "sec") {
     return secFailed
       ? done({ filing_source: "sec", reason: "The SEC couldn't be reached to identify the company." }, { upstreamFailed: true })
@@ -124,8 +167,8 @@ async function lookUp(symbol: string, deps: IdentityDeps, now: Date): Promise<Lo
 
   let warehouse: Warehouse | null = null;
   try { warehouse = warehouseClient(deps.env ?? process.env, fetchers.warehouse); }
-  catch { return done({ filing_source: primary, reason: "The filing warehouse address isn't valid, so its filings can't be read." }, { cacheable: false }); }
-  if (!warehouse) return done({ filing_source: primary, reason: `The filing warehouse isn't set up, so ${SOURCE_LABEL[primary]} filings can't be read.` }, { cacheable: false });
+  catch { return crossOr({ filing_source: primary, reason: "The filing warehouse address isn't valid, so its filings can't be read." }, { cacheable: false }); }
+  if (!warehouse) return crossOr({ filing_source: primary, reason: `The filing warehouse isn't set up, so ${SOURCE_LABEL[primary]} filings can't be read.` }, { cacheable: false });
 
   try {
     const code = localCode(symbol);
@@ -155,9 +198,9 @@ async function lookUp(symbol: string, deps: IdentityDeps, now: Date): Promise<Lo
       if (near.length && !partial) partial = { source, hits: near };
     }
     if (partial) return done(await ambiguous(warehouse, partial.hits, partial.source, `Only a partial name match was found among ${SOURCE_LABEL[partial.source]} filers.`), { upstreamFailed: secFailed });
-    return done({ filing_source: primary, reason: `The filing warehouse has no ${exchange.sources.map((s) => SOURCE_LABEL[s]).join(" or ")} filings for ${identity.name}.` }, { upstreamFailed: secFailed });
+    return crossOr({ filing_source: primary, reason: `The filing warehouse has no ${exchange.sources.map((s) => SOURCE_LABEL[s]).join(" or ")} filings for ${identity.name}.` }, { upstreamFailed: secFailed });
   } catch {
-    return done({ filing_source: primary, reason: "The filing warehouse couldn't be reached." }, { upstreamFailed: true });
+    return crossOr({ filing_source: primary, reason: "The filing warehouse couldn't be reached." }, { upstreamFailed: true, cacheable: false });
   }
 }
 
@@ -186,6 +229,11 @@ function siblingsOf(company: WarehouseCompany, source: FilingSource, identity: S
       ...blank(t, new Date(identity.checked_at)), name: company.name, filing_source: source, entity_scheme: "local_code" as const,
       entity_id: company.key, warehouse_key: company.key, match: "exchange_code" as const, status: "mapped" as const,
     }));
+}
+
+/** How an SEC cross-listing appears in the map. */
+export function secLink(found: CrossListing): Partial<SecurityIdentity> {
+  return { filing_source: "sec", entity_scheme: "cik", entity_id: found.cik, warehouse_key: String(Number(found.cik)), match: "legal_name", status: "mapped", reason: null };
 }
 
 /** A person picks one of the candidates the resolver offered. Anything else is refused. */

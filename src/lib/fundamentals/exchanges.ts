@@ -6,7 +6,7 @@ export type ExchangeInfo = {
   mic: string | null;
   country: string;
   place: string;
-  /** Filing parsers to try, in order. Empty: no parser covers the exchange. */
+  /** Filing sources to try, in order, before a SEC cross-listing, an added document and Yahoo. */
   sources: FilingSource[];
 };
 
@@ -25,11 +25,11 @@ const BY_SUFFIX: Record<string, Omit<ExchangeInfo, "suffix">> = {
   OL: esef("XOSL", "NO", "Norway"), VI: esef("XWBO", "AT", "Austria"), IR: esef("XDUB", "IE", "Ireland"),
   AT: esef("XATH", "GR", "Greece"), WA: esef("XWAR", "PL", "Poland"), PR: esef("XPRA", "CZ", "the Czech Republic"),
   BD: esef("XBUD", "HU", "Hungary"),
-  HK: listed("XHKG", "HK", "Hong Kong"), SS: listed("XSHG", "CN", "mainland China"), SZ: listed("XSHE", "CN", "mainland China"),
-  TW: listed("XTAI", "TW", "Taiwan"), TWO: listed("ROCO", "TW", "Taiwan"), TO: listed("XTSE", "CA", "Canada"),
+  HK: listed("XHKG", "HK", "Hong Kong", "hkex"), SS: listed("XSHG", "CN", "mainland China", "cninfo"), SZ: listed("XSHE", "CN", "mainland China", "cninfo"),
+  TW: listed("XTAI", "TW", "Taiwan", "twse"), TWO: listed("ROCO", "TW", "Taiwan", "twse"), TO: listed("XTSE", "CA", "Canada"),
   V: listed("XTSX", "CA", "Canada"), AX: listed("XASX", "AU", "Australia"), NZ: listed("XNZE", "NZ", "New Zealand"),
-  SW: listed("XSWX", "CH", "Switzerland"), JK: listed("XIDX", "ID", "Indonesia"), KL: listed("XKLS", "MY", "Malaysia"),
-  BK: listed("XBKK", "TH", "Thailand"), SA: listed("BVMF", "BR", "Brazil"), MX: listed("XMEX", "MX", "Mexico"),
+  SW: listed("XSWX", "CH", "Switzerland"), JK: listed("XIDX", "ID", "Indonesia", "idx"), KL: listed("XKLS", "MY", "Malaysia"),
+  BK: listed("XBKK", "TH", "Thailand"), SA: listed("BVMF", "BR", "Brazil", "cvm"), MX: listed("XMEX", "MX", "Mexico", "bmv"),
 };
 
 export const EXCHANGE_SUFFIXES: readonly string[] = Object.keys(BY_SUFFIX);

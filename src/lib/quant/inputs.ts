@@ -14,7 +14,7 @@ import { annualFundamentals, type AnnualFundamentals } from "./fundamentals";
 import { sectorFromSic, type SectorInfo } from "./sic";
 import { benchmarkFor, listingUnit, US_BENCHMARK, type Benchmark } from "./benchmarks";
 import { loadFundamentals } from "@/lib/fundamentals/load";
-import { FundamentalsError, type Fundamentals } from "@/lib/fundamentals/contracts";
+import { FundamentalsError, type Fundamentals, type FundamentalsOrigin } from "@/lib/fundamentals/contracts";
 import { originNotes, toAnnualFundamentals } from "@/lib/fundamentals/to-annual";
 
 type Sql = ReturnType<typeof postgres>;
@@ -39,7 +39,7 @@ export type QuantInputs = {
   fundamentals: AnnualFundamentals | null;
   fundamentals_reason: string | null;
   company_facts_origin: CompanyFactsOrigin | null;
-  fundamentals_origin: "sec_companyfacts" | "xbrl_warehouse" | "yahoo" | null;
+  fundamentals_origin: FundamentalsOrigin | null;
   currency: string;
   benchmark_index: Benchmark;
   bars: QuantBar[];

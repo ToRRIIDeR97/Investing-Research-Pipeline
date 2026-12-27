@@ -48,7 +48,9 @@ export function parseYahooStatements(annualBody: unknown, quarterlyBody: unknown
         if (CONCEPTS[code].unit !== "shares" && point.currency && point.currency !== currency) continue;
         const period = values.get(point.date) ?? {};
         values.set(point.date, period);
-        period[code] ??= { value: POSITIVE_CODES.has(code) ? Math.abs(point.value) : point.value, origin: "yahoo", concept: `yahoo:${name}`, accession: null };
+        // Yahoo writes the loan-loss charge as a deduction; here an expense is positive.
+        const signed = code === "provision_for_credit_losses" ? -point.value : point.value;
+        period[code] ??= { value: POSITIVE_CODES.has(code) ? Math.abs(point.value) : signed, origin: "yahoo", concept: `yahoo:${name}`, accession: null };
         if (ANCHORS.includes(code)) ends.add(point.date);
       }
     }

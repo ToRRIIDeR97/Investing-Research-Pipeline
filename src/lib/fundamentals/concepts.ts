@@ -16,7 +16,7 @@ const stock = (gaap: string[], ifrs: string[], yahoo: string[], unit: ConceptEnt
 
 export const CONCEPTS: Record<CanonicalCode, ConceptEntry> = {
   revenue: flow(["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "RevenuesNetOfInterestExpense"],
-    ["Revenue", "RevenueFromContractsWithCustomers"], ["TotalRevenue", "OperatingRevenue"]),
+    ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods"], ["TotalRevenue", "OperatingRevenue"]),
   cost_of_revenue: flow(["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"], ["CostOfSales"], ["CostOfRevenue"]),
   gross_profit: flow(["GrossProfit"], ["GrossProfit"], ["GrossProfit"]),
   research_and_development: flow(["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"], ["ResearchAndDevelopmentExpense"], ["ResearchAndDevelopment"]),
