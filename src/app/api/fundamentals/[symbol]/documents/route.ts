@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { ApiError, handleApiError, successResponse } from "@/lib/api/errors";
 import { securitySymbol } from "@/lib/fundamentals/api";
+import { sqlSnapshotStore } from "@/lib/fundamentals/snapshots";
 import { deleteDocument, listDocuments, saveDocument, sha256 } from "@/lib/fundamentals/readers/documents";
 import { FileError, MAX_FILE_BYTES, readSupplied } from "@/lib/fundamentals/readers/inbox";
 
@@ -9,6 +10,8 @@ type Context = { params: Promise<{ symbol: string }> };
 /** Reading a PDF takes a process and a lot of memory, so one upload is read at a time. */
 let reading = false;
 
+/** The stored statements are dropped so the next read sees the change. */
+const forget = async (sql: Awaited<ReturnType<typeof database>>, symbol: string) => sqlSnapshotStore(sql).drop(symbol);
 const database = async () => (await import("@/db/pipeline-sql")).pipelineSql();
 const tooLarge = () => new ApiError("The file is larger than 40 MB.", 413, "FILE_TOO_LARGE");
 
@@ -45,7 +48,9 @@ export async function POST(request: NextRequest, { params }: Context) {
       if (accept !== null) {
         if (accept !== hash) throw new ApiError("This isn’t the file that was shown. Add it again.", 409, "FILE_CHANGED");
         if (read.status !== "accepted") throw new ApiError(read.reason ?? "The report didn’t pass the checks.", 422, "REJECTED");
-        await saveDocument(await database(), { symbol, source: "report", document_key: `upload:${hash}`, title, url: null, sha256: hash, ...read });
+        const sql = await database();
+        await saveDocument(sql, { symbol, source: "report", document_key: `upload:${hash}`, title, url: null, sha256: hash, ...read });
+        await forget(sql, symbol);
       }
       return successResponse({ sha256: hash, title, stored: accept !== null, ...read }, accept === null ? 200 : 201);
     } finally {
@@ -61,7 +66,9 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     const symbol = securitySymbol((await params).symbol);
     const id = request.nextUrl.searchParams.get("id") ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("No such report.", 404, "NOT_FOUND");
-    if (!(await deleteDocument(await database(), symbol, id))) throw new ApiError("No such report.", 404, "NOT_FOUND");
+    const sql = await database();
+    if (!(await deleteDocument(sql, symbol, id))) throw new ApiError("No such report.", 404, "NOT_FOUND");
+    await forget(sql, symbol);
     return successResponse({ deleted: true });
   } catch (error) {
     return handleApiError(error);
