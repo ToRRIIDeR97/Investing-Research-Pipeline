@@ -5,7 +5,8 @@ import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
 import { readSegments, segmentFacts, type SegmentFacts, type XbrlDocument } from "./segments";
-import { financialsFromSpine } from "./spine";
+import { calendarOf, financialsFromSpine } from "./spine";
+import { kpiReaderFor, readKpis } from "./kpi-readers";
 import { hasOwnKpis, KPI_SOURCE, kpisData, periodicReports, readKpiFiling, resultsReleases, yearEndOf, type KpiFiling, type KpiReading } from "./kpis";
 import type { FinancialsData, SegmentsData } from "./types";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
@@ -217,4 +218,33 @@ export async function loadFinancials(ticker: string, name: string, fetchImpl: Fe
   }
 }
 export const loadSegments = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => segmentsFor(ticker.toUpperCase(), name, fetchImpl);
-export const loadKpis = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => kpisFor(ticker.toUpperCase(), name, fetchImpl);
+/** Outside the SEC: the market's own filings, placed on the calendar of the company's statements. */
+async function kpisElsewhere(symbol: string, fetchImpl: FetchLike, statements: Statements, first: FinancialsUnavailable): Promise<SegmentsData> {
+  const reader = kpiReaderFor(symbol);
+  if (!reader) throw first;
+  const calendar = await statements(symbol).then(calendarOf).catch(() => null);
+  if (!calendar) throw new FinancialsUnavailable("no_statements", `${symbol} has no full-year statements to place its KPIs beside.`);
+  const yearEnd = calendar.yearEnds.at(-1)!.end.slice(5).replace("-", "");
+  try {
+    const readings = await readKpis(reader, symbol, yearEnd, { ...(fetchImpl === fetchCapped ? {} : { fetchImpl }), ledger: ledgerFor(fetchImpl) });
+    return kpisData(readings, calendar, "releases", reader.from);
+  } catch { throw new FinancialsUnavailable("upstream", `${reader.from} couldn't be read just now. Try again shortly.`); }
+}
+const elsewhere = new Map<string, { at: number; value: Promise<SegmentsData> }>();
+
+export async function loadKpis(ticker: string, name: string, fetchImpl: FetchLike = fetchCapped, statements?: Statements): Promise<SegmentsData> {
+  const symbol = ticker.toUpperCase();
+  try { return await kpisFor(symbol, name, fetchImpl); }
+  catch (error) {
+    if (!statements || !(error instanceof FinancialsUnavailable) || error.code !== "not_filer") throw error;
+    if (fetchImpl !== fetchCapped) return kpisElsewhere(symbol, fetchImpl, statements, error);
+    const hit = elsewhere.get(symbol);
+    if (hit && Date.now() - hit.at < FRESH_MS) return hit.value;
+    const value = kpisElsewhere(symbol, fetchImpl, statements, error);
+    elsewhere.delete(symbol);
+    elsewhere.set(symbol, { at: Date.now(), value });
+    value.catch(() => { if (elsewhere.get(symbol)?.value === value) elsewhere.delete(symbol); });
+    while (elsewhere.size > KEEP) elsewhere.delete(elsewhere.keys().next().value!);
+    return value;
+  }
+}

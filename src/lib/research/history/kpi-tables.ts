@@ -22,6 +22,8 @@ export type KpiContext = {
 
 type Cell = { text: string; from: number; to: number };
 export type GridTable = { before: string; rows: Cell[][] };
+/** A document already laid out, such as a PDF: its tables, and its text a paragraph at a time. */
+export type ReadDocument = { tables: GridTable[]; text: string[] };
 
 const MAX_HTML = 16_000_000, MAX_TABLES = 400, MAX_ROWS = 400;
 
@@ -426,8 +428,8 @@ export function discussionOf(html: string): string {
 }
 
 /** The figures of one filing, read from its documents together so that names stay distinct across them. */
-export function kpiFacts(documents: string | string[], context: KpiContext): KpiFact[] {
-  const tables = [documents].flat().flatMap((html) => scanGrid(html)), shared: Shared = { scale: usualScale(tables), anchor: null, used: new Set() }, read = () => tables.flatMap((table, i) => rowsOf(table, i, context, shared));
+export function kpiFacts(documents: string | ReadDocument | (string | ReadDocument)[], context: KpiContext): KpiFact[] {
+  const tables = [documents].flat().flatMap((d) => (typeof d === "string" ? scanGrid(d) : d.tables)), shared: Shared = { scale: usualScale(tables), anchor: null, used: new Set() }, read = () => tables.flatMap((table, i) => rowsOf(table, i, context, shared));
   read();
   shared.anchor = reportedName(context, shared.used);
   const rows = settle(read());

@@ -49,4 +49,4 @@ async function secOnly(id: string, load: (ticker: string, name: string) => Promi
 }
 
 export const assetSegments = (id: string) => secOnly(id, loadSegments, "Business segments are only read from SEC filings, and this company doesn’t file there.");
-export const assetKpis = (id: string) => secOnly(id, loadKpis, "Company KPIs are only read from SEC filings, and this company doesn’t file there.");
+export const assetKpis = (id: string) => secOnly(id, (ticker, name) => loadKpis(ticker, name, fetchCapped, (symbol) => loadFundamentals(symbol, { sql: pipelineSql() })), "Company KPIs aren’t read for this company’s market yet.");

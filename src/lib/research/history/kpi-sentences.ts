@@ -2,7 +2,7 @@
 // known measure of the whole company, the quarter being reported and one value; anything looser is left out.
 import { dropComments, dropElements, scanTags } from "@/lib/html-scan";
 import { clean } from "./press-release";
-import { fiscalQuarterOf, reportedQuarter, type KpiContext, type KpiFact, type KpiUnit } from "./kpi-tables";
+import { fiscalQuarterOf, reportedQuarter, type KpiContext, type KpiFact, type KpiUnit, type ReadDocument } from "./kpi-tables";
 
 /** `state` measures are taken at a date, `flow` measures over the quarter, `growth` measures say how much sales rose or fell. */
 type Measure = { label: string; group: string; unit: KpiUnit; kind: "state" | "flow" | "growth"; name: string; covers: RegExp };
@@ -76,10 +76,10 @@ export function paragraphs(html: string): string[] {
 }
 
 /** Each paragraph with the heading it stands under. */
-function lines(html: string, report: boolean): Line[] {
+function lines(document: string | ReadDocument, report: boolean): Line[] {
   const out: Line[] = [];
   let heading = "";
-  for (const text of paragraphs(html)) {
+  for (const text of typeof document === "string" ? paragraphs(document) : document.text) {
     const line = text.replace(/^[•·▪■●◦\-–—*o]\s+/, "").replace(/ ([,.;:%)])/g, "$1").replace(/([$(]) /g, "$1");
     if (line.length < 4) continue;
     // A release ends with its legal notices; a report's discussion can open with them.
@@ -130,14 +130,14 @@ function amount(m: RegExpExecArray, unit: KpiUnit): number | null {
 }
 
 /** Figures that only the sentences of a release give. `tables` holds what its tables gave, which always wins. */
-export function kpiSentences(documents: string[], context: KpiContext, tables: KpiFact[]): KpiFact[] {
+export function kpiSentences(documents: (string | ReadDocument)[], context: KpiContext, tables: KpiFact[]): KpiFact[] {
   const end = reportedQuarter(context), quarter = fiscalQuarterOf(context, end), found = new Map<string, { fact: KpiFact; digits: number }[]>();
   if (!quarter) return [];
   const add = (label: string, group: string, unit: KpiUnit, months: 0 | 3, value: number, digits: number) => found.set(label, [...(found.get(label) ?? []), { fact: { label, group, unit, value, months, end, said: true }, digits }]);
   const inTables = (covers: RegExp, unit: KpiUnit) => tables.some((t) => covers.test(t.label) && (t.unit === unit || unit === "percent" || (unit === "count" && t.unit === "number")));
   const measures = MEASURES.filter((m) => !inTables(m.covers, m.unit)), counts = COUNTS.filter(([label]) => !inTables(new RegExp(label.replace(/s$/, ""), "i"), "count"));
 
-  for (const { text, heading } of documents.flatMap((html) => lines(html, !!context.report))) {
+  for (const { text, heading } of documents.flatMap((d) => lines(d, !!context.report))) {
     if (text.length > 3000 || (heading && (!GENERAL.test(heading) || PART.test(heading)))) continue;
     for (const sentence of text.split(/(?<=[.;!?])\s+(?=["“A-Z•])/)) {
       if (!/\d/.test(sentence) || sentence.length > 700 || FUTURE.test(sentence) || PART.test(sentence)) continue;

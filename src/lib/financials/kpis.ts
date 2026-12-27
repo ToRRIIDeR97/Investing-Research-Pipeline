@@ -1,5 +1,5 @@
 // A company's own operating figures over time, joined from the releases and reports it filed.
-import { discussionOf, kpiFacts, kpiKey, type KpiContext, type KpiFact, type KpiUnit } from "@/lib/research/history/kpi-tables";
+import { discussionOf, kpiFacts, kpiKey, type KpiContext, type KpiFact, type KpiUnit, type ReadDocument } from "@/lib/research/history/kpi-tables";
 import { kpiSentences, paragraphs } from "@/lib/research/history/kpi-sentences";
 import { KPI_GROUPS } from "@/lib/research/history/kpi-terms";
 import type { Calendar } from "./dataset";
@@ -68,7 +68,7 @@ const PERIOD = "(quarter|half[- ]year|six months|nine months|full[- ]year|fiscal
 export const reportsResults = (html: string) => new RegExp(`${PERIOD}.{0,160}${RESULT}|${RESULT}.{0,160}${PERIOD}`, "i").test(paragraphs(html.slice(0, 2_000_000)).join(" ").slice(0, 5000));
 
 /** The figures of a release, or of a report's discussion: its tables first, then what only its sentences give. */
-export function releaseFacts(documents: string[], context: KpiContext): KpiFact[] {
+export function releaseFacts(documents: (string | ReadDocument)[], context: KpiContext): KpiFact[] {
   const facts = kpiFacts(documents, context);
   return [...facts, ...kpiSentences(documents, context, facts)];
 }
@@ -131,7 +131,7 @@ export function joinKpis(readings: KpiReading[]): KpiSeriesRow[] {
 
 const UNITS: Record<KpiUnit, RowUnit> = { count: "count", number: "number", money: "money", perUnit: "perShare", percent: "pct" };
 
-export function kpisData(readings: KpiReading[], calendar: Calendar, from: "releases" | "reports" | "both"): SegmentsData {
+export function kpisData(readings: KpiReading[], calendar: Calendar, from: "releases" | "reports" | "both", source?: string): SegmentsData {
   const out: SegmentsData = { rows: [], a: {}, q: {}, note: null };
   const series = joinKpis(readings).sort((x, y) => KPI_GROUPS.indexOf(x.group) - KPI_GROUPS.indexOf(y.group));
   let group = "";
@@ -148,7 +148,8 @@ export function kpisData(readings: KpiReading[], calendar: Calendar, from: "rele
     out.rows.push({ key, label: s.label, total: false, unit: UNITS[s.unit], flow: false, ...(group === s.group ? {} : { heading: s.group }) });
     group = s.group; out.a[key] = a; out.q[key] = q;
   }
-  out.note = out.rows.length ? ({ releases: "Read from the company’s earnings releases: their tables first, then their text.", reports: "The earnings releases held no operating tables that could be read, so these come from the 10-Q and 10-K.", both: "Read from the company’s earnings releases, 10-Q and 10-K." })[from]
+  if (source) out.note = out.rows.length ? `Read from the company’s results documents on ${source}.` : `The company’s recent results documents on ${source} give no operating figures that could be read.`;
+  else out.note = out.rows.length ? ({ releases: "Read from the company’s earnings releases: their tables first, then their text.", reports: "The earnings releases held no operating tables that could be read, so these come from the 10-Q and 10-K.", both: "Read from the company’s earnings releases, 10-Q and 10-K." })[from]
     : "The company’s recent earnings releases and reports give no operating figures that could be read. Some companies give these only in slides, images or loosely worded text.";
   return out;
 }

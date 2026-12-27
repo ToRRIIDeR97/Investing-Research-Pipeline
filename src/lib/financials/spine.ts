@@ -1,6 +1,6 @@
 // The Financials tab for companies the SEC has no statements for: the spine's periods, laid out by the same builder.
 import { originLabel, type CanonicalCode, type FundamentalPeriod, type Fundamentals } from "@/lib/fundamentals/contracts";
-import { buildFinancials, type MonthClose, type Split } from "./dataset";
+import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
 import type { FinancialsData } from "./types";
 
 /** The tag each canonical line takes in the statement template. */
@@ -41,6 +41,9 @@ function factsFrom(f: Fundamentals) {
   add(f.annual, "10-K", 364);
   return { "us-gaap": gaap };
 }
+
+/** The fiscal calendar of a company whose statements don't come from the SEC. */
+export const calendarOf = (f: Fundamentals) => reportingCalendar(factsFrom(f));
 
 export function statementSource(f: Pick<Fundamentals, "primary_origin" | "identity" | "attempts" | "annual">): NonNullable<FinancialsData["source"]> {
   return { origin: f.primary_origin, filingSource: f.identity.filing_source, asOf: f.annual[0]?.period_end ?? null, attempts: f.attempts };
