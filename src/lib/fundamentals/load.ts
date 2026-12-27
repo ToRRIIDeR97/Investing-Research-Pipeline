@@ -1,7 +1,7 @@
 // Company statements: filing parsers first, Yahoo Finance only for what they can't supply.
 import type postgres from "postgres";
 import { fetchCapped } from "@/lib/net";
-import { sqlFileStore } from "@/lib/research/history/filing-files";
+import { sqlLedger } from "@/lib/research/history/filing-ledger";
 import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
 import { sectorFromSic } from "@/lib/quant/sic";
 import { FundamentalsError, value, type CanonicalCode, type FilingSource, type FundamentalPeriod, type Fundamentals, type FundamentalsOrigin, type SecurityIdentity, type SourceAttempt } from "./contracts";
@@ -103,7 +103,7 @@ async function fromSec(identity: SecurityIdentity, deps: LoadDeps, now: Date): P
   const response = await fetchImpl(`https://data.sec.gov/submissions/CIK${cik}.json`, { headers: { "User-Agent": SEC_AGENT } });
   if (!response.ok) throw new Error(`SEC submissions returned ${response.status}`);
   const submissions = await response.json();
-  const { companyFacts, origin } = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_AGENT, env: deps.env, fetchImpl, files: !deps.fetchImpl && deps.sql ? sqlFileStore(deps.sql) : null });
+  const { companyFacts, origin } = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_AGENT, env: deps.env, fetchImpl, ledger: !deps.fetchImpl && deps.sql ? sqlLedger(deps.sql) : null });
   return {
     statements: secStatements(companyFacts, origin.provider), origin: origin.provider,
     name: submissions.name ? String(submissions.name) : null, sic: submissions.sic ? String(submissions.sic) : null,

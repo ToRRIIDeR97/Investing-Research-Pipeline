@@ -1,13 +1,13 @@
 // Mexico: the quarterly XBRL reports issuers file with the regulator, as published by the exchange BIVA for companies on
 // either exchange. These are the endpoints BIVA's own pages call: undocumented, so an unexpected shape fails cleanly.
 // robots.txt (checked 27 December 2026) doesn't disallow them.
-import { keptFile, sqlFileStore } from "@/lib/research/history/filing-files";
+import { heldFilings, readOnce, sqlLedger } from "@/lib/research/history/filing-ledger";
 import { z } from "zod";
 import type { CanonicalCode } from "../contracts";
 import { daysApart, type Statements } from "../periods";
 import { checkStatements } from "./checks";
 import { ReaderError, type FilingReader, type ReaderDeps } from "./index";
-import { parseInstance, statementsFromInstances, type Instance } from "./ixbrl";
+import { parseInstance, statementsFromInstances, usedFacts, type Instance } from "./ixbrl";
 import { politeBytes } from "./polite";
 
 const BASE = "https://www.biva.mx";
@@ -20,7 +20,7 @@ const listing = z.object({ content: z.array(z.object({
   archivosXbrl: z.array(z.object({ url: z.string(), extension: z.string().nullable() })).nullish(),
 })) });
 
-export type Report = { year: number; quarter: 1 | 2 | 3 | 4; audited: boolean; url: string; title: string };
+export type Report = { year: number; quarter: 1 | 2 | 3 | 4; audited: boolean; url: string; title: string; filed: string };
 
 const json = async (path: string, deps: ReaderDeps): Promise<unknown> =>
   JSON.parse(new TextDecoder().decode(await politeBytes(`${BASE}${path}`, { fetchImpl: deps.fetchImpl }, { maxBytes: 5_000_000, timeoutMs: 20_000 })));
@@ -61,6 +61,7 @@ export function reportsFrom(answer: unknown, clave: string): Report[] {
     const report: Report = {
       year: Number(period[3]), quarter: Number(period[1]) as Report["quarter"], audited: period[2] === "D", url: `${BASE}${url}`,
       title: `${clave} ${period[1] === "4" ? "annual" : `quarter ${period[1]}`} report ${period[3]}`,
+      filed: new Date(row.fechaPublicacion).toISOString().slice(0, 10),
     };
     const key = `${report.year}-${report.quarter}`, before = best.get(key);
     if (!before || (report.audited && !before.audited)) best.set(key, report);
@@ -114,15 +115,15 @@ export const bivaReader: FilingReader = {
     const reports = reportsToRead(reportsFrom(answer, issuer.clave));
     if (!reports.length) throw new ReaderError("BIVA has no annual XBRL report for this company (Banorte and Inbursa, for example, have none there).");
     const instances: Instance[] = [];
-    const store = deps.sql ? sqlFileStore(deps.sql) : null;
+    const ledger = deps.sql ? sqlLedger(deps.sql) : null, held = await heldFilings(ledger, "bmv", issuer.clave);
     const own = (instance: Instance) => {
       if (!instance.entities.length || instance.entities.some((e) => e.id !== issuer.clave)) throw new ReaderError("The report filed there belongs to another company.");
       return instance;
     };
     for (const report of reports) {
-      // Each report is downloaded once; a refiled one has another file name.
-      const file = await keptFile(store, `biva:${new URL(report.url).pathname}`, () => politeBytes(report.url, { fetchImpl: deps.fetchImpl }), (body) => { own(parseInstance(body)); });
-      instances.push(own(parseInstance(file)));
+      // Only reports missing from the ledger are downloaded; a refiled one has another file name.
+      instances.push(await readOnce(ledger, held, { source: "bmv", entityId: issuer.clave, key: report.url.split("/").pop()!, form: report.title, filed: report.filed },
+        async () => usedFacts(own(parseInstance(await politeBytes(report.url, { fetchImpl: deps.fetchImpl }))))));
     }
     const documents = reports.map((r) => ({ key: r.url.split("/").pop()!, title: r.title, url: r.url }));
     const built = statementsFromInstances(instances, "exchange_filing", { accessions: documents.map((d) => d.key) });

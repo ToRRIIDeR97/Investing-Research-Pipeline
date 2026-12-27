@@ -1,4 +1,4 @@
-import { companyFactsJson, type FileStore } from "./filing-files";
+import { companyFactsJson, type FilingLedger } from "./filing-ledger";
 import { fetchCapped, validateEndpointUrl } from "@/lib/net";
 import { repairShareUnits } from "./share-units";
 
@@ -219,8 +219,8 @@ async function warehouseCompanyFacts(input: {
 export async function loadCompanyFacts(input: {
   cik: string; submissions: unknown; cutoffDate: string; userAgent: string;
   env?: NodeJS.ProcessEnv; fetchImpl?: FetchLike;
-  /** Where SEC files are kept between calls; without it they are downloaded each time. */
-  files?: FileStore | null;
+  /** The filings already read; without it SEC's figures are downloaded each time. */
+  ledger?: FilingLedger | null;
 }): Promise<{ companyFacts: any; origin: CompanyFactsOrigin }> {
   const fetchImpl = input.fetchImpl ?? fetchCapped;
   const env = input.env ?? process.env;
@@ -237,6 +237,6 @@ export async function loadCompanyFacts(input: {
     }
   }
   const url = `https://data.sec.gov/api/xbrl/companyfacts/CIK${input.cik}.json`;
-  const companyFacts = await companyFactsJson({ cik: input.cik, submissions: input.submissions, userAgent: input.userAgent, fetchImpl, store: input.files ?? null });
+  const companyFacts = await companyFactsJson({ cik: input.cik, submissions: input.submissions, userAgent: input.userAgent, fetchImpl, ledger: input.ledger ?? null });
   return { companyFacts: repairShareUnits(companyFacts), origin: { provider: "sec_companyfacts", url, ...(reason ? { reason } : {}) } };
 }

@@ -10,7 +10,7 @@ type Sql = postgres.Sql;
 export const STORE_FORMAT = 1;
 export const EXCLUDED_TABLES = new Set(["research_run_jobs", "research_worker_heartbeats", "company_profiles", "quant_snapshots", "watchlist_items", "quick_briefs",
   // Rebuilt from their sources on each machine.
-  "security_identities", "fundamental_snapshots", "filing_files", "screener_rows",
+  "security_identities", "fundamental_snapshots", "filing_ledger", "screener_rows",
   // Personal: never copied to the shared branch.
   "portfolio_holdings", "portfolio_events", "portfolio_snapshots", "stock_alerts", "saved_screens"]);
 export const MAX_FILE_BYTES = 95 * 1024 * 1024;

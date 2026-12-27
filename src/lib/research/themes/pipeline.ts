@@ -1,4 +1,4 @@
-import { currentCompanyFacts, sqlFileStore } from "@/lib/research/history/filing-files";
+import { currentCompanyFacts, sqlLedger } from "@/lib/research/history/filing-ledger";
 import { z as v4 } from "zod/v4";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { runResearchAgent } from "@/lib/agent-harness/runner";
@@ -189,9 +189,9 @@ export async function runThemeResearch(themeId: string, request: ThemeRequest, d
       if (cached && now() - cached.at <= DAY_MS) { row = cached.row; quote = cached.price; }
       else {
         quote = await price(k.ticker).catch(() => null);
-        const store = !deps.fetch && process.env.DATABASE_URL ? sqlFileStore(pipelineSql()) : null;
+        const ledger = !deps.fetch && process.env.DATABASE_URL ? sqlLedger(pipelineSql()) : null;
         // fetchSec names the app itself.
-        row = scorecardRow(await currentCompanyFacts({ cik: v.cik, userAgent: "", fetchImpl: fetchSec, store }), quote);
+        row = scorecardRow(await currentCompanyFacts({ cik: v.cik, userAgent: "", fetchImpl: fetchSec, ledger }), quote);
         factsCache.set(v.cik, { at: now(), row, price: quote });
         if (factsCache.size > MAX_CACHED) factsCache.delete(factsCache.keys().next().value!);
       }

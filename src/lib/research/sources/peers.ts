@@ -1,5 +1,5 @@
 import { pipelineSql } from "@/db/pipeline-sql";
-import { currentCompanyFacts, sqlFileStore } from "@/lib/research/history/filing-files";
+import { currentCompanyFacts, sqlLedger } from "@/lib/research/history/filing-ledger";
 import { fetchCapped } from "@/lib/net";
 
 type Row = Record<string, any>;
@@ -203,8 +203,8 @@ export async function buildPeerBenchmark(requests: PeerRequest[], cutoff: string
     try {
       const key = `${peer.cik}:${cutoff}`;
       if (!rowCache.has(key)) {
-        const store = fetchImpl === fetchCapped && process.env.DATABASE_URL ? sqlFileStore(pipelineSql()) : null;
-        rowCache.set(key, peerBenchmarkRow(peer, await currentCompanyFacts({ cik: peer.cik, userAgent: SEC_USER_AGENT, fetchImpl, store }), cutoff));
+        const ledger = fetchImpl === fetchCapped && process.env.DATABASE_URL ? sqlLedger(pipelineSql()) : null;
+        rowCache.set(key, peerBenchmarkRow(peer, await currentCompanyFacts({ cik: peer.cik, userAgent: SEC_USER_AGENT, fetchImpl, ledger }), cutoff));
         if (rowCache.size > MAX_CACHED_ROWS) rowCache.delete(rowCache.keys().next().value!);
       }
       const row = rowCache.get(key)!;

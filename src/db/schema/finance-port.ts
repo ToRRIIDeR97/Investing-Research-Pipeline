@@ -1,7 +1,6 @@
-import { bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
 export const security_identities = pgTable("security_identities", {
@@ -146,10 +145,19 @@ export const filed_statements = pgTable("filed_statements", {
   check("filed_statements_period_type_check", sql`${t.period_type} IN ('annual', 'quarterly')`),
 ]);
 
-/** Files downloaded from the SEC and other filing sources, gzipped. `version` tells whether a file that grows is still the newest. */
-export const filing_files = pgTable("filing_files", {
-  key: text("key").primaryKey(),
-  version: text("version").notNull(),
-  body: bytea("body").notNull(),
-  retrieved_at: at("retrieved_at").notNull().defaultNow(),
-});
+/**
+ * One row per filing that has been read, with the figures taken from it. Filings a source lists that aren't here are new.
+ * The files themselves are not kept.
+ */
+export const filing_ledger = pgTable("filing_ledger", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  source: text("source").notNull(),
+  entity_id: text("entity_id").notNull(),
+  filing_key: text("filing_key").notNull(),
+  form: text("form"),
+  filed: date("filed"),
+  /** Null when the filing holds no figures, or the source hasn't published them yet. */
+  values_json: jsonb("values_json"),
+  reader_version: integer("reader_version").notNull(),
+  checked_at: at("checked_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("filing_ledger_key_idx").on(t.source, t.entity_id, t.filing_key)]);

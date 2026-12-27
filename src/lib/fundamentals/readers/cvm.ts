@@ -1,6 +1,6 @@
 // Brazil: the securities regulator's open data (dados.cvm.gov.br). ZIPs of semicolon CSVs holding every listed company.
 import { fetchCapped } from "@/lib/net";
-import { sqlFileStore, type FileStore } from "@/lib/research/history/filing-files";
+import { heldFilings, sqlLedger, type FilingLedger } from "@/lib/research/history/filing-ledger";
 import type { CanonicalCode, FundamentalValue } from "../contracts";
 import { daysApart, periodsFrom, ANNUAL_LIMIT, QUARTER_LIMIT, type Statements } from "../periods";
 import { checkStatements, type BalanceTotals } from "./checks";
@@ -10,8 +10,6 @@ import { zipEntries } from "./zip";
 const BASE = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC";
 /** robots.txt asks for ten seconds between requests. */
 const CRAWL_DELAY_MS = 10_000;
-/** Raise when filingFrom keeps different rows. */
-const ROWS_VERSION = 1;
 const KEEP_MS = 24 * 3_600_000;
 const MAX_ZIP = 120 * 1024 * 1024;
 /** A year of quarterly reports unpacks to over 1 GB; only the entries asked for are ever unpacked, one at a time. */
@@ -86,20 +84,22 @@ async function yearly(kind: "FCA" | "DFP" | "ITR", year: number, deps: ReaderDep
 
 const archiveUrl = (kind: string, year: number) => `${BASE}/${kind}/DADOS/${kind.toLowerCase()}_cia_aberta_${year}.zip`;
 
-/** One company's rows of a yearly archive, kept in the database. The archive is downloaded again only when CVM has changed it. */
-export async function keptFiling(kind: "DFP" | "ITR", year: number, code: string, deps: ReaderDeps, store: FileStore | null): Promise<{ filing: Filing | null } | null> {
-  const key = `cvm:${kind}:${year}:${code}:v${ROWS_VERSION}`;
-  const held = await store?.get(key).catch(() => null) ?? null;
-  const kept = () => ({ filing: JSON.parse(held!.body.toString("utf8")) as Filing | null });
+type Kept = { modified: string; filing: Filing | null };
+
+/** One company's figures from a yearly archive, kept in the ledger. The archive is downloaded again only when CVM has changed it. */
+export async function keptFiling(kind: "DFP" | "ITR", year: number, code: string, deps: ReaderDeps, ledger: FilingLedger | null): Promise<{ filing: Filing | null } | null> {
+  const key = `${kind}:${year}`;
+  const held = ((await heldFilings(ledger, "cvm", code)).find((e) => e.key === key)?.values ?? null) as Kept | null;
   // Reports for a year are refiled for some time after it, then settle.
-  if (held && year <= deps.now.getUTCFullYear() - 3) return kept();
+  if (held && year <= deps.now.getUTCFullYear() - 3) return held;
   let got: Awaited<ReturnType<typeof download>>;
-  try { got = await download(archiveUrl(kind, year), deps, held?.version || undefined); }
-  catch (error) { if (held) return kept(); throw error; }
-  if (got === "unchanged") return kept();
-  if (!got) return held ? kept() : null;
+  try { got = await download(archiveUrl(kind, year), deps, held?.modified || undefined); }
+  catch (error) { if (held) return held; throw error; }
+  if (got === "unchanged") return held;
+  if (!got) return held;
   const filing = filingFrom(got.body, code);
-  await store?.put(key, got.modified, Buffer.from(JSON.stringify(filing))).catch((error) => console.warn("CVM rows could not be stored:", error instanceof Error ? error.message : error));
+  const newest = filing?.documents.map((d) => d.DT_RECEB).filter(Boolean).sort().at(-1) ?? null;
+  await ledger?.add("cvm", code, [{ key, form: kind, filed: newest, values: { modified: got.modified, filing } satisfies Kept }]).catch((error) => console.warn("CVM figures could not be stored:", error instanceof Error ? error.message : error));
   return { filing };
 }
 
@@ -368,8 +368,8 @@ export const cvmReader: FilingReader = {
     return found ? { entity_scheme: "cvm_code", entity_id: found.cvmCode, name: found.name } : null;
   },
   async read(identity, deps) {
-    const code = identity.entity_id!, store = deps.sql ? sqlFileStore(deps.sql) : null;
-    const archive = (kind: "DFP" | "ITR", year: number) => remembered(`${kind}|${year}|${code}`, deps, () => keptFiling(kind, year, code, deps, store));
+    const code = identity.entity_id!, ledger = deps.sql ? sqlLedger(deps.sql) : null;
+    const archive = (kind: "DFP" | "ITR", year: number) => remembered(`${kind}|${year}|${code}`, deps, () => keptFiling(kind, year, code, deps, ledger));
     const year = deps.now.getUTCFullYear();
     const filings: Filing[] = [];
     // This year's quarterly reports, or last year's before the first one is out.

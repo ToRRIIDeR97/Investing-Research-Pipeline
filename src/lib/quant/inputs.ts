@@ -7,7 +7,7 @@ import {
 import { createYahooMarketDataProvider } from "@/lib/market-data/providers/yahoo";
 import { parseFredCsv } from "@/lib/research/sources/demand";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
-import { sqlFileStore } from "@/lib/research/history/filing-files";
+import { sqlLedger } from "@/lib/research/history/filing-ledger";
 import { loadCompanyFacts, type CompanyFactsOrigin } from "@/lib/research/history/xbrl-warehouse";
 import { searchListedCompanies } from "@/lib/market-data/company-search";
 import { briefFacts, type BriefFacts } from "./brief-facts";
@@ -196,7 +196,7 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
     sic = submissions.sic ? String(submissions.sic) : null;
     sicDescription = submissions.sicDescription ? String(submissions.sicDescription) : null;
     try {
-      const loaded = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_USER_AGENT, fetchImpl, files: options.fetchImpl ? null : sqlFileStore(sql) });
+      const loaded = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_USER_AGENT, fetchImpl, ledger: options.fetchImpl ? null : sqlLedger(sql) });
       origin = loaded.origin;
       fundamentalsOrigin = loaded.origin.provider;
       fundamentals = annualFundamentals(loaded.companyFacts, { years: 5 });

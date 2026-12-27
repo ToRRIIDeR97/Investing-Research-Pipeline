@@ -177,6 +177,12 @@ function trailingYearEnds(instance: Instance): (end: string) => boolean {
   return (end) => (quarter !== undefined && /^[123]$/.test(quarter)) || interim.has(end);
 }
 
+/** The part of an instance that statementsFromInstances reads with the default mapping. */
+export function usedFacts(instance: Instance): Instance {
+  const tags = new Set([...Object.values(DEFAULT_MAPPING).flatMap((rule) => rule!.tags), ...TOTAL_EQUITY_TAGS]);
+  return { facts: instance.facts.filter((f) => tags.has(f.concept)), texts: Object.fromEntries(Object.entries(instance.texts).filter(([k]) => k.endsWith(":NumeroDeTrimestre"))), entities: instance.entities };
+}
+
 export type InstanceStatements = { statements: Statements; totals: BalanceTotals };
 
 /** Canonical periods from one or more instances. Where two state the same period, the earlier one in the list wins. */

@@ -459,16 +459,16 @@ The valuation summary shows it as **Rating and trend** (`src/components/report/s
 
 Every direct reader runs `checkStatements` (`readers/checks.ts`): a period whose balance sheet doesn't add up is dropped. Files are added on the page (preview, then Accept) or through `npm run filings:import`, and stored in `statement_documents`.
 
-**Storage: a filing is downloaded once.**
+**Storage: a ledger of filings, not the files.** Downloaded files are read and discarded.
 
 | Table | Holds | Replaced |
 | --- | --- | --- |
 | `filed_statements` | Every year and quarter read from filings, per symbol, source and filer (`filed-store.ts`) | A period is updated when it is read again; none is deleted |
-| `filing_files` | Downloaded files, gzipped: SEC companyfacts, segment XBRL and Mexican XBRL; for Brazil only the company's rows (`src/lib/research/history/filing-files.ts`) | Companyfacts when SEC lists a newer report; Brazilian rows when CVM changed the archive (`If-Modified-Since`); a single filing never |
+| `filing_ledger` | One row per filing read: its key, form, date and the figures taken from it, for SEC, Mexico and Brazil (`src/lib/research/history/filing-ledger.ts`). A filing a source lists that has no row is new | Rows are added, not replaced, except a Brazilian year, whose archive grows (`If-Modified-Since`) |
 | `statement_documents` | Figures from Hong Kong reports and added files | When `READER_VERSION` rises |
 | `fundamental_snapshots` | The finished answer for a symbol, with Yahoo's gap fills | See below |
 
-The snapshot answers without asking any source until a newer report could exist (`nextReportDue`: 105 days after the last quarter's end, or 395 days after the last year's for yearly filers). From then on the source is asked at most once a day, and only files not held are downloaded. Yahoo-only statements last a day. `?refresh=1` asks at once, so it also picks up a restated filing early. When a source is down, the stored figures are shown before Yahoo's, with the date they were saved.
+The snapshot answers without asking any source until a newer report could exist (`nextReportDue`: 105 days after the last quarter's end, or 395 days after the last year's for yearly filers). From then on the source is asked at most once a day, and only filings missing from the ledger are read. SEC serves all its figures for a company in one file, so a new report means downloading that file, from which only the new filings are added. China publishes no list of filings, so its small tables are asked for again. Yahoo-only statements last a day. `?refresh=1` asks at once, so it also picks up a restated filing early. When a source is down, the stored figures are shown before Yahoo's, with the date they were saved.
 
 ## Quality, Timing, Calculator, Screener, Markets and Portfolio
 

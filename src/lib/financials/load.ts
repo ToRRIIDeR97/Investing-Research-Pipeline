@@ -1,10 +1,10 @@
 import { repairShareUnits } from "@/lib/research/history/share-units";
 import { pipelineSql } from "@/db/pipeline-sql";
-import { currentCompanyFacts, keptFile, sqlFileStore, type FileStore } from "@/lib/research/history/filing-files";
+import { currentCompanyFacts, heldFilings, readOnce, sqlLedger, type FilingLedger } from "@/lib/research/history/filing-ledger";
 import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
-import { readSegments, type XbrlDocument } from "./segments";
+import { readSegments, segmentFacts, type SegmentFacts, type XbrlDocument } from "./segments";
 import { financialsFromSpine } from "./spine";
 import type { FinancialsData, SegmentsData } from "./types";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
@@ -39,8 +39,8 @@ function remembered<T>(load: (key: string, name: string, fetchImpl: FetchLike) =
   };
 }
 
-/** Tests inject a fetch and get no store. */
-const filesFor = (fetchImpl: FetchLike): FileStore | null => (fetchImpl === fetchCapped && process.env.DATABASE_URL ? sqlFileStore(pipelineSql()) : null);
+/** Tests inject a fetch and get no ledger. */
+const ledgerFor = (fetchImpl: FetchLike): FilingLedger | null => (fetchImpl === fetchCapped && process.env.DATABASE_URL ? sqlLedger(pipelineSql()) : null);
 
 async function secFetch(fetchImpl: FetchLike, url: string): Promise<Response> {
   const response = await fetchImpl(url, { headers: { "User-Agent": SEC_AGENT } });
@@ -62,7 +62,7 @@ async function companyFacts(ticker: string, fetchImpl: FetchLike): Promise<{ cik
 }
 
 async function factsOf(cik: string, fetchImpl: FetchLike): Promise<Facts | null> {
-  try { return repairShareUnits((await currentCompanyFacts({ cik, userAgent: SEC_AGENT, fetchImpl, store: filesFor(fetchImpl) })) as Facts).facts ?? {}; }
+  try { return repairShareUnits((await currentCompanyFacts({ cik, userAgent: SEC_AGENT, fetchImpl, ledger: ledgerFor(fetchImpl) })) as Facts).facts ?? {}; }
   catch (error) {
     if ((error as { status?: number }).status === 404) return null;
     throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly.");
@@ -142,19 +142,19 @@ export function filingsWithSegments(facts: Facts): PeriodicFiling[] {
 
 async function filingDocument(cik: string, filing: PeriodicFiling, fetchImpl: FetchLike): Promise<XbrlDocument | null> {
   const folder = `https://www.sec.gov/Archives/edgar/data/${Number(filing.cik ?? cik)}/${filing.accession.replace(/-/g, "")}`;
-  const kept = (name: string) => keptFile(filesFor(fetchImpl), `sec:file:${filing.accession}/${name}`, async () => new Uint8Array(await (await secFetch(fetchImpl, `${folder}/${name}`)).arrayBuffer()), (body) => {
-    const text = new TextDecoder().decode(body);
-    if (name.endsWith(".json")) JSON.parse(text);
-    else if (!/<\/(\w+:)?(xbrl|linkbase)>\s*$/.test(text)) throw new Error("The SEC sent an incomplete file.");
-  }).then((body) => new TextDecoder().decode(body));
+  const text = async (name: string, whole = true) => {
+    const body = await (await secFetch(fetchImpl, `${folder}/${name}`)).text();
+    if (whole && !/<\/(\w+:)?xbrl>\s*$/.test(body)) throw new Error("The SEC sent an incomplete file.");
+    return body;
+  };
   try {
-    const listing = JSON.parse(await kept("index.json")) as Facts;
+    const listing = (await (await secFetch(fetchImpl, `${folder}/index.json`)).json()) as Facts;
     const names: string[] = (listing?.directory?.item ?? []).map((item: Facts) => String(item.name));
     const instance = names.find((n) => /^[\w.-]+_htm\.xml$/.test(n)), labels = names.find((n) => /^[\w.-]+_lab\.xml$/.test(n));
     if (!instance) return null;
     const [body, words] = await Promise.all([
-      kept(instance),
-      labels ? kept(labels).catch(() => null) : null,
+      text(instance),
+      labels ? text(labels, false) : null,
     ]);
     return { instance: body, labels: words, filed: filing.filed, form: filing.form };
   } catch { return null; }
@@ -164,9 +164,18 @@ const segmentsFor = remembered(async (ticker, name, fetchImpl): Promise<Segments
   const { cik, facts } = await factsFor(ticker, name, fetchImpl);
   const calendar = reportingCalendar(facts);
   if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
-  const queue = filingsWithSegments(facts), documents: XbrlDocument[] = [], wanted = queue.length;
+  const queue = filingsWithSegments(facts), documents: SegmentFacts[] = [], wanted = queue.length;
+  const ledger = ledgerFor(fetchImpl), held = await heldFilings(ledger, "sec-segments", cik);
   await Promise.all(Array.from({ length: PARALLEL }, async () => {
-    for (let next = queue.shift(); next; next = queue.shift()) { const doc = await filingDocument(cik, next, fetchImpl); if (doc) documents.push(doc); }
+    for (let next = queue.shift(); next; next = queue.shift()) { 
+      const filing = next;
+      const doc = await readOnce(ledger, held, { source: "sec-segments", entityId: cik, key: filing.accession, form: filing.form, filed: filing.filed }, async () => {
+        const file = await filingDocument(cik, filing, fetchImpl);
+        if (!file) throw new Error("The filing couldn't be read.");
+        return segmentFacts(file);
+      }).catch(() => null);
+      if (doc) documents.push(doc);
+    }
   }));
   if (wanted && !documents.length) throw new FinancialsUnavailable("upstream", "The filings couldn't be read just now. Try again shortly.");
   return readSegments(documents, calendar);
