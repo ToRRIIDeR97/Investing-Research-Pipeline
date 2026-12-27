@@ -11,14 +11,14 @@ export const FLOW_STEPS = [
 ] as const;
 export type FlowStepKey = (typeof FLOW_STEPS)[number]["key"];
 
-export interface RunPhase { key: string; label: string; blurb: string; stages: readonly string[]; gate?: "plan" | "review" }
+export interface RunPhase { key: string; label: string; blurb: string; stages: readonly string[]; gate?: "plan" }
 
 export const RUN_PHASES: readonly RunPhase[] = [
   { key: "frame", label: "Plan", blurb: "Your question and what to check", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
   { key: "gather", label: "Gather", blurb: "Read filings, calls and prices", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
-  { key: "understand", label: "Analyse", blurb: "How the business makes money", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "operating_model"] },
-  { key: "value", label: "Value", blurb: "What a share is worth", stages: ["operating_scenarios", "asset_valuation", "indicator_design", "strategy_design", "backtest_execution", "backtest_review"] },
-  { key: "decide", label: "Write and check", blurb: "The report and a second look", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"], gate: "review" },
+  { key: "understand", label: "Analyse", blurb: "The business and its financials", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "financial_analysis", "signal_design", "signal_test", "operating_model"] },
+  { key: "value", label: "Value", blurb: "What a share is worth", stages: ["operating_scenarios", "asset_valuation"] },
+  { key: "decide", label: "Write and check", blurb: "The report and a second look", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"] },
 ];
 
 const STAGE_WORDS: Record<string, { doing: string; done: string }> = {
@@ -37,14 +37,13 @@ const STAGE_WORDS: Record<string, { doing: string; done: string }> = {
   operating_model: { doing: "Building the operating model", done: "Built the operating model" },
   operating_scenarios: { doing: "Drawing up bear, base and bull scenarios", done: "Drew up the bear, base and bull scenarios" },
   asset_valuation: { doing: "Valuing the company in each scenario", done: "Valued the company in each scenario" },
-  indicator_design: { doing: "Choosing the signals to track", done: "Chose the signals to track" },
-  strategy_design: { doing: "Designing trading rules to test", done: "Designed the trading rules to test" },
-  backtest_execution: { doing: "Testing the rules on past prices", done: "Tested the rules on past prices" },
-  backtest_review: { doing: "Checking what the tests show", done: "Checked what the tests show" },
+  financial_analysis: { doing: "Reading the income statement, balance sheet and cash flow", done: "Analysed the income statement, balance sheet and cash flow" },
+  signal_design: { doing: "Choosing signals specific to this company", done: "Chose signals specific to this company" },
+  signal_test: { doing: "Checking the signals against past results", done: "Checked the signals against past results" },
   decision_synthesis: { doing: "Building the rating from the valuation", done: "Built the rating from the valuation" },
   report_draft: { doing: "Writing the report", done: "Wrote the report" },
   ai_reviewer: { doing: "Reviewing the report for gaps and errors", done: "Reviewed the report for gaps and errors" },
-  human_review: { doing: "Waiting for your review", done: "You reviewed the report" },
+  human_review: { doing: "Settling the report", done: "Settled the report" },
   export: { doing: "Exporting the report", done: "Exported the report" },
   refresh_schedule: { doing: "Scheduling the next refresh", done: "Scheduled the next refresh" },
 };
@@ -130,9 +129,9 @@ export function formatEstimate(e: RunEstimate | undefined): string {
 }
 
 export const RUN_DEPTHS = [
-  { value: "quick_scan", label: "Quick scan", detail: "A lighter read with no trading-rule tests. Good for 180 days" },
+  { value: "quick_scan", label: "Quick scan", detail: "A lighter read with no company signals. Good for 180 days" },
   { value: "thesis_investigation", label: "Thesis investigation", detail: "The full analysis at normal depth. Good for 180 days" },
-  { value: "deep_dive", label: "Deep dive", detail: "The full analysis with more facts and trading-rule tests. Good for 90 days" },
+  { value: "deep_dive", label: "Deep dive", detail: "The full analysis with more facts and tested company signals. Good for 90 days" },
   { value: "full_initiation_report", label: "Initiation report", detail: "A deep dive written as a first report on the company. Good for 90 days" },
 ] as const;
 

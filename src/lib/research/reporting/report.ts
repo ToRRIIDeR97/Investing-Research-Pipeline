@@ -190,7 +190,7 @@ export function createReport(input: ReportInput): ReportDocument {
 }
 
 export function assertReportApproval(document: ReportDocument, approval: { report_hash: string; input_hash: string } | null, currentInputHash: string) {
-  if (!approval) throw new Error("Report approval is required");
+  if (!approval) throw new Error("The report has not been settled or approved");
   if (approval.report_hash !== document.content_hash || approval.input_hash !== document.input_hash || currentInputHash !== document.input_hash) {
     throw new Error("Report or research inputs changed; approval is stale. Review the current version.");
   }

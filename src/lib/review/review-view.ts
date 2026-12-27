@@ -1,3 +1,4 @@
+import { findingText as reviewerText } from "@/lib/research/reporting/outcome";
 import type { ReviewSummary } from "./review-queue";
 
 type Row = Record<string, any>;
@@ -21,7 +22,7 @@ const sentence = (value: unknown) => {
   const text = plainIdentifiers(String(value ?? "").trim());
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 };
-const findingText = (f: Row) => f.issue ?? f.message ?? f.description ?? f.summary ?? "";
+const findingText = (f: Row) => reviewerText(f) || (f.summary ?? "");
 
 export const verdictWords = (value: unknown) => sentence(String(value ?? "").replace(/[_-]+/g, " ")) || "No verdict";
 

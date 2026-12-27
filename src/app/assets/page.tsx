@@ -14,7 +14,7 @@ import { PageLoading } from "@/components/ui/loading";
 
 const kinds = [["", "All"], ["equity", "Equity"], ["crypto_asset", "Crypto"], ["commodity", "Commodity"]];
 const kindLabelOf = (value: string) => kinds.find(([v]) => v === value)?.[1] ?? "All";
-const stages = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Decided"], ["idea", "Not started"], ["stopped", "Stopped"]] as const;
+const stages = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Finished"], ["idea", "Not started"], ["stopped", "Stopped"]] as const;
 
 export default function AssetsPage() {
   return <Suspense fallback={<div className={ui.page}><PageLoading shape="list" label="Loading your companies" /></div>}><Assets /></Suspense>;

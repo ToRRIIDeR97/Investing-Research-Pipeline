@@ -100,6 +100,14 @@ test("SoFi reproduces: value today per case, the weighted value and a terminal v
   assert.equal(built.reverse.implied_rote, 0.2055, "12.86 is 1.81x reported and 1.77x carried tangible book: a 20.6% ROTE for good at 12.67% and 2.5%");
   assert.equal(built.additions.cross_checks.price_to_tangible_book, 1.81);
   assert.ok(built.additions.sanity.flags.some((f) => f.flag === "capital_raise_bull"), "the bull case outgrows its earnings and must raise capital");
+  const bull = built.additions.share_issuance.bull!, raised = built.additions.capital_raises.bull;
+  assert.equal(bull.value_per_share.at_value, Number(set.value_today_bull.toFixed(2)), "selling at fair value leaves value per share unchanged");
+  assert.deepEqual(bull.issues.map((i) => [i.fiscal_year, i.amount]), raised.map((i) => [i.fiscal_year, i.amount]));
+  for (const issue of bull.issues) assert.ok(Math.abs(issue.new_shares * issue.issue_price - issue.amount) < issue.amount * 0.01);
+  assert.ok(Math.abs(bull.shares_end - bull.shares_today - bull.issues.reduce((n, i) => n + i.new_shares, 0)) < 0.5);
+  assert.ok(bull.stake_kept < 1 && bull.value_per_share.at_20pct_below_value! < bull.value_per_share.at_value);
+  assert.ok(SOFI.price > bull.issues.at(-1)!.issue_price ? bull.value_per_share.at_market_price! > bull.value_per_share.at_value : true);
+  assert.ok(bull.value_per_share.no_new_shares! > 0);
   for (const stress of built.additions.stress_cases) assert.ok(stress.value_per_share! < Number(set.value_today_bear.toFixed(2)));
 });
 

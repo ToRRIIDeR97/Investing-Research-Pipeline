@@ -61,9 +61,9 @@ describe("workflow orchestration and quality gates (Component 13)", () => {
     assert.ok(scenarioConfig.entryCriteria.includes("operating_model_exists"));
   });
 
-  it("C13-T5: Framework backtest stages are skipped for quick_scan run type", () => {
+  it("C13-T5: Company signal stages are skipped for quick_scan run type", () => {
     const { applicable, skipped } = getAllStagesForRun("quick_scan");
-    for (const key of ["indicator_design", "strategy_design", "backtest_execution", "backtest_review"]) {
+    for (const key of ["signal_design", "signal_test"]) {
       assert.equal(skipped.some((stage) => stage.key === key), true);
       assert.equal(applicable.some((stage) => stage.key === key), false);
     }
@@ -165,7 +165,7 @@ describe("workflow orchestration and quality gates (Component 13)", () => {
     const ledger = Object.keys(STAGE_DEPENDENCIES).map((stage_key) => ({ stage_key, status: "completed" }));
     const set = (key: string, status: string) => { ledger.find((s) => s.stage_key === key)!.status = status; };
     for (const key of ["business_process_analysis", "moat_analysis", "operating_model", "operating_scenarios", "asset_valuation",
-      "indicator_design", "strategy_design", "backtest_execution", "backtest_review", "decision_synthesis", "report_draft", "ai_reviewer",
+      "financial_analysis", "signal_design", "signal_test", "decision_synthesis", "report_draft", "ai_reviewer",
       "human_review", "export", "refresh_schedule"]) set(key, "pending");
     set("company_genesis", "skipped");
     assert.ok(readyStages(ledger).includes("business_process_analysis"));

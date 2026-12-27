@@ -35,7 +35,7 @@ async function view() {
   for (const k of m.SECRET_KEYS) envSecrets[k] = !!startup[k];
   return {
     ...m.publicSettings(saved), env: fromEnv, env_secrets: envSecrets, ignored: m.settingsIgnored(), latest: await latestModels(),
-    provider_types: m.PROVIDER_TYPES, efforts: m.EFFORT_VALUES, agents: RESEARCH_AGENT_NAMES, file: m.SETTINGS_FILE,
+    provider_types: m.PROVIDER_TYPES, efforts: m.EFFORT_VALUES, max_agent_concurrency: m.MAX_AGENT_CONCURRENCY, agents: RESEARCH_AGENT_NAMES, file: m.SETTINGS_FILE,
   };
 }
 

@@ -59,12 +59,6 @@ async function monitor() {
       break;
     }
 
-    const hrStage = stages.find(s => s.stage_key === "human_review");
-    if (hrStage && (hrStage.status === "waiting_for_human" || hrStage.status === "completed")) {
-      console.log(`\nRun reached human review stage checkpoint!`);
-      break;
-    }
-
     await new Promise(r => setTimeout(r, 10000));
   }
 }

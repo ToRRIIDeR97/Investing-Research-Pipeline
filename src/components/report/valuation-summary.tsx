@@ -86,7 +86,7 @@ export function ValuationSummaryView({artifacts,conclusionStatus,hideHero=false}
           {calc.note&&<p className={styles.note}>{calc.note}</p>}
         </div>
       </Item>}
-      {artifacts.some(a=>a?.artifact_type==='stock_rating')&&<Item title="Rating and trend" open>
+      {artifacts.some(a=>a?.artifact_type==='stock_rating')&&<Item title="Rating" open>
         <div className={styles.panel}><StockRatingPanel artifacts={artifacts}/></div>
       </Item>}
       {!!s.assumptions.length&&<Item title={`Key assumptions${s.terminalYear?` for ${s.terminalYear}`:''}`}>

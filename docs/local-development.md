@@ -53,7 +53,7 @@ curl -X POST -H "Authorization: Bearer $RESEARCH_OS_API_TOKEN" -H 'Sec-Fetch-Sit
 
 Left empty, the app stays open to any client that reaches the loopback port. The worker and scripts don't call the API, so they need no token.
 
-Set `RESEARCH_RUN_ID` and run `npm run run:research:resume` to queue continuation through the same path. A running worker is required. Failed runs restart at their first failed stage; waiting human gates still require explicit approval through the UI or approval endpoints.
+Set `RESEARCH_RUN_ID` and run `npm run run:research:resume` to queue continuation through the same path. A running worker is required. Failed runs restart at their first failed stage; a waiting plan still requires explicit approval through the UI or approval endpoint.
 
 To stop a run for good, use **Cancel run** on the run page or `POST /api/research-runs/:runId/cancel`. A cancelled run can't be resumed or queued again; a worker running it stops its model call within about 10 s.
 
@@ -110,11 +110,9 @@ Generated from `package.json`; paid scripts still need their flag (see [AGENTS.m
 | `npm run test:db` | `node scripts/test-db.cjs` |
 | `npm run test:effort-smoke` | `tsx scripts/effort-smoke.ts` |
 | `npm run test:integration` | `RUN_DB_INTEGRATION=1 tsx --test tests/persistence-integration.test.ts` |
-| `npm run test:live-backtest` | `tsx scripts/test-live-backtester.ts` |
 | `npm run test:meli-mock` | `tsx scripts/new-meli-run.ts` |
 | `npm run test:provider-cache-smoke` | `tsx scripts/provider-cache-smoke.ts` |
 | `npm run test:provider-smoke` | `tsx scripts/provider-smoke.ts` |
-| `npm run test:sofi-backtest` | `tsx scripts/test-live-backtester.ts` |
 | `npm run test:sofi-mock` | `RESEARCH_ASSET=SOFI tsx scripts/new-equity-run.ts` |
 | `npm run test:sofi-v3` | `node scripts/test-db.cjs tests/sofi-research-e2e.test.ts` |
 | `npm run test:source-reader-smoke` | `tsx scripts/source-reader-smoke.ts` |

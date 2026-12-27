@@ -74,7 +74,7 @@ export function SourcesPage({ focus, assetId, run, runs, stages, evidence, sourc
         <Link className={ui.textLink} href={`/assets/${assetId}/run?run=${run.id}`}>Open the run</Link>
       </Fold>
       <Fold title="Earlier runs" hint={`${runs.length} in total`} open={focus === "runs"}>
-        {runs.map((r) => { const word = runStatusWord(r.status, r.waiting_stage_key, r.latest_decision); return <div key={r.id} className={styles.run}><Link href={runHref(String(r.id))} aria-current={r.id === run.id ? "true" : undefined}><b>{dayText(r.created_at)}</b></Link>{r.id === run.id ? <span className={article.quiet}>Shown now</span> : null}<Tag tone={statusTone(word)}>{word}</Tag></div>; })}
+        {runs.map((r) => { const word = runStatusWord(r.status, r.waiting_stage_key, r.latest_decision, r.outcome); return <div key={r.id} className={styles.run}><Link href={runHref(String(r.id))} aria-current={r.id === run.id ? "true" : undefined}><b>{dayText(r.created_at)}</b></Link>{r.id === run.id ? <span className={article.quiet}>Shown now</span> : null}<Tag tone={statusTone(word)}>{word}</Tag></div>; })}
       </Fold>
       {modelCalls.length ? <Fold title="Technical details" hint="models, time and cost">
         <p>{modelCalls.length} model calls{cost ? `, ${dollars(cost)} in total` : ""}.</p>

@@ -562,7 +562,6 @@ export const AGENT_CONFIGS: Record<ResearchAgentName, ResearchAgentConfig> = {
         "category_errors",
         "missing_coverage",
         "valuation_review",
-        "backtest_review",
         "escalation_recommendations",
       ],
       {
@@ -573,7 +572,6 @@ export const AGENT_CONFIGS: Record<ResearchAgentName, ResearchAgentConfig> = {
         category_errors: objectArray,
         missing_coverage: objectArray,
         valuation_review: objectArray,
-        backtest_review: objectArray,
         escalation_recommendations: objectArray,
       }
     ),

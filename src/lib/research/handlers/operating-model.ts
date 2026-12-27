@@ -1,3 +1,4 @@
+import { FINANCIAL_ANALYSIS_RULE } from "../financials/rules";
 import type { ResearchRunContext, StageHandler } from "../run-context";
 import { OPERATING_FORECAST_CONTRACT, OPERATING_MODEL_CONTRACT, OPERATING_RECONCILIATION_CONTRACT } from "../stage-contracts";
 import { runSplitStage } from "./split-calls";
@@ -120,7 +121,7 @@ export const operatingModelHandler: StageHandler<Record<string, unknown>> = {
 
     const output = await runSplitStage({
       sql, ctx, stageKey: "operating_model", taskKey, taskType: "operating_model", agentName: "asset-analyst", modelTier: "premium",
-      packet, rules: ["Follow output_schema exactly, including every nested required field and primitive type."],
+      packet, rules: [FINANCIAL_ANALYSIS_RULE, "Follow output_schema exactly, including every nested required field and primitive type."],
       parts: [
         { name: "forecast", contract: OPERATING_FORECAST_CONTRACT, rules: OPERATING_FORECAST_RULES,
           validate: (value) => forecastPeriodErrors(value, forecastPeriod) },

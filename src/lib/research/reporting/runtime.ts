@@ -2,7 +2,7 @@ import { callResearchAgent, exactJsonPrompt, type ResearchRunContext, type Sql }
 import { AI_REVIEWER_CONTRACT } from "../stage-contracts";
 import { COVERAGE, OUTLINE_CONTRACT, SECTION_CONTRACT, CoverageResult, Outline, Section, ConclusionSectionAnswer, REPORT_CHAPTERS, fitOutlineToChapters, validateProductOutline, storedSection, outputContract, writerContract, type ReportOutline, type ReportSection, type CoverageCheck, type WriterSection } from "./contracts";
 import { buildExhibits, isAvailable, placeExhibits, type BuiltExhibit } from "./exhibits";
-import { composeDraft, draftDocument, reviewDraftedReport, checkFinalCoverage, type CompositionActions, type ReportReview, type WrittenSection, REQUIRED_COVERAGE } from "./compose";
+import { composeDraft, repairDraft, draftDocument, reviewDraftedReport, checkFinalCoverage, type CompositionActions, type ReportReview, type WrittenSection, REQUIRED_COVERAGE } from "./compose";
 import { z } from "zod/v4";
 import { DEPTH_CHECKS, DEPTH_CHECK_RULE, REWORK_STAGES } from "./depth";
 import { loadReportInputs, modelVisibleArtifacts, saveReportArtifact } from "./store";
@@ -55,6 +55,8 @@ export const SECTION_RULES = [
   "If a material question or required coverage is blocked, still give the provisional view and how confident it is, and name the open question and the evidence that would settle it, once and briefly. Never turn a repair request into invented support."
 ];
 
+export const REPAIR_FEEDBACK_RULE = "feedback holds the review findings on this chapter and its previous_version. Fix every finding the supplied artifacts and evidence can settle, using its repair where that is right. Keep what the findings do not question, including correct figures and citations. Where a finding cannot be settled from the inputs, state the limit plainly in gaps. Do not mention the review or the previous version.";
+
 export const VERDICT_RULE = "This chapter opens the report and is at most 400 words. Its first sentence states the view (attractive, fairly priced, unattractive or not yet investable) and the confidence (high, medium or low). Then give the value range against the price, the reasons, the main risks and what would change the view. If report_facts.valuation_check is flagged, say in plain words that the model's value is not reliable and why, and do not rest the view on it.";
 
 export const reportEvidenceView = <E extends { id: string }>(evidence: E[]) =>
@@ -106,7 +108,7 @@ export const conclusionArtifactView = <T extends { content_json: any }>(artifact
 
 export const SECTION_EVIDENCE_MAX = 80;
 export const SECTION_QUOTED_CLAIMS = 40;
-const CHAPTER_TERMS: Record<string, string> = { management: "proxy board director chief executive compensation incentive bonus ownership insider voting", business: "segment fee customer member product", history: "quarter year reported", moat: "competitor market share retention", valuation: "equity share guidance capital tax", downside: "charge-off default loss litigation", monitoring: "guidance target threshold", constraints: "capital funding capacity" };
+const CHAPTER_TERMS: Record<string, string> = { management: "proxy board director chief executive compensation incentive bonus ownership insider voting", business: "segment fee customer member product", history: "quarter year reported income expense margin cash flow debt assets liabilities", moat: "competitor market share retention", valuation: "equity share guidance capital tax", downside: "charge-off default loss litigation", monitoring: "guidance target threshold", constraints: "capital funding capacity" };
 
 export function sectionEvidence<E extends { id: string; claim_text?: unknown }>(evidence: E[], section: ReportOutline["sections"][number],
   artifacts: { content_json: unknown }[], max = SECTION_EVIDENCE_MAX): E[] {
@@ -147,7 +149,7 @@ export function reportSectionCall<A extends { id: string; content_json: any }>(c
     feedback, completed_sections: conclusion?.chapters ?? [], ...(finalCoverage ? { provisional_coverage: finalCoverage } : {}),
     visual_guidelines: VISUAL_GUIDELINES, output_contract: "report_section", output_schema: contract.schema });
   return { packet, contract, perCallKeys: ["evidence_claims", "filing_passages", "artifacts", "section_plan", "section_exhibits", "completed_sections", "provisional_coverage"],
-    extraRules: [REPORT_FACTS_RULE, EVIDENCE_RULE, ...SECTION_RULES, ...(placed ? [SECTION_EXHIBITS_RULE] : []), ...(conclusion ? [CONCLUSION_DIGEST_RULE, VERDICT_RULE, KEY_REASONS_RULE, PLAIN_LANGUAGE_RULE] : []), ...(finalCoverage ? [FINAL_COVERAGE_RULE] : [])] };
+    extraRules: [REPORT_FACTS_RULE, EVIDENCE_RULE, ...SECTION_RULES, ...(placed ? [SECTION_EXHIBITS_RULE] : []), ...(conclusion ? [CONCLUSION_DIGEST_RULE, VERDICT_RULE, KEY_REASONS_RULE, PLAIN_LANGUAGE_RULE] : []), ...(finalCoverage ? [FINAL_COVERAGE_RULE] : []), ...(feedback.length ? [REPAIR_FEEDBACK_RULE] : [])] };
 }
 
 export async function saveReportFacts(sql: Sql, ctx: ResearchRunContext) {
@@ -286,7 +288,7 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
             counterevidence: "Outline validation", implication: "Outline validation", gaps: [], tables: [] })) });
         }, value => usableOutline(value, check))), promptFactory: p => exactJsonPrompt({ agentName: "asset-analyst", requiredKeys: ["outline"], packet: p,
           extraRules: [REPORT_FACTS_RULE, EVIDENCE_RULE,
-            "The report has exactly the chapters in report_chapters, in that order, with their ids and coverage: return one section per chapter with the same id and coverage. Give each a company-specific title and a purpose naming the question it answers, and choose the artifact_ids it should read. Cover every coverage_requirements key once in coverage. Backtest and market-timing evidence belongs in the monitoring chapter, because it tests timing indicators, not the fundamental thesis.",
+            "The report has exactly the chapters in report_chapters, in that order, with their ids and coverage: return one section per chapter with the same id and coverage. Give each a company-specific title and a purpose naming the question it answers, and choose the artifact_ids it should read. Cover every coverage_requirements key once in coverage. Company signals and their test results belong in the monitoring chapter: they show whether a mechanism has held before, not that the thesis is right.",
             "Use full artifacts and evidence to investigate the questions. Record an answer, evidence/artifact IDs, materiality, status, and specific next evidence needed. Add questions discovered from contradictions or missing disclosures. Do not claim you fetched new evidence.",
             "Coverage states: satisfied for evidenced analysis including a no-moat finding; qualified for usable analysis with explained limits; blocked for a decision-critical gap; not_applicable only with asset-specific justification. A missing artifact is not evidence of inapplicability.",
             "Use only supplied artifact and evidence IDs. Keep numerical models unchanged. Request missing analysis in follow_up when artifacts cannot answer a material question. Keep at most eight questions, the ones that change the view.",
@@ -362,7 +364,7 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
             "The report is supplied as complete structured sections, questions, coverage and hashes. Each section's exhibits name the tables and charts code built from the stored artifacts supplied alongside it, so their numbers are not the writer's; check that the prose agrees with them. Citations refer to evidence_claims; rendered Markdown is omitted to avoid repeating that content. Review all sections and all referenced data.",
             `Findings must name section_id, category (writing, evidence, calculation, research_gap, analysis_rework), severity and a concrete repair. Treat unavailable facts or missing analytical artifacts as research_gap. Use analysis_rework, with owner_stage (one of ${REWORK_STAGES.join(", ")}), only when a stage's own output is wrong or too thin and must be recomputed. Fail unsupported investment recommendations. Hedging does not substitute for analysis the stored data supports.`,
             DEPTH_CHECK_RULE,
-            "Also review existing framework backtest requirements and proxy limitations. A backtest does not prove the fundamental thesis. Do not change model outputs through prose.",
+            "Check that the report uses signal_results honestly: it gives the number of occurrences, does not present an untested, contradicted or too_few_to_judge signal as support, and never treats a signal as proof of the thesis. Check that business and financial conclusions agree with each other. Do not change model outputs through prose.",
             REVIEW_FRAMING_RULE, ...priorRules] }) }), dropped);
       return review;
     },
@@ -381,20 +383,37 @@ async function reportComposition(sql: Sql, ctx: ResearchRunContext, stageKey: Re
   return { actions, reportInput, input_hash, dropped, savedIds };
 }
 
+async function pendingRepair(sql: Sql, ctx: ResearchRunContext) {
+  const [run] = await sql`SELECT metadata_json->'auto_repair' AS repair FROM research_runs WHERE id = ${ctx.runId}`;
+  const [stage] = await sql`SELECT completion_criteria_json->'report_draft' AS state FROM research_stages WHERE research_run_id = ${ctx.runId} AND stage_key = 'report_draft'`;
+  const repair = run?.repair as { report_hash: string; findings: Record<string, any>[] } | null | undefined;
+  const state = stage?.state as StoredDraftState | null | undefined;
+  return repair && state && repair.report_hash === state.content_hash ? { findings: repair.findings, state } : null;
+}
+
+async function saveDraft(sql: Sql, ctx: ResearchRunContext, composition: Awaited<ReturnType<typeof reportComposition>>, draft: Awaited<ReturnType<typeof composeDraft>>) {
+  const id = (type: string, scope: string) => composition.savedIds.get(`${type}:${scope}`)!;
+  await saveDraftState(sql, ctx.runId, {
+    outline_id: id("report_outline", "outline"), section_ids: draft.sections.map(section => id("report_section", section.id)),
+    document_id: id("report_document", "document"), input_hash: draft.document.input_hash, content_hash: draft.document.content_hash,
+    final_coverage: draft.finalCoverage ?? null, dropped_citations: [...composition.dropped].sort(),
+  });
+  return draft;
+}
+
 export async function draftReport(sql: Sql, ctx: ResearchRunContext) {
+  const repair = await pendingRepair(sql, ctx);
+  if (repair) {
+    const rework = repair.findings.filter(finding => finding.category === "analysis_rework");
+    if (rework.length) await requestMissingResearch(sql, ctx, rework, "pre_draft", "report_draft");
+    const stored = await restoreDraft(sql, ctx, repair.state, "report_draft");
+    if (stored) return saveDraft(sql, ctx, stored.composition, await repairDraft(stored.composition.reportInput, stored.composition.actions, stored.draft, repair.findings));
+  }
   await saveVersionChangeLog(sql, ctx);
   const facts = await saveReportFacts(sql, ctx);
   await requestMissingResearch(sql, ctx, valuationRework(facts, await getTeamRequests(sql, ctx.runId)), "pre_draft", "report_draft");
   const composition = await reportComposition(sql, ctx, "report_draft");
-  const draft = await composeDraft(composition.reportInput, composition.actions);
-  const id = (type: string, scope: string) => composition.savedIds.get(`${type}:${scope}`)!;
-  const state: StoredDraftState = {
-    outline_id: id("report_outline", "outline"), section_ids: draft.sections.map(section => id("report_section", section.id)),
-    document_id: id("report_document", "document"), input_hash: draft.document.input_hash, content_hash: draft.document.content_hash,
-    final_coverage: draft.finalCoverage ?? null, dropped_citations: [...composition.dropped].sort(),
-  };
-  await saveDraftState(sql, ctx.runId, state);
-  return draft;
+  return saveDraft(sql, ctx, composition, await composeDraft(composition.reportInput, composition.actions));
 }
 
 export async function saveDraftState(sql: Sql, runId: string, state: StoredDraftState) {
@@ -430,16 +449,20 @@ export async function reviewReport(sql: Sql, ctx: ResearchRunContext) {
 
 export async function loadCurrentDraft(sql: Sql, ctx: ResearchRunContext) {
   const state = await storedDraft(sql, ctx);
-  if (!state) return reopenDraft(sql, ctx);
-  const composition = await reportComposition(sql, ctx, "ai_reviewer", state.dropped_citations);
-  if (composition.input_hash !== state.input_hash) return reopenDraft(sql, ctx);
+  const stored = state && await restoreDraft(sql, ctx, state, "ai_reviewer");
+  return stored || reopenDraft(sql, ctx);
+}
+
+async function restoreDraft(sql: Sql, ctx: ResearchRunContext, state: StoredDraftState, stageKey: ReportStageKey) {
+  const composition = await reportComposition(sql, ctx, stageKey, state.dropped_citations);
+  if (composition.input_hash !== state.input_hash) return null;
   const ids = [state.outline_id, ...state.section_ids];
   const rows = await sql`SELECT id, content_json FROM research_artifacts WHERE research_run_id = ${ctx.runId} AND id = ANY(${ids}::uuid[])`;
   const content = new Map(rows.map(row => [String(row.id), row.content_json]));
-  if (ids.some(id => !content.has(id))) return reopenDraft(sql, ctx);
+  if (ids.some(id => !content.has(id))) return null;
   const outline = Outline.parse(content.get(state.outline_id));
   const sections = state.section_ids.map(id => Section.parse(content.get(id)));
   const draft = draftDocument(composition.reportInput, { outline, sections, finalCoverage: state.final_coverage ?? undefined });
-  if (draft.document.content_hash !== state.content_hash) return reopenDraft(sql, ctx);
+  if (draft.document.content_hash !== state.content_hash) return null;
   return { composition, draft };
 }

@@ -104,6 +104,7 @@ export async function getReportState(sql: Sql, runId: string) {
   return { required: Boolean(plan?.content_json?.report_standard),
     document: (report?.content_json || null) as ReportDocument | null,
     approval: run?.metadata_json?.report_approval || null,
+    settlement: run?.metadata_json?.report_settlement || null,
     review: review?.content_json || null,
     cutoff: new Date(run?.source_cutoff_at || 0).toISOString() };
 }

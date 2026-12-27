@@ -4,7 +4,7 @@ import { AppShell } from "@/components/app-shell";
 
 export const metadata: Metadata = {
   title: { default: "Pragma Research", template: "%s · Pragma Research" },
-  description: "Evidence-backed investment research with human review gates",
+  description: "Evidence-backed investment research with a plan you approve",
 };
 
 export default function RootLayout({

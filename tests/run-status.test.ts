@@ -18,6 +18,15 @@ test("runStatusWord: the plan gate reads Needs plan approval only with its stage
   assert.equal(statusTone("Needs plan approval"), "waiting");
 });
 
+test("a run that finished by itself says how it finished until the user decides", () => {
+  assert.equal(runStatusWord("completed", null, null, "passed"), "Passed");
+  assert.equal(runStatusWord("completed", null, null, "open_problems"), "Finished with open problems");
+  assert.equal(runStatusWord("completed", null, "watchlist", "passed"), "Decided");
+  assert.equal(runStatusWord("running", null, null, "passed"), "Researching", "a revision in progress is not finished");
+  assert.equal(statusTone("Passed"), "good");
+  assert.equal(companyStatusWord([{ status: "completed", created_at: "2026-12-01T00:00:00Z", outcome: "open_problems" }]), "Finished with open problems");
+});
+
 const asset = (id: string, status: string | null, waiting_stage_key: string | null = null) => ({
   id, canonical_name: id, slug: id, asset_kind: "equity", sector: null, status: null, ticker: null,
   latest_run: status ? { id: `${id}-run`, status, run_type: "full_initiation", created_at: "2026-11-01T00:00:00Z", waiting_stage_key } : null,

@@ -83,7 +83,7 @@ export function measureValue(key: MeasureKey, artifacts: ChecklistArtifact[]): M
     if (!rating) return none("This run has no stock rating (written by decision synthesis).");
     if (key === "trend_score_pct") {
       const { passed, evaluated } = rating.trend ?? {};
-      if (!finite(evaluated) || evaluated <= 0 || !finite(passed)) return none("No trend condition had enough price history to evaluate.");
+      if (!finite(evaluated) || evaluated <= 0 || !finite(passed)) return none("Price trend is no longer part of the research rating; see the Quant page.");
       return ok(key, round((passed / evaluated) * 100, 4));
     }
     if (rating.status !== "rated" || !finite(rating.adjusted_deviation)) {

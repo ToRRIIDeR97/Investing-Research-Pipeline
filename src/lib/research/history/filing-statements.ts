@@ -147,6 +147,9 @@ export function reconcileFiledBalances(tables:FilingTable[]) {
 export function statementObservations(tables:FilingTable[]) {
   const observations:Record<string,any>[]=[];const openingBalances=new Set<Record<string,any>>();
   const candidates=tables.flatMap(table=>table.rows.flatMap((row,order)=>row.cells.flatMap(cell=>cell.facts.map(fact=>({fact,table,order:table.table_index*1000+order,label:row.cells.find(c=>c.text&&!c.facts.length)?.text||fact.concept})))));
+  const cumulativeKey=(f:FilingFact,quarter:number|null)=>JSON.stringify([f.concept,f.unit,f.dimensions,f.start,f.fiscal_year,quarter]);
+  const cumulative=new Map<string,typeof candidates>();
+  for(const c of candidates){if(c.table.statement==='equity'||!c.fact.start||c.fact.value===null)continue;const key=cumulativeKey(c.fact,c.fact.fiscal_quarter);(cumulative.get(key)||cumulative.set(key,[]).get(key)!).push(c);}
   const selected=new Map<string,typeof candidates[number]&{revision:number}>();
   for(const c of [...candidates].sort((a,b)=>a.table.filed.localeCompare(b.table.filed))) {
     const f=c.fact;if(c.table.statement==='equity'||!f.end||f.fiscal_year===null)continue;
@@ -168,7 +171,7 @@ export function statementObservations(tables:FilingTable[]) {
       if(isOpeningBalance(f,table))instants.forEach(o=>openingBalances.add(o));
     }
     if((f.periodicity==='ytd'||f.periodicity==='annual')&&f.value!==null&&f.fiscal_quarter!>1&&/^[A-Z]{3}$/.test(f.unit)) {
-      const prior=[...selected.values()].filter(c=>c.fact.concept===f.concept&&c.fact.unit===f.unit&&c.fact.dimensions===f.dimensions&&c.fact.start===f.start&&c.fact.fiscal_year===f.fiscal_year&&c.fact.fiscal_quarter===f.fiscal_quarter!-1&&c.fact.value!==null&&c.table.filed<=table.filed).sort((a,b)=>b.table.filed.localeCompare(a.table.filed))[0];
+      const prior=(cumulative.get(cumulativeKey(f,f.fiscal_quarter!-1))||[]).filter(c=>c.table.filed<=table.filed).sort((a,b)=>b.table.filed.localeCompare(a.table.filed))[0];
       const direct=[...selected.values()].some(c=>c.fact.concept===f.concept&&c.fact.unit===f.unit&&c.fact.dimensions===f.dimensions&&c.fact.end===f.end&&c.fact.periodicity==='quarterly');
       if(prior&&!direct)observations.push({...base,periodicity:'quarterly',period_start:new Date(Date.parse(prior.fact.end)+86400000).toISOString().slice(0,10),value_numeric:f.value-prior.fact.value!,metric_type:'calculated',formula_or_adjustment:`Standalone quarter = ${f.value} − ${prior.fact.value}; reported cumulative periods ending ${f.end} and ${prior.fact.end}.`,metadata_json:{...base.metadata_json,prior_source_document_id:prior.table.source_document_id,prior_source_url:prior.table.source_url,prior_source_locator:prior.fact.locator}});
     }

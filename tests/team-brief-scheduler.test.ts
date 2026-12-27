@@ -49,18 +49,18 @@ test("a brief call that finished early (discovery not done yet) is started again
   assert.equal(startedAt.length, 3);
 });
 
-test("backtest stages launch while the briefs are unsettled; a briefed analysis stage still waits", async () => {
+test("the signal test launches while the briefs are unsettled; a briefed analysis stage still waits", async () => {
   const brief = deferred();
   const briefs = teamBriefScheduler(() => brief.promise);
-  for (const stage of ["indicator_design", "strategy_design", "backtest_execution", "backtest_review"]) {
+  for (const stage of ["signal_test"]) {
     assert.equal(await settled(briefs.before(ctx, [stage])), true, `${stage} does not wait for the briefs`);
   }
-  const analysis = briefs.before(ctx, ["company_genesis", "strategy_design"]);
+  const analysis = briefs.before(ctx, ["company_genesis", "signal_test"]);
   assert.equal(await settled(analysis), false, "a batch with an analysis stage of a briefed role waits");
   brief.resolve();
   await analysis;
-  assert.deepEqual([...BRIEF_FREE_STAGES].sort(), ["backtest_execution", "backtest_review", "indicator_design", "strategy_design"]);
-  assert.equal(STAGE_OWNERS.indicator_design, "business", "ownership is unchanged; only the brief wait is lifted");
+  assert.deepEqual([...BRIEF_FREE_STAGES].sort(), ["signal_test"]);
+  assert.equal(STAGE_OWNERS.signal_test, "business", "ownership is unchanged; only the brief wait is lifted");
 });
 
 test("a brief failure stops the run before a briefed stage, and drain waits for calls in flight", async () => {

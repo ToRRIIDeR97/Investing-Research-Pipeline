@@ -12,6 +12,7 @@ import { Fold } from "@/components/ui/fold";
 import { Card, Tag } from "@/components/ui/primitives";
 import { PageLoading } from "@/components/ui/loading";
 import { RUN_DEPTHS } from "@/lib/research/run-flow";
+import type { RunOutcome } from "@/lib/research/reporting/outcome";
 import { runStatusWord, stateTone, statusTone } from "@/lib/research/run-status";
 import { NONE, dayText, plainProse, testName } from "@/lib/research/reporting/display";
 import { plainLabel } from "@/lib/research/reporting/plain-english";
@@ -21,7 +22,7 @@ interface AssetDetail {
   base_currency: string | null; home_country: string | null;
   listings?: { symbol: string; exchange: string | null; is_primary: boolean }[];
 }
-interface ResearchRun { id: string; run_type: string; status: string; research_question: string | null; created_at: string; waiting_stage_key?: string | null; latest_decision?: string | null }
+interface ResearchRun { id: string; run_type: string; status: string; research_question: string | null; created_at: string; outcome?: RunOutcome | null; waiting_stage_key?: string | null; latest_decision?: string | null }
 interface CostSlice { cost: number }
 interface BacktestRun { id: string; status: string; strategy_name: string | null; strategy_prompt: string; benchmark_symbol: string | null; metrics_json: Record<string, unknown> | null; error_message: string | null }
 interface MonitorCheck { status: string; refresh_due: boolean; reasons: string[]; checked_at: string; newer_run: boolean }
@@ -91,7 +92,7 @@ export default function AssetDetailPage() {
       </div>
       <Card title="Research so far" action={spent ? <span className={ui.muted}>${spent.toFixed(2)} spent</span> : undefined}>
         {runs.length ? <ul className={styles.runs}>{runs.map((run) => {
-          const word = runStatusWord(run.status, run.waiting_stage_key, run.latest_decision);
+          const word = runStatusWord(run.status, run.waiting_stage_key, run.latest_decision, run.outcome);
           return <li key={run.id}><Link href={`/assets/${assetId}/run?run=${run.id}`}><span><strong>{depthName(run.run_type)}</strong><small>{dayText(run.created_at)}</small></span><Tag tone={statusTone(word)}>{word}</Tag></Link></li>;
         })}</ul> : runsFailed ? <p className={ui.error} role="alert">Past research couldn’t be loaded.<button type="button" onClick={retry}>Try again</button></p> : <p className={ui.empty}>No research yet.</p>}
       </Card>

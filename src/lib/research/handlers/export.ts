@@ -6,6 +6,7 @@ import { jsonbText, pipelineSql } from "@/db/pipeline-sql";
 import { CURRENT_PIPELINE_VERSION } from "../version";
 import { getReportState, loadReportInputs, saveReportArtifact } from "../reporting/store";
 import { assertReportApproval } from "../reporting/report";
+import { problemsMarkdown, settlementOf } from "../reporting/settlement";
 import { withheldValuationReason } from "../valuation/contracts";
 
 export const exportHandler: StageHandler<Record<string, unknown>> = {
@@ -16,7 +17,7 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
     if (reportState.required) {
       if (!reportState.document) throw new Error("The reviewed report is missing");
       const inputs = await loadReportInputs(sql, ctx.runId, reportState.cutoff);
-      assertReportApproval(reportState.document, reportState.approval, inputs.input_hash);
+      assertReportApproval(reportState.document, reportState.approval ?? reportState.settlement, inputs.input_hash);
     }
     const artifacts = await sql`
       SELECT DISTINCT ON (artifact_type, scope_key) artifact_type, content_json FROM research_artifacts
@@ -45,7 +46,9 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       GROUP BY source_role ORDER BY source_role
     `;
 
+    const settlement = settlementOf({ report_settlement: reportState.settlement });
     const reportData: ResearchReportData = {
+      ...(settlement ? { open_problems: problemsMarkdown(settlement, reportState.document) } : {}),
       report_document: reportState.required ? reportState.document! : undefined,
       runId: ctx.runId,
       asset: {
@@ -225,9 +228,6 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
         case "reverse_valuation":
           reportData.valuation = { ...(reportData.valuation || { terminal_year: 2030 }), reverse_valuations: [{ method: String(content.method || ""), implied_growth: content.implied_growth == null ? null : Number(content.implied_growth) }] };
           break;
-        case "backtest_review":
-          reportData.backtest = content as ResearchReportData["backtest"];
-          break;
         case "review_summary":
           reportData.review_summary = String(content);
           break;
@@ -291,6 +291,7 @@ export const exportHandler: StageHandler<Record<string, unknown>> = {
       sections: reportState.document?.sections.length ?? 25,
       reportHash: reportState.document?.content_hash ?? null,
       humanDecision: reviewDecision?.status ?? null,
+      settlement: settlement?.status ?? null,
     };
     await saveReportArtifact(sql, ctx, "synthetic_report", `${ctx.assetSlug}-synthetic-report`, reportArtifact);
 

@@ -1,7 +1,7 @@
 import type postgres from "postgres";
 import { openingPassages, runDocuments, type RetrievedPassage, type RunDocument } from "./retrieve";
 
-export const FILING_PASSAGE_TASKS = new Set(["business_process_analysis", "moat_analysis", "operating_model", "report_section"]);
+export const FILING_PASSAGE_TASKS = new Set(["financial_analysis", "business_process_analysis", "moat_analysis", "operating_model", "report_section"]);
 
 export const DEFAULT_FILING_PASSAGE_BYTES = 24_000;
 const MAX_PER_SOURCE = 6;

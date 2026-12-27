@@ -62,7 +62,7 @@ async function legacyReview(sql: ReturnType<typeof postgres>, ctx: ResearchRunCo
     extraRules: [
       "Perform a comprehensive review checking consistency and rules compliance across all generated artifacts.",
       "Judge the current artifacts in this packet; do not repeat findings from an earlier review.",
-      "Verify that the backtest executed at least 50 thesis-distinct combinations, ranked a top 10, reviewed at least five weak or failed combinations, used shifted signals and transaction costs, and disclosed proxy-data limitations.",
+      "Check that the business analysis and the financial statement analysis agree, and that the forecasts and valuation use both. Check that company signals are specific to this company, state their number of occurrences, and that untested, contradicted or too_few_to_judge signals are not used as support.",
       DEPTH_CHECK_RULE,
     ],
   });

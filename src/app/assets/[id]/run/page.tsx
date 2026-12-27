@@ -16,6 +16,7 @@ import { pollTick, qualityNeedsRefresh, qualityRefreshKey, runProgressIsLive } f
 import { listRows } from "@/lib/research/reporting/data-views";
 import { safeUrl } from "@/lib/research/reporting/presentation.mjs";
 import { Card, Tag } from "@/components/ui/primitives";
+import { outcomeOf, type RunOutcome } from "@/lib/research/reporting/outcome";
 import { runStatusWord, stateTone, statusTone } from "@/lib/research/run-status";
 import { flowStep, formatEstimate, phaseProgress, runFeed, runNow, type RunEstimate } from "@/lib/research/run-flow";
 import { DepthPicker, FlowStepper, PhaseTrack, RunFeed } from "@/components/run-flow";
@@ -28,6 +29,7 @@ interface Message {
 
 interface RunProgress {
   runId: string;
+  outcome: RunOutcome | null;
   pipelineVersion: number;
   status: string;
   latestJob: {
@@ -269,8 +271,8 @@ function stageLabel(key: string) {
   return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 }
 
-function RunStatusTag({ status, waiting }: { status: string; waiting?: string | null }) {
-  const word = runStatusWord(status, waiting);
+function RunStatusTag({ status, waiting, outcome }: { status: string; waiting?: string | null; outcome?: RunOutcome | null }) {
+  const word = runStatusWord(status, waiting, null, outcome);
   return <Tag tone={statusTone(word)}>{word}</Tag>;
 }
 
@@ -335,8 +337,8 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
         {!progress.workerHealthy && progress.latestJob?.status === "queued" && <p className={ui.notice}>Waiting for an available worker.</p>}
       </div>
       <ol className={styles.stages}>
-        {progress.stages.map((stage) => <li key={stage.id} data-status={stage.status} data-gate={stage.key === "research_plan" || stage.key === "human_review" ? "" : undefined} title={stage.failure_reason ? stopReason(stage.failure_reason) : undefined}>
-          <span className={styles.stageName}>{stageLabel(stage.key)}{(stage.key === "research_plan" || stage.key === "human_review") && <span className={styles.gate}> · gate</span>}</span>
+        {progress.stages.map((stage) => <li key={stage.id} data-status={stage.status} data-gate={stage.key === "research_plan" ? "" : undefined} title={stage.failure_reason ? stopReason(stage.failure_reason) : undefined}>
+          <span className={styles.stageName}>{stageLabel(stage.key)}{stage.key === "research_plan" && <span className={styles.gate}> · gate</span>}</span>
           <StatusBadge status={stage.status} />
         </li>)}
       </ol>
@@ -693,6 +695,7 @@ export default function RunResearchPage() {
         runId: data.id,
         pipelineVersion: Number(data.pipeline_version || 0),
         status: data.status,
+        outcome: outcomeOf(data.metadata_json),
         latestJob: data.latest_job || null,
         workerHealthy: Boolean(data.worker_health?.healthy),
         sourceRoleCount: Number(data.source_role_count || new Set((data.source_role_coverage || []).map((row: any) => row.source_role)).size),
@@ -895,7 +898,7 @@ export default function RunResearchPage() {
     <Link href={`/assets/${assetId}/view${runId ? `?run=${runId}` : ""}`} className={ui.back}><ArrowLeft size={14} />{assetName || "Back"}</Link>
     <AssetHero assetId={assetId} name={assetName || "Research"}
       meta={[phase === "intake" ? "New research" : progress?.createdAt ? `Started ${new Date(progress.createdAt).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" })}` : null]}
-      status={phase !== "intake" && progress ? <RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} /> : undefined}
+      status={phase !== "intake" && progress ? <RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} outcome={progress.outcome} /> : undefined}
       actions={runId && progress && phase === "pipeline" ? <>
         <Link href={`/assets/${assetId}/view?view=memo&run=${runId}`} className={ui.secondary}>Read research</Link>
         {!stopped && !decided && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Stop research</button>}
@@ -955,7 +958,7 @@ export default function RunResearchPage() {
         </div>
       </Card>}
       {decided && <Card flush title="Finished">
-        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>The report is written and your decision is saved.</p><Link className={ui.primary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read research</Link></div>
+        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>{progress.outcome === "open_problems" ? "The report is written. The automatic review left open problems, listed at the top of it." : progress.outcome === "passed" ? "The report is written and passed the automatic review." : "The report is written and your decision is saved."}</p><Link className={ui.primary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read research</Link></div>
       </Card>}
       {progress.requestReset && <Card flush aria-label="Re-run approval" title="Redo part of the analysis?" action={<Tag tone="waiting">Needs your decision</Tag>}>
         <div className={ui.tileBody}>

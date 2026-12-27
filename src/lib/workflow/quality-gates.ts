@@ -1,3 +1,4 @@
+import { settlementOf } from "@/lib/research/reporting/settlement";
 import postgres from "postgres";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { STAGE_OUTPUT_CONTRACTS } from "@/lib/research/stage-contracts";
@@ -452,7 +453,7 @@ function addV3ArtifactCoverage(data: RunQualityData, errors: string[], missingCo
     .filter((artifact) => ["validated", "accepted"].includes(artifact.status))
     .map((artifact) => artifact.artifact_type));
   for (const [stage, contract] of Object.entries(STAGE_OUTPUT_CONTRACTS)) {
-    if (stage === "ai_reviewer") continue;
+    if (stage === "ai_reviewer" || (data.stages?.length && !data.stages.some((row) => row.stage_key === stage))) continue;
     for (const key of contract.requiredKeys) {
       if (available.has(key)) continue;
       const label = key.split("_").map((word) => word[0].toUpperCase() + word.slice(1)).join(" ");
@@ -603,16 +604,17 @@ function addAnalysisCoverage(
     uncovered = uncovered.filter((moduleKey) => !text.includes(String(moduleKey).toLowerCase()));
   }
 
+  const settled = Boolean(currentSettlement(data));
   for (const moduleKey of uncovered) {
     const item: MissingCoverageItem = {
       key: `analysis_${moduleKey}`,
       severity: data.run.run_type === "quick_scan" ? "medium" : "high",
       area: "analysis coverage",
       description: `Required analysis module "${moduleKey}" has no substantive task, evidence, metric, or explicit source-gap coverage.`,
-      requiredForCompletion: data.run.run_type !== "quick_scan",
+      requiredForCompletion: !settled && data.run.run_type !== "quick_scan",
     };
     missingCoverage.push(item);
-    errors.push(item.description);
+    (settled ? warnings : errors).push(item.description);
   }
 }
 
@@ -754,6 +756,12 @@ function addAiReviewCoverage(
   }
 }
 
+function currentSettlement(data: RunQualityData) {
+  const settlement = settlementOf(data.run.metadata_json);
+  const decidedAt = data.reviewDecisions[0]?.reviewed_at;
+  return settlement && (!decidedAt || new Date(decidedAt).getTime() < Date.parse(settlement.settled_at)) ? settlement : null;
+}
+
 function addHumanReviewCoverage(
   data: RunQualityData,
   threshold: RunTypeThreshold,
@@ -762,6 +770,12 @@ function addHumanReviewCoverage(
   missingCoverage: MissingCoverageItem[]
 ) {
   if (!threshold.requireHumanReview) return;
+
+  const settlement = currentSettlement(data);
+  if (settlement) {
+    if (settlement.status === "open_problems") warnings.push(`The report finished with ${settlement.problems.length} open problem(s).`);
+    return;
+  }
 
   const latestDecision = data.reviewDecisions[0];
   if (!latestDecision) {
@@ -801,7 +815,7 @@ function actionReadinessFor(
 ): ResearchQualityGateResult["actionReadiness"] {
   if (data.run.run_type === "quick_scan") return "triage_only";
   if (status !== "pass") return "research_scaffold";
-  if (threshold.requireHumanReview && data.reviewDecisions.length === 0) return "review_ready";
+  if (threshold.requireHumanReview && (data.reviewDecisions.length === 0 || currentSettlement(data))) return "review_ready";
 
   const decision = String(data.reviewDecisions[0]?.status || "").toLowerCase();
   const baseReadiness = (decision === "approved_for_tracking" || decision === "watchlist") ? "review_ready" : "investment_ready";

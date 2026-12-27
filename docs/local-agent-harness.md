@@ -20,7 +20,7 @@ RESEARCH_MODEL_ALLOWED_HOSTS=opencode.ai
 
 ## Settings page
 
-`/settings` chooses the provider and models without editing env files (`src/lib/settings/model-settings.ts`). It writes whitelisted keys to the gitignored `.env.settings.local`: saved providers (`PRAGMA_PROVIDER_<n>_TYPE`, `_LABEL`, `_BASE_URL`, `_ALLOWED_HOSTS`, `_API_KEY`, up to eight) with one active through `PRAGMA_ACTIVE_PROVIDER` (mapped to `RESEARCH_MODEL_PROVIDER`, `RESEARCH_MODEL_BASE_URL`, `RESEARCH_MODEL_ALLOWED_HOSTS` and `RESEARCH_MODEL_API_KEY`), the tier models and efforts, `RESEARCH_ALL_AGENTS_MODEL` and per-agent models. Precedence:
+`/settings` chooses the provider and models without editing env files (`src/lib/settings/model-settings.ts`). It writes whitelisted keys to the gitignored `.env.settings.local`: saved providers (`PRAGMA_PROVIDER_<n>_TYPE`, `_LABEL`, `_BASE_URL`, `_ALLOWED_HOSTS`, `_API_KEY`, up to eight) with one active through `PRAGMA_ACTIVE_PROVIDER` (mapped to `RESEARCH_MODEL_PROVIDER`, `RESEARCH_MODEL_BASE_URL`, `RESEARCH_MODEL_ALLOWED_HOSTS` and `RESEARCH_MODEL_API_KEY`), the tier models and efforts, `RESEARCH_ALL_AGENTS_MODEL` and per-agent models, plus the calls run at once (`RESEARCH_AGENT_CONCURRENCY`, 1 to 8), source-reader thinking (`RESEARCH_SOURCE_READER_THINKING`) and the forecast effort (`RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT`). Precedence:
 
 - The worker applies the file before each job and the Next server at start and on save, so a key in the file overrides the same key from `.env.local`, `.env` or the shell.
 - Removing a key from the file restores the value the process started with.
@@ -45,7 +45,7 @@ RESEARCH_ALL_AGENTS_MODEL=claude-haiku-5-5
 
 Every research call names a tier at its call site (`modelTier` in `callResearchAgent`):
 
-- **premium**: `business_process_analysis` and its `management_assessment` call, `moat_analysis`, `operating_model`, `operating_scenarios`, `asset_valuation`, and the thesis half of `decision_synthesis`;
+- **premium**: `financial_analysis`, `signal_design`, `business_process_analysis` and its `management_assessment` call, `moat_analysis`, `operating_model`, `operating_scenarios`, `asset_valuation`, and the thesis half of `decision_synthesis`;
 - **mid**: the plan stage's `research_framing` call, `company_genesis`, the report outline, report sections, the AI review and the statement repair agent;
 - **cheap**: team briefs, team requests, team answers, the decision registers, evidence extraction, metric normalization, source review and the depth review.
 

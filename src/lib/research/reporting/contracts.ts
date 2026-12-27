@@ -81,7 +81,7 @@ export function normalizeOutlineStructure(outline: ReportOutline): ReportOutline
     const check = coverage.find(c => c.key === 'valuation');
     if (check) check.section_ids = [keep.id];
   }
-  for (const s of sections) if (s.coverage.length && s.coverage.every((k): boolean => k === 'history' || k === 'evidence')) { s.coverage.push('business'); link('business', s.id); }
+  for (const s of sections) if (s.coverage.length && s.coverage.every((k): boolean => k === 'evidence')) { s.coverage.push('business'); link('business', s.id); }
   return { ...outline, sections, coverage };
 }
 
@@ -91,19 +91,22 @@ export const REPORT_CHAPTERS = [
     types: ["decision_record", "investment_thesis", "thesis_breakers", "risk_register"] },
   { id: "business", title: "The business and what the investor owns", coverage: ["business", "ownership", "constraints"],
     purpose: "How the company makes money, which segments earn and which burn, what the shareholder owns and what limits growth.",
-    types: ["business_process_map", "segment_model", "customer_decision_map", "bottleneck_register", "driver_tree", "demand_backdrop", "peer_benchmark"] },
-  { id: "track-record", title: "Track record and management", coverage: ["history", "management", "evidence"],
-    purpose: "What the reported history shows against its own past, how management allocates capital, and where the record is incomplete.",
-    types: ["company_genesis", "strategic_history_timeline", "strategic_dna", "founder_profile", "historical_diagnosis", "management_assessment"] },
+    types: ["business_process_map", "segment_model", "customer_decision_map", "bottleneck_register", "driver_tree", "demand_backdrop", "peer_benchmark", "reported_measures"] },
   { id: "competition", title: "Competitive position", coverage: ["moat"],
     purpose: "Whether an advantage is demonstrated in customer behaviour and returns, what attacks it, and the economics without one.",
     types: ["moat_assessment", "moat_attack_matrix", "competitive_response_matrix", "no_moat_counterfactual", "peer_benchmark"] },
+  { id: "financials", title: "Financials", coverage: ["history", "evidence"],
+    purpose: "What the income statement, balance sheet and cash flow show, why they moved, what recurs, whether the three agree, and which levels the forecasts start from.",
+    types: ["income_statement_analysis", "balance_sheet_analysis", "cash_flow_analysis", "financial_cross_check", "historical_diagnosis", "reported_measures"] },
+  { id: "track-record", title: "Management and track record", coverage: ["management"],
+    purpose: "Who runs the company, what they promised against what they delivered, how they are paid and how they allocate capital.",
+    types: ["management_assessment", "company_genesis", "strategic_history_timeline", "strategic_dna", "founder_profile"] },
   { id: "valuation", title: "Scenarios, valuation and downside", coverage: ["forecasts", "valuation", "downside"],
     purpose: "The bear, base and bull drivers, the value each gives against the price, what the price implies, and the permanent-loss case.",
     types: ["operating_scenario_set", "valuation_scenario_set", "annual_price_target_path", "reverse_valuation", "expected_return_matrix", "segment_model"] },
   { id: "watch", title: "What to watch", coverage: ["monitoring"],
-    purpose: "The few measures and thresholds that would confirm or break the view, and the catalysts ahead.",
-    types: ["monitoring_dashboard", "thesis_breakers", "catalyst_register", "risk_register", "backtest_review"] },
+    purpose: "The few measures and thresholds that would confirm or break the view, the company signals and what testing them showed, and the catalysts ahead.",
+    types: ["monitoring_dashboard", "thesis_breakers", "catalyst_register", "risk_register", "signal_plan", "signal_results"] },
 ] as const;
 export const MAX_REPORT_QUESTIONS = 8;
 export const MAX_SECTION_PARAGRAPHS = 6;
@@ -128,8 +131,8 @@ export function fitOutlineToChapters(outline: ReportOutline, artifacts: { id: st
 
 export function validateProductOutline(outline:ReportOutline) {
   const errors:string[]=[];
-  const standalone=outline.sections.filter(s=>s.coverage.length>0&&s.coverage.every(k=>k==='history'||k==='evidence'));
-  if(standalone.length)errors.push(`Integrate historical causes and material uncertainty into the company analysis; do not create standalone financial-history or evidence-limitations chapters. Add a company coverage key to, or merge: ${standalone.map(s=>`"${s.title}"`).join(', ')}.`);
+  const standalone=outline.sections.filter(s=>s.coverage.length>0&&s.coverage.every(k=>k==='evidence'));
+  if(standalone.length)errors.push(`Keep material uncertainty beside the claim it affects; do not create a standalone evidence-limitations chapter. Add a company coverage key to, or merge: ${standalone.map(s=>`"${s.title}"`).join(', ')}.`);
   const valuation=outline.sections.filter(s=>s.coverage.includes('valuation'));
   if(valuation.length!==1||!['forecasts','downside'].every(k=>valuation[0].coverage.includes(k)))errors.push(`Combine forecasts, scenarios, valuation and permanent-loss analysis in one Valuation chapter: exactly one section may list valuation, together with forecasts and downside. Sections listing valuation now: ${valuation.map(s=>`"${s.title}"`).join(', ')||'none'}.`);
   if(errors.length)throw new Error(errors.join(' '));
@@ -196,7 +199,7 @@ export const RESEARCH_DOCTRINE = [
   "The Financials deliverable is the complete issuer-reported primary statements from 10-Q and 10-K filings, with quarterly AND annual observations. Preserve custom line items, hierarchy, subtotals, fiscal calendars, units, source locations and restatements. A selected-metric shortlist is not complete. Check coverage against filing tables and reconcile totals. Never label annualized quarters or TTM as reported annual data. When financial_statement_summary is supplied, it is the record of what was captured: report a statement gap only where it shows one.",
   "Collect quarterly histories for every monitoring KPI, with stable metric_key, definition, unit, period, reporting basis and sources. Link thresholds and thesis breakers to model inputs. The KPI Dashboard and Monitoring and decision must use the same definitions and observations; never imply real-time disclosure where only a dated observation exists.",
   "Financials Metrics must expose sourced net income margin, gross margin, SG&A margin, ROE, ROIC and company-relevant ratios. State formulas and period conventions, align units and basis, use average balances when required, and distinguish unavailable inputs from economically inapplicable measures. Never invent missing inputs.",
-  "Write company analysis directly in an analyst's voice, with adjacent citations. Do not narrate artifacts, packets, saved records, database fields, record IDs, confidence scores or the research workflow (never corpus, node or supplied passages). Retain material uncertainty beside the affected claim. Do not create standalone Financial history or Evidence and limitations chapters. Financials is a separate tab of filing tables beside the Report, not a report chapter: discuss financial history inside the business, constraints, management or valuation chapter it explains, and citations retain source access.",
+  "Write company analysis directly in an analyst's voice, with adjacent citations. Do not narrate artifacts, packets, saved records, database fields, record IDs, confidence scores or the research workflow (never corpus, node or supplied passages). Retain material uncertainty beside the affected claim. Do not create a standalone Evidence and limitations chapter. The Business chapter explains how the company works; the Financials chapter explains the income statement, balance sheet and cash flow and whether they agree; the Valuation chapter uses both. The Financials tab beside the report holds the filing tables, so the chapter explains them rather than reproducing them.",
   "Combine operating scenarios, valuation, downside and permanent loss in one Valuation chapter. Present numerical driver assumptions and annual schedules with explicit Bear, Base and Bull cases. Select appropriate valuation methods separately from scenarios, rather than forcing three DCF methods. Show actual discounting, terminal value, capital/share bridges or the chosen method's equivalent calculation. Do not describe an exit multiple or interpolated price path as a DCF.",
   "The report's tables and charts (quarterly results, margin trends, segment economics, bear/base/bull scenarios, the valuation bridge and matrix) are built by code from stored artifacts and placed in the chapters; writers discuss them and never author table values or chart specifications. A writer may add a sourced process or organization diagram where it explains a material business mechanism; no Supporting evidence block in every chapter. Use relevant segment numbers where available. Management should include a sourced organization chart with names, roles, effective dates and documented reporting lines; never infer hierarchy from seniority.",
   "Use Asset Research Agent Framework v2.1. Explain business processes and historical causes before relying on forecasts. Draft the executive judgment after the body; place it first.",

@@ -8,6 +8,7 @@ import { percent } from "@/lib/research/reporting/plain-english";
 import type { MemoSignal, ResearchMemo, SignalStatus } from "@/lib/research/reporting/research-memo";
 import ui from "@/components/research-ui.module.css";
 import { CaseTable } from "./case-table";
+import { OpenProblems } from "./open-problems";
 import { Ruler } from "./ruler";
 import { SourceDrawer } from "./source-drawer";
 import styles from "./article.module.css";
@@ -97,6 +98,7 @@ export function ResearchArticle({ memo, name, runDate, decision, note, missing, 
         </dl>
         {!v.valuationComplete && v.withheldReason ? <p className={styles.notice}>{plainProse(v.withheldReason)}</p> : null}
         {note ? <p className={styles.notice}>{note}</p> : null}
+        {memo.openProblems?.length ? <OpenProblems problems={memo.openProblems} /> : null}
         {memo.newerValuation ? <p className={styles.notice}>A newer valuation from {dayText(memo.newerValuation.createdAt)} exists. This report uses the earlier one.</p> : null}
 
         {short ? <>

@@ -92,8 +92,8 @@ export async function createBacktestRequest(
       SELECT id, status
       FROM research_stages
       WHERE research_run_id = ${runId}
-        AND stage_key = 'backtest_execution'
-      LIMIT 1
+        AND stage_key IN ('signal_test', 'backtest_execution')
+      ORDER BY stage_key DESC LIMIT 1
     `;
     if (stages.length === 0) {
       throw new Error("Backtest stage is not initialized for this run");
