@@ -26,7 +26,7 @@ export function secStatements(companyFacts: unknown, origin: FundamentalsOrigin)
 
   const annual = new Map<string, Partial<Record<CanonicalCode, FundamentalValue>>>();
   const quarterly = new Map<string, Partial<Record<CanonicalCode, FundamentalValue>>>();
-  const annualEnds = new Set<string>(), quarterEnds = new Set<string>(), instantEnds = new Map<string, Fact[]>();
+  const annualEnds = new Set<string>(), quarterEnds = new Set<string>();
 
   const put = (into: typeof annual, code: CanonicalCode, series: Series) => {
     for (const [end, item] of series) {

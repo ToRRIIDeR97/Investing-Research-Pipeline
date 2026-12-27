@@ -3,11 +3,14 @@ import type postgres from "postgres";
 import { fetchCapped } from "@/lib/net";
 import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
 import { sectorFromSic } from "@/lib/quant/sic";
-import { FundamentalsError, value, type CanonicalCode, type FundamentalPeriod, type Fundamentals, type FundamentalsOrigin, type SecurityIdentity, type SourceAttempt } from "./contracts";
+import { FundamentalsError, value, type CanonicalCode, type FilingSource, type FundamentalPeriod, type Fundamentals, type FundamentalsOrigin, type SecurityIdentity, type SourceAttempt } from "./contracts";
 import { exchangeFor } from "./exchanges";
-import { cleanSymbol, identityFetchers, resolveWithProfile, type IdentityDeps } from "./identity";
+import { cleanSymbol, identityFetchers, resolveWithProfile, secLink, WAREHOUSE_SOURCES, type IdentityDeps } from "./identity";
 import { limited } from "./limit";
 import { daysApart, finishPeriod, type Statements } from "./periods";
+import { ReaderError, type FilingReader } from "./readers";
+import { READERS } from "./readers/registry";
+import { findCrossListing } from "./readers/sec-cross-listing";
 import { secStatements } from "./sec-extract";
 import { sqlSnapshotStore, type SnapshotStore } from "./snapshots";
 import { warehouseClient } from "./warehouse";
@@ -100,6 +103,20 @@ async function fromWarehouse(identity: SecurityIdentity, deps: LoadDeps): Promis
   return { statements: await warehouseStatements(warehouse, identity.warehouse_key!), origin: "xbrl_warehouse", name: null, sic: null, sicDescription: null };
 }
 
+async function fromReader(reader: FilingReader, identity: SecurityIdentity, deps: LoadDeps, now: Date): Promise<Parsed> {
+  const { currency, annual, quarterly } = await reader.read(identity, { fetchImpl: deps.fetchImpl, now, env: deps.env, sql: deps.sql });
+  return { statements: { currency, annual, quarterly }, origin: reader.origin, name: null, sic: null, sicDescription: null };
+}
+
+/** Which kind of filing a source gives. Sources without a reader of their own are the warehouse's, or an exchange's. */
+function originOf(source: FilingSource | null, readers: Partial<Record<FilingSource, FilingReader>>): FundamentalsOrigin {
+  if (source === "sec") return "sec_companyfacts";
+  const reader = source ? readers[source] : undefined;
+  if (reader) return reader.origin;
+  if (source === "report") return "report_pdf";
+  return !source || WAREHOUSE_SOURCES.includes(source) ? "xbrl_warehouse" : "exchange_filing";
+}
+
 async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
   const now = deps.now ?? new Date();
   const snapshots = deps.snapshots ?? (deps.sql ? sqlSnapshotStore(deps.sql) : null);
@@ -113,33 +130,59 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
   }
 
   const attempts: SourceAttempt[] = [];
-  const source = identity.filing_source;
-  let parsed: Parsed | null = null, transient = upstreamFailed;
-  if (identity.status === "mapped" && source) {
-    const where = source === "sec" ? "SEC filings" : `${source.toUpperCase()} filings`;
+  const readers = deps.readers ?? READERS;
+  let parsed: Parsed | null = null, transient = upstreamFailed, used: SecurityIdentity = identity;
+
+  /** One filing source: recorded as used, or as a failure with its reason. */
+  const tryFiling = async (who: SecurityIdentity, source: FilingSource) => {
+    const reader = readers[source];
+    const origin = originOf(source, readers);
+    const where = source === "sec" ? "SEC filings" : source === "report" ? "Your added report's figures" : `${source.toUpperCase()} filings`;
     try {
-      const got = source === "sec" ? await fromSec(identity, deps, now) : await fromWarehouse(identity, deps);
+      const got = source === "sec" ? await fromSec(who, deps, now) : reader ? await fromReader(reader, who, deps, now) : await fromWarehouse(who, deps);
       const verdict = parserSucceeds(got.statements, now);
-      if (verdict.ok) { parsed = got; attempts.push({ origin: got.origin, filing_source: source, status: "used", reason: null }); }
-      else attempts.push({ origin: got.origin, filing_source: source, status: "failed", reason: `${where} have ${verdict.reason}.` });
+      if (!verdict.ok) { attempts.push({ origin: got.origin, filing_source: source, status: "failed", reason: `${where} have ${verdict.reason}.` }); return; }
+      parsed = got; used = who;
+      attempts.push({ origin: got.origin, filing_source: source, status: "used", reason: null });
     } catch (error) {
-      transient = true;
-      console.warn(`${where} for ${symbol} failed: ${error instanceof Error ? error.message : String(error)}`);
-      attempts.push({ origin: source === "sec" ? "sec_companyfacts" : "xbrl_warehouse", filing_source: source, status: "failed", reason: `${where} couldn't be read just now.` });
+      if (!(error instanceof ReaderError)) {
+        transient = true;
+        console.warn(`${where} for ${symbol} failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      attempts.push({ origin, filing_source: source, status: "failed", reason: error instanceof ReaderError ? error.message : `${where} couldn't be read just now.` });
     }
-  } else {
+  };
+
+  const source = identity.filing_source;
+  if (identity.status === "mapped" && source) await tryFiling(identity, source);
+  else {
     attempts.push({
-      origin: source === "sec" ? "sec_companyfacts" : "xbrl_warehouse", filing_source: source, status: "not_available",
+      origin: originOf(source, readers), filing_source: source, status: "not_available",
       reason: identity.reason ?? `No filing parser covers ${exchangeFor(symbol).place} yet.`,
     });
   }
+  // The exchange's own source failed: the company may still file with the SEC.
+  if (!parsed && identity.status === "mapped" && source !== "sec") {
+    const fetchers = identityFetchers(deps);
+    try {
+      const found = await findCrossListing(symbol, profile.name ?? identity.name, { tickers: fetchers.sec, submissions: fetchers.submissions });
+      if (found) await tryFiling({ ...identity, ...secLink(found) }, "sec");
+    } catch { transient = true; }
+  }
+  // Then a report the reader added themselves.
+  const documents = readers.report;
+  if (!parsed && documents && await documents.identify(symbol, { fetchImpl: deps.fetchImpl, now, env: deps.env, sql: deps.sql }).then((found) => !!found, () => false)) {
+    await tryFiling({ ...identity, filing_source: "report", entity_scheme: "local_code", entity_id: symbol, status: "mapped" }, "report");
+  }
 
-  let statements = parsed?.statements ?? null;
-  if (parsed) {
-    const gaps = parsed.statements.annual.slice(0, 2).some((p) => NEEDED.some((code) => value(p, code) === null));
+  // Assigned inside tryFiling, which the compiler can't follow.
+  const filed = parsed as Parsed | null;
+  let statements = filed?.statements ?? null;
+  if (filed) {
+    const gaps = filed.statements.annual.slice(0, 2).some((p) => NEEDED.some((code) => value(p, code) === null));
     if (gaps) {
       try {
-        const added = fillGaps(parsed.statements, await yahooStatements(symbol, yahooFetch, now), parsed.origin);
+        const added = fillGaps(filed.statements, await yahooStatements(symbol, yahooFetch, now), filed.origin);
         attempts.push(added ? { origin: "yahoo", filing_source: null, status: "filled_gaps", reason: null }
           : { origin: "yahoo", filing_source: null, status: "skipped", reason: "Yahoo Finance had no matching figures for the lines the filing lacks." });
       } catch {
@@ -162,13 +205,13 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
     statements = yahoo;
   }
 
-  const sic = parsed?.sic ? sectorFromSic(parsed.sic) : null;
+  const sic = filed?.sic ? sectorFromSic(filed.sic) : null;
   const result: Fundamentals = {
-    symbol, name: profile.name ?? parsed?.name ?? identity.name ?? symbol,
+    symbol, name: profile.name ?? filed?.name ?? identity.name ?? symbol,
     sector: profile.sector ?? (sic && sic.sector !== "Unknown" ? sic.sector : null),
-    industry: profile.industry ?? parsed?.sicDescription ?? null,
-    identity, currency: statements!.currency, annual: statements!.annual, quarterly: statements!.quarterly,
-    primary_origin: parsed ? parsed.origin : "yahoo", attempts, retrieved_at: now.toISOString(),
+    industry: profile.industry ?? filed?.sicDescription ?? null,
+    identity: used, currency: statements!.currency, annual: statements!.annual, quarterly: statements!.quarterly,
+    primary_origin: filed ? filed.origin : "yahoo", attempts, retrieved_at: now.toISOString(),
   };
   // A fallback caused by an outage must not stand for a day in place of the filings.
   if (snapshots && !transient) await snapshots.put(result).catch((error) => console.warn(`Could not store statements for ${symbol}: ${error instanceof Error ? error.message : String(error)}`));
