@@ -8,6 +8,7 @@ export interface MetricPoint { period: string; period_end: string; public_on: st
 export interface CompanyMetric { key: string; label: string; kind: MetricKind; points: MetricPoint[] }
 
 const PRICE_BASED = /market_cap|fcf_yield|earnings_yield|price|(?:^|_)(?:pe|ps|pb|ev)(?:_|$)|multiple/;
+const FILED_TAG = /^us_gaap_|^[a-z]+_[A-Z]/;
 const MIN_QUARTERS = 8;
 const MAX_STATEMENT_METRICS = 60;
 const KIND_OF: Record<ReturnType<typeof columnKind>, MetricKind> = { money: "amount", shares: "amount", ratio: "ratio", x: "level", days: "level" };
@@ -52,7 +53,7 @@ export function companyMetrics(input: { observations: Row[]; analytics: unknown;
     if (!/^[A-Z]{3}$/.test(String(row.unit ?? ""))) continue;
     const period = `${row.fiscal_year}Q${row.fiscal_quarter}`, end = ends.get(period);
     if (!end) continue;
-    const metric = statements.get(row.metric_key) ?? { label: String(row.metadata_json?.statement_label ?? words(row.metric_key)), points: new Map() };
+    const metric = statements.get(row.metric_key) ?? { label: String((FILED_TAG.test(row.metric_key) ? row.metadata_json?.statement_label : null) ?? words(row.metric_key)), points: new Map() };
     const filed = row.available_at ? String(row.available_at).slice(0, 10) : filedBy(period, end);
     const public_on = [filed, filedBy(period, end)].sort()[0];
     const known = metric.points.get(period);
@@ -61,7 +62,7 @@ export function companyMetrics(input: { observations: Row[]; analytics: unknown;
     else if (public_on < known.public_on) known.public_on = public_on;
     statements.set(row.metric_key, metric);
   }
-  const ranked = [...statements].filter(([key]) => !out.has(key)).sort((a, b) => b[1].points.size - a[1].points.size || Number(/^us_gaap_|^[a-z]+_[A-Z]/.test(a[0])) - Number(/^us_gaap_|^[a-z]+_[A-Z]/.test(b[0])));
+  const ranked = [...statements].filter(([key]) => !out.has(key)).sort((a, b) => b[1].points.size - a[1].points.size || Number(FILED_TAG.test(a[0])) - Number(FILED_TAG.test(b[0])));
   for (const [key, metric] of ranked.slice(0, MAX_STATEMENT_METRICS)) add(key, metric.label, "amount",
     [...metric.points.values()].map(({ period, period_end, public_on, value }) => ({ period, period_end, public_on, value })));
   return out;

@@ -15,6 +15,7 @@ type View = {
   latest: Record<string, { model: string | null; error?: string }>;
   provider_types: string[];
   efforts: string[];
+  max_agent_concurrency: number;
   agents: string[];
   file: string;
 };
@@ -116,9 +117,10 @@ export default function SettingsPage() {
   const saveModels = async () => {
     const set: Record<string, string> = {}, clear: string[] = [];
     for (const [k, v] of Object.entries(models)) { if (v.trim()) set[k] = v.trim(); else clear.push(k); }
-    if (await save(set, clear, "Models saved.", "models")) setModels({});
+    if (await save(set, clear, "Choices saved.", "models")) setModels({});
   };
   const hint = (key: string) => view.env[key] ? `Set on this computer: ${view.env[key]}` : "Default";
+  const unset = (key: string, fallback: string) => view.env[key] ? `Set here: ${view.env[key]}` : `Default (${fallback})`;
   const resolved = (key: string) => {
     const value = (view.values[key] ?? view.env[key] ?? "").trim();
     const hit = view.latest?.[value];
@@ -189,6 +191,22 @@ export default function SettingsPage() {
         <label className={styles.field}><span>Every other task </span>
           <input value={modelValue("RESEARCH_ALL_AGENTS_MODEL")} placeholder={hint("RESEARCH_ALL_AGENTS_MODEL")} onChange={(e) => setModel("RESEARCH_ALL_AGENTS_MODEL", e.target.value)} />
           <small>Used where no model is set above.</small>{resolved("RESEARCH_ALL_AGENTS_MODEL")}</label>
+        <h3 className={styles.subhead}>Speed and depth</h3>
+        <label className={styles.field}><span>AI calls at once</span>
+          <select value={modelValue("RESEARCH_AGENT_CONCURRENCY")} onChange={(e) => setModel("RESEARCH_AGENT_CONCURRENCY", e.target.value)}>
+            <option value="">{unset("RESEARCH_AGENT_CONCURRENCY", "4")}</option>
+            {Array.from({ length: view.max_agent_concurrency }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{n}</option>)}</select>
+          <small>More is faster, but your provider may turn calls away if it’s set too high.</small></label>
+        <label className={styles.field}><span>Thinking while reading sources</span>
+          <select value={modelValue("RESEARCH_SOURCE_READER_THINKING")} onChange={(e) => setModel("RESEARCH_SOURCE_READER_THINKING", e.target.value)}>
+            <option value="">{unset("RESEARCH_SOURCE_READER_THINKING", "on")}</option>
+            <option value="on">On</option><option value="off">Off</option></select>
+          <small>Off is faster and cheaper but may miss facts. Only DeepSeek models can turn it off.</small></label>
+        <label className={styles.field}><span>Thinking for forecasts</span>
+          <select value={modelValue("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT")} onChange={(e) => setModel("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT", e.target.value)}>
+            <option value="">{unset("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT", "medium")}</option>
+            {view.efforts.map((x) => <option key={x} value={x}>{words(x)}</option>)}</select>
+          <small>Forecasts use this instead of the hard judgement level above.</small></label>
         <Fold title="How to write a model name" hint="exact names, or always the newest">
           <p className={styles.note}>Use the name your provider uses, such as <code>claude-sonnet-5-5</code> or <code>deepseek-v4.1-flash</code>. To follow the newest model in a family, write <code>latest:</code> and the family, such as <code>latest:sonnet</code>. Choices are saved on this computer in <code>{view.file}</code>, and keys are never shown again.</p>
         </Fold>
@@ -200,7 +218,7 @@ export default function SettingsPage() {
               <input value={modelValue(key)} placeholder={hint(key)} onChange={(e) => setModel(key, e.target.value)} />{resolved(key)}</label>;
           })}</div>
         </Fold>
-        {Object.keys(models).length > 0 && <div className={styles.saveRow}><span>You have unsaved model changes.</span><button type="button" className={ui.primary} disabled={busy} onClick={() => void saveModels()}>{busy ? "Saving…" : "Save models"}</button></div>}
+        {Object.keys(models).length > 0 && <div className={styles.saveRow}><span>You have unsaved changes.</span><button type="button" className={ui.primary} disabled={busy} onClick={() => void saveModels()}>{busy ? "Saving…" : "Save choices"}</button></div>}
       </Card>
     </div>
   </div>;

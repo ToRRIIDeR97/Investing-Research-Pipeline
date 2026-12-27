@@ -59,3 +59,12 @@ test("share prices and unknown inputs are refused", () => {
   assert.match(errors, /RSI is not in economic_series/);
   assert.match(errors, /price_to_earnings is not in company_metrics/);
 });
+
+test("a figure keeps its own name when the filing line under it says less", () => {
+  const rows = ["deposit_interest_expense", "sofi_InterestExpenseDeposits"].flatMap(metric_key => quarters.map(({ period, end }, i) => ({
+    metric_key, periodicity: "quarterly", fiscal_year: Number(period.slice(0, 4)), fiscal_quarter: Number(period.at(-1)), period_end: end,
+    unit: "USD", value_numeric: 100 + i, metadata_json: { statement_label: "Deposits" } })));
+  const metrics = companyMetrics({ observations: rows, analytics: null, cutoff: "2026-12-31" });
+  assert.equal(metrics.get("deposit_interest_expense")?.label, "Deposit interest expense");
+  assert.equal(metrics.get("sofi_InterestExpenseDeposits")?.label, "Deposits");
+});

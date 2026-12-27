@@ -8,6 +8,8 @@ export const PROVIDER_TYPES = ["opencode-go-direct", "anthropic-direct", "direct
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 export const MAX_SAVED_PROVIDERS = 8;
 export const EFFORT_VALUES = ["low", "medium", "high", "xhigh", "max"] as const;
+export const MAX_AGENT_CONCURRENCY = 8;
+export const READER_THINKING_VALUES = ["on", "off"] as const;
 
 const agentKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 const TIERS = ["CHEAP", "MID", "PREMIUM"];
@@ -19,6 +21,7 @@ const ALLOWED = new Set<string>([
   "RESEARCH_MODEL_PROVIDER", "RESEARCH_MODEL_BASE_URL", "RESEARCH_MODEL_ALLOWED_HOSTS", "OPENCODE_BASE_URL",
   ...SECRET_KEYS,
   "RESEARCH_ALL_AGENTS_MODEL", "RESEARCH_VISION_MODEL", "RESEARCH_EFFORT", "PRAGMA_ACTIVE_PROVIDER",
+  "RESEARCH_AGENT_CONCURRENCY", "RESEARCH_SOURCE_READER_THINKING", "RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT",
   ...TIERS.flatMap((t) => [`RESEARCH_${t}_MODEL`, `RESEARCH_${t}_EFFORT`, `RESEARCH_${t}_FALLBACK_MODEL`]),
   ...RESEARCH_AGENT_NAMES.flatMap((n) => [`RESEARCH_${agentKey(n)}_MODEL`, `RESEARCH_${agentKey(n)}_FALLBACK_MODEL`]),
 ]);
@@ -69,6 +72,8 @@ export function validateSettingChanges(set: unknown, clear: unknown): string[] {
       catch { problems.push(`${key} must be an http or https address.`); }
     }
     if (/_EFFORT$/.test(key) && !(EFFORT_VALUES as readonly string[]).includes(value)) problems.push(`${key} must be one of ${EFFORT_VALUES.join(", ")}.`);
+    if (key === "RESEARCH_AGENT_CONCURRENCY" && !(/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_AGENT_CONCURRENCY)) problems.push(`AI calls at once must be a whole number from 1 to ${MAX_AGENT_CONCURRENCY}.`);
+    if (key === "RESEARCH_SOURCE_READER_THINKING" && !(READER_THINKING_VALUES as readonly string[]).includes(value)) problems.push("Thinking while reading sources must be on or off.");
     if (key === "PRAGMA_ACTIVE_PROVIDER" && !/^[1-8]$/.test(value)) problems.push("PRAGMA_ACTIVE_PROVIDER must be a saved provider number, 1 to 8.");
     if (/ALLOWED_HOSTS$/.test(key) && !value.split(",").every((h) => /^[a-z0-9.-]+(:\d+)?$/i.test(h.trim()))) problems.push(`${key} must be a comma-separated list of host names.`);
   }
