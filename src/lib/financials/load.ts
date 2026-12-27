@@ -3,7 +3,9 @@ import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
 import { readSegments, type XbrlDocument } from "./segments";
+import { financialsFromSpine } from "./spine";
 import type { FinancialsData, SegmentsData } from "./types";
+import type { Fundamentals } from "@/lib/fundamentals/contracts";
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 type Facts = Record<string, any>;
@@ -93,15 +95,28 @@ export async function monthlyPrices(ticker: string, fetchImpl: FetchLike) {
 
 const factsFor = remembered((ticker, _name, fetchImpl) => companyFacts(ticker, fetchImpl));
 
-const financialsFor = remembered(async (ticker, name, fetchImpl): Promise<FinancialsData> => {
+async function secFinancials(ticker: string, name: string, fetchImpl: FetchLike): Promise<FinancialsData> {
   const [{ cik, facts }, prices] = await Promise.all([factsFor(ticker, name, fetchImpl), monthlyPrices(ticker, fetchImpl)]);
   const data = buildFinancials({
     facts, ticker, name, closes: prices.closes, splits: prices.splits, price: prices.price, priceCurrency: prices.currency,
     filingsUrl: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=10-&dateb=&owner=include&count=40`,
   });
   if (!data) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+  data.source = { origin: "sec_companyfacts", filingSource: "sec", asOf: data.annualEnds.at(-1) || null, attempts: [] };
   return data;
-});
+}
+
+const financialsFor = remembered(secFinancials);
+
+/** The spine covers companies the SEC has no statements for: other countries' filings, then Yahoo Finance. */
+async function spineFinancials(ticker: string, fetchImpl: FetchLike, statements: Statements, first: FinancialsUnavailable): Promise<FinancialsData> {
+  let loaded: Fundamentals;
+  try { loaded = await statements(ticker); }
+  catch { throw first; }
+  const data = financialsFromSpine(loaded, await monthlyPrices(ticker, fetchImpl));
+  if (!data) throw first;
+  return data;
+}
 
 export type PeriodicFiling = { accession: string; form: string; filed: string; end: string; cik?: string };
 
@@ -146,5 +161,14 @@ const segmentsFor = remembered(async (ticker, name, fetchImpl): Promise<Segments
   return readSegments(documents, calendar);
 });
 
-export const loadFinancials = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => financialsFor(ticker.toUpperCase(), name, fetchImpl);
+type Statements = (ticker: string) => Promise<Fundamentals>;
+
+export async function loadFinancials(ticker: string, name: string, fetchImpl: FetchLike = fetchCapped, statements?: Statements): Promise<FinancialsData> {
+  const symbol = ticker.toUpperCase();
+  try { return await financialsFor(symbol, name, fetchImpl); }
+  catch (error) {
+    if (!statements || !(error instanceof FinancialsUnavailable) || error.code === "upstream") throw error;
+    return spineFinancials(symbol, fetchImpl, statements, error);
+  }
+}
 export const loadSegments = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => segmentsFor(ticker.toUpperCase(), name, fetchImpl);

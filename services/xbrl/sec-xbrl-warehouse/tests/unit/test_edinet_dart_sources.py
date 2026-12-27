@@ -16,7 +16,7 @@ import structlog
 from sec_xbrl_warehouse.config import Settings
 from sec_xbrl_warehouse.config_files import load_yaml
 from sec_xbrl_warehouse.domain.enums import FactValueKind, JobType, PeriodKind
-from sec_xbrl_warehouse.domain.models import FilingRef
+from sec_xbrl_warehouse.domain.models import Company, FilingRef
 from sec_xbrl_warehouse.domain.xbrl import XbrlDocumentMetadata, XbrlExtractionBundle, XbrlFact
 from sec_xbrl_warehouse.exceptions import (
     ArtifactIntegrityError,
@@ -35,6 +35,7 @@ from sec_xbrl_warehouse.sources.dart import (
     DART_TAXONOMY_PREFIXES,
     DartSourceAdapter,
     dart_policy,
+    dart_ticker,
     report_code,
 )
 from sec_xbrl_warehouse.sources.edinet import (
@@ -43,7 +44,10 @@ from sec_xbrl_warehouse.sources.edinet import (
     EDINET_TAXONOMY_PREFIXES,
     EdinetSourceAdapter,
     edinet_policy,
+    edinet_ticker,
 )
+from sec_xbrl_warehouse.sources.keyed import add_company
+from sec_xbrl_warehouse.worker import _MirroredCompanies
 
 REPO_CONFIG = Path(__file__).resolve().parents[2] / "config"
 EDINET_KEY = "edinet-unit-key-5f0c9e1a7b"
@@ -969,3 +973,66 @@ def test_runtime_services_build_edinet_and_dart(monkeypatch, tmp_path) -> None:
     with pytest.raises(ConfigurationError, match="XBRL_EDINET_API_KEY"):
         _run(services(keyless, [JobType.FETCH_FILING]))
     assert built == []
+
+
+@pytest.mark.parametrize(
+    ("sec_code", "expected"),
+    [
+        ("72030", ("7203.T", "TSE")),
+        ("130A0", ("130A.T", "TSE")),
+        ("72035", None),
+        ("7203", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_edinet_ticker_is_the_yahoo_form(sec_code, expected) -> None:
+    assert edinet_ticker(sec_code) == expected
+
+
+@pytest.mark.parametrize(
+    ("stock_code", "market", "expected"),
+    [
+        ("005930", "Y", ("005930.KS", "KOSPI")),
+        ("035720", "K", ("035720.KQ", "KOSDAQ")),
+        ("005930", "E", None),
+        (" ", "Y", None),
+        ("5930", "Y", None),
+        (None, "Y", None),
+    ],
+)
+def test_dart_ticker_is_the_yahoo_form(stock_code, market, expected) -> None:
+    assert dart_ticker(stock_code, market) == expected
+
+
+def test_a_later_record_fills_the_listing_and_never_wipes_it() -> None:
+    companies: dict[int, Company] = {}
+    filing = FilingRef(
+        accession="edinet-S100AAAA",
+        cik=10_000_000_001,
+        company_name="Toyota Motor Corporation",
+        form="120",
+        filed_date=date(2024, 6, 25),
+        archive_directory_url="https://api.edinet-fsa.go.jp/api/v2/documents/S100AAAA",
+    )
+    add_company(companies, filing, None)
+    add_company(companies, filing, ("7203.T", "TSE"))
+    add_company(companies, filing, None)
+    assert companies[10_000_000_001].tickers == ("7203.T",)
+    assert companies[10_000_000_001].exchanges == ("TSE",)
+
+
+def test_saving_a_company_without_a_ticker_keeps_the_stored_one() -> None:
+    saved: list[Company] = []
+
+    class Control:
+        async def get_company(self, cik: int) -> Company:
+            return Company(cik=cik, name="Toyota", tickers=("7203.T",), exchanges=("TSE",))
+
+        async def upsert_company(self, company: Company) -> None:
+            saved.append(company)
+
+    companies = _MirroredCompanies(Control(), None)
+    _run(companies.upsert_company(Company(cik=10_000_000_001, name="Toyota")))
+    _run(companies.upsert_company(Company(cik=320193, name="Apple")))
+    assert [company.tickers for company in saved] == [("7203.T",), ()]

@@ -133,6 +133,6 @@ export function QuantSearch({ compact = false, placeholder, id = "quant-ticker" 
       {fresh?.directoryDown && <p className={styles.note}>US company names are unavailable right now; you can still open a ticker.</p>}
       {fresh?.listingsDown && <p className={styles.note}>Some listings outside the US may be missing right now.</p>}
     </div>}
-    {invalid && <p id={`${id}-error`} className={styles.error} role="alert">Enter a ticker symbol: a letter, then up to nine letters, digits, dots or dashes (for example BRK-B or BBCA.JK).</p>}
+    {invalid && <p id={`${id}-error`} className={styles.error} role="alert">Enter a ticker symbol, for example AAPL, BRK-B, BBCA.JK or 7203.T.</p>}
   </div>;
 }

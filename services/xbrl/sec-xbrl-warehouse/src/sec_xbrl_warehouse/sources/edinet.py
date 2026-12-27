@@ -33,6 +33,7 @@ from sec_xbrl_warehouse.logging import get_logger
 from sec_xbrl_warehouse.sources.base import DiscoveryRequest, DiscoveryResult, SourcePolicy
 from sec_xbrl_warehouse.sources.keyed import (
     EntityKeys,
+    add_company,
     read_error_body,
     redacted,
     required_key,
@@ -64,6 +65,8 @@ ANNUAL_TYPES = frozenset({"120", "130"})
 
 _DOC_ID = re.compile(r"[A-Z0-9]{8}")
 _EDINET_CODE = re.compile(r"[A-Z][0-9]{5}")
+# secCode is the four-character securities code followed by a 0.
+_SEC_CODE = re.compile(r"([0-9][0-9A-Z][0-9][0-9A-Z])0")
 _JPDEI_NAMESPACE = re.compile(
     r"^http://disclosure\.edinet-fsa\.go\.jp/taxonomy/jpdei/\d{4}-\d{2}-\d{2}/jpdei_cor$"
 )
@@ -77,6 +80,12 @@ def edinet_policy(settings: Settings) -> SourcePolicy:
     return replace(
         EDINET_POLICY, headers={**EDINET_POLICY.headers, "User-Agent": settings.sec_user_agent}
     )
+
+
+def edinet_ticker(value: object) -> tuple[str, str] | None:
+    """The Yahoo symbol and exchange for a well-formed secCode, e.g. 72030 -> 7203.T."""
+    match = _SEC_CODE.fullmatch(value.strip().upper()) if isinstance(value, str) else None
+    return (f"{match[1]}.T", "TSE") if match else None
 
 
 def normalize_edinet_code(value: object) -> str | None:
@@ -149,7 +158,7 @@ class EdinetSourceAdapter:
                 if filing.accession in filings:
                     continue
                 filings[filing.accession] = filing
-                companies.setdefault(filing.cik, Company(cik=filing.cik, name=filing.company_name))
+                add_company(companies, filing, edinet_ticker(record.get("secCode")))
         return DiscoveryResult(filings=tuple(filings.values()), companies=tuple(companies.values()))
 
     async def _filing(self, record: dict[str, Any], keys: dict[str, int]) -> FilingRef:

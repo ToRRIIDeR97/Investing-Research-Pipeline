@@ -344,8 +344,18 @@ quarter can't be told apart without the year end), are skipped. A leading tag wi
 - **Manifest.** Exactly one `.xbrl` member is the entrypoint; none or several, or a
   zip that fails the archive checks, quarantines the zip under `quarantine/dart/`.
 
-Both sources store one `companies` row per entity key (`cik`, `name`) from
-discovery. API keys are never part of a filing reference, manifest, object key or
+Both sources store one `companies` row per entity key from discovery: `cik`, `name`,
+and, when the record carries a well-formed listing code, `tickers` and `exchanges` in
+the Yahoo Finance form, so `GET /v1/companies?q=` finds a company by its symbol:
+
+| Source | Fields read | `tickers` | `exchanges` |
+|---|---|---|---|
+| EDINET | `secCode` (four characters plus a trailing `0`) | `7203.T` | `TSE` |
+| DART | `stock_code` (six digits), `corp_cls` `Y` | `005930.KS` | `KOSPI` |
+| DART | `stock_code`, `corp_cls` `K` | `035720.KQ` | `KOSDAQ` |
+
+Other `corp_cls` values and malformed codes leave both empty. A later record without a
+code never wipes a stored ticker of a non-SEC company (`worker.py`, `_MirroredCompanies`). API keys are never part of a filing reference, manifest, object key or
 metadata, job payload, or log record (SECURITY.md).
 
 ## Inbox filings (NSE, MCA, ACRA)

@@ -12,7 +12,7 @@ import httpx
 from sec_xbrl_warehouse.config import Settings
 from sec_xbrl_warehouse.domain.enums import JobState, JobType
 from sec_xbrl_warehouse.domain.models import JobRecord
-from sec_xbrl_warehouse.domain.sources import SEC_SOURCE
+from sec_xbrl_warehouse.domain.sources import ENTITY_KEY_BASE, SEC_SOURCE
 from sec_xbrl_warehouse.domain.xbrl import CURRENT_EXTRACTION_REVISION
 from sec_xbrl_warehouse.exceptions import (
     ArtifactIntegrityError,
@@ -630,6 +630,14 @@ class _MirroredCompanies:
         return await self.control.stale_company_ciks(ciks, fetched_before)
 
     async def upsert_company(self, company: Any) -> None:
+        # Regulators other than the SEC don't send the listing code with every record, so a
+        # record without one must not wipe the ticker an earlier record gave.
+        if not company.tickers and company.cik >= ENTITY_KEY_BASE:
+            stored = await self.control.get_company(company.cik)
+            if stored is not None and stored.tickers:
+                company = company.model_copy(
+                    update={"tickers": stored.tickers, "exchanges": stored.exchanges}
+                )
         await self.control.upsert_company(company)
         if self.warehouse is not None and hasattr(self.warehouse, "upsert_company_mirror"):
             await asyncio.to_thread(self.warehouse.upsert_company_mirror, company)

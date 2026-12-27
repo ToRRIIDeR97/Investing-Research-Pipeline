@@ -13,7 +13,12 @@ from typing import Any, Protocol
 from pydantic import SecretStr
 
 from sec_xbrl_warehouse.config import Settings
-from sec_xbrl_warehouse.domain.models import FilingPackageManifest, FilingRef, PackageMember
+from sec_xbrl_warehouse.domain.models import (
+    Company,
+    FilingPackageManifest,
+    FilingRef,
+    PackageMember,
+)
 from sec_xbrl_warehouse.domain.ports import ObjectStore
 from sec_xbrl_warehouse.exceptions import (
     ArtifactIntegrityError,
@@ -31,6 +36,21 @@ _ERROR_BODY_BYTES = 64 * 1024
 
 class EntityKeys(Protocol):
     async def resolve_entity_key(self, scheme: str, identifier: str) -> int: ...
+
+
+def add_company(
+    companies: dict[int, Company], filing: FilingRef, listing: tuple[str, str] | None
+) -> None:
+    """Record a filing's company once; a later record can supply the listing the first lacked."""
+    current = companies.get(filing.cik)
+    if current is not None and (current.tickers or listing is None):
+        return
+    companies[filing.cik] = Company(
+        cik=filing.cik,
+        name=current.name if current is not None else filing.company_name,
+        tickers=(listing[0],) if listing else (),
+        exchanges=(listing[1],) if listing else (),
+    )
 
 
 def required_key(value: SecretStr | None, source: str, variable: str) -> str:
