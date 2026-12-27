@@ -2,6 +2,7 @@
 import type postgres from "postgres";
 import { z } from "zod";
 import { ReaderError, type FilingReader } from "./index";
+import { sqlSnapshotStore } from "../snapshots";
 import { judge, listDocuments, mergeDocuments, READER_VERSION, saveDocument, sha256, type StoredDocument } from "./documents";
 import { readPdf, type PdfRead } from "./pdf";
 import { politeBytes, type PoliteDeps } from "./polite";
@@ -88,6 +89,8 @@ export async function hkexStatements(sql: Sql, symbol: string, local: string, de
   if (stale && !running.has(symbol)) {
     running.set(symbol, { done: 0, total: REPORTS });
     void readReports(sql, symbol, found.stockId, deps)
+      // The statements stored meanwhile are Yahoo's; drop them so the next read finds the report.
+      .then(() => sqlSnapshotStore(sql).drop(symbol))
       .catch((error) => console.warn(`HKEX reading failed for ${symbol}:`, error instanceof Error ? error.message : error))
       .finally(() => running.delete(symbol));
   }
