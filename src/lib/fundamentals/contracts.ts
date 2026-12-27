@@ -13,11 +13,14 @@ export const CANONICAL_CODES = [
 ] as const;
 export type CanonicalCode = (typeof CANONICAL_CODES)[number];
 
-export const FILING_SOURCES = ["sec", "esef", "edinet", "dart", "nse", "mca", "acra"] as const;
+export const FILING_SOURCES = ["sec", "esef", "edinet", "dart", "nse", "mca", "acra", "cvm", "twse", "cninfo", "hkex", "idx", "bmv", "report"] as const;
 export type FilingSource = (typeof FILING_SOURCES)[number];
 
-/** Where a number came from. Everything except "yahoo" is read from a filing. */
-export type FundamentalsOrigin = "xbrl_warehouse" | "sec_companyfacts" | "yahoo";
+/**
+ * Where a number came from. Everything except "yahoo" is read from a filing: "exchange_filing" is structured data the app reads
+ * from a regulator or exchange (or a filing dropped into the inbox); "report_pdf" is a table read from an annual report PDF.
+ */
+export type FundamentalsOrigin = "xbrl_warehouse" | "sec_companyfacts" | "exchange_filing" | "report_pdf" | "yahoo";
 
 export type IdentityMatch = "sec_directory" | "exchange_code" | "isin" | "lei" | "legal_name" | "manual" | "none";
 
@@ -32,7 +35,7 @@ export type SecurityIdentity = {
   local_code: string | null;
   filing_source: FilingSource | null;
   /** CIK, LEI, EDINET code, DART corp code or ISIN, as `entity_scheme` says. */
-  entity_scheme: "cik" | "lei" | "edinet_code" | "dart_corp_code" | "isin" | "local_code" | null;
+  entity_scheme: "cik" | "lei" | "edinet_code" | "dart_corp_code" | "isin" | "cvm_code" | "local_code" | null;
   entity_id: string | null;
   /** The company's key in the XBRL warehouse: the CIK for SEC filers, a synthetic key for the rest. */
   warehouse_key: string | null;
@@ -92,6 +95,7 @@ export const value = (period: FundamentalPeriod | undefined, code: CanonicalCode
 
 const SOURCE_NAMES: Record<FilingSource, string> = {
   sec: "SEC filings", esef: "ESEF filings", edinet: "EDINET filings", dart: "DART filings", nse: "NSE filings", mca: "MCA filings", acra: "ACRA filings",
+  cvm: "CVM filings", twse: "TWSE filings", cninfo: "CNINFO filings", hkex: "HKEX annual reports", idx: "IDX filings", bmv: "BMV filings", report: "the annual report you added",
 };
 export function originLabel(origin: FundamentalsOrigin, source: FilingSource | null = null): string {
   return origin === "yahoo" ? "Yahoo Finance" : SOURCE_NAMES[source ?? "sec"];

@@ -103,3 +103,24 @@ export const stock_alerts = pgTable("stock_alerts", {
   uniqueIndex("stock_alerts_rule_idx").on(t.symbol, t.metric, t.direction, t.threshold),
   check("stock_alerts_direction_check", sql`${t.direction} IN ('above', 'below')`),
 ]);
+
+/** Statements read from one filing or annual report: found by a reader, dropped into the inbox, or uploaded. */
+export const statement_documents = pgTable("statement_documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  symbol: text("symbol").notNull(),
+  source: text("source").notNull(),
+  document_key: text("document_key").notNull(),
+  title: text("title").notNull(),
+  url: text("url"),
+  sha256: text("sha256").notNull(),
+  period_end: date("period_end"),
+  currency: text("currency"),
+  status: text("status").notNull(),
+  statements_json: jsonb("statements_json"),
+  checks_json: jsonb("checks_json").notNull().default([]),
+  reader_version: integer("reader_version").notNull(),
+  created_at: at("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("statement_documents_key_idx").on(t.symbol, t.source, t.document_key),
+  check("statement_documents_status_check", sql`${t.status} IN ('accepted', 'rejected')`),
+]);
