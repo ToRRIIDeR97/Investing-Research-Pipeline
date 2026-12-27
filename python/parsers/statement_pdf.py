@@ -25,9 +25,9 @@ class Rejected(Exception):
 
 
 HEADINGS = {
-    "income": r"consolidated (income statement|profit and loss account|statement of profit or loss|statement of (comprehensive )?income|statement of earnings)",
-    "balance": r"consolidated (statement of financial position|balance sheet)",
-    "cash": r"consolidated (statement of cash flows?|cash flow statement)",
+    "income": r"consolidated (profit and loss account|statements? of profit or loss|statements? of (comprehensive )?income|statements? of earnings|income statements?)",
+    "balance": r"consolidated (statements? of financial position|balance sheets?)",
+    "cash": r"consolidated (statements? of cash flows?|cash flow statements?)",
 }
 NOT_A_STATEMENT = re.compile(r"notes? to|summary|five[- ]year|ten[- ]year|highlights|contents|auditor|changes in equity|company statement|parent company|review of")
 
@@ -42,7 +42,7 @@ CURRENCIES = [
 ]
 SCALES = [
     (Decimal(10) ** 9, r"\bbillions?\b|\bbn\b"),
-    (Decimal(10) ** 6, r"\bmillions?\b|\$ ?m\b|rmb ?m\b"),
+    (Decimal(10) ** 6, r"\bmillions?\b|\$ ?m\b|rmb ?m\b|['’]m\b"),
     (Decimal(10) ** 3, r"['’]000\b|\bthousands?\b"),
 ]
 
@@ -59,10 +59,11 @@ INCOME = {
     "_selling": r"(selling|sales|distribution)( and (marketing|distribution))? (expenses|costs)",
     "_admin": r"(general and )?administrative (expenses|costs)",
     "selling_general_administrative": r"selling, general and administrative (expenses|costs)",
-    "operating_income": r"operating (profit|income)( ?/ ?\(loss\))?|(profit|\(loss\) ?/ ?profit|profit ?/ ?\(loss\)) from operations",
+    "operating_income": r"operating (profit|income)( ?/ ?\(loss\))?|(income|profit|\(loss\) ?/ ?profit|profit ?/ ?\(loss\)) from operations",
     "interest_expense": r"finance costs|interest expense",
     "income_tax_expense": r"income tax( expense| credit| \(expense\) ?/ ?credit| expense ?/ ?\(credit\))?|taxation|tax expense",
-    "_profit": r"(net )?(profit|\(loss\) ?/ ?profit|profit ?/ ?\(loss\)) for the (year|period)",
+    "_profit": r"(net )?(profit|\(loss\) ?/ ?profit|profit ?/ ?\(loss\)) for the (year|period)|net (income|profit)",
+    "net_income": r"(net )?(income|profit)( for the year)? attributable to (the )?(ordinary |equity )?(share|equity ?)holders( of the (company|parent))?",
     "net_interest_income": r"net interest income",
     "provision_for_credit_losses": r"(changes? in )?expected credit losses( and other credit impairment charges)?|credit impairment (charges|losses)",
 }
@@ -73,6 +74,9 @@ BALANCE = {
     "total_current_liabilities": r"total current liabilities",
     "stockholders_equity": r"total (shareholders|owners|equity ?holders)[’'] equity|(total )?equity attributable to (the )?(equity holders|owners|shareholders) of the (company|parent)",
     "_total_equity": r"total equity",
+    "_non_current_assets": r"total non-current assets",
+    "_non_current_liabilities": r"total non-current liabilities",
+    "_mezzanine": r"(total )?mezzanine equity",
     "_assets_check": r"total (equity and liabilities|liabilities and equity)",
     "cash_and_equivalents": r"cash and cash equivalents|cash and bank balances|cash and balances at central banks",
     "accounts_receivable": r"accounts receivable|trade receivables|trade and bills receivables?",
@@ -93,7 +97,8 @@ CASH = {
     "depreciation_amortization": r"depreciation and amorti[sz]ation",
 }
 TABLES = {"income": INCOME, "balance": BALANCE, "cash": CASH}
-ATTRIBUTABLE_OWNERS = re.compile(r"^(equity holders|owners|shareholders|ordinary shareholders|ordinary equity holders)( of the (company|parent)( company)?)?$")
+ATTRIBUTABLE_OWNERS = re.compile(r"^(the )?(company's |ordinary |equity )*(equity holders|owners|shareholders)( of the (company|parent)( company)?)?$")
+OWED = {"total_liabilities", "total_current_liabilities", "_non_current_liabilities", "current_debt", "long_term_debt", "accounts_payable", "deferred_revenue"}
 SPENDING = {"cost_of_revenue", "research_and_development", "selling_general_administrative", "interest_expense",
             "capital_expenditures", "dividends_paid", "share_repurchases"}
 
@@ -130,6 +135,25 @@ def statement_kind(lines):
     return None
 
 
+CURRENCY_TOKEN = re.compile(r"(RMB|HK\$|US\$)(?:['’]?(?:000|m|M|Million|million))?")
+
+
+def convenience_columns(lines, years):
+    """A translation column (usually US$) after the year columns: how many there are, and the main currency."""
+    for line in lines[:20]:
+        tokens = line.split()
+        found = [CURRENCY_TOKEN.fullmatch(t) for t in tokens]
+        if len(tokens) > 1 and all(found):
+            codes = [{"RMB": "CNY", "HK$": "HKD", "US$": "USD"}[m.group(1)] for m in found]
+            if len(set(codes)) == 1:
+                return 0, None
+            extra = len(codes) - len(years)
+            if extra == 1 and len(set(codes[: len(years)])) == 1 and codes[-1] != codes[0]:
+                return extra, codes[0]
+            raise Rejected("The statements have currency columns that couldn't be told apart.")
+    return 0, None
+
+
 def year_header(lines):
     """The year of each value column, and where the header is."""
     for index, line in enumerate(lines[:20]):
@@ -143,7 +167,7 @@ def year_header(lines):
 
 def period_end(lines):
     text = " ".join(lines[:15]).lower()
-    if re.search(r"(six|three|nine) months|half[- ]year|interim|quarter", text):
+    if re.search(r"(six|three|nine) months|half[- ]year|\binterim\b|\bquarter(ly)?\b", text):
         raise Rejected("This is an interim statement, not a full year.")
     found = re.search(rf"(\d{{1,2}})(?:st|nd|rd|th)? ({MONTH})", text)
     if found:
@@ -154,14 +178,16 @@ def period_end(lines):
     return None
 
 
-def unit_of(lines, everything):
+def unit_of(lines, everything, column_currency=None):
     """Currency and scale stated on the statement itself."""
     head = " ".join(lines[:15]).lower()
     scale = next((value for value, pattern in SCALES if re.search(pattern, head)), None)
     found = [code for code, pattern in CURRENCIES if re.search(pattern, head)]
+    if column_currency:
+        found = [column_currency]
     if not found and "$" in head:
         # A bare "$" is only read when the report says which dollar it presents in.
-        stated = re.search(r"presentation currency[^.]{0,60}?(us dollars?|united states dollars?|hong kong dollars?)", everything)
+        stated = re.search(r"(?:presentation currency[^.]{0,60}?|financial statements (?:are|is) presented in )(us dollars?|united states dollars?|hong kong dollars?)", everything)
         if stated:
             found = ["HKD" if "hong" in stated.group(1) else "USD"]
     if scale is None or len(found) != 1:
@@ -211,45 +237,54 @@ def close(a, b, terms):
     return abs(a - b) <= max(2, terms)
 
 
-def read_statement(kind, lines, columns, found, page_of):
+def read_statement(kind, lines, columns, found, page_of, extra=0):
     """Adds what this statement says to `found`: code -> (values per column, label, page)."""
     table = TABLES[kind]
     section, pending, block = "", "", []
     subsection = ""
 
     def put(code, values, label, page):
+        # Deferred revenue means the current part; a non-current line alone would understate it badly.
+        if code == "deferred_revenue" and section != "current liabilities":
+            return
         found.setdefault(code, (values, label[:120], page))
 
     for index, line in enumerate(lines):
         line = line[:MAX_LINE].strip()
         page = page_of[index]
-        row = split_row(line, columns)
+        row = split_row(line, columns + extra)
         if row is None:
             text = clean(line)
             if not text:
                 continue
+            bare = re.sub(r"(\s+\d{1,2}(\([a-z]\))?)+$", "", text)  # headings can carry a note number
             if re.fullmatch(r"(non-current assets|current assets|non-current liabilities|current liabilities)", text):
                 section, block, pending = text, [], ""
             elif re.fullmatch(r"(equity|liabilities|assets|equity and liabilities)", text):
                 section, block, pending = text, [], ""
-            elif re.match(r"(equity )?attributable to|earnings per share|cash flows from", text) or re.fullmatch(r"revenues?|turnover", text):
-                subsection, block, pending = text, [], text
+            elif re.match(r"(equity )?attributable to|earnings per share|cash flows from", text) or re.fullmatch(r"(operating )?revenues?|turnover", bare):
+                subsection, block, pending = bare, [], text
             else:
                 pending = f"{pending} {text}".strip()[-240:]
             continue
         label, values = row
+        values = values[:columns]
         label = clean(label)
         context = f"{subsection} {pending}".strip()
 
         if not label:
             # An unlabelled total is accepted only under a known header and only when the rows above add up to it.
             if len(block) >= 2 and all(close(sum(b[c] for b in block), values[c], len(block)) for c in range(columns)):
-                if kind == "income" and re.fullmatch(r"revenues?|turnover", subsection):
+                if kind == "income" and re.fullmatch(r"(operating )?revenues?|turnover", subsection):
                     put("revenue", values, "Revenues (total)", page)
                 elif kind == "balance" and section == "current assets":
                     put("total_current_assets", values, "Current assets (total)", page)
                 elif kind == "balance" and section == "current liabilities":
                     put("total_current_liabilities", values, "Current liabilities (total)", page)
+                elif kind == "balance" and section == "non-current assets":
+                    put("_non_current_assets", values, "Non-current assets (total)", page)
+                elif kind == "balance" and section == "non-current liabilities":
+                    put("_non_current_liabilities", values, "Non-current liabilities (total)", page)
                 elif kind == "balance" and "attributable" in context:
                     put("stockholders_equity", values, "Equity attributable to owners (total)", page)
             block, pending = [], ""
@@ -260,8 +295,9 @@ def read_statement(kind, lines, columns, found, page_of):
         code = match(table, label) or match(table, full)
 
         if kind == "income":
-            if "attributable to" in f"{subsection} {pending}" and ATTRIBUTABLE_OWNERS.match(label) and "comprehensive" not in context:
-                if "profit" in found and "net_income" not in found:
+            under = f"{subsection} {pending}"
+            if "attributable to" in under and ATTRIBUTABLE_OWNERS.match(label) and "comprehensive" not in context:
+                if ("profit" in found or "profit" in under) and "net_income" not in found:
                     put("net_income", values, f"Profit attributable to {label}", page)
             if "earnings per share" in context or "earnings per share" in full:
                 kind_of = re.match(r"(basic|diluted)\b", label) or re.search(r"\b(basic|diluted)\b", full)
@@ -285,6 +321,15 @@ def read_statement(kind, lines, columns, found, page_of):
         pending = ""
 
 
+def derive_totals(found):
+    """Some balance sheets state no grand totals, only the two halves of each side."""
+    for total, first, second in (("total_assets", "_non_current_assets", "total_current_assets"),
+                                 ("total_liabilities", "_non_current_liabilities", "total_current_liabilities")):
+        if total not in found and first in found and second in found:
+            a, b = found[first], found[second]
+            found[total] = ([abs(x) + abs(y) for x, y in zip(a[0], b[0])], "derived: non-current plus current", a[2])
+
+
 def extract(path):
     deadline = time.monotonic() + MAX_SECONDS
     if os.path.getsize(path) > MAX_BYTES:
@@ -304,6 +349,8 @@ def extract(path):
     everything = " ".join(texts).lower().replace("\r", " ").replace("\n", " ")
     candidates = [i for i, t in enumerate(texts) if statement_kind([l.strip() for l in t.splitlines() if l.strip()][:8])]
     if not candidates:
+        if sum(1 for t in texts if len(re.findall(r"[\x01-\x08]", t)) > 50) > 5:
+            raise Rejected("Some pages' text can't be read: the PDF's fonts carry no character map.")
         raise Rejected("No consolidated statements were found by their headings.")
 
     import pdfplumber
@@ -317,7 +364,8 @@ def extract(path):
             lines = [l.strip() for l in (page.extract_text() or "").splitlines() if l.strip()]
             page.close()
             kind = statement_kind(lines)
-            if kind and year_header(lines) and sum(1 for l in lines if split_row(l, len(year_header(lines)[1]))) >= 4:
+            header = year_header(lines)
+            if kind and header and sum(1 for l in lines if split_row(l, len(header[1])) or split_row(l, len(header[1]) + 1)) >= 4:
                 pages[index] = (kind, lines)
 
     # Consecutive pages under the same heading are one statement.
@@ -339,11 +387,13 @@ def extract(path):
                 lines += page_lines
                 page_of += [index + 1] * len(page_lines)
             header = year_header(lines)
-            unit, end = unit_of(lines, everything), period_end(lines)
+            extra, column_currency = convenience_columns(lines, header[1])
+            unit, end = unit_of(lines, everything, column_currency), period_end(lines)
             if not unit or not end:
                 continue
             found = {}
-            read_statement(kind, lines, len(header[1]), found, page_of)
+            read_statement(kind, lines, len(header[1]), found, page_of, extra)
+            derive_totals(found)
             if all(any(code in found for code in options) for options in needed[kind]):
                 chosen[kind] = (header[1], unit, end, found, [i + 1 for i in group["pages"]])
                 break
@@ -365,6 +415,7 @@ def extract(path):
         # Where expenses are shown in brackets, a positive tax line is a credit.
         bracketed = any(code in found and found[code][0][0] < 0 for code in ("cost_of_revenue", "interest_expense", "_admin", "_selling"))
         for column, year in enumerate(years):
+            mezzanine = found["_mezzanine"][0][column] if "_mezzanine" in found else Decimal(0)
             try:
                 day = date(year, end[0], end[1]).isoformat()
             except ValueError:
@@ -374,13 +425,13 @@ def extract(path):
                 value = values[column]
                 if code in ("_total_equity", "_assets_check"):
                     if code == "_total_equity":
-                        period["total_equity"] = float(value * scale)
+                        period["total_equity"] = float((value + mezzanine) * scale)
                     elif "total_assets" in found and not close(value, found["total_assets"][0][column], 2):
                         raise Rejected("Total assets don't match total equity and liabilities.")
                     continue
                 if code.startswith("_") or code == "profit":
                     continue
-                if code in SPENDING:
+                if code in SPENDING or code in OWED:
                     value = abs(value)
                 elif code == "income_tax_expense" and bracketed:
                     value = -value
