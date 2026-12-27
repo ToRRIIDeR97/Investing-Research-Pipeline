@@ -6,10 +6,11 @@ import { PageHead } from "@/components/kit/kit";
 import ui from "@/components/research-ui.module.css";
 import { REPORTING_CURRENCIES } from "@/lib/portfolio/types";
 import { ActivityTab } from "./activity-tab";
+import { AllocationTab } from "./allocation-tab";
 import { HoldingsTab } from "./holdings-tab";
 import styles from "./portfolio.module.css";
 
-const TABS = { holdings: "Holdings", activity: "Activity" } as const;
+const TABS = { holdings: "Holdings", allocation: "Allocation", activity: "Activity" } as const;
 type Tab = keyof typeof TABS;
 const LABELS = Object.values(TABS);
 
@@ -43,6 +44,7 @@ export function PortfolioView({ tab: initial }: { tab: string }) {
         <button type="button" className={ui.secondary} aria-pressed={prefs.hidden} onClick={() => save({ ...prefs, hidden: !prefs.hidden })}>{prefs.hidden ? "Show amounts" : "Hide amounts"}</button>
       </>}
     </PageHead>
-    {prefs && (tab === "holdings" ? <HoldingsTab currency={prefs.currency} hidden={prefs.hidden} /> : <ActivityTab hidden={prefs.hidden} />)}
+    {prefs && (tab === "holdings" ? <HoldingsTab currency={prefs.currency} hidden={prefs.hidden} />
+      : tab === "allocation" ? <AllocationTab /> : <ActivityTab hidden={prefs.hidden} />)}
   </div>;
 }
