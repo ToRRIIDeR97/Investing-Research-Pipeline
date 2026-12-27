@@ -167,11 +167,21 @@ export const DEFAULT_MAPPING: Mapping = Object.fromEntries(ALL_CODES.map((code) 
 
 export const TOTAL_EQUITY_TAGS = ["ifrs-full:Equity", "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "us-gaap:StockholdersEquity"];
 
+/**
+ * Interim reports may state the last twelve months, which is not a fiscal year. A year-to-date figure ending on the same
+ * day gives that away; a first quarter has none, so Mexico's own quarter number is used too.
+ */
+function trailingYearEnds(instance: Instance): (end: string) => boolean {
+  const quarter = Object.entries(instance.texts).find(([k]) => k.endsWith(":NumeroDeTrimestre"))?.[1].trim();
+  const interim = new Set(instance.facts.filter((f) => f.start !== null && daysApart(f.start, f.end) > 100 && daysApart(f.start, f.end) < 350).map((f) => f.end));
+  return (end) => (quarter !== undefined && /^[123]$/.test(quarter)) || interim.has(end);
+}
+
 export type InstanceStatements = { statements: Statements; totals: BalanceTotals };
 
 /** Canonical periods from one or more instances. Where two state the same period, the earlier one in the list wins. */
 export function statementsFromInstances(instances: Instance[], origin: FundamentalsOrigin,
-  options: { mapping?: Mapping; accessions?: (string | null)[]; totalEquity?: string[] } = {}): InstanceStatements {
+  options: { mapping?: Mapping; accessions?: (string | null)[]; totalEquity?: string[]; besideEquity?: string[] } = {}): InstanceStatements {
   const mapping = options.mapping ?? DEFAULT_MAPPING, anchorTags = new Set(ANCHORS.flatMap((c) => mapping[c]?.tags ?? []));
   const counts = new Map<string, number>();
   for (const i of instances) for (const f of i.facts) if (anchorTags.has(f.concept) && /^[A-Z]{3}$/.test(f.unit)) counts.set(f.unit, (counts.get(f.unit) ?? 0) + 1);
@@ -183,6 +193,7 @@ export function statementsFromInstances(instances: Instance[], origin: Fundament
 
   instances.forEach((instance, at) => {
     const byConcept = new Map<string, Fact[]>();
+    const trailing = trailingYearEnds(instance);
     for (const f of instance.facts) byConcept.set(f.concept, [...(byConcept.get(f.concept) ?? []), f]);
     const accession = options.accessions?.[at] ?? null;
     for (const code of ALL_CODES) {
@@ -196,7 +207,7 @@ export function statementsFromInstances(instances: Instance[], origin: Fundament
         let bucket = instants;
         if (f.start !== null) {
           const days = daysApart(f.start, f.end);
-          if (days >= 350 && days <= 380) bucket = annual;
+          if (days >= 350 && days <= 380) { if (trailing(f.end)) return; bucket = annual; }
           else if (days >= 80 && days <= 100) bucket = quarterly;
           else return;
           if (ANCHORS.includes(code)) (bucket === annual ? annualEnds : quarterEnds).add(f.end);
@@ -220,6 +231,17 @@ export function statementsFromInstances(instances: Instance[], origin: Fundament
       for (const f of byConcept.get(tag) ?? []) if (f.start === null && f.unit === currency) totals[f.end] ??= { total_equity: f.value };
     }
   });
+
+  // Classes some balance sheets show apart from both liabilities and equity.
+  for (const tag of options.besideEquity ?? []) {
+    const seen = new Set<string>();
+    for (const i of instances) for (const f of i.facts) {
+      const total = totals[f.end];
+      if (f.concept !== tag || f.start !== null || f.unit !== currency || seen.has(f.end) || total?.total_equity == null) continue;
+      seen.add(f.end);
+      total.total_equity += f.value;
+    }
+  }
 
   // Balance-sheet figures belong to the period that ends on their date.
   const merge = (into: Map<string, Values>, ends: Set<string>) => {

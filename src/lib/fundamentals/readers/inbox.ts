@@ -12,13 +12,19 @@ type Sql = ReturnType<typeof postgres>;
 export const MAX_FILE_BYTES = MAX_PDF_BYTES;
 const MAX_INSTANCES = 20;
 
-/** Indonesia's own element names, written from its published 2020 taxonomy. No real IDX filing has been tested. */
+/**
+ * Indonesia's own element names. A public project's notes on real BBCA, TLKM and ASII filings confirm the revenue, gross
+ * profit, net income, assets, liabilities and equity names; the others, and the Islamic deposits below, are unconfirmed.
+ * No real IDX file has been tested here. Per-share figures are left out: issuers scale them differently.
+ */
 const IDX_TAGS: Partial<Record<keyof Mapping, string[]>> = {
   revenue: ["SalesAndRevenue"], gross_profit: ["GrossProfit"], net_income: ["ProfitLossAttributableToParentEntity"],
   total_assets: ["Assets"], total_current_assets: ["CurrentAssets"], total_liabilities: ["Liabilities"],
   total_current_liabilities: ["CurrentLiabilities"], stockholders_equity: ["EquityAttributableToEquityOwnersOfParentEntity"],
   cash_and_equivalents: ["CashAndCashEquivalents"], operating_cash_flow: ["NetCashFlowsReceivedFromUsedInOperatingActivities"],
 };
+/** Islamic deposits: neither liabilities nor equity in Indonesia, so a bank's balance sheet only adds up with them. */
+const IDX_BESIDE_EQUITY = ["idx-cor:TemporarySyirkahFunds"];
 const MAPPING: Mapping = Object.fromEntries(Object.entries(DEFAULT_MAPPING).map(([code, rule]) =>
   [code, { ...rule!, tags: [...rule!.tags, ...(IDX_TAGS[code as keyof Mapping] ?? []).map((t) => `idx-cor:${t}`)] }]));
 
@@ -71,7 +77,7 @@ export async function readSupplied(symbol: string, bytes: Buffer, pdf: (b: Uint8
   const instances = instancesOf(bytes, kind).filter((i) => i.facts.length);
   if (!instances.length) return judge({ rejected: "No XBRL figures were found in the file." });
   if (!instances.every((i) => namesCompany(i, symbol))) return judge({ rejected: `The file doesn’t name ${symbol.split(".")[0]} as its company, so it wasn’t used.` });
-  return judge(statementsFromInstances(instances, "exchange_filing", { mapping: MAPPING, totalEquity: [...TOTAL_EQUITY_TAGS, "idx-cor:Equity"] }));
+  return judge(statementsFromInstances(instances, "exchange_filing", { mapping: MAPPING, totalEquity: [...TOTAL_EQUITY_TAGS, "idx-cor:Equity"], besideEquity: IDX_BESIDE_EQUITY }));
 }
 
 export const inboxDir = (env: NodeJS.ProcessEnv = process.env) => resolve(/*turbopackIgnore: true*/ env.FILINGS_INBOX_DIR || join("storage", "filings-inbox"));

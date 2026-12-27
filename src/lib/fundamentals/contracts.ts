@@ -95,7 +95,7 @@ export const value = (period: FundamentalPeriod | undefined, code: CanonicalCode
 
 const SOURCE_NAMES: Record<FilingSource, string> = {
   sec: "SEC filings", esef: "ESEF filings", edinet: "EDINET filings", dart: "DART filings", nse: "NSE filings", mca: "MCA filings", acra: "ACRA filings",
-  cvm: "CVM filings", twse: "TWSE filings", cninfo: "CNINFO filings", hkex: "HKEX annual reports", idx: "IDX filings", bmv: "BMV filings", report: "the annual report you added",
+  cvm: "CVM filings", twse: "TWSE filings", cninfo: "CNINFO filings", hkex: "HKEX annual reports", idx: "IDX filings", bmv: "Mexican filings (BIVA)", report: "the annual report you added",
 };
 export function originLabel(origin: FundamentalsOrigin, source: FilingSource | null = null): string {
   return origin === "yahoo" ? "Yahoo Finance" : SOURCE_NAMES[source ?? "sec"];

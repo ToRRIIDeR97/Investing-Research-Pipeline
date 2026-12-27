@@ -35,3 +35,10 @@ test("an instance is used only for the company it names", async () => {
   assert.match(other.reason!, /doesn’t name BBCA/);
   await assert.rejects(readSupplied("BBCA.JK", Buffer.from("hello")), /isn’t a PDF/);
 });
+
+test("an Indonesian bank's Islamic deposits, which are neither liabilities nor equity, count in the balance check", async () => {
+  const bank = instance("BBCA").replace("<idx-cor:Assets contextRef=\"I\" unitRef=\"IDR\">900", "<idx-cor:Assets contextRef=\"I\" unitRef=\"IDR\">920");
+  assert.equal((await readSupplied("BBCA.JK", Buffer.from(bank))).status, "rejected");
+  const withDeposits = bank.replace("</xbrli:xbrl>", '<idx-cor:TemporarySyirkahFunds contextRef="I" unitRef="IDR">20</idx-cor:TemporarySyirkahFunds></xbrli:xbrl>');
+  assert.equal((await readSupplied("BBCA.JK", Buffer.from(withDeposits))).status, "accepted");
+});
