@@ -42,13 +42,18 @@ export function parseChart(result: any): Omit<Market, "fx" | "fxMissing"> | null
     high52: scaled(meta.fiftyTwoWeekHigh), low52: scaled(meta.fiftyTwoWeekLow), closes, splits };
 }
 
+/** A price history on its own, for indices and exchange rates. Null when Yahoo has none. */
+export async function marketChart(symbol: string, range: string, fetchImpl: typeof fetch) {
+  return parseChart(await chart(symbol, range, fetchImpl).catch(() => null));
+}
+
 /** Null when Yahoo has no price for the symbol. */
 export async function loadMarket(symbol: string, statementsCurrency: string, deps: IdentityDeps = {}): Promise<Market | null> {
   const { yahoo } = identityFetchers(deps);
-  const parsed = parseChart(await chart(symbol, "10y", yahoo).catch(() => null));
+  const parsed = await marketChart(symbol, "10y", yahoo);
   if (!parsed) return null;
   if (statementsCurrency === parsed.currency) return { ...parsed, fx: null, fxMissing: false };
-  const pair = parseChart(await chart(`${statementsCurrency}${parsed.currency}=X`, "5d", yahoo).catch(() => null));
+  const pair = await marketChart(`${statementsCurrency}${parsed.currency}=X`, "5d", yahoo);
   return pair
     ? { ...parsed, fx: { from: statementsCurrency, to: parsed.currency, rate: pair.price, day: pair.day }, fxMissing: false }
     : { ...parsed, fx: null, fxMissing: true };
