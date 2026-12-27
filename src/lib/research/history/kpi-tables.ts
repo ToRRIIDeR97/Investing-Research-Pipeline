@@ -6,7 +6,7 @@ import { groupOf, isDerived, isStandardLine, KPI_TABLE, wanted } from "./kpi-ter
 
 export type KpiUnit = "count" | "number" | "money" | "perUnit" | "percent";
 /** One figure for one period. `months` is 0 for a figure on a day, 3 for a quarter and 12 for a fiscal year. */
-export type KpiFact = { label: string; group: string; unit: KpiUnit; value: number; months: 0 | 3 | 12; end: string };
+export type KpiFact = { label: string; group: string; unit: KpiUnit; value: number; months: 0 | 3 | 12; end: string; /** Given in a sentence, not a table. */ said?: true };
 export type KpiContext = {
   /** The day the filing was made. */
   filed: string;
@@ -16,6 +16,8 @@ export type KpiContext = {
   reported?: string | null;
   /** A 10-Q or 10-K: its notes are full of tables, so only management's discussion is read, and more strictly. */
   report?: boolean;
+  /** A 6-K: often a full interim report, whose statements name the currency in a heading and carry no sign on their lines. */
+  foreign?: boolean;
 };
 
 type Cell = { text: string; from: number; to: number };
@@ -79,6 +81,12 @@ function quarterEnds(fiscalYearEnd: string, around: string): string[] {
 export function reportedQuarter(context: KpiContext): string {
   if (context.reported) return context.reported;
   return quarterEnds(context.fiscalYearEnd, context.filed).filter((end) => utc(end) <= utc(context.filed) + 7 * DAY).at(-1)!;
+}
+
+/** Which quarter of the fiscal year ends about this day, from 1 to 4, or 0. */
+export function fiscalQuarterOf(context: KpiContext, day: string): number {
+  const all = quarterEnds(context.fiscalYearEnd, day), at = all.findIndex((e) => Math.abs(utc(e) - utc(day)) <= 24 * DAY);
+  return at < 0 ? 0 : (at % 4) + 1;
 }
 
 type Period = { months: 0 | 3 | 12; end: string };
@@ -150,7 +158,7 @@ function datePeriods(headings: (Heading | null)[], context: KpiContext, tableMon
   });
 }
 
-const NUMBER = /^\(?-?−?[$€£]?\s*\(?-?(\d[\d,]*(?:\.\d+)?|\.\d+)\s*\)?\s*(%\d?|x|¢)?\s*\)?$/;
+const NUMBER = /^\(?-?−?[$€£]?\s*\(?-?(\d[\d,]*(?:\.\d+)?|\.\d+)\s*\)?\s*(%\d?|x|¢|thousand|million|billion|(?<=[$€£]\s*\(?[\d.,]+\)?\s*)(?:k|mm?|bn?))?\s*\)?$/i;
 const YEARLIKE = /^(19|20)\d\d$/;
 const isNumber = (text: string) => NUMBER.test(text) || /^\(?-?[\d,.]+$/.test(text);
 
@@ -196,9 +204,20 @@ function headingOf(before: string): string | null {
   return text.length >= 4 && text.length <= 80 && /[a-z]{3}/i.test(text) ? text : null;
 }
 
+/** Things a company can own, sell or hold the money of, so that a figure beside them may be their value. */
+const OWNED = /vehicles|accounts|homes|stores|products|locations/i;
+/** Measures given both in full and for one share. */
+const A_SHARE = /book value|\b(af|f)fo\b|funds from operations/i;
+/** Shares that can pass 300%. */
+const COVERAGE = /allowance|\bacll?\b|\balll\b|reserves?|non-?performing|non-?accru|coverage|concentration|capital|liquidity|retention/i;
 /** Words for things that are counted. In a table of money a line without one is an amount, or can't be told. */
 const COUNTABLE = /passengers|connections|additions|passings|subscriptions|starts|surgeries|departures|buyers|square foot|nights|tonnage|tons\b|invoices|\/ ?(client|day|customer)|volume|production|throughput|capacity|sold|shipped|shipments|deliver|visits|admissions|encounters|cases|procedures|enroll|employers?|headcount|employees|\b(mau|dau|map|arpu)s?\b|consumers|clients|players|guests|rooms|trucks|tractors|trailers|railcars|aircraft|vessels|loads|days|sites|centers|communities|lots|acres|feet|weeks|contracts|policies|leases|loans|cards|wells|rigs|places|openings?|opened|closed|devices|systems (sold|placed|installed)|installed|users|lives|memberships?|borrowers|students|sides|agents|theat(re|er)s|screens|games|properties|megawatt|\b[mg]wh?\b|boe|bbl|oil|gas\b|ngl|gold|silver|copper|coal|uranium/i;
 
+/** Things measured in their own units, which no statement of money lists. */
+const PHYSICAL = /\b(number of|average number|days|ounces|tonnes|barrels|boe|bbls?|mwh|gwh|mw|teu|headcount|at (the )?(end|beginning) of (the )?period)\b/i;
+const LANDMARK = /^(total (current |non-?current )?(assets|liabilities|equity|operating expenses|expenses|revenues?)|(net )?cash (flows? )?(provided|used|from|generated|and cash equivalents)|(general and )?administrative expenses|depreciation|income taxes?|interest expense|finance (costs?|expense)|(profit|loss|income) before|property, plant|cost of (sales|revenue)|at (january|december|march|june|september) \d+|additions|disposals|amortis?z?ation|impairment|carrying (amount|value)|balance)/i;
+/** Whether a table is a financial statement or one of its notes. */
+const isStatement = (table: GridTable, near: string) => table.rows.filter((row) => LANDMARK.test(plainLabel(row[0]?.text ?? ""))).length >= 2 || /statements? of (financial|operations?|income|profit|cash|changes|comprehensive)|balance sheets?|notes to the/i.test(near.slice(-400));
 /** Whether a line adds up, with the lines beside it, to a total marked "$": then it is money, whatever its name says. */
 function addsToMoney(rows: Cell[][], at: number, from: number, to: number): boolean {
   const read = (row: Cell[] | undefined) => {
@@ -235,12 +254,14 @@ function rowsOf(table: GridTable, index: number, context: KpiContext, shared: Sh
   const out: Row[] = [];
   const top = table.rows.slice(0, 6).filter((r) => r.length === 1).map((r) => r[0].text).join(" "), near = `${table.before.slice(-90)} ${top}`;
   if (STATEMENT.test(near)) return [];
-  const operating = KPI_TABLE.test(`${table.before.slice(-220)} ${top}`), reconciliation = NOT_KPI.test(near) && !KPI_TABLE.test(near);
+  const statement = !!context.foreign && isStatement(table, near), operating = !statement && KPI_TABLE.test(`${table.before.slice(-220)} ${top}`), reconciliation = NOT_KPI.test(near) && !KPI_TABLE.test(near);
   const everything = table.rows.flat().map((c) => c.text).join(" "), dollars = everything.includes("$"), percents = everything.includes("%");
   let header: Cell[][] = [], inHeader = true, periods: { period: Period | null; from: number; to: number }[] = [], units = "", assumed = 1, lines = 0, crowded = 0;
   let section: string | null = null, sectionScale = 1, sectionPer = false, sectionRate = false, corner: string | null = null, measure: string | null = null;
   const measured = (text: string) => /(?:thousands|millions|billions|000s?) of ([a-z][a-z ]{2,30})/i.exec(text)?.[1]?.trim() ?? null;
-  const startSection = (text: string) => { section = /^\(/.test(text) ? section : plainLabel(text) || null; sectionScale = scaleIn(text); sectionPer = /\bper (pound|ton|tonne|boe|barrel|bbl|mcfe?|ounce|unit|gallon|day|mile|square|customer|member|home|room|bushel|mwh)/i.test(text); sectionRate = percents && /\brates?$|\bratios?$|\(%\)|percentage/i.test(plainLabel(text)); measure = measured(text); };
+  // Rows set out under "Revenue" stay revenue when a smaller heading, such as a kind of customer, follows.
+  let ofRevenue = false;
+  const startSection = (text: string) => { const name = plainLabel(text); ofRevenue = /^(total |net )*(revenues?|sales)$/i.test(name) || (ofRevenue && !/metric|number|count|unit|volume|operating|data|statistic/i.test(name)); section = /^\(/.test(text) ? section : plainLabel(text) || null; sectionScale = scaleIn(text); sectionPer = /\bper (pound|ton|tonne|boe|barrel|bbl|mcfe?|ounce|unit|gallon|day|mile|square|customer|member|home|room|bushel|mwh)/i.test(text); sectionRate = percents && /\brates?$|\bratios?$|\(%\)|percentage/i.test(plainLabel(text)); measure = measured(text); };
   const prepare = () => {
     const all = header.flat().map((c) => c.text).join(" ");
     units = `${table.before.slice(-160)} ${all}`;
@@ -292,7 +313,8 @@ function rowsOf(table: GridTable, index: number, context: KpiContext, shared: Sh
       const n = m ? Number(m[1].replace(/,/g, "")) : NaN;
       if (!m || !Number.isFinite(n) || /^(pts?|bps|pp|basis)/i.test(after)) return [];
       const negative = /^[-−(]/.test(text.replace(/[$€£\s]/g, "")) || prior === "(";
-      return [{ period, value: negative ? -n : n, raw: m[1], money: /[$€£]/.test(text) || /[$€£]$/.test(prior), percent: /%/.test(text) || /^\)?\s*%/.test(after), times: /x$/i.test(text) || /^x$/i.test(after) }];
+      const word = /^[^a-z]*(thousand|million|billion|k|mm?|bn?)\b/i.exec(`${text.slice(text.indexOf(m[1]) + m[1].length)} ${after}`)?.[1];
+      return [{ period, value: negative ? -n : n, word: word ? { t: 1e3, k: 1e3, m: 1e6, b: 1e9 }[word[0].toLowerCase()]! : 0, raw: m[1], money: /[$€£]/.test(text) || /[$€£]$/.test(prior), percent: /%/.test(text) || /^\)?\s*%/.test(after), times: /x$/i.test(text) || /^x$/i.test(after) }];
     });
     if (!nums.length) continue;
     const unitNote = units.replace(/except[^)]*/gi, ""), moneyOnly = /\$\s*(amounts\s*)?in\s|(thousands|millions|billions) of (u\.?s\.? )?dollars|dollars\s*(amounts\s*)?in\s|\(\$/i.test(unitNote), wide = scaleIn(unitNote);
@@ -302,30 +324,44 @@ function rowsOf(table: GridTable, index: number, context: KpiContext, shared: Sh
     const rate = PERCENT.test(label) && (!/\b(expenses?|revenues?|income|noi|ebitdar?)\b/i.test(label) || / to |%|margin|percent|ratio/i.test(raw)) && !COUNTED.test(raw) && !PLACES.test(label.replace(/(comparable|same)[- ](store|restaurant|property|club|shop|hotel|location|center|community)s?/i, ""));
     const percent = nums.some((n) => n.percent) || (sectionRate && !signed && !PER.test(label) && !times && !COUNTED.test(label) && nums.some((n) => n.raw.includes(".")) && nums.every((n) => Math.abs(n.value) <= 1000 && !n.raw.includes(","))) || (!signed && !times && (/\(%\)|percent(age)?\b|% of/.test(hint) || (percents && rate && !/cents|days/.test(hint) && nums.every((n) => Math.abs(n.value) <= 2000))));
     const per = PER.test(label) || (sectionPer && !percent && group !== "Adjusted results");
-    const inSum = !percent && !times && !signed && dollars && !per && !!found.length && addsToMoney(table.rows, place, row[found[0].i].from, row[found[0].i].to), ofMoney = inSum && (group === "Banking and credit" || (section !== null && MONEY.test(section)));
+    const inSum = !percent && !times && !signed && dollars && !per && !!found.length && addsToMoney(table.rows, place, row[found[0].i].from, row[found[0].i].to), ofMoney = (!percent && !times && !per && /\b(payments? volume|merchandise (volume|value))$/i.test(label)) || (inSum && (group === "Banking and credit" || (section !== null && MONEY.test(section))));
     if ((inSum && !ofMoney && !MONEY.test(label)) || (!signed && !percent && !per && /\b(costs?|expenses?)$/i.test(label) && !MONEY.test(label))) continue;
     const money = !percent && !times && (signed || ofMoney || (dollars && per && MONEY_PER.test(label) && !/cents/.test(hint)) || /\(\$|\$ ?(in|per)|dollars/.test(hint) || (dollars && !per && !rate && ((MONEY.test(label) && !VAST.test(label)) || (named && MONEY.test(section!)) || group === "Banking and credit") && !COUNTED.test(raw)) || (moneyOnly && !per && !rate && !COUNTED.test(raw) && !LIMITED.test(label) && !PLACES.test(label) && !/^(Volumes|Customers|Stores|Production)/.test(group)) || (group === "Adjusted results" && !per));
     if (money && section && STATEMENT_PART.test(section) && group !== "Adjusted results" && !per) continue;
     if (!wanted(label, { money, percent, operating, reconciliation, section })) continue;
     if (context.report && !operating && ((money && !BUSINESS.test(label)) || (dollars && !money && !percent && !per && !COUNTED.test(raw)) || group === "Other measures" || (group === "Banking and credit" && !percent))) continue;
     if (!percent && /(capital|leverage)( ratio)?$/i.test(label)) continue;
+    if (context.foreign && !money && !percent && !per && (statement || group === "Banking and credit" || kind === "Other measures" || nums.some((n) => n.value < 0) || /\b(net|costs?|expenses?|gain|loss|income|revenues?|fees?|assets?|advances|liabilit\w+|payable|receivable|deposits?|charge|depreciation|prepaid)\b/i.test(raw)) && !PHYSICAL.test(raw)) continue;
+    if (context.foreign && !money && !percent && /\baccounts$/i.test(label) && /deposits/i.test(everything)) continue;
+    if (context.foreign && statement && money && !BUSINESS.test(label)) continue;
     const own = scaleIn(raw);
     let scale = percent || times || rate ? 1 : own !== 1 ? own : homePrice && nums.every((n) => Math.abs(n.value) < 10_000) ? wide : per || (!money && PLACES.test(label) && !VAST.test(label)) || (!money && section !== null && /\bratios?$/i.test(section)) ? 1 : sectionScale !== 1 ? sectionScale : money ? (wide === 1 && nums.some((n) => /\./.test(n.raw) || Math.abs(n.value) < 1e6) ? assumed : wide) : !moneyOnly ? wide : 1;
+    // "$2.7 billion" says its own scale, whatever the table's is.
+    const worded = !percent && !times && nums.every((n) => n.word);
+    if (worded) { for (const n of nums) n.value *= n.word; scale = 1; }
     if (!money && own === 1 && scale > 1 && LIMITED.test(label) && nums.some((n) => Math.abs(n.value) * scale > (scale === 1e3 ? 1e9 : 5e9))) scale = 1;
     if (!money && own === 1 && scale >= 1e6 && nums.some((n) => Math.abs(n.value) >= (VAST.test(label) || /volume/i.test(label) ? 1e5 : 1000) && !n.raw.includes("."))) scale = 1;
     if (!money && own === 1 && sectionScale === 1 && scale > 1 && outsideScale(units, raw)) scale = 1;
+    // A count of this many thousands is already in full; in a table of millions a "number of" line usually is too.
+    if (!money && !percent && own === 1 && scale > 1 && !VAST.test(label) && /\bnumber of\b|\bvisits\b|encounters|homes (delivered|closed|sold)/i.test(raw) && nums.some((n) => Math.abs(n.value) >= (scale === 1e3 && !/homes/i.test(raw) ? 1e5 : 100) && !n.raw.includes("."))) scale = 1;
+    // Vehicles or accounts in the tens of thousands of thousands, in a table of money, are their value.
+    if (!money && !percent && !per && (dollars || /\bdollars\b/i.test(units)) && own === 1 && scale >= 1e3 && OWNED.test(label) && !VAST.test(label) && !/number|count/i.test(raw) && nums.some((n) => Math.abs(n.value) >= (/accounts|products/i.test(label) ? 2e4 : 1000))) continue;
+    // Thousands are never given to the cent: these are figures a share.
+    if (money && !per && !worded && own === 1 && scale === 1e3 && nums.every((n) => /\.\d\d$/.test(n.raw) && Math.abs(n.value) < 1000)) { if (A_SHARE.test(label)) scale = 1; else continue; }
     // Power is given in its own unit, which the name keeps.
     const power = /\((?:in )?([mgtk]wh?)\)/i.exec(raw)?.[1];
     if (power && /^g/i.test(power) && !money) scale = 1;
     // An amount of money with decimals and no stated scale can't be read safely.
-    if (money && !per && scale === 1 && nums.every((n) => Math.abs(n.value) < 1e7)) continue;
-    if (percent && nums.some((n) => Math.abs(n.value) > 5000)) continue;
+    const share = money && !per && scale === 1 && !worded && A_SHARE.test(label) && nums.every((n) => /\.\d\d$/.test(n.raw) && Math.abs(n.value) < 1000);
+    if (money && !per && !share && scale === 1 && nums.every((n) => Math.abs(n.value) < 1e7)) continue;
+    // The sign belongs to a column of changes when the figures are too large to be shares of anything.
+    if (percent && nums.some((n) => Math.abs(n.value) > 5000 || n.raw.includes(",") || (Math.abs(n.value) > 300 && !COVERAGE.test(raw)))) continue;
     if (!percent && ((rate && nums.some((n) => Math.abs(n.value) > 1000)) || /^occupancy$/i.test(label))) continue;
     // A percentage beside a balance is a rate or a share, and only its section says which.
     const unsaid = percent && !rate && group === "Banking and credit" && !/ratio|rate|margin|yield|percent|%|return|cost|growth| to |\//i.test(raw);
     if (unsaid && (!section || STATEMENT_PART.test(section))) continue;
     // Divisions listed under a statement line, such as operating income, are its parts.
-    if (section && !percent && !per && group !== "Adjusted results" && (isStandardLine(section) || (!money && dollars && /^(total |net )*(revenues?|sales)$/i.test(section) && !COUNTED.test(raw.replace(/customers?/gi, ""))))) continue;
+    if (section && !percent && !per && group !== "Adjusted results" && (isStandardLine(section) || (!money && dollars && (kind === "Customers and users" ? ofRevenue : /^(total |net )*(revenues?|sales)$/i.test(section)) && !COUNTED.test(raw.replace(/customers?/gi, ""))))) continue;
     // Orders in a table of dollars may be their value or their number.
     if (!money && !percent && !per && dollars && scale >= 1e6 && /\borders$/i.test(label)) continue;
     // A line we don't recognise, without a unit, in a table of money: it could be either.
@@ -334,7 +370,7 @@ function rowsOf(table: GridTable, index: number, context: KpiContext, shared: Sh
     // A rate under a heading such as "charge-offs to average loans", given in basis points or without a unit.
     if (section && !percent && / to (average|total) /i.test(section) && !/ to /.test(raw)) continue;
     if (context.report && !money && !percent && !per && nums.some((n) => n.value < 0) && group !== "Adjusted results" && !/change|net (new|add)|growth|adds|additions/i.test(raw)) continue;
-    const unit: KpiUnit = percent ? "percent" : money ? (per && (scale === 1 || homePrice) ? "perUnit" : "money") : per || times || rate || (scale === 1 && nums.some((n) => /\./.test(n.raw))) ? "number" : "count";
+    const unit: KpiUnit = percent ? "percent" : money ? (share || (per && (scale === 1 || homePrice)) ? "perUnit" : "money") : per || times || rate || (scale === 1 && nums.some((n) => /\./.test(n.raw))) ? "number" : "count";
     if (group === "Banking and credit" && unit === "number" && !per && !times && !rate) continue;
     const of = measure && unit === "count" ? measure : measured(raw);
     const facts: Row["facts"] = new Map();
@@ -391,7 +427,7 @@ export function discussionOf(html: string): string {
 
 /** The figures of one filing, read from its documents together so that names stay distinct across them. */
 export function kpiFacts(documents: string | string[], context: KpiContext): KpiFact[] {
-  const tables = [documents].flat().flatMap((html) => scanGrid(context.report ? discussionOf(html) : html)), shared: Shared = { scale: usualScale(tables), anchor: null, used: new Set() }, read = () => tables.flatMap((table, i) => rowsOf(table, i, context, shared));
+  const tables = [documents].flat().flatMap((html) => scanGrid(html)), shared: Shared = { scale: usualScale(tables), anchor: null, used: new Set() }, read = () => tables.flatMap((table, i) => rowsOf(table, i, context, shared));
   read();
   shared.anchor = reportedName(context, shared.used);
   const rows = settle(read());

@@ -1,8 +1,9 @@
 // Company KPIs: read from the tables of releases and reports, joined over time, and checked against danger lines.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { discussionOf, kpiFacts, plainLabel, readHeading, scanGrid } from "../src/lib/research/history/kpi-tables";
-import { exhibitNames, hasOwnKpis, joinKpis, kpisData, periodicReports, readKpiFiling, resultsReleases, yearEndOf } from "../src/lib/financials/kpis";
+import { discussionOf, fiscalQuarterOf, kpiFacts, plainLabel, readHeading, scanGrid } from "../src/lib/research/history/kpi-tables";
+import { kpiSentences } from "../src/lib/research/history/kpi-sentences";
+import { exhibitNames, hasOwnKpis, joinKpis, kpisData, periodicReports, readKpiFiling, reportsResults, resultsReleases, yearEndOf } from "../src/lib/financials/kpis";
 import { FinancialsEngine, withNewerQuarters } from "../src/lib/financials/metrics";
 import { checkCompanyKpis, inUnitOf, matchKpi } from "../src/lib/research/monitoring/company-kpis";
 import type { Calendar } from "../src/lib/financials/dataset";
@@ -111,7 +112,7 @@ test("only management's discussion is read from a 10-Q", () => {
   const html = `Item 2. Management's Discussion and Analysis of Financial Condition 20 Item 3. Quantitative and Qualitative Disclosures 40 ${table("Notes: key metrics", [head, ["Leased vehicles", "5", "6"]])}${filler}
     <p>Item 2. Management's Discussion and Analysis of Financial Condition</p>${filler}${table("Key Business Metrics", [head, ["Funded customers", "28", "27"]])}<p>Item 3. Quantitative and Qualitative Disclosures</p>`;
   assert.ok(!discussionOf(html).includes("Leased vehicles"));
-  assert.deepEqual(kpiFacts(html, { ...q3, report: true }).map((f) => f.label), ["Funded customers", "Funded customers"]);
+  assert.deepEqual(kpiFacts(discussionOf(html), { ...q3, report: true }).map((f) => f.label), ["Funded customers", "Funded customers"]);
 });
 
 const fact = (label: string, end: string, value: number, months: 0 | 3 | 12 = 3) => ({ label, group: "Customers and users", unit: "count" as const, value, months, end });
@@ -136,7 +137,7 @@ test("the page gets quarters and years, including a quarter whose report isn't f
   const wider = withNewerQuarters(statements, data);
   assert.deepEqual([wider.quarters.at(-1), wider.q.rev.length, statements.quarters.length], ["2026-3", 5, 4]);
   assert.deepEqual(new FinancialsEngine(wider, null, data).series("q", "l:kpi:members")!.values, [null, 10, null, null, 12]);
-  assert.match(kpisData([], calendar, "releases").note!, /no table/);
+  assert.match(kpisData([], calendar, "releases").note!, /no operating figures/);
   assert.equal(hasOwnKpis([{ filed: "x", facts: [{ ...fact("Adjusted EBITDA", "2026-09-30", 1), group: "Adjusted results" }] }]), false);
 });
 
@@ -164,4 +165,59 @@ test("monitoring checks a KPI the statements don't hold, only from a newer filin
   assert.deepEqual(checkCompanyKpis(items, results, series, "2026-11-04"), results);
   assert.equal(matchKpi({ kpi: "Members", segment: "Lending" }, series), null);
   assert.equal(inUnitOf({ unit: "USD millions" }, "count", 5e6), null);
+});
+
+const said = (text: string, context: Parameters<typeof kpiSentences>[1] = q3, tables: Parameters<typeof kpiSentences>[2] = []) => Object.fromEntries(kpiSentences([`<h2>Third Quarter 2026 Highlights</h2>${text.split("|").map((t) => `<p>${t}</p>`).join("")}`], context, tables).map((f) => [f.label, f.value]));
+
+test("figures given only in sentences are read when the sentence settles what, when and how much", () => {
+  assert.deepEqual(said("Backlog grew 7% sequentially to $482 million|Third quarter book-to-bill ratio was 1.3x|Net retention rate (NRR) was 112%, compared to 109% a year ago"), { Backlog: 482e6, "Book-to-bill ratio": 1.3, "Net revenue retention": 1.12 });
+  assert.deepEqual(said("Comparable store sales decreased 2.9% compared to the prior year|The Company ended the third quarter with 175 stores in 22 states."), { "Comparable sales growth": -0.029, Stores: 175 });
+  assert.deepEqual(said("The Company ended the third quarter with a record $742 million in backlog, compared with $336 million at June 30, 2026|There was a 6.2 percent decline in comparable sales."), { Backlog: 742e6, "Comparable sales growth": -0.062 });
+  assert.deepEqual(said("Net sales decreased 2.8% with a decrease in organic net sales of 3.1%."), { "Organic revenue growth": -0.031 });
+});
+
+test("sentences about a part, another period, a plan or an unclear amount are left out", () => {
+  for (const text of [
+    "We expect backlog of $500 million by year end", "Backlog for the marine segment was $12 million", "U.S. same-restaurant sales decreased 5.7%", "Marine backlog was $40 million",
+    "Bookings for the nine months ended September 30, 2026 were $90 million", "Second quarter bookings were $30 million", "Backlog was $76.4 million as of December 31, 2025",
+    "We closed the quarter with 1,851 customers with $100,000 or greater in ACV", "The average price of the homes in backlog was $517,900", "Backlog increased 12%", "Backlog was $40 million|Backlog was $55 million",
+    "Take 5 had a strong third quarter, with same store sales up 4.9%",
+  ]) assert.deepEqual(said(text), {}, text);
+  assert.deepEqual(said("Backlog was $482 million", q3, [{ label: "Total backlog", group: "x", unit: "money", value: 481.7e6, months: 0, end: "2026-09-30" }]), {}, "a table's figure wins");
+  assert.equal(hasOwnKpis([{ filed: "x", facts: kpiSentences(["<p>Third quarter backlog was $482 million</p>"], q3, []) }]), false, "the reports are still read when only sentences were found");
+  assert.equal(fiscalQuarterOf({ filed: "2026-11-04", fiscalYearEnd: "0630" }, "2026-09-30"), 1);
+});
+
+const list = (rows: [form: string, items: string, filed: string, size?: number][]) => ({ filings: { recent: { form: rows.map((r) => r[0]), items: rows.map((r) => r[1]), filingDate: rows.map((r) => r[2]), reportDate: rows.map((r) => r[2]), accessionNumber: rows.map((_, i) => `0000000001-26-00000${i}`), primaryDocument: rows.map(() => "a.htm"), size: rows.map((r) => r[3] ?? 0) } } });
+test("releases from years ago aren't the latest, and ones filed under another item or form are found", () => {
+  const picked = (rows: Parameters<typeof list>[0]) => resultsReleases(list(rows)).map((f) => [f.form, f.filed, !!f.unsure]);
+  assert.deepEqual(picked([["10-Q", "", "2026-11-05"], ["8-K", "8.01,9.01", "2026-11-04"], ["8-K", "5.02,9.01", "2026-09-20"], ["8-K", "2.02,9.01", "2016-02-01"]]), [["8-K", "2026-11-04", true]]);
+  assert.deepEqual(picked([["6-K", "", "2026-11-05", 400_000], ["6-K", "", "2026-10-05", 9_000], ["20-F", "", "2026-03-05", 9_000_000]]), [["6-K", "2026-11-05", true]]);
+  assert.deepEqual(picked([["10-Q", "", "2026-11-05"], ["8-K", "2.02", "2026-11-04"], ["8-K", "7.01,9.01", "2026-11-04"]]), [["8-K", "2026-11-04", false]]);
+  const row = (type: string, name: string) => `<tr><td>${type}</td><td><a href="/x/${name}">${name}</a></td></tr>`;
+  assert.deepEqual([[["8-K", "a.htm"], ["EX-99.PRESSRELEASE", "b.htm"]], [["8-K", "a.htm"], ["EX-10.1", "c.htm"], ["EX-101.SCH", "d.htm"]], [["6-K", "a.htm"]]].map((rows) => exhibitNames(rows.map(([t, n]) => row(t, n)).join(""))), [["b.htm"], ["c.htm"], ["a.htm"]]);
+  assert.equal(reportsResults("<p>Acme Reports Third Quarter 2026 Results</p>"), true);
+  assert.equal(reportsResults("<p>Acme appoints a new director</p>"), false);
+});
+
+test("a foreign interim report's statements aren't taken for counts", () => {
+  const html = table("Condensed statements of financial position. Amounts in USD '000", [["", "September 30, 2026"], ["Vessels, net", "662,748"], ["Vessels held for sale", "19,145"], ["Total assets", "912,000"], ["Total liabilities", "300,000"]]) + table("Fleet operating data", [["", "Q3 2026"], ["Operating days", "1,196"], ["Average number of vessels", "13.0"]]);
+  assert.deepEqual(kpiFacts(html, { ...q3, foreign: true }).map((f) => [f.label, f.value]), [["Operating days", 1196], ["Average number of vessels", 13]]);
+});
+
+test("customers listed under revenue are revenue, and a value a thousand times off its series is dropped", () => {
+  const html = table("", [["", "Three months ended September 30, 2026"], ["Revenue:", ""], ["SaaS", "$ 14,000"], ["Legacy customers:", ""], ["Total legacy customers", "7,504"], ["Total revenue", "$ 21,504"]]);
+  assert.ok(!kpiFacts(html, q3).some((f) => /legacy/i.test(f.label)));
+  const [row] = joinKpis(["2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30"].map((end, i) => ({ filed: end, facts: [fact("Tons sold", end, i === 2 ? 5100 : 5e6 + i)] })));
+  assert.deepEqual([...row.points.values()].map((p) => p.end), ["2026-09-30", "2026-03-31", "2025-12-31"]);
+});
+
+test("figures in a table of thousands keep their own size and kind", () => {
+  const q = ["", "Three months ended September 30, 2026", "Three months ended September 30, 2025"];
+  const got = read(table("Key operating metrics (in thousands, except per share amounts)", [q, ["Marketplace GMV", "$ 2.7 billion", "$ 2.5 billion"], ["Patient visits", "1,682,637", "1,554,210"], ["Tangible book value", "$ 15.46", "$ 14.10"], ["Loans originated", "$ 5,200", "$ 4,900"], ["New light-duty vehicles", "74,496", "49,606"], ["Fuel gallons sold", "238,622", "220,220"], ["Occupancy", "1,058", "3.7%"]]));
+  assert.equal(got["Marketplace GMV"]["3|2026-09-30"], 2.7e9);
+  assert.equal(got["Patient visits"]["3|2026-09-30"], 1682637);
+  assert.deepEqual([got["Tangible book value"].unit, got["Tangible book value"]["3|2026-09-30"]], ["perUnit", 15.46]);
+  assert.equal(got["Fuel gallons sold"]["3|2026-09-30"], 238622000);
+  assert.ok(!("New light-duty vehicles" in got) && !("Occupancy" in got));
 });

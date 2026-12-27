@@ -307,7 +307,7 @@ export class FinancialsEngine {
     let out: DataSeries | null = null;
     if (id.startsWith("l:")) {
       const row = this.rows.get(id.slice(2));
-      const how = row?.key.startsWith("kpi:") ? "As given by the company in the tables of its results releases and reports" : `As filed by the company${mode === "q" ? FULL_YEAR : mode === "l" ? "; the last four quarters added together" : ""}`;
+      const how = row?.key.startsWith("kpi:") ? "As given by the company in its results releases and reports" : `As filed by the company${mode === "q" ? FULL_YEAR : mode === "l" ? "; the last four quarters added together" : ""}`;
       if (row) out = { id, label: row.label, unit: row.unit, values: this.line(mode, row.key), better: 0, how, filed: true, total: row.total };
     } else {
       const metric = this.metrics.get(id.slice(2));
