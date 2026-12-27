@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   outputFileTracingExcludes: { "*": ["services/**"] },
+  // The proxy would cut bodies off at 10 MB; added annual reports run to 40. Each route still has its own cap.
+  experimental: { proxyClientMaxBodySize: "42mb" },
   async headers() {
     return [{
       source: "/:path*",

@@ -74,7 +74,7 @@ export async function readSupplied(symbol: string, bytes: Buffer, pdf: (b: Uint8
   return judge(statementsFromInstances(instances, "exchange_filing", { mapping: MAPPING, totalEquity: [...TOTAL_EQUITY_TAGS, "idx-cor:Equity"] }));
 }
 
-export const inboxDir = (env: NodeJS.ProcessEnv = process.env) => resolve(env.FILINGS_INBOX_DIR || join("storage", "filings-inbox"));
+export const inboxDir = (env: NodeJS.ProcessEnv = process.env) => resolve(/*turbopackIgnore: true*/ env.FILINGS_INBOX_DIR || join("storage", "filings-inbox"));
 export const SYMBOL = /^[A-Z0-9^=-]{1,12}(\.[A-Z]{1,4})?$/;
 
 export type ImportResult = { symbol: string; file: string; status: "accepted" | "rejected" | "unchanged"; detail: string };
@@ -82,15 +82,15 @@ export type ImportResult = { symbol: string; file: string; status: "accepted" | 
 /** Reads files not seen before. Links and odd names are skipped, so nothing outside the folder is read. */
 export async function importInbox(sql: Sql, dir = inboxDir()): Promise<ImportResult[]> {
   const results: ImportResult[] = [];
-  const folders = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const folders = await readdir(/*turbopackIgnore: true*/ dir, { withFileTypes: true }).catch(() => []);
   for (const folder of folders.filter((f) => f.isDirectory() && SYMBOL.test(f.name)).sort((a, b) => a.name.localeCompare(b.name))) {
     const symbol = folder.name, stored = await listDocuments(sql, symbol, "report");
-    for (const name of (await readdir(join(dir, symbol))).filter((n) => /\.(zip|xbrl|xml|html?|xhtml)$/i.test(n)).sort()) {
-      const path = join(dir, symbol, name), info = await lstat(path);
+    for (const name of (await readdir(/*turbopackIgnore: true*/ join(dir, symbol))).filter((n) => /\.(zip|xbrl|xml|html?|xhtml)$/i.test(n)).sort()) {
+      const path = join(/*turbopackIgnore: true*/ dir, symbol, name), info = await lstat(/*turbopackIgnore: true*/ path);
       if (!info.isFile()) continue;
       const note = (status: ImportResult["status"], detail: string) => results.push({ symbol, file: name, status, detail });
       if (info.size > MAX_FILE_BYTES) { note("rejected", "The file is larger than 40 MB."); continue; }
-      const bytes = await readFile(path), hash = sha256(bytes), key = `inbox:${name}`;
+      const bytes = await readFile(/*turbopackIgnore: true*/ path), hash = sha256(bytes), key = `inbox:${name}`;
       if (stored.some((d) => d.sha256 === hash && d.reader_version === READER_VERSION)) { note("unchanged", "Already read."); continue; }
       try {
         const reading = await readSupplied(symbol, bytes);
