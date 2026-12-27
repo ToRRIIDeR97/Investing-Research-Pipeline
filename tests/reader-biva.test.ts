@@ -30,7 +30,7 @@ const LIST = { content: [
 test("audited years replace preliminary ones, and only the issuer's own files on the site are used", () => {
   const reports = reportsFrom(LIST, "WALMEX");
   assert.deepEqual(reports.map((r) => `${r.quarter}-${r.year}${r.audited ? "D" : ""}`), ["3-2026", "2-2026", "1-2026", "4-2025D", "3-2025", "4-2024D", "4-2023D"]);
-  assert.deepEqual(reportsToRead(reports).map((r) => `${r.quarter}-${r.year}`), ["3-2026", "2-2026", "1-2026", "3-2025", "4-2025", "4-2023"]);
+  assert.deepEqual(reportsToRead(reports).map((r) => `${r.quarter}-${r.year}`), ["3-2026", "2-2026", "1-2026", "4-2025", "4-2023"]);
   assert.throws(() => reportsFrom({ items: [] }, "WALMEX"), /changed shape/);
 });
 

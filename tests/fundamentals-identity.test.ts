@@ -46,12 +46,12 @@ test("an SEC filer is mapped to its CIK", async () => {
 });
 
 test("an exchange with no parser says so and never matches a US cross-listing by name", async () => {
-  const { fetchImpl, calls } = fakeFetch(secTickers({ TCEHY: 1293451 }), yahooListing({ "0700.HK": { name: "Tencent Holdings Limited" } }));
-  const id = await resolveIdentity("0700.HK", { store: memoryIdentityStore(), fetchImpl, now: NOW, env: WAREHOUSE_ENV });
+  const { fetchImpl, calls } = fakeFetch(secTickers({ PPBCF: 1293451 }), yahooListing({ "BBCA.JK": { name: "PT Bank Central Asia Tbk" } }));
+  const id = await resolveIdentity("BBCA.JK", { store: memoryIdentityStore(), fetchImpl, now: NOW, env: WAREHOUSE_ENV });
   assert.equal(id.status, "unmapped");
-  assert.equal(id.filing_source, "hkex");
+  assert.equal(id.filing_source, "idx");
   assert.equal(id.entity_scheme, null);
-  assert.match(id.reason!, /No reader for HKEX filings is installed yet/);
+  assert.match(id.reason!, /Indonesia exchange blocks automated downloads/);
   assert.ok(!calls.some((c) => c.includes("127.0.0.1")));
 });
 

@@ -1,10 +1,10 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	de516985586c
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	b068e4031b85
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
 AGENTS.md	eslint.config.mjs	199d602eb58f
 
-AGENTS.md	package.json	1c6651cd2d83
+AGENTS.md	package.json	a21102367d74
 
 AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
@@ -26,9 +26,9 @@ DESIGN.md	src/components/ui/loading.tsx	10a998b4ad71
 
 DESIGN.md	src/components/ui/palette.ts	1ba120b0c7c3
 
-DESIGN.md	src/components/ui/primitives.module.css	93b945030b81
+DESIGN.md	src/components/ui/primitives.module.css	f1f73bf1b337
 
-DESIGN.md	src/components/ui/primitives.tsx	a3f14400fcbf
+DESIGN.md	src/components/ui/primitives.tsx	1d22dbc40102
 
 DESIGN.md	src/components/ui/sliding.tsx	628ac406e08b
 
@@ -36,7 +36,7 @@ DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	de516985586c
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	b068e4031b85
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -92,6 +92,10 @@ docs/architecture.md	drizzle/0027_foreign_key_indexes.sql	77446580feee
 
 docs/architecture.md	drizzle/0028_quick_briefs.sql	845570aa14f7
 
+docs/architecture.md	drizzle/0029_finance_port.sql	e0a681d24e04
+
+docs/architecture.md	drizzle/0030_statement_documents.sql	72fde093f6c4
+
 docs/architecture.md	src/db/schema/ai.ts	eafa8c6d4c83
 
 docs/architecture.md	src/db/schema/backtesting.ts	0b5297d7cc8e
@@ -105,6 +109,8 @@ docs/architecture.md	src/db/schema/core.ts	e17c09b88b3f
 docs/architecture.md	src/db/schema/corpus.ts	7c3108c5b7bd
 
 docs/architecture.md	src/db/schema/evidence.ts	957cba34a8f1
+
+docs/architecture.md	src/db/schema/finance-port.ts	56ef43989583
 
 docs/architecture.md	src/db/schema/market-data.ts	a534c7adb75d
 
@@ -172,7 +178,7 @@ docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	db8246186eab
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
-docs/local-development.md	package.json	1c6651cd2d83
+docs/local-development.md	package.json	a21102367d74
 
 docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
 
@@ -182,7 +188,7 @@ docs/local-development.md	scripts/worker-with-db.cjs	9e8cf1de89c6
 
 docs/local-development.md	src/db/migrate.ts	6d96ed068348
 
-docs/operations.md	scripts/monitor-check.ts	adc82e6d1248
+docs/operations.md	scripts/monitor-check.ts	5512c37caf50
 
 docs/operations.md	scripts/research-store.ts	607410dacc4a
 
@@ -208,7 +214,7 @@ docs/security.md	.env.example	5a957991df55
 
 docs/security.md	.gitignore	8ba09d1efc94
 
-docs/security.md	next.config.ts	d52f926527e3
+docs/security.md	next.config.ts	1186787019ce
 
 docs/security.md	src/app/api/session/route.ts	c25e232e49a3
 
@@ -222,7 +228,73 @@ docs/security.md	src/lib/net.ts	248f3994affa
 
 docs/security.md	src/lib/research/repair/sandbox.ts	7673dabef7cc
 
-docs/security.md	src/proxy.ts	46170ac6e1ee
+docs/security.md	src/proxy.ts	b49bed118774
+
+docs/system.md	src/lib/fundamentals/api.ts	62a2ea63a1aa
+
+docs/system.md	src/lib/fundamentals/concepts.ts	4cd0b5fc7de0
+
+docs/system.md	src/lib/fundamentals/contracts.ts	a8f23e997ca8
+
+docs/system.md	src/lib/fundamentals/exchanges.ts	4b99a34c5d73
+
+docs/system.md	src/lib/fundamentals/identity-store.ts	08362393d35e
+
+docs/system.md	src/lib/fundamentals/identity.ts	b0333d5de875
+
+docs/system.md	src/lib/fundamentals/limit.ts	0156de02db81
+
+docs/system.md	src/lib/fundamentals/load.ts	ce34341f2b92
+
+docs/system.md	src/lib/fundamentals/market.ts	6f341ff1a1f3
+
+docs/system.md	src/lib/fundamentals/names.ts	0aa5663868be
+
+docs/system.md	src/lib/fundamentals/periods.ts	be6bc6d3e6d6
+
+docs/system.md	src/lib/fundamentals/readers/biva.ts	6244d58f5645
+
+docs/system.md	src/lib/fundamentals/readers/checks.ts	0e59cdc02722
+
+docs/system.md	src/lib/fundamentals/readers/cninfo.ts	dc638490be3c
+
+docs/system.md	src/lib/fundamentals/readers/cvm.ts	636b39e1db9a
+
+docs/system.md	src/lib/fundamentals/readers/documents.ts	caadb95ad381
+
+docs/system.md	src/lib/fundamentals/readers/hkex.ts	7701c136046c
+
+docs/system.md	src/lib/fundamentals/readers/inbox.ts	4721d22857ab
+
+docs/system.md	src/lib/fundamentals/readers/index.ts	beb087c0269e
+
+docs/system.md	src/lib/fundamentals/readers/ixbrl.ts	ab815bc3840e
+
+docs/system.md	src/lib/fundamentals/readers/pdf.ts	36274d3f8774
+
+docs/system.md	src/lib/fundamentals/readers/polite.ts	efa45d62b0f3
+
+docs/system.md	src/lib/fundamentals/readers/registry.ts	766dbf0c80ec
+
+docs/system.md	src/lib/fundamentals/readers/sec-cross-listing.ts	9551da52ade8
+
+docs/system.md	src/lib/fundamentals/readers/twse.ts	d5365ee26e7e
+
+docs/system.md	src/lib/fundamentals/readers/zip.ts	b6781c815e17
+
+docs/system.md	src/lib/fundamentals/sec-extract.ts	39895ce0b41a
+
+docs/system.md	src/lib/fundamentals/snapshots.ts	cd52233136a9
+
+docs/system.md	src/lib/fundamentals/to-annual.ts	f99366694411
+
+docs/system.md	src/lib/fundamentals/warehouse-series.ts	0e7f416cc59e
+
+docs/system.md	src/lib/fundamentals/warehouse.ts	25c7d3ead383
+
+docs/system.md	src/lib/fundamentals/yahoo-profile.ts	466334e5cfb0
+
+docs/system.md	src/lib/fundamentals/yahoo.ts	6d8135ef2da2
 
 docs/system.md	src/lib/research/asset-overview.ts	e14ace8ca247
 

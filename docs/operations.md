@@ -185,6 +185,15 @@ The warehouse in `services/xbrl/` is optional. Without `XBRL_WAREHOUSE_URL`, run
    - Check which source a run used in its primary source context: `companyFactsOrigin.provider`, and `reason` when it fell back to SEC.
 4. **Turn it off.** Unset `XBRL_WAREHOUSE_URL`. Stored runs keep the companyfacts they were built from.
 
+## Adding filings by hand
+
+For markets whose sites can't be read automatically (Indonesia, Taiwan) or publish only PDFs.
+
+- **On the page.** Use "Have the annual report? Add it" under the source line, check the figures shown, then Accept.
+- **In bulk.** Put XBRL files or ZIPs in `storage/filings-inbox/<YAHOO SYMBOL>/` (or `FILINGS_INBOX_DIR`), for example `BBCA.JK/instance.zip`, and run `npm run filings:import`. Each file is reported as accepted or rejected with the reason. Files that pass are used at once.
+
+PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` and `0030`, additive).
+
 ## Quant page
 
 - **Setup.** The page needs the `quant_snapshots` table: run `npm run db:migrate` after pulling (migration `0025_quant_snapshots`, additive). The written brief needs `quick_briefs` (migration `0028_quick_briefs`, additive).

@@ -77,7 +77,7 @@ Docs declare the code they describe in a `covers` frontmatter list; `docs/docs.l
 | `docs/operations.md` | `src/lib/maintenance/**`, `scripts/storage-gc.ts`, `scripts/research-store.ts`, `scripts/monitor-check.ts`, `src/lib/research/monitoring/**` |
 | `docs/report-visual-guidelines.md` | `src/lib/research/reporting/exhibits.ts`, `src/lib/research/reporting/contracts.ts`, `src/components/report/exhibit-tile.tsx` |
 | `docs/security.md` | `src/proxy.ts`, `src/lib/api/auth.ts`, `src/app/api/session/**`, `src/lib/net.ts`, `src/lib/html-scan.ts`, `src/lib/research/repair/sandbox.ts`, `next.config.ts`, `.env.example`, `.gitignore`, `src/lib/maintenance/research-store.ts` |
-| `docs/system.md` | `src/lib/workflow/**`, `src/lib/research/*.ts`, `src/lib/research/handlers/index.ts`, `src/workers/**`, `src/lib/research/rating/**` |
+| `docs/system.md` | `src/lib/workflow/**`, `src/lib/research/*.ts`, `src/lib/research/handlers/index.ts`, `src/workers/**`, `src/lib/research/rating/**`, `src/lib/fundamentals/**` |
 <!-- END GENERATED -->
 
 ## Invariants

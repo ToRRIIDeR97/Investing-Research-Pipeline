@@ -30,7 +30,7 @@ export function beta(closes: Bar[], benchmark: Bar[]): number | null {
   return variance ? pairs.reduce((s, p) => s + (p[0] - x) * (p[1] - y), 0) / variance : null;
 }
 
-export function metricsFrom(f: Fundamentals, market: Market, usdRate: number | null, benchmark: Bar[]): Values {
+export function metricsFrom(f: Fundamentals, market: Market, usdRate: number | null, benchmark: Bar[], turnaround: number | null = null): Values {
   const basis = basisFrom(f, market);
   const [now, before] = f.annual;
   const get = (code: CanonicalCode, p = now) => (p ? value(p, code) : null);
@@ -77,6 +77,7 @@ export function metricsFrom(f: Fundamentals, market: Market, usdRate: number | n
     beta: beta(market.closes, benchmark),
     week52_position: market.high52 === null || market.low52 === null || market.high52 <= market.low52 ? null
       : Math.min(1, Math.max(0, (market.price - market.low52) / (market.high52 - market.low52))),
+    turnaround,
     red_flags: scoreQuality(f).score,
   };
 }

@@ -28,5 +28,6 @@ export const PRESETS: { name: string; rules: Rule[] }[] = [
   { name: "Dividend champions", rules: [at("dividend_yield", "gte", 0.03), at("payout_ratio", "lte", 0.75), at("debt_to_equity", "lte", 1.5)] },
   { name: "Low debt and profitable", rules: [at("debt_to_equity", "lte", 0.5), at("current_ratio", "gte", 1.5), at("net_margin", "gte", 0.08), at("roe", "gte", 0.1)] },
   { name: "Undervalued large caps", rules: [at("market_cap", "gte", 50e9), at("pe", "lte", 20), at("peg", "lte", 1.5)] },
+  { name: "Turnarounds", rules: [at("turnaround", "gte", 70)] },
   { name: "High score", rules: [at("score", "gte", 3.5)] },
 ];

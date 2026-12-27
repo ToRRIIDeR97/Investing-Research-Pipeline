@@ -5,6 +5,7 @@ covers:
   - src/lib/research/handlers/index.ts
   - src/workers/**
   - src/lib/research/rating/**
+  - src/lib/fundamentals/**
 ---
 
 # Current system
@@ -31,7 +32,8 @@ Pragma Research creates evidence-backed investment research for an asset. Postgr
 | Investment checklist | Checklists of items measured by code from a run's stored data or judged by one model call with cited evidence; a score of met over evaluated weight ([Investment checklist](#investment-checklist)) | `src/lib/research/checklist/**`, `src/lib/api/checklists.ts`, `src/app/api/checklists/**`, `src/app/api/assets/[id]/checklist-evaluations/route.ts`, `src/components/notebook/checklist-panel.tsx` |
 | Filings library | The asset's stored primary filings from the last two years, as compressed outlines, section text and plain-text downloads, in the notebook panel ([Filings library](#filings-library)) | `src/lib/research/filings/library.ts`, `src/lib/api/filings.ts`, `src/app/api/assets/[id]/filings/**`, `src/components/notebook/filings-panel.tsx` |
 | Valuation workbench | Recomputes a run's stored v2 FCFF valuation in code under typed changes, keeps named scenarios per run, applies the chat's scenario proposals ([Valuation workbench](#valuation-workbench)) | `src/lib/research/valuation/whatif.ts`, `whatif-data.ts`, `workbench-draft.ts`, `src/lib/api/workbench.ts`, `src/app/api/research-runs/[id]/workbench/**`, `src/components/workbench/**` |
-| Database | 21 schema modules, registered once in `src/db/schemas.ts` for the app client and the migrator; migrations `0000`–`0006` and `0009`–`0023` | `src/db/schema/**`, `src/db/schemas.ts`, `drizzle/` |
+| Statements, screener, markets and portfolio | One statements loader with filing readers by country, and the code-only tools built on it ([Company statements](#company-statements-filings-first-then-yahoo-finance)) | `src/lib/{fundamentals,quality,timing,calculator,screener,markets,portfolio,allocation,strategies,alerts}/**` |
+| Database | 22 schema modules, registered once in `src/db/schemas.ts` for the app client and the migrator; migrations `0000`–`0006` and `0009`–`0030` | `src/db/schema/**`, `src/db/schemas.ts`, `drizzle/` |
 
 Deeper views are in [architecture.md](architecture.md): deployment, class, the run activity, the state machines and the sequence.
 
@@ -436,16 +438,47 @@ After its sub-artifacts, `decision_synthesis` writes a code-built `stock_rating`
 
 The valuation summary shows it as **Rating and trend** (`src/components/report/stock-rating.tsx`). Two checklist measures read it: `trend_score_pct` and `valuation_deviation_pct`.
 
+## Company statements: filings first, then Yahoo Finance
+
+`loadFundamentals(symbol)` (`src/lib/fundamentals/load.ts`) gives every screen and research run the same statements for a Yahoo symbol. It works in two steps (plans: `Implementations/finance-port/`):
+
+1. **Identity** (`identity.ts`, `exchanges.ts`). The Yahoo suffix names the exchange and the filing readers that cover it. A company is matched by its exchange code, or by exactly one legal name; the match is stored in `security_identities`, and a person can correct it (`/api/securities/[symbol]`).
+2. **Statements.** The filing source is tried first, then a SEC cross-listing, then a report the user added, then Yahoo. Every failed attempt keeps its reason, and every number keeps its origin, concept and filing. Yahoo fills gaps only when the currency is the same, and those values say so. Results are cached in `fundamental_snapshots`.
+
+| Market | Source | How it is read |
+| --- | --- | --- |
+| United States | SEC | XBRL warehouse, else SEC companyfacts |
+| EU and UK, Japan, South Korea, India, Singapore | ESEF, EDINET, DART, NSE/MCA, ACRA | XBRL warehouse, when it holds the filer |
+| Brazil | CVM open data | Yearly CSV archives (`readers/cvm.ts`) |
+| Mexico | Quarterly XBRL reports published by BIVA | `readers/biva.ts`. Zeros in the form are treated as missing; units (CPO, UBD) get no per-share figures. Banorte and Inbursa have no quarterly XBRL there |
+| Mainland China | CNINFO | JSON behind the site's own pages, summary lines only (`readers/cninfo.ts`) |
+| Hong Kong | HKEX annual reports | PDF tables (`readers/hkex.ts`, `python/parsers/statement_pdf.py`), kept only when the checks pass |
+| Taiwan | MOPS iXBRL | Read from a file the user adds. The site's robots.txt disallows automated fetching (`TWSE_AUTOMATED_FETCH`) |
+| Indonesia | IDX XBRL | Read from a file the user adds. The site blocks automated clients |
+| Canada, Australia, Switzerland and others | SEC cross-listing | Only when one SEC filer has the same legal name and a matching country; otherwise an uploaded report |
+
+Every direct reader runs `checkStatements` (`readers/checks.ts`): a period whose balance sheet doesn't add up is dropped. Files are added on the page (preview, then Accept) or through `npm run filings:import`, and stored in `statement_documents`.
+
+## Quality, Timing, Calculator, Screener, Markets and Portfolio
+
+All of these are code only: no model calls.
+
+- **Quality** (`src/lib/quality/`): accounting red-flag checks over the filed statements. **Timing** (`src/lib/timing/`, `src/lib/indicators/`): past falls, top warning, turnaround score and chart patterns. **Calculator** (`src/lib/calculator/`): cash-flow value and its inverse, multiples and break-even. They are tabs on `/quant/[ticker]`.
+- **Screener and Compare** (`src/lib/screener/`, `/screener`): rows in `screener_rows`, refreshed ten symbols at a time from the page; screens saved in `saved_screens`. The built-in list is a 99-symbol sample of the S&P 500.
+- **Markets** (`src/lib/markets/`, `/markets`): indices, sectors, comparison and news headlines.
+- **Portfolio** (`src/lib/portfolio/`, `/portfolio`): holdings in decimal money with undo, CSV and backup (`portfolio_*` tables), allocation (`src/lib/allocation/`) and strategy tests (`src/lib/strategies/`).
+- **Alerts** (`src/lib/alerts/`): one-shot price and screener alerts in `stock_alerts`, checked by `npm run monitor:check`.
+
 ## Quant page (PragValue and PragTrend)
 
 `/quant/[ticker]` shows Pragma's quantitative read for any listed stock, separate from Research and without a run or a model call (plans: `Implementations/quant-page/`, and `Implementations/quant-intl-watchlist-settings/` for non-US listings, growth controls and the watchlist).
-- **Layout.** A summary rail (price, a PQ Grade block with the PulseScore gauge, trend score, stage, confidence, research link, and the watchlist star) and Brief, Value and Trend tabs, kept in `?tab=`, with a compact search beside the tabs (`src/components/quant/**`, `src/app/quant/**`). Prices and per-share values show in the listing's currency (`money.ts`). Each tab's first card has an "About PragValue" / "About PragTrend" link that opens the explainer (`quant-explainer.tsx`). `/quant` is the finder (`src/components/quant/quant-finder.tsx`): the shared search (`quant-search.tsx`), quick picks, the watchlist, the recently checked tickers as cards, and the explainers. The search reads `GET /api/quant-finder?q=` (`src/lib/quant/directory.ts`): SEC's ticker directory (fetched at most once a day per server process) merged with Yahoo Finance's non-US listings (`mergeFinderMatches`), so "BBCA" or "Bank Central Asia" finds BBCA.JK; a Yahoo listing whose symbol is the query with or without its suffix goes first. When a ticker doesn't resolve, the page suggests other listings. When SEC or the database is down the search still opens any typed ticker. The main nav has a Quant entry, and a researched asset's page links to it.
+- **Layout.** A summary rail (price, a PQ Grade block with the PulseScore gauge, trend score, stage, confidence, research link, and the watchlist star) and Brief, Value, Trend, Quality, Timing and Calculator tabs, kept in `?tab=`, with a compact search beside the tabs (`src/components/quant/**`, `src/app/quant/**`). Prices and per-share values show in the listing's currency (`money.ts`). Each tab's first card has an "About PragValue" / "About PragTrend" link that opens the explainer (`quant-explainer.tsx`). `/quant` is the finder (`src/components/quant/quant-finder.tsx`): the shared search (`quant-search.tsx`), quick picks, the watchlist, the recently checked tickers as cards, and the explainers. The search reads `GET /api/quant-finder?q=` (`src/lib/quant/directory.ts`): SEC's ticker directory (fetched at most once a day per server process) merged with Yahoo Finance's non-US listings (`mergeFinderMatches`), so "BBCA" or "Bank Central Asia" finds BBCA.JK; a Yahoo listing whose symbol is the query with or without its suffix goes first. When a ticker doesn't resolve, the page suggests other listings. When SEC or the database is down the search still opens any typed ticker. The main nav has a Quant entry, and a researched asset's page links to it.
 - **Adjust growth.** A drawer under the scenario tiles sets each case's yearly growth. `rescaleDcf` (`src/lib/quant/value/rescale.ts`) reruns the DCF in the browser on the model's other inputs (each metric's base cash flow, exits, net debt and weight, the discount rate and `dcf_shares`) with the same `targetsFor` and weighted median, using the unrounded growth and discount the DCF stores (`dcf_growth_raw`, `dcf_discount_raw`), so the model's growth reproduces its values exactly; tiles, the path chart and the table follow, while PQ Grade and PulseScore stay the model's.
 - **Brief** (`src/lib/quant/brief.ts`, `brief-facts.ts`). A first look calculated by code from filed facts and the price: the growth, margin or return on tangible equity today's price needs, against what the company delivered. It is withheld with a reason when the filings can't support it. Cash-flow companies are discounted at a market rate: the 10-year Treasury yield plus the implied equity risk premium and PragValue's quality adjustment, weighted with after-tax debt; banks, and any company when the yield can't be fetched, keep PragValue's rate.
 - **Inputs** (`src/lib/quant/inputs.ts`):
   - Yahoo instrument metadata refuses non-equities (422).
   - `resolveSecCik` and SEC submissions give the issuer and its SIC code.
-  - A listing that isn't an SEC filer (BBCA.JK, VOD.L) takes its name, sector and industry from Yahoo's search entry for that exact symbol and its annual statements from Yahoo's fundamentals timeseries (`yahoo-fundamentals.ts`, same `AnnualFundamentals` shape; capex and dividends stored positive). Yahoo's sector names are the ones PragValue's router uses, so no SIC is needed.
+  - A listing that isn't an SEC filer (BBCA.JK, VOD.L) takes its name, sector and industry from Yahoo's search entry for that exact symbol and its annual statements from [the shared statements loader](#company-statements-filings-first-then-yahoo-finance). Yahoo's sector names are the ones PragValue's router uses, so no SIC is needed.
   - The listing currency comes from Yahoo's chart metadata. Minor-unit quotes (London `GBp`/`GBX`, Johannesburg `ZAc`, Tel Aviv `ILA`) are converted to the major unit, prices divided by 100 (`listingUnit`). When the statements' currency differs from the listing's (an ADR-style listing), PragValue is skipped with that reason rather than mixing currencies.
   - `loadCompanyFacts` gives companyfacts (warehouse or SEC), and `annualFundamentals` (`fundamentals.ts`) maps PulseValue's yfinance fields to SEC concepts for five fiscal years. A missing field is null with a reason.
   - Daily bars, now including volume, are synced without the Stooq cross-check (research runs still do it) through `syncAssetPriceHistory` onto a researched asset that lists the ticker, else onto a `quant-<ticker>` reference asset. Reference assets stay out of every list.
@@ -464,7 +497,7 @@ The valuation summary shows it as **Rating and trend** (`src/components/report/s
 - **Snapshot.** `GET /api/quant/:ticker` (`src/lib/api/quant.ts`) caches one snapshot per ticker and UTC day in `quant_snapshots` (migration `0025_quant_snapshots`).
   - `?refresh=1` recomputes, at most once every five minutes per ticker; a sooner refresh returns the cached snapshot.
   - Errors: malformed 400, unknown ticker 404, no prices from a working provider 404, not an equity 422. SEC unreachable (ticker map or submissions) is 503, and so is a failed price sync with no stored prices.
-  - A non-SEC issuer is valued from Yahoo statements; when Yahoo has none, or they can't be fetched, the snapshot is partial with Value unavailable and its reason (a fetch failure isn't cached).
+  - A non-SEC issuer is valued from its filings, else Yahoo statements; when neither has any, or they can't be fetched, the snapshot is partial with Value unavailable and its reason (a fetch failure isn't cached).
   - Writing a snapshot deletes that ticker's older days (`pruneQuantSnapshots`): only the newest day is ever read.
   - A snapshot built while SEC companyfacts, Yahoo's listing check, the Treasury yield, or the ticker, S&P 500 or sector-ETF price sync failed is served from what's stored, but not cached, so the next request retries.
   - A cached snapshot's research link is the one at compute time; a run started later that day shows after the next refresh or the next UTC day.
@@ -682,4 +715,5 @@ Verified in source on 2026-10-05 and tracked as GitHub issues:
   - The rating's credit term is unavailable until a credit-spread series is collected.
   - RS compares with the S&P 500 only.
 - Research across runs (2026-10-22): monitor-check does not store the new filings as `source_documents`, so the next run downloads them again. Most model-written dashboard `metric_key`s match no statement line and are reported `not_checkable`. Thesis breakers are still free text. Genesis is not reused across runs (GAP-2-5). The review route does not yet write `follow_up_date`.
+- Country readers (2026-12-27): no real Indonesian filing has been read; its element names come from a public project's notes. The HKEX reader accepted reports for 5 of the 8 companies it was tuned on. CNINFO and BIVA are undocumented endpoints and can change. A PDF can't prove which company it belongs to, so the preview is the only guard.
 - Security findings are listed in [security.md](security.md).

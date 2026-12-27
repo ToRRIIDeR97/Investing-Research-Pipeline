@@ -69,12 +69,12 @@ export function reportsFrom(answer: unknown, clave: string): Report[] {
 
 /**
  * An annual report also states the year before, so every other one covers four years. An interim report has no balance
- * sheet for the same quarter a year earlier, so each recent quarter needs its own report.
+ * sheet for the same quarter a year earlier, so the latest four quarters need three more reports.
  */
 export function reportsToRead(reports: Report[]): Report[] {
   const annual = reports.filter((r) => r.quarter === 4), newest = annual[0];
   if (!newest) return [];
-  const interim = reports.filter((r) => r.quarter !== 4 && r.year >= newest.year).slice(0, 6);
+  const interim = reports.filter((r) => r.quarter !== 4 && r.year >= newest.year).slice(0, 3);
   const older = annual.find((r) => r.year === newest.year - 2);
   return [...interim, newest, ...(older ? [older] : [])];
 }

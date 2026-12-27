@@ -29,6 +29,7 @@ export const METRICS = {
   buyback_yield: { label: "Buyback yield", unit: "percent", better: "higher" },
   beta: { label: "Beta", unit: "number", better: null },
   week52_position: { label: "Place in 52-week range", unit: "percent", better: null },
+  turnaround: { label: "Turnaround score", unit: "number", better: "higher" },
   red_flags: { label: "Accounting red flags", unit: "score", better: "lower" },
 } as const satisfies Record<string, MetricInfo>;
 

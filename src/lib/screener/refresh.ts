@@ -4,7 +4,9 @@ import { FundamentalsError } from "@/lib/fundamentals/contracts";
 import { identityFetchers } from "@/lib/fundamentals/identity";
 import { loadFundamentals, type LoadDeps } from "@/lib/fundamentals/load";
 import { loadMarket, marketChart } from "@/lib/fundamentals/market";
+import { loadDailySeries } from "@/lib/market-data/providers/yahoo-series";
 import { benchmarkFor } from "@/lib/quant/benchmarks";
+import { turnaround } from "@/lib/timing/turnaround";
 import { metricsFrom } from "./metrics";
 import { saveFailure, saveRow } from "./store";
 
@@ -27,9 +29,11 @@ export async function refreshSymbols(sql: Sql, symbols: string[], deps: LoadDeps
         : (await once(`fx:${market.currency}`, () => marketChart(`${market.currency}USD=X`, "5d", yahoo)))?.price ?? null;
       const index = benchmarkFor(symbol).symbol;
       const bench = await once(`index:${index}`, () => marketChart(index, "10y", yahoo));
+      // Needs daily bars, unlike the rest. Without them the row simply has no turnaround score.
+      const turn = await loadDailySeries(symbol, { years: 2, fetchImpl: yahoo }).then((s) => turnaround(s.bars).score, () => null);
       await saveRow(sql, {
         symbol, name: f.name, sector: f.sector, industry: f.industry, country: f.identity.country, currency: market.currency,
-        origin: f.primary_origin, filingSource: f.identity.filing_source, values: metricsFrom(f, market, usd, bench?.closes ?? []),
+        origin: f.primary_origin, filingSource: f.identity.filing_source, values: metricsFrom(f, market, usd, bench?.closes ?? [], turn),
       });
       return { symbol, error: null };
     } catch (error) {
