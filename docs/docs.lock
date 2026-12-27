@@ -96,6 +96,8 @@ docs/architecture.md	drizzle/0029_finance_port.sql	e0a681d24e04
 
 docs/architecture.md	drizzle/0030_statement_documents.sql	72fde093f6c4
 
+docs/architecture.md	drizzle/0031_filed_statements.sql	b930819a71df
+
 docs/architecture.md	src/db/schema/ai.ts	eafa8c6d4c83
 
 docs/architecture.md	src/db/schema/backtesting.ts	0b5297d7cc8e
@@ -110,7 +112,7 @@ docs/architecture.md	src/db/schema/corpus.ts	7c3108c5b7bd
 
 docs/architecture.md	src/db/schema/evidence.ts	957cba34a8f1
 
-docs/architecture.md	src/db/schema/finance-port.ts	56ef43989583
+docs/architecture.md	src/db/schema/finance-port.ts	e0d245d9164b
 
 docs/architecture.md	src/db/schema/market-data.ts	a534c7adb75d
 
@@ -194,7 +196,7 @@ docs/operations.md	scripts/research-store.ts	607410dacc4a
 
 docs/operations.md	scripts/storage-gc.ts	3035e81cccc5
 
-docs/operations.md	src/lib/maintenance/research-store.ts	411968150959
+docs/operations.md	src/lib/maintenance/research-store.ts	5e892f55f395
 
 docs/operations.md	src/lib/maintenance/storage-compact.ts	bcfcab489ce9
 
@@ -222,7 +224,7 @@ docs/security.md	src/lib/api/auth.ts	8a49fccad0c8
 
 docs/security.md	src/lib/html-scan.ts	582c4615cd3c
 
-docs/security.md	src/lib/maintenance/research-store.ts	411968150959
+docs/security.md	src/lib/maintenance/research-store.ts	5e892f55f395
 
 docs/security.md	src/lib/net.ts	248f3994affa
 
@@ -238,13 +240,15 @@ docs/system.md	src/lib/fundamentals/contracts.ts	a8f23e997ca8
 
 docs/system.md	src/lib/fundamentals/exchanges.ts	4b99a34c5d73
 
+docs/system.md	src/lib/fundamentals/filed-store.ts	56d2d789fac2
+
 docs/system.md	src/lib/fundamentals/identity-store.ts	08362393d35e
 
 docs/system.md	src/lib/fundamentals/identity.ts	b0333d5de875
 
 docs/system.md	src/lib/fundamentals/limit.ts	0156de02db81
 
-docs/system.md	src/lib/fundamentals/load.ts	ce34341f2b92
+docs/system.md	src/lib/fundamentals/load.ts	8ac3677b7f4f
 
 docs/system.md	src/lib/fundamentals/market.ts	6f341ff1a1f3
 
@@ -252,19 +256,19 @@ docs/system.md	src/lib/fundamentals/names.ts	0aa5663868be
 
 docs/system.md	src/lib/fundamentals/periods.ts	be6bc6d3e6d6
 
-docs/system.md	src/lib/fundamentals/readers/biva.ts	6244d58f5645
+docs/system.md	src/lib/fundamentals/readers/biva.ts	09d7aa77c8cf
 
 docs/system.md	src/lib/fundamentals/readers/checks.ts	0e59cdc02722
 
 docs/system.md	src/lib/fundamentals/readers/cninfo.ts	dc638490be3c
 
-docs/system.md	src/lib/fundamentals/readers/cvm.ts	636b39e1db9a
+docs/system.md	src/lib/fundamentals/readers/cvm.ts	aa7797c16a22
 
 docs/system.md	src/lib/fundamentals/readers/documents.ts	caadb95ad381
 
 docs/system.md	src/lib/fundamentals/readers/hkex.ts	7701c136046c
 
-docs/system.md	src/lib/fundamentals/readers/inbox.ts	4721d22857ab
+docs/system.md	src/lib/fundamentals/readers/inbox.ts	79e85a883e81
 
 docs/system.md	src/lib/fundamentals/readers/index.ts	beb087c0269e
 

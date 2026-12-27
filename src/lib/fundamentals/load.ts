@@ -1,11 +1,13 @@
 // Company statements: filing parsers first, Yahoo Finance only for what they can't supply.
 import type postgres from "postgres";
 import { fetchCapped } from "@/lib/net";
+import { sqlFileStore } from "@/lib/research/history/filing-files";
 import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
 import { sectorFromSic } from "@/lib/quant/sic";
 import { FundamentalsError, value, type CanonicalCode, type FilingSource, type FundamentalPeriod, type Fundamentals, type FundamentalsOrigin, type SecurityIdentity, type SourceAttempt } from "./contracts";
 import { exchangeFor } from "./exchanges";
 import { cleanSymbol, identityFetchers, resolveWithProfile, secLink, WAREHOUSE_SOURCES, type IdentityDeps } from "./identity";
+import { nextReportDue, sqlFiledStore, withHistory, type FiledStore, type Filer } from "./filed-store";
 import { limited } from "./limit";
 import { daysApart, finishPeriod, type Statements } from "./periods";
 import { ReaderError, type FilingReader } from "./readers";
@@ -19,10 +21,12 @@ import { yahooStatements } from "./yahoo";
 import { yahooProfile } from "./yahoo-profile";
 
 type Sql = ReturnType<typeof postgres>;
-export type LoadDeps = IdentityDeps & { sql?: Sql; snapshots?: SnapshotStore; refresh?: boolean };
+export type LoadDeps = IdentityDeps & { sql?: Sql; snapshots?: SnapshotStore; filed?: FiledStore; refresh?: boolean };
 
 const SEC_AGENT = "ResearchOS/0.1 research-pipeline-test@example.com";
-const FRESH_MS = 24 * 3_600_000;
+const DAY_MS = 24 * 3_600_000;
+/** Sources that keep every document they read, so their figures aren't stored twice. */
+const KEEP_DOCUMENTS: ReadonlySet<FilingSource> = new Set(["report", "hkex"]);
 const REFRESH_FLOOR_MS = 5 * 60_000;
 const STALE_DAYS = 548;
 
@@ -33,6 +37,16 @@ const NEEDED: CanonicalCode[] = [
   "inventory", "total_current_assets", "total_current_liabilities", "total_assets", "total_debt", "stockholders_equity", "interest_expense",
   "income_tax_expense", "shares_outstanding",
 ];
+
+/** Whether the stored statements can be shown without asking any source. */
+export function stillCurrent(stored: Fundamentals, now: Date, refresh = false): boolean {
+  const age = now.getTime() - Date.parse(stored.retrieved_at);
+  if (refresh) return age < REFRESH_FLOOR_MS;
+  if (age < DAY_MS) return true;
+  // Yahoo's figures stand for a day, then the filings are tried again.
+  const due = stored.primary_origin === "yahoo" ? null : nextReportDue(stored);
+  return due !== null && now < due;
+}
 
 const inflight = new Map<string, Promise<Fundamentals>>();
 
@@ -89,7 +103,7 @@ async function fromSec(identity: SecurityIdentity, deps: LoadDeps, now: Date): P
   const response = await fetchImpl(`https://data.sec.gov/submissions/CIK${cik}.json`, { headers: { "User-Agent": SEC_AGENT } });
   if (!response.ok) throw new Error(`SEC submissions returned ${response.status}`);
   const submissions = await response.json();
-  const { companyFacts, origin } = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_AGENT, env: deps.env, fetchImpl });
+  const { companyFacts, origin } = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_AGENT, env: deps.env, fetchImpl, files: !deps.fetchImpl && deps.sql ? sqlFileStore(deps.sql) : null });
   return {
     statements: secStatements(companyFacts, origin.provider), origin: origin.provider,
     name: submissions.name ? String(submissions.name) : null, sic: submissions.sic ? String(submissions.sic) : null,
@@ -121,7 +135,8 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
   const now = deps.now ?? new Date();
   const snapshots = deps.snapshots ?? (deps.sql ? sqlSnapshotStore(deps.sql) : null);
   const stored = snapshots ? await snapshots.get(symbol).catch(() => null) : null;
-  if (stored && now.getTime() - Date.parse(stored.retrieved_at) < (deps.refresh ? REFRESH_FLOOR_MS : FRESH_MS)) return stored;
+  if (stored && stillCurrent(stored, now, deps.refresh)) return stored;
+  const filedStore = deps.filed ?? (deps.sql ? sqlFiledStore(deps.sql) : null);
 
   const yahooFetch = identityFetchers(deps).yahoo;
   const [{ identity, upstreamFailed }, { profile }] = await Promise.all([resolveWithProfile(symbol, deps), yahooProfile(symbol, yahooFetch)]);
@@ -138,10 +153,23 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
     const reader = readers[source];
     const origin = originOf(source, readers);
     const where = source === "sec" ? "SEC filings" : source === "report" ? "Your added report's figures" : `${source.toUpperCase()} filings`;
+    const filer: Filer | null = filedStore && who.entity_id && !KEEP_DOCUMENTS.has(source) ? { symbol, source, entityId: who.entity_id } : null;
+    const copy = filer ? await filedStore!.get(filer).catch(() => null) : null;
+    /** The figures read before stand in when the source can't be read, ahead of Yahoo. */
+    const showSaved = () => {
+      if (!copy || !parserSucceeds(copy.statements, now).ok) return;
+      parsed = { statements: withHistory({ currency: copy.statements.currency, annual: [], quarterly: [] }, copy.statements), origin: copy.origin, name: null, sic: null, sicDescription: null };
+      used = who;
+      attempts.push({ origin: copy.origin, filing_source: source, status: "used", reason: `Figures saved on ${copy.savedAt.slice(0, 10)} are shown.` });
+    };
     try {
       const got = source === "sec" ? await fromSec(who, deps, now) : reader ? await fromReader(reader, who, deps, now) : await fromWarehouse(who, deps);
       const verdict = parserSucceeds(got.statements, now);
-      if (!verdict.ok) { attempts.push({ origin: got.origin, filing_source: source, status: "failed", reason: `${where} have ${verdict.reason}.` }); return; }
+      if (!verdict.ok) { attempts.push({ origin: got.origin, filing_source: source, status: "failed", reason: `${where} have ${verdict.reason}.` }); showSaved(); return; }
+      if (filer) {
+        await filedStore!.save(filer, got.statements, got.origin).catch((error) => console.warn(`Could not store filings for ${symbol}: ${error instanceof Error ? error.message : String(error)}`));
+        got.statements = withHistory(got.statements, copy?.statements ?? null);
+      }
       parsed = got; used = who;
       attempts.push({ origin: got.origin, filing_source: source, status: "used", reason: null });
     } catch (error) {
@@ -150,6 +178,7 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
         console.warn(`${where} for ${symbol} failed: ${error instanceof Error ? error.message : String(error)}`);
       }
       attempts.push({ origin, filing_source: source, status: "failed", reason: error instanceof ReaderError ? error.message : `${where} couldn't be read just now.` });
+      showSaved();
     }
   };
 
@@ -194,6 +223,7 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
     let yahoo: Statements;
     try { yahoo = await yahooStatements(symbol, yahooFetch, now); }
     catch {
+      if (stored) return stored;
       attempts.push({ origin: "yahoo", filing_source: null, status: "failed", reason: "Yahoo Finance couldn't be reached." });
       throw new FundamentalsError("upstream_unavailable", `The statements for ${symbol} couldn't be read just now. Try again shortly.`, attempts);
     }
@@ -214,6 +244,7 @@ async function load(symbol: string, deps: LoadDeps): Promise<Fundamentals> {
     primary_origin: filed ? filed.origin : "yahoo", attempts, retrieved_at: now.toISOString(),
   };
   // A fallback caused by an outage must not stand for a day in place of the filings.
+  if (transient && !filed && stored && stored.primary_origin !== "yahoo") return stored;
   if (snapshots && !transient) await snapshots.put(result).catch((error) => console.warn(`Could not store statements for ${symbol}: ${error instanceof Error ? error.message : String(error)}`));
   return result;
 }

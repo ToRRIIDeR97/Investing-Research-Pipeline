@@ -5,6 +5,8 @@ import { FundamentalsError, value, type Fundamentals } from "@/lib/fundamentals/
 import { fillGaps, loadFundamentals, parserSucceeds } from "@/lib/fundamentals/load";
 import { secStatements } from "@/lib/fundamentals/sec-extract";
 import { parseSeries } from "@/lib/fundamentals/warehouse-series";
+import { nextReportDue, withHistory, type FiledStore } from "@/lib/fundamentals/filed-store";
+import type { Statements } from "@/lib/fundamentals/periods";
 import type { SnapshotStore } from "@/lib/fundamentals/snapshots";
 import { fakeFetch, memoryIdentityStore, NO_ENV, secTickers, WAREHOUSE_ENV, warehouseRoutes, yahooListing, type Route } from "./helpers/fundamentals";
 
@@ -174,6 +176,59 @@ test("SEC filers come from companyfacts and are cached for a day, five minutes o
   assert.equal(count(), 1);
   await loadFundamentals("EXMP", { ...d, now: new Date(NOW.getTime() + 6 * 60_000), refresh: true });
   assert.equal(count(), 2);
+});
+
+const EXMP = () => {
+  let down = false;
+  const sec: Route = (url) => (url.hostname === "data.sec.gov" && down ? new Response("x", { status: 503 })
+    : url.pathname.startsWith("/submissions/") ? { name: "Example Inc.", sic: "7372" } : url.pathname.startsWith("/api/xbrl/companyfacts/") ? FACTS : undefined);
+  const { fetchImpl, calls } = fakeFetch(secTickers({ EXMP: 99 }), yahooListing({ EXMP: { name: "Example Inc." } }), sec, yahooStatementsRoute(YAHOO, "USD"));
+  return { ...deps(fetchImpl, NO_ENV), calls, fail: () => { down = true; } };
+};
+const dueAfter = (f: Fundamentals) => new Date(nextReportDue(f)!.getTime() + 3_600_000);
+
+test("filings aren't asked for again until a newer report could exist", async () => {
+  const d = EXMP();
+  const f = await loadFundamentals("EXMP", { ...d, now: new Date(`${"2026-01-01"}T00:00:00Z`) }), before = d.calls.length;
+  const due = dueAfter(f);
+  if (due.getTime() - 7_200_000 > Date.parse(f.retrieved_at)) {
+    await loadFundamentals("EXMP", { ...d, now: new Date(due.getTime() - 7_200_000) });
+    assert.equal(d.calls.length, before, "nothing is requested");
+  }
+  await loadFundamentals("EXMP", { ...d, now: new Date(Math.max(due.getTime(), Date.parse(f.retrieved_at) + 25 * 3_600_000)) });
+  assert.ok(d.calls.length > before);
+});
+
+test("the next report is due after the coming quarter, or year for a yearly filer", () => {
+  const p = (period_end: string) => ({ period_end, fiscal_year: null, values: {} });
+  const day = (a: string[], q: string[]) => nextReportDue({ annual: a.map(p), quarterly: q.map(p) })?.toISOString().slice(0, 10);
+  assert.equal(day(["2025-12-31"], ["2026-09-30"]), "2027-01-13");
+  assert.equal(day(["2025-12-31"], []), "2027-01-30");
+  assert.equal(day([], []), undefined);
+});
+
+test("figures saved from filings stand in for a source that is down, ahead of Yahoo", async () => {
+  const d = EXMP(), saved = new Map<string, Statements>();
+  const filed: FiledStore = {
+    get: async (f) => (saved.has(f.entityId) ? { statements: structuredClone(saved.get(f.entityId)!), origin: "sec_companyfacts", savedAt: "2026-06-01T00:00:00Z" } : null),
+    save: async (f, s) => { saved.set(f.entityId, structuredClone(s)); },
+  };
+  const first = await loadFundamentals("EXMP", { ...d, filed });
+  d.fail(); d.snapshots.rows.clear();
+  const again = await loadFundamentals("EXMP", { ...d, filed });
+  assert.equal(again.primary_origin, "sec_companyfacts");
+  assert.deepEqual(again.annual.map((p) => p.period_end), first.annual.map((p) => p.period_end));
+  assert.ok(again.attempts.some((a) => a.reason === "Figures saved on 2026-06-01 are shown."));
+  assert.equal(d.snapshots.rows.size, 0, "so the source is asked again next time");
+});
+
+test("older stored periods are kept, and quarters never jump a gap", () => {
+  const p = (period_end: string, revenue = 1) => ({ period_end, fiscal_year: null, values: { revenue: { value: revenue, origin: "exchange_filing" as const, concept: "c", accession: null } } });
+  const s = (annual: string[], quarterly: string[], revenue = 1) => ({ currency: "MXN", annual: annual.map((e) => p(e, revenue)), quarterly: quarterly.map((e) => p(e, revenue)) });
+  const merged = withHistory(s(["2026-12-31"], ["2026-12-31"], 2), s(["2026-12-31", "2025-12-31"], ["2026-12-31", "2026-09-30", "2026-03-31"]));
+  assert.deepEqual(merged.annual.map((x) => [x.period_end, value(x, "revenue")]), [["2026-12-31", 2], ["2025-12-31", 1]]);
+  assert.deepEqual(merged.quarterly.map((x) => x.period_end), ["2026-12-31", "2026-09-30"]);
+  assert.equal(withHistory(s(["2026-12-31"], []), { ...s(["2025-12-31"], []), currency: "USD" }).annual.length, 1);
 });
 
 test("a fund has no statements", async () => {

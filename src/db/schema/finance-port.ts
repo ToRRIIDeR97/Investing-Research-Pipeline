@@ -1,6 +1,7 @@
-import { bigint, boolean, check, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
 export const security_identities = pgTable("security_identities", {
@@ -124,3 +125,31 @@ export const statement_documents = pgTable("statement_documents", {
   uniqueIndex("statement_documents_key_idx").on(t.symbol, t.source, t.document_key),
   check("statement_documents_status_check", sql`${t.status} IN ('accepted', 'rejected')`),
 ]);
+
+/** Every period ever read from a company's filings. Rows are updated when a filing restates them and never deleted. */
+export const filed_statements = pgTable("filed_statements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  symbol: text("symbol").notNull(),
+  source: text("source").notNull(),
+  /** The filer the figures belong to, so correcting a wrong match doesn't bring its figures back. */
+  entity_id: text("entity_id").notNull(),
+  period_type: text("period_type").notNull(),
+  period_end: date("period_end").notNull(),
+  fiscal_year: integer("fiscal_year"),
+  currency: text("currency").notNull(),
+  origin: text("origin").notNull(),
+  values_json: jsonb("values_json").notNull(),
+  created_at: at("created_at").notNull().defaultNow(),
+  updated_at: at("updated_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("filed_statements_period_idx").on(t.symbol, t.source, t.entity_id, t.period_type, t.period_end),
+  check("filed_statements_period_type_check", sql`${t.period_type} IN ('annual', 'quarterly')`),
+]);
+
+/** Files downloaded from the SEC and other filing sources, gzipped. `version` tells whether a file that grows is still the newest. */
+export const filing_files = pgTable("filing_files", {
+  key: text("key").primaryKey(),
+  version: text("version").notNull(),
+  body: bytea("body").notNull(),
+  retrieved_at: at("retrieved_at").notNull().defaultNow(),
+});

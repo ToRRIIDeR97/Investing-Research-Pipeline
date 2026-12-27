@@ -1,5 +1,6 @@
 // Brazil: the securities regulator's open data (dados.cvm.gov.br). ZIPs of semicolon CSVs holding every listed company.
 import { fetchCapped } from "@/lib/net";
+import { sqlFileStore, type FileStore } from "@/lib/research/history/filing-files";
 import type { CanonicalCode, FundamentalValue } from "../contracts";
 import { daysApart, periodsFrom, ANNUAL_LIMIT, QUARTER_LIMIT, type Statements } from "../periods";
 import { checkStatements, type BalanceTotals } from "./checks";
@@ -9,6 +10,8 @@ import { zipEntries } from "./zip";
 const BASE = "https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC";
 /** robots.txt asks for ten seconds between requests. */
 const CRAWL_DELAY_MS = 10_000;
+/** Raise when filingFrom keeps different rows. */
+const ROWS_VERSION = 1;
 const KEEP_MS = 24 * 3_600_000;
 const MAX_ZIP = 120 * 1024 * 1024;
 /** A year of quarterly reports unpacks to over 1 GB; only the entries asked for are ever unpacked, one at a time. */
@@ -19,15 +22,16 @@ type Row = Record<string, string>;
 let last = 0;
 let queue: Promise<unknown> = Promise.resolve();
 /** One request at a time, spaced as asked. The body is null for a year that isn't published yet. */
-async function download(url: string, deps: ReaderDeps): Promise<Buffer | null> {
+async function download(url: string, deps: ReaderDeps, since?: string): Promise<{ body: Buffer; modified: string } | "unchanged" | null> {
   const run = async () => {
     if (!deps.fetchImpl) await new Promise((r) => setTimeout(r, Math.max(0, last + CRAWL_DELAY_MS - Date.now())));
     const fetchImpl = deps.fetchImpl ?? ((u: string, i?: RequestInit) => fetchCapped(u, i, { timeoutMs: 120_000, maxBytes: MAX_ZIP }));
     try {
-      const response = await fetchImpl(url, { headers: { "User-Agent": READER_USER_AGENT } });
+      const response = await fetchImpl(url, { headers: { "User-Agent": READER_USER_AGENT, ...(since ? { "If-Modified-Since": since } : {}) } });
       if (response.status === 404) return null;
+      if (since && response.status === 304) return "unchanged" as const;
       if (!response.ok) throw new Error(`CVM returned ${response.status}`);
-      return Buffer.from(await response.arrayBuffer());
+      return { body: Buffer.from(await response.arrayBuffer()), modified: response.headers.get("last-modified") ?? "" };
     } finally { last = Date.now(); }
   };
   const next = queue.then(run, run);
@@ -76,7 +80,27 @@ export function listingsFrom(zip: Buffer, code: string): Listing | null {
 }
 
 async function yearly(kind: "FCA" | "DFP" | "ITR", year: number, deps: ReaderDeps) {
-  return download(`${BASE}/${kind}/DADOS/${kind.toLowerCase()}_cia_aberta_${year}.zip`, deps);
+  const got = await download(archiveUrl(kind, year), deps);
+  return got && got !== "unchanged" ? got.body : null;
+}
+
+const archiveUrl = (kind: string, year: number) => `${BASE}/${kind}/DADOS/${kind.toLowerCase()}_cia_aberta_${year}.zip`;
+
+/** One company's rows of a yearly archive, kept in the database. The archive is downloaded again only when CVM has changed it. */
+export async function keptFiling(kind: "DFP" | "ITR", year: number, code: string, deps: ReaderDeps, store: FileStore | null): Promise<{ filing: Filing | null } | null> {
+  const key = `cvm:${kind}:${year}:${code}:v${ROWS_VERSION}`;
+  const held = await store?.get(key).catch(() => null) ?? null;
+  const kept = () => ({ filing: JSON.parse(held!.body.toString("utf8")) as Filing | null });
+  // Reports for a year are refiled for some time after it, then settle.
+  if (held && year <= deps.now.getUTCFullYear() - 3) return kept();
+  let got: Awaited<ReturnType<typeof download>>;
+  try { got = await download(archiveUrl(kind, year), deps, held?.version || undefined); }
+  catch (error) { if (held) return kept(); throw error; }
+  if (got === "unchanged") return kept();
+  if (!got) return held ? kept() : null;
+  const filing = filingFrom(got.body, code);
+  await store?.put(key, got.modified, Buffer.from(JSON.stringify(filing))).catch((error) => console.warn("CVM rows could not be stored:", error instanceof Error ? error.message : error));
+  return { filing };
 }
 
 async function listing(symbol: string, deps: ReaderDeps): Promise<Listing | null> {
@@ -344,11 +368,8 @@ export const cvmReader: FilingReader = {
     return found ? { entity_scheme: "cvm_code", entity_id: found.cvmCode, name: found.name } : null;
   },
   async read(identity, deps) {
-    const code = identity.entity_id!;
-    const archive = (kind: "DFP" | "ITR", year: number) => remembered(`${kind}|${year}|${code}`, deps, async () => {
-      const zip = await yearly(kind, year, deps);
-      return zip ? { filing: filingFrom(zip, code) } : null;
-    });
+    const code = identity.entity_id!, store = deps.sql ? sqlFileStore(deps.sql) : null;
+    const archive = (kind: "DFP" | "ITR", year: number) => remembered(`${kind}|${year}|${code}`, deps, () => keptFiling(kind, year, code, deps, store));
     const year = deps.now.getUTCFullYear();
     const filings: Filing[] = [];
     // This year's quarterly reports, or last year's before the first one is out.

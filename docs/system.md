@@ -443,7 +443,7 @@ The valuation summary shows it as **Rating and trend** (`src/components/report/s
 `loadFundamentals(symbol)` (`src/lib/fundamentals/load.ts`) gives every screen and research run the same statements for a Yahoo symbol. It works in two steps (plans: `Implementations/finance-port/`):
 
 1. **Identity** (`identity.ts`, `exchanges.ts`). The Yahoo suffix names the exchange and the filing readers that cover it. A company is matched by its exchange code, or by exactly one legal name; the match is stored in `security_identities`, and a person can correct it (`/api/securities/[symbol]`).
-2. **Statements.** The filing source is tried first, then a SEC cross-listing, then a report the user added, then Yahoo. Every failed attempt keeps its reason, and every number keeps its origin, concept and filing. Yahoo fills gaps only when the currency is the same, and those values say so. Results are cached in `fundamental_snapshots`.
+2. **Statements.** The filing source is tried first, then a SEC cross-listing, then a report the user added, then Yahoo. Every failed attempt keeps its reason, and every number keeps its origin, concept and filing. Yahoo fills gaps only when the currency is the same, and those values say so. What is read is stored for good (below).
 
 | Market | Source | How it is read |
 | --- | --- | --- |
@@ -458,6 +458,17 @@ The valuation summary shows it as **Rating and trend** (`src/components/report/s
 | Canada, Australia, Switzerland and others | SEC cross-listing | Only when one SEC filer has the same legal name and a matching country; otherwise an uploaded report |
 
 Every direct reader runs `checkStatements` (`readers/checks.ts`): a period whose balance sheet doesn't add up is dropped. Files are added on the page (preview, then Accept) or through `npm run filings:import`, and stored in `statement_documents`.
+
+**Storage: a filing is downloaded once.**
+
+| Table | Holds | Replaced |
+| --- | --- | --- |
+| `filed_statements` | Every year and quarter read from filings, per symbol, source and filer (`filed-store.ts`) | A period is updated when it is read again; none is deleted |
+| `filing_files` | Downloaded files, gzipped: SEC companyfacts, segment XBRL and Mexican XBRL; for Brazil only the company's rows (`src/lib/research/history/filing-files.ts`) | Companyfacts when SEC lists a newer report; Brazilian rows when CVM changed the archive (`If-Modified-Since`); a single filing never |
+| `statement_documents` | Figures from Hong Kong reports and added files | When `READER_VERSION` rises |
+| `fundamental_snapshots` | The finished answer for a symbol, with Yahoo's gap fills | See below |
+
+The snapshot answers without asking any source until a newer report could exist (`nextReportDue`: 105 days after the last quarter's end, or 395 days after the last year's for yearly filers). From then on the source is asked at most once a day, and only files not held are downloaded. Yahoo-only statements last a day. `?refresh=1` asks at once, so it also picks up a restated filing early. When a source is down, the stored figures are shown before Yahoo's, with the date they were saved.
 
 ## Quality, Timing, Calculator, Screener, Markets and Portfolio
 

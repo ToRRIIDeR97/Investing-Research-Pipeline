@@ -4,6 +4,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type postgres from "postgres";
 import { judge, listDocuments, READER_VERSION, saveDocument, sha256, type Reading } from "./documents";
+import { sqlSnapshotStore } from "../snapshots";
 import { DEFAULT_MAPPING, MAX_INSTANCE_BYTES, parseInstance, statementsFromInstances, TOTAL_EQUITY_TAGS, type Instance, type Mapping } from "./ixbrl";
 import { MAX_PDF_BYTES, readPdf, type PdfRead } from "./pdf";
 import { zipEntries, ZipError } from "./zip";
@@ -101,6 +102,8 @@ export async function importInbox(sql: Sql, dir = inboxDir()): Promise<ImportRes
       try {
         const reading = await readSupplied(symbol, bytes);
         await saveDocument(sql, { symbol, source: "report", document_key: key, title: name, url: null, sha256: hash, ...reading });
+        // The next look-up must see the new file, not the statements saved before it.
+        if (reading.status === "accepted") await sqlSnapshotStore(sql).drop(symbol);
         note(reading.status, reading.status === "accepted" ? `Year to ${reading.period_end}, ${reading.currency}.` : reading.reason!);
       } catch (error) {
         note("rejected", error instanceof FileError ? error.message : "The file couldn’t be read.");

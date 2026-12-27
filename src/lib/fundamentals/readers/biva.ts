@@ -1,6 +1,7 @@
 // Mexico: the quarterly XBRL reports issuers file with the regulator, as published by the exchange BIVA for companies on
 // either exchange. These are the endpoints BIVA's own pages call: undocumented, so an unexpected shape fails cleanly.
 // robots.txt (checked 27 December 2026) doesn't disallow them.
+import { keptFile, sqlFileStore } from "@/lib/research/history/filing-files";
 import { z } from "zod";
 import type { CanonicalCode } from "../contracts";
 import { daysApart, type Statements } from "../periods";
@@ -113,10 +114,15 @@ export const bivaReader: FilingReader = {
     const reports = reportsToRead(reportsFrom(answer, issuer.clave));
     if (!reports.length) throw new ReaderError("BIVA has no annual XBRL report for this company (Banorte and Inbursa, for example, have none there).");
     const instances: Instance[] = [];
-    for (const report of reports) {
-      const instance = parseInstance(await politeBytes(report.url, { fetchImpl: deps.fetchImpl }));
+    const store = deps.sql ? sqlFileStore(deps.sql) : null;
+    const own = (instance: Instance) => {
       if (!instance.entities.length || instance.entities.some((e) => e.id !== issuer.clave)) throw new ReaderError("The report filed there belongs to another company.");
-      instances.push(instance);
+      return instance;
+    };
+    for (const report of reports) {
+      // Each report is downloaded once; a refiled one has another file name.
+      const file = await keptFile(store, `biva:${new URL(report.url).pathname}`, () => politeBytes(report.url, { fetchImpl: deps.fetchImpl }), (body) => { own(parseInstance(body)); });
+      instances.push(own(parseInstance(file)));
     }
     const documents = reports.map((r) => ({ key: r.url.split("/").pop()!, title: r.title, url: r.url }));
     const built = statementsFromInstances(instances, "exchange_filing", { accessions: documents.map((d) => d.key) });
