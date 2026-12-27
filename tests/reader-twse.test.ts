@@ -26,7 +26,7 @@ test("reads every other year, consolidated first, and keeps minority interests i
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = new URL(String(url)), year = Number(u.searchParams.get("SYEAR"));
     asked.push(`${year}${u.searchParams.get("REPORT_ID")}`);
-    assert.equal((init!.headers as Record<string, string>)["User-Agent"], "ResearchOS/0.1");
+    assert.equal((init!.headers as Record<string, string>)["User-Agent"], "PragmaResearch/0.2 (filing reader)");
     return new Response(year >= 2023 ? report(year) : "<html><body>no data</body></html>");
   }) as typeof fetch;
   const read = await readTwse("2330", { fetchImpl, now: new Date("2026-03-01T00:00:00Z") });

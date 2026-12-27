@@ -1,4 +1,5 @@
 // Taiwan: the inline XBRL financial report each company files with TWSE's Market Observation Post System (MOPS).
+import { ReaderError, type FilingReader } from "./index";
 import type { CanonicalCode } from "../contracts";
 import type { Statements } from "../periods";
 import { checkStatements, type PeriodChecks } from "./checks";
@@ -48,7 +49,7 @@ export type TwseRead = { statements: Statements; checks: PeriodChecks[]; documen
  */
 export async function readTwse(code: string, deps: PoliteDeps & { now?: Date } = {}): Promise<TwseRead> {
   if (!/^\d{4,6}[A-Z]?$/.test(code)) throw new Error("That isn’t a Taiwan stock code.");
-  if (!TWSE_AUTOMATED_FETCH && !deps.fetchImpl) throw new Error(TWSE_BLOCKED_REASON);
+  if (!TWSE_AUTOMATED_FETCH && !deps.fetchImpl) throw new ReaderError(TWSE_BLOCKED_REASON);
   const latest = (deps.now ?? new Date()).getUTCFullYear() - 1;
   const instances: Instance[] = [], documents: TwseRead["documents"] = [];
   const fetchYear = async (year: number): Promise<boolean> => {
@@ -72,3 +73,17 @@ export async function readTwse(code: string, deps: PoliteDeps & { now?: Date } =
   const checked = checkStatements(read.statements, read.totals);
   return { statements: checked.statements, checks: checked.periods, documents };
 }
+
+export const twseReader: FilingReader = {
+  source: "twse",
+  origin: "exchange_filing",
+  async identify(symbol) {
+    const code = /^(\d{4,6})\.TWO?$/i.exec(symbol)?.[1];
+    return code ? { entity_scheme: "local_code", entity_id: code, name: code } : null;
+  },
+  async read(identity, deps) {
+    // Refused here with the reason, so the page can show it and offer the upload instead.
+    const { statements, documents } = await readTwse(identity.entity_id ?? "", { fetchImpl: deps.fetchImpl, now: deps.now });
+    return { ...statements, documents };
+  },
+};
