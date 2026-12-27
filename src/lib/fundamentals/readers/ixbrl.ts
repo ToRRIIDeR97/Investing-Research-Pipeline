@@ -33,6 +33,8 @@ function canonicalPrefix(uri: string): string | null {
   if (/xbrl\.sec\.gov\/dei\//.test(uri)) return "dei";
   if (uri.includes("/tifrs/bsci/")) return "tifrs-bsci";
   if (uri.includes("/tifrs/scf/")) return "tifrs-scf";
+  if (/idx\.co\.id\/.*\/dei\b/.test(uri)) return "idx-dei";
+  if (/idx\.co\.id\/.*\/cor\b/.test(uri)) return "idx-cor";
   if (uri === "http://www.xbrl.org/2013/inlineXBRL" || uri === "http://www.xbrl.org/2008/inlineXBRL") return "ix";
   if (uri === "http://www.xbrl.org/2003/instance") return "xbrli";
   if (uri === "http://xbrl.org/2006/xbrldi") return "xbrldi";
