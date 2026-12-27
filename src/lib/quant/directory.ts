@@ -1,4 +1,6 @@
 import type postgres from "postgres";
+import { exchangeFor } from "@/lib/fundamentals/exchanges";
+import { warehouseCompanies, type Warehouse } from "@/lib/fundamentals/warehouse";
 import { fetchCapped } from "@/lib/net";
 import { TICKER_PATTERN } from "./ticker";
 
@@ -70,6 +72,16 @@ export function mergeFinderMatches(query: string, sec: readonly DirectoryEntry[]
     (y.symbol === q || y.symbol.replace(/\.[A-Z]{1,3}$/, "") === q ? exact : rest).push(entry);
   }
   return [...exact, ...sec, ...rest].slice(0, limit);
+}
+
+/** Filers in the warehouse under their Yahoo symbol, so a company another country's parser covers is findable. */
+export async function warehouseDirectory(query: string, warehouse: Warehouse | null): Promise<{ symbol: string; name: string; exchange: string | null }[]> {
+  if (!warehouse) return [];
+  const companies = await warehouseCompanies(warehouse, query, undefined, 10);
+  return companies.flatMap((c) => c.tickers.flatMap((symbol) => {
+    const exchange = exchangeFor(symbol);
+    return exchange.suffix ? [{ symbol, name: c.name, exchange: exchange.place }] : [];
+  }));
 }
 
 let cache: { at: number; entries: DirectoryEntry[] } | null = null;

@@ -1,3 +1,5 @@
+import type { FilingSource, FundamentalsOrigin, SourceAttempt } from "@/lib/fundamentals/contracts";
+
 export type SectionKey = "income" | "balance" | "cash" | "segments";
 export type RowUnit = "money" | "perShare" | "shares" | "count";
 export type Series = (number | null)[];
@@ -29,6 +31,8 @@ export type FinancialsData = {
   priceNote: string | null;
   notes: string[];
   filingsUrl: string | null;
+  /** Which source the statements came from, for the source note. */
+  source?: { origin: FundamentalsOrigin; filingSource: FilingSource | null; asOf: string | null; attempts: SourceAttempt[] };
 };
 
 export type SegmentsData = {
