@@ -13,6 +13,7 @@ import { formatGap } from "@/lib/ui/chart-math";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { waitingOnYou } from "@/lib/research/run-flow";
 import { PageLoading } from "@/components/ui/loading";
+import { TriggeredAlerts } from "@/components/alerts/alerts-card";
 import { WatchlistSection } from "@/components/watchlist/watchlist";
 
 interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run_type: string; priority?: string | null; research_question?: string | null }
@@ -65,6 +66,8 @@ export default function HomePage() {
         <h1>{now ? greeting(now.getHours()) : "Welcome back"}. {loading || error ? "" : decisions ? `${decisions} ${decisions === 1 ? "thing is" : "things are"} waiting on you.` : "Nothing is waiting on you."}</h1>
       </div>
     </header>
+
+    <TriggeredAlerts />
 
     {loading ? <PageLoading shape="cards" label="Loading your research" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p> : <>
       {featured && fs && <Card className={styles.featured}>

@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { existsSync, readFileSync } from "node:fs";
+import { checkAlerts } from "../src/lib/alerts/store";
 import { runMonitorCheck } from "../src/lib/research/monitoring/monitor-check";
 
 function loadDatabaseUrl() {
@@ -20,6 +21,14 @@ async function main() {
       console.log(`${r.slug}: ${r.status}${r.filings.length ? ` (${r.filings.length} new filing${r.filings.length === 1 ? "" : "s"})` : ""}`);
       for (const reason of r.reasons) console.log(`  - ${reason}`);
       for (const k of r.kpis) console.log(`  ${k.status.padEnd(13)} ${k.kpi}: ${k.reason}`);
+    }
+    // Price and screener alerts: free to check, and a failure here doesn't undo the monitoring above.
+    try {
+      const alerts = await checkAlerts(sql);
+      console.log(`Alerts: ${alerts.checked} checked, ${alerts.triggered} went off.`);
+    } catch (error) {
+      console.error(`Alerts could not be checked: ${error instanceof Error ? error.message : error}`);
+      process.exitCode = 1;
     }
   } finally {
     await sql.end();

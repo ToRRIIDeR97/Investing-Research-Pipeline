@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Star } from "lucide-react";
+import { checkAlertsSoon } from "@/components/alerts/alerts-state";
 import type { WatchlistItem } from "@/lib/api/watchlist";
 import styles from "./watchlist.module.css";
 
@@ -12,6 +13,7 @@ const set = (next: State) => { state = next; listeners.forEach((l) => l()); };
 
 export function loadWatchlist(force = false): Promise<void> {
   if (loading && !force) return loading;
+  if (!force) checkAlertsSoon();
   loading = fetch("/api/watchlist", { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
     .then((items: WatchlistItem[]) => set({ items: Array.isArray(items) ? items : [], error: false }))

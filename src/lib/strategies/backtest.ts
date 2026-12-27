@@ -57,7 +57,11 @@ export type StrategyResult = Run & {
   split: { chosen_on: Omit<Run, "points">; kept_back: Omit<Run, "points"> } | null;
 };
 
-const withoutPoints = ({ points: _, ...rest }: Run) => rest;
+const withoutPoints = (run: Run): Omit<Run, "points"> => {
+  const rest: Partial<Run> = { ...run };
+  delete rest.points;
+  return rest as Omit<Run, "points">;
+};
 const thin = <T,>(rows: T[]) => rows.filter((_, i) => i % 5 === 0 || i === rows.length - 1);
 
 export function testStrategies(bars: Ohlcv[], options: { costBps: number; search: boolean; cryptoOnly?: boolean }) {
