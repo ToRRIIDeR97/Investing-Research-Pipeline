@@ -1,6 +1,6 @@
 // Brazil: the securities regulator's open data (dados.cvm.gov.br). ZIPs of semicolon CSVs holding every listed company.
 import { fetchCapped } from "@/lib/net";
-import type { CanonicalCode, FundamentalPeriod, FundamentalValue } from "../contracts";
+import type { CanonicalCode, FundamentalValue } from "../contracts";
 import { daysApart, periodsFrom, ANNUAL_LIMIT, QUARTER_LIMIT, type Statements } from "../periods";
 import { checkStatements, type BalanceTotals } from "./checks";
 import { READER_USER_AGENT, ReaderError, type FilingReader, type ReaderDeps, type ReaderDocument } from "./index";
