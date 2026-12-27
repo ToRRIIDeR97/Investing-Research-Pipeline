@@ -35,6 +35,6 @@ test("a thousandfold jump between years drops both, and lists keep only what pas
   const bad = checkStatements(statements);
   assert.equal(bad.statements.annual.length, 0);
   assert.equal(bad.periods.length, 2);
-  const fine = checkStatements({ ...statements, annual: [period("2025-12-31", good), period("2024-12-31", { ...good, total_assets: 999999 })] });
+  const fine = checkStatements({ ...statements, annual: [period("2025-12-31", good), period("2024-12-31", { ...good, total_assets: 1100 })] });
   assert.deepEqual(fine.statements.annual.map((p) => p.period_end), ["2025-12-31"]);
 });
