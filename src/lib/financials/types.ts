@@ -1,7 +1,7 @@
 import type { FilingSource, FundamentalsOrigin, SourceAttempt } from "@/lib/fundamentals/contracts";
 
-export type SectionKey = "income" | "balance" | "cash" | "segments";
-export type RowUnit = "money" | "perShare" | "shares" | "count";
+export type SectionKey = "income" | "balance" | "cash" | "segments" | "kpis";
+export type RowUnit = "money" | "perShare" | "shares" | "count" | "number" | "pct";
 export type Series = (number | null)[];
 
 export type StatementRow = {

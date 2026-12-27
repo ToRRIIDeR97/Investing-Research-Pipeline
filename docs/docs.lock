@@ -1,4 +1,4 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	b068e4031b85
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	20369967be6e
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
@@ -36,7 +36,7 @@ DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	b068e4031b85
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	20369967be6e
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -204,7 +204,9 @@ docs/operations.md	src/lib/maintenance/storage-compact.ts	bcfcab489ce9
 
 docs/operations.md	src/lib/maintenance/storage-gc.ts	e177c0947195
 
-docs/operations.md	src/lib/research/monitoring/monitor-check.ts	0fce88e34173
+docs/operations.md	src/lib/research/monitoring/company-kpis.ts	f4236ea0cb36
+
+docs/operations.md	src/lib/research/monitoring/monitor-check.ts	3d4dc944921a
 
 docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
 

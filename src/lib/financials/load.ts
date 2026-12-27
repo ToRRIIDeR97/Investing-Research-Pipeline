@@ -6,6 +6,7 @@ import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
 import { readSegments, segmentFacts, type SegmentFacts, type XbrlDocument } from "./segments";
 import { financialsFromSpine } from "./spine";
+import { hasOwnKpis, KPI_SOURCE, kpisData, periodicReports, readKpiFiling, resultsReleases, yearEndOf, type KpiFiling, type KpiReading } from "./kpis";
 import type { FinancialsData, SegmentsData } from "./types";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
 
@@ -181,6 +182,30 @@ const segmentsFor = remembered(async (ticker, name, fetchImpl): Promise<Segments
   return readSegments(documents, calendar);
 });
 
+const kpisFor = remembered(async (ticker, name, fetchImpl): Promise<SegmentsData> => {
+  const { cik, facts } = await factsFor(ticker, name, fetchImpl);
+  const calendar = reportingCalendar(facts);
+  if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+  const submissions = await secFetch(fetchImpl, `https://data.sec.gov/submissions/CIK${cik}.json`).then((r) => r.json()).catch(() => { throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly."); });
+  const ledger = ledgerFor(fetchImpl), held = await heldFilings(ledger, KPI_SOURCE, cik), yearEnd = yearEndOf(submissions);
+  const readAll = async (filings: KpiFiling[]) => {
+    const queue = [...filings], readings: KpiReading[] = [];
+    await Promise.all(Array.from({ length: PARALLEL }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const filing = next;
+        const reading = await readOnce(ledger, held, { source: KPI_SOURCE, entityId: cik, key: filing.accession, form: filing.form, filed: filing.filed }, () => readKpiFiling(cik, filing, yearEnd, fetchImpl, SEC_AGENT)).catch(() => null);
+        if (reading) readings.push(reading);
+      }
+    }));
+    if (filings.length && !readings.length) throw new FinancialsUnavailable("upstream", "The filings couldn't be read just now. Try again shortly.");
+    return readings;
+  };
+  const releases = await readAll(resultsReleases(submissions));
+  if (hasOwnKpis(releases)) return kpisData(releases, calendar, "releases");
+  const reports = await readAll(periodicReports(submissions));
+  return kpisData([...releases, ...reports], calendar, !releases.some((r) => r.facts.length) ? "reports" : hasOwnKpis(reports) ? "both" : "releases");
+});
+
 type Statements = (ticker: string) => Promise<Fundamentals>;
 
 export async function loadFinancials(ticker: string, name: string, fetchImpl: FetchLike = fetchCapped, statements?: Statements): Promise<FinancialsData> {
@@ -192,3 +217,4 @@ export async function loadFinancials(ticker: string, name: string, fetchImpl: Fe
   }
 }
 export const loadSegments = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => segmentsFor(ticker.toUpperCase(), name, fetchImpl);
+export const loadKpis = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => kpisFor(ticker.toUpperCase(), name, fetchImpl);

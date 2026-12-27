@@ -15,14 +15,15 @@ const NOTES: Record<SectionKey | "ratios", string> = {
   balance: "“Other” rows hold everything the company doesn’t list separately, so each section adds up to the filed total.",
   cash: "Money going out is shown with a minus sign. “Other” rows make each section add up to the filed total.",
   ratios: "“Now” uses the last 12 months and the latest price. Valuation in past periods uses the price in the period’s last month.",
+  kpis: "Names and definitions are the company’s own, and can change. A gap means the figure wasn’t in a table that could be read.",
   segments: "Names and groupings are the company’s own. History starts where the current grouping starts.",
 };
 
-export function StatementView({ engine, tab, state, set, charts, onChart, onOpen, say }: {
+export function StatementView({ engine, tab, state, set, charts, onChart, onOpen, say, note }: {
   engine: FinancialsEngine; tab: SectionKey | "ratios"; state: FinancialsState; set: (change: Partial<FinancialsState>) => void;
-  charts: string[]; onChart: (id: string) => void; onOpen: (id: string) => void; say: (message: string) => void;
+  charts: string[]; onChart: (id: string) => void; onOpen: (id: string) => void; say: (message: string) => void; note?: string | null;
 }) {
-  const { mode, range, scale } = state, show: Show = state.show, ratios = tab === "ratios";
+  const { mode, range, scale } = state, show: Show = state.show, ratios = tab === "ratios", kpis = tab === "kpis";
   const [query, setQuery] = useState(""), [toggled, setToggled] = useState<Record<string, boolean>>({});
   const table = useRef<HTMLTableElement>(null), scroller = useRef<HTMLDivElement>(null);
   const currency = engine.data.currency, from = firstVisible(engine, mode, tab as TabKey, range), labels = engine.periods(mode).slice(from).map((p) => engine.label(mode, p));
@@ -30,16 +31,16 @@ export function StatementView({ engine, tab, state, set, charts, onChart, onOpen
   const total = useMemo(() => groups.flatMap((g) => g.ids).filter((id) => engine.available(id)).length, [engine, groups]);
   useEffect(() => showNewest(scroller.current), [mode, range, tab, show]);
 
-  const years = [3, 5, 10].filter((n) => ratios || engine.periods(mode).length > n * lagOf(mode)), ends = ratios ? ["Now", "5-year average"] : years.map((n) => `Growth ${n} years`);
+  const years = kpis ? [] : [3, 5, 10].filter((n) => ratios || engine.periods(mode).length > n * lagOf(mode)), ends = ratios ? ["Now", "5-year average"] : years.map((n) => `Growth ${n} years`);
   const width = labels.length + ends.length + 2, find = query.trim().toLowerCase();
   const share = tab === "balance" ? "Share of assets" : "Share of revenue", showName = show === "Share of total" ? share : show;
   const visible = (id: string) => { const s = engine.series(mode, id); return s && s.values.slice(from).some((v) => v !== null && v !== 0) ? s : null; };
 
   return <div className={styles.stack}>
     <div className={styles.controls}>
-      <Switch label="Period" value={mode} onChange={(m) => set({ mode: m })} options={engine.hasQuarters ? [["a", "Annual"], ["q", "Quarterly"], ["l", "Last 12 months"]] : [["a", "Annual"]]} />
-      <Switch label="History" value={range === null ? "all" : String(range)} onChange={(r) => set({ range: r === "all" ? null : Number(r) })} options={[["5", "5 years"], ["10", "10 years"], ["all", "All"]]} />
-      {ratios ? null : <><Pick label="Show" options={["Amounts", "Growth", share]} value={showName} onChange={(v) => set({ show: v === share ? "Share of total" : v as Show })} />
+      <Switch label="Period" value={mode} onChange={(m) => set({ mode: m })} options={kpis ? [["q", "Quarterly"], ["a", "Annual"]] : engine.hasQuarters ? [["a", "Annual"], ["q", "Quarterly"], ["l", "Last 12 months"]] : [["a", "Annual"]]} />
+      {kpis ? null : <Switch label="History" value={range === null ? "all" : String(range)} onChange={(r) => set({ range: r === "all" ? null : Number(r) })} options={[["5", "5 years"], ["10", "10 years"], ["all", "All"]]} />}
+      {ratios ? null : <><Pick label="Show" options={kpis ? ["Amounts", "Growth"] : ["Amounts", "Growth", share]} value={showName} onChange={(v) => set({ show: v === share ? "Share of total" : v as Show })} />
         <Switch<Scale> label="Amounts in" value={scale} onChange={(s) => set({ scale: s })} options={[["m", "Millions"], ["bn", "Billions"]]} /></>}
       <Find label="Find a row" placeholder={ratios ? `Search ${total} ratios` : "Find a line"} value={query} onChange={setQuery} />
       <button type="button" className={ui.secondary} onClick={() => void copyTable(table.current).then(say)}>Copy table</button>
@@ -91,6 +92,6 @@ export function StatementView({ engine, tab, state, set, charts, onChart, onOpen
         </table>
       </div>
     </section>
-    <p className={styles.muted}>{NOTES[tab]}{ratios && engine.data.priceNote ? ` ${engine.data.priceNote}` : ""} {engine.data.notes.join(" ")} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>
+    <p className={styles.muted}>{note ? `${note} ` : ""}{NOTES[tab]}{ratios && engine.data.priceNote ? ` ${engine.data.priceNote}` : ""} {engine.data.notes.join(" ")} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>
   </div>;
 }

@@ -157,7 +157,7 @@ function fill(template: Template, raw: Map<string, Slot>, periods: string[]): Re
 const present = (s: Series | undefined) => !!s?.some((v) => v !== null);
 const meaningful = (s: Series | undefined) => !!s?.some((v) => v !== null && Math.abs(v) > 1);
 
-function rowsOf(defs: LineDef[], section: Exclude<SectionKey, "segments">, a: Record<string, Series>, q: Record<string, Series>): StatementRow[] {
+function rowsOf(defs: LineDef[], section: Exclude<SectionKey, "segments" | "kpis">, a: Record<string, Series>, q: Record<string, Series>): StatementRow[] {
   let heading: string | undefined;
   const rows: StatementRow[] = [];
   const recent = (key: string) => present(a[key]?.slice(-3)) || present(q[key]?.slice(-4));
@@ -218,7 +218,7 @@ export function buildFinancials(input: {
   return {
     ticker: input.ticker, name: input.name, currency, template: bank ? "bank" : "company",
     annual: annualRun, quarters: usable, annualEnds, quarterEnds,
-    sections: { income: rowsOf(template.income, "income", a, q), balance: rowsOf(template.balance, "balance", a, q), cash: rowsOf(template.cash, "cash", a, q), segments: [] },
+    sections: { income: rowsOf(template.income, "income", a, q), balance: rowsOf(template.balance, "balance", a, q), cash: rowsOf(template.cash, "cash", a, q), segments: [], kpis: [] },
     a, q,
     priceA: annualEnds.map((e) => (comparable && e ? closeAt(closes, e) : null)), priceQ: quarterEnds.map((e) => (comparable && e ? closeAt(closes, e) : null)),
     price: comparable ? input.price : null, priceNote,

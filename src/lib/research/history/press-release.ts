@@ -13,7 +13,7 @@ function decode(text: string) {
     return ENTITIES[code.toLowerCase()] ?? whole;
   });
 }
-const clean = (text: string) => decode(text).replace(/[ \s]+/g, " ").trim();
+export const clean = (text: string) => decode(text).replace(/[ \s]+/g, " ").trim();
 
 type RawTable = { index: number; before: string; rows: string[][] };
 

@@ -14,7 +14,7 @@ export type LineDef = {
   derive?: (get: Get) => number | null;
   hideWith?: string;
 };
-export type Template = Record<Exclude<SectionKey, "segments">, LineDef[]>;
+export type Template = Record<Exclude<SectionKey, "segments" | "kpis">, LineDef[]>;
 
 const minus = (a: number | null, ...parts: (number | null)[]) => a === null ? null : parts.reduce<number>((sum, p) => sum - (p ?? 0), a);
 const diff = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);

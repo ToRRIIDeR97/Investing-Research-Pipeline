@@ -23,6 +23,7 @@ export function formatValue(unit: MetricUnit, v: number | null | undefined, curr
     case "pct": return `${fixed(v * 100, 1)}%`;
     case "times": return `${fixed(v, 1)}×`;
     case "times2": return `${fixed(v, 2)}×`;
+    case "number": return v.toLocaleString("en-US", { maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 }).replace("-", "−");
     case "days": return fixed(v, 0);
     case "score": return `${v.toFixed(0)} of 9`;
     case "shares": case "count": return `${sign(v)}${scaled(v)}`;
