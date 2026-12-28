@@ -3,11 +3,13 @@ import { pipelineSql } from "@/db/pipeline-sql";
 import { currentCompanyFacts, heldFilings, readOnce, sqlLedger, type FilingLedger } from "@/lib/research/history/filing-ledger";
 import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
+import { findCrossListing } from "@/lib/fundamentals/readers/sec-cross-listing";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
 import { readSegments, segmentFacts, type SegmentFacts, type XbrlDocument } from "./segments";
 import { calendarOf, financialsFromSpine } from "./spine";
-import { kpiReaderFor, readKpis } from "./kpi-readers";
-import { hasOwnKpis, KPI_SOURCE, kpisData, periodicReports, readKpiFiling, resultsReleases, yearEndOf, type KpiFiling, type KpiReading } from "./kpis";
+import { kpiReaderFor, readKpis, type KpiReader } from "./kpi-readers";
+import { hasOwnKpis, isForeignFiler, kpisData, kpiSourceOf, periodicReports, readKpiFiling, resultsReleases, yearEndOf, type KpiFiling, type KpiReading } from "./kpis";
+import { hasCheckedKpis } from "./kpi-foreign-checked";
 import type { FinancialsData, SegmentsData } from "./types";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
 
@@ -41,8 +43,9 @@ function remembered<T>(load: (key: string, name: string, fetchImpl: FetchLike) =
   };
 }
 
-/** Tests inject a fetch and get no ledger. */
-const ledgerFor = (fetchImpl: FetchLike): FilingLedger | null => (fetchImpl === fetchCapped && process.env.DATABASE_URL ? sqlLedger(pipelineSql()) : null);
+/** Tests inject a fetch and get no ledger unless they put one here for it. */
+export const testLedgers = new WeakMap<FetchLike, FilingLedger>();
+const ledgerFor = (fetchImpl: FetchLike): FilingLedger | null => (fetchImpl !== fetchCapped ? testLedgers.get(fetchImpl) ?? null : process.env.DATABASE_URL ? sqlLedger(pipelineSql()) : null);
 
 async function secFetch(fetchImpl: FetchLike, url: string): Promise<Response> {
   const response = await fetchImpl(url, { headers: { "User-Agent": SEC_AGENT } });
@@ -57,11 +60,16 @@ async function companyFacts(ticker: string, fetchImpl: FetchLike): Promise<{ cik
     if (error instanceof Error && /CIK not found/i.test(error.message)) throw new FinancialsUnavailable("not_filer", `${ticker} doesn't file with the SEC, so its statements can't be read here.`);
     throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly.");
   }
+  return factsByCik(cik, ticker, fetchImpl);
+}
+
+/** Kept by CIK, so every symbol of one company shares it. */
+const factsByCik = remembered(async (cik, ticker, fetchImpl): Promise<{ cik: string; facts: Facts }> => {
   const earlier = PREDECESSORS[cik];
   const [facts, before] = await Promise.all([factsOf(cik, fetchImpl), earlier ? factsOf(earlier, fetchImpl) : null]);
   if (!facts && !before) throw new FinancialsUnavailable("no_statements", `${ticker} has no statements on file with the SEC.`);
   return { cik, facts: joinFacts(facts ?? {}, before ?? {}, earlier) };
-}
+});
 
 async function factsOf(cik: string, fetchImpl: FetchLike): Promise<Facts | null> {
   try { return repairShareUnits((await currentCompanyFacts({ cik, userAgent: SEC_AGENT, fetchImpl, ledger: ledgerFor(fetchImpl) })) as Facts).facts ?? {}; }
@@ -183,29 +191,43 @@ const segmentsFor = remembered(async (ticker, name, fetchImpl): Promise<Segments
   return readSegments(documents, calendar);
 });
 
-const kpisFor = remembered(async (ticker, name, fetchImpl): Promise<SegmentsData> => {
-  const { cik, facts } = await factsFor(ticker, name, fetchImpl);
-  const calendar = reportingCalendar(facts);
-  if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+/** For a company whose statements the SEC has only as text: the fiscal years its registration gives. */
+function plainCalendar(yearEnd: string) {
+  const last = new Date().getUTCFullYear(), end = (year: number) => `${year}-${yearEnd.slice(0, 2)}-${yearEnd.slice(2)}`;
+  const years = [5, 4, 3, 2, 1].map((back) => last - back).map((year) => ({ start: new Date(Date.parse(end(year - 1)) + 86_400_000).toISOString().slice(0, 10), end: end(year), val: 1, fy: year, fp: "FY", form: "20-F", filed: end(year) }));
+  return reportingCalendar({ "ifrs-full": { ProfitLoss: { units: { USD: years } } } });
+}
+
+const kpisByCik = remembered(async (cik, ticker, fetchImpl): Promise<SegmentsData> => {
+  const facts = await factsByCik(cik, ticker, fetchImpl).then((found) => found.facts, (error) => {
+    if (error instanceof FinancialsUnavailable && error.code === "no_statements") return null;
+    throw error;
+  });
   const submissions = await secFetch(fetchImpl, `https://data.sec.gov/submissions/CIK${cik}.json`).then((r) => r.json()).catch(() => { throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly."); });
-  const ledger = ledgerFor(fetchImpl), held = await heldFilings(ledger, KPI_SOURCE, cik), yearEnd = yearEndOf(submissions);
+  const calendar = (facts && reportingCalendar(facts)) ?? (hasCheckedKpis(cik) ? plainCalendar(yearEndOf(submissions)) : null);
+  if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+  const ledger = ledgerFor(fetchImpl), source = kpiSourceOf(submissions), held = await heldFilings(ledger, source, cik), yearEnd = yearEndOf(submissions);
   const readAll = async (filings: KpiFiling[]) => {
     const queue = [...filings], readings: KpiReading[] = [];
     await Promise.all(Array.from({ length: PARALLEL }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const filing = next;
-        const reading = await readOnce(ledger, held, { source: KPI_SOURCE, entityId: cik, key: filing.accession, form: filing.form, filed: filing.filed }, () => readKpiFiling(cik, filing, yearEnd, fetchImpl, SEC_AGENT)).catch(() => null);
+        const reading = await readOnce(ledger, held, { source, entityId: cik, key: filing.accession, form: filing.form, filed: filing.filed }, () => readKpiFiling(cik, filing, yearEnd, fetchImpl, SEC_AGENT)).catch(() => null);
         if (reading) readings.push(reading);
       }
     }));
     if (filings.length && !readings.length) throw new FinancialsUnavailable("upstream", "The filings couldn't be read just now. Try again shortly.");
     return readings;
   };
+  // A foreign company's checked figures can be in either kind of filing, so both are read.
+  if (isForeignFiler(submissions)) return kpisData(await readAll([...resultsReleases(submissions), ...periodicReports(submissions)]), calendar, "foreign");
   const releases = await readAll(resultsReleases(submissions));
   if (hasOwnKpis(releases)) return kpisData(releases, calendar, "releases");
   const reports = await readAll(periodicReports(submissions));
   return kpisData([...releases, ...reports], calendar, !releases.some((r) => r.facts.length) ? "reports" : hasOwnKpis(reports) ? "both" : "releases");
 });
+
+const kpisFor = async (ticker: string, name: string, fetchImpl: FetchLike) => kpisByCik((await factsFor(ticker, name, fetchImpl)).cik, ticker, fetchImpl);
 
 type Statements = (ticker: string) => Promise<Fundamentals>;
 
@@ -218,10 +240,8 @@ export async function loadFinancials(ticker: string, name: string, fetchImpl: Fe
   }
 }
 export const loadSegments = (ticker: string, name: string, fetchImpl: FetchLike = fetchCapped) => segmentsFor(ticker.toUpperCase(), name, fetchImpl);
-/** Outside the SEC: the market's own filings, placed on the calendar of the company's statements. */
-async function kpisElsewhere(symbol: string, fetchImpl: FetchLike, statements: Statements, first: FinancialsUnavailable): Promise<SegmentsData> {
-  const reader = kpiReaderFor(symbol);
-  if (!reader) throw first;
+/** The market's own filings, placed on the calendar of the company's statements. */
+async function kpisFromMarket(symbol: string, reader: KpiReader, fetchImpl: FetchLike, statements: Statements): Promise<SegmentsData> {
   const calendar = await statements(symbol).then(calendarOf).catch(() => null);
   if (!calendar) throw new FinancialsUnavailable("no_statements", `${symbol} has no full-year statements to place its KPIs beside.`);
   const yearEnd = calendar.yearEnds.at(-1)!.end.slice(5).replace("-", "");
@@ -230,21 +250,51 @@ async function kpisElsewhere(symbol: string, fetchImpl: FetchLike, statements: S
     return kpisData(readings, calendar, "releases", reader.from);
   } catch { throw new FinancialsUnavailable("upstream", `${reader.from} couldn't be read just now. Try again shortly.`); }
 }
-const elsewhere = new Map<string, { at: number; value: Promise<SegmentsData> }>();
+
+/** A symbol the SEC doesn't list: the market's own KPI reader first, then the same company's SEC filings.
+ * `complete` is false when the second couldn't be asked, so the answer isn't remembered. */
+async function kpisElsewhere(symbol: string, name: string, fetchImpl: FetchLike, first: FinancialsUnavailable, statements?: Statements): Promise<{ data: SegmentsData; complete: boolean }> {
+  const reader = statements ? kpiReaderFor(symbol) : null;
+  let own: SegmentsData | null = null, failed: unknown = null;
+  if (reader) {
+    try { own = await kpisFromMarket(symbol, reader, fetchImpl, statements!); }
+    catch (error) { failed = error; }
+    if (own?.rows.length) return { data: own, complete: true };
+  }
+  try {
+    const found = await findCrossListing(symbol, name, { tickers: fetchImpl, submissions: fetchImpl })
+      .catch(() => { throw new FinancialsUnavailable("upstream", "The SEC couldn't be reached. Try again shortly."); });
+    if (found) {
+      const data = await kpisByCik(found.cik, symbol, fetchImpl);
+      // With nothing from either, what the market's reader said stands; a reader that failed is tried again.
+      if (!data.rows.length && own) return { data: own, complete: true };
+      if (!data.rows.length && failed) throw failed;
+      const from = `the company’s filings with the SEC, where it files as ${found.name}`;
+      return { data: { ...data, note: data.rows.length ? `These figures come from ${from}. ${data.note}` : `${data.note} These were looked for in ${from}.` }, complete: !failed };
+    }
+  } catch (error) {
+    if (own) return { data: own, complete: false };
+    throw failed ?? error;
+  }
+  if (own) return { data: own, complete: true };
+  throw failed ?? first;
+}
+const elsewhere = new Map<string, { at: number; value: Promise<{ data: SegmentsData; complete: boolean }> }>();
 
 export async function loadKpis(ticker: string, name: string, fetchImpl: FetchLike = fetchCapped, statements?: Statements): Promise<SegmentsData> {
   const symbol = ticker.toUpperCase();
   try { return await kpisFor(symbol, name, fetchImpl); }
   catch (error) {
-    if (!statements || !(error instanceof FinancialsUnavailable) || error.code !== "not_filer") throw error;
-    if (fetchImpl !== fetchCapped) return kpisElsewhere(symbol, fetchImpl, statements, error);
-    const hit = elsewhere.get(symbol);
-    if (hit && Date.now() - hit.at < FRESH_MS) return hit.value;
-    const value = kpisElsewhere(symbol, fetchImpl, statements, error);
-    elsewhere.delete(symbol);
-    elsewhere.set(symbol, { at: Date.now(), value });
-    value.catch(() => { if (elsewhere.get(symbol)?.value === value) elsewhere.delete(symbol); });
+    if (!(error instanceof FinancialsUnavailable) || error.code !== "not_filer") throw error;
+    if (fetchImpl !== fetchCapped) return (await kpisElsewhere(symbol, name, fetchImpl, error, statements)).data;
+    const key = `${symbol}|${name}`, hit = elsewhere.get(key);
+    if (hit && Date.now() - hit.at < FRESH_MS) return (await hit.value).data;
+    const value = kpisElsewhere(symbol, name, fetchImpl, error, statements);
+    elsewhere.delete(key);
+    elsewhere.set(key, { at: Date.now(), value });
+    const forget = () => { if (elsewhere.get(key)?.value === value) elsewhere.delete(key); };
+    value.then((answer) => { if (!answer.complete) forget(); }, forget);
     while (elsewhere.size > KEEP) elsewhere.delete(elsewhere.keys().next().value!);
-    return value;
+    return (await value).data;
   }
 }

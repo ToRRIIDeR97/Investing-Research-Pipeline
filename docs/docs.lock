@@ -206,7 +206,7 @@ docs/operations.md	src/lib/maintenance/storage-gc.ts	e177c0947195
 
 docs/operations.md	src/lib/research/monitoring/company-kpis.ts	f4236ea0cb36
 
-docs/operations.md	src/lib/research/monitoring/monitor-check.ts	3d4dc944921a
+docs/operations.md	src/lib/research/monitoring/monitor-check.ts	cf6eecbf262d
 
 docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
 
@@ -284,7 +284,11 @@ docs/system.md	src/lib/fundamentals/readers/polite.ts	efa45d62b0f3
 
 docs/system.md	src/lib/fundamentals/readers/registry.ts	766dbf0c80ec
 
-docs/system.md	src/lib/fundamentals/readers/sec-cross-listing.ts	9551da52ade8
+docs/system.md	src/lib/fundamentals/readers/sec-cross-listing-cover.ts	47665cc557bb
+
+docs/system.md	src/lib/fundamentals/readers/sec-cross-listing-table.ts	966acd98ed61
+
+docs/system.md	src/lib/fundamentals/readers/sec-cross-listing.ts	406cbb35e8db
 
 docs/system.md	src/lib/fundamentals/readers/twse.ts	d5365ee26e7e
 

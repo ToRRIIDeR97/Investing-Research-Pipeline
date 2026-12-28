@@ -4,7 +4,7 @@ import { isResultsCover, loadSubmissionFilings, resolveSecCik, secArchiveUrl, st
 import { extractFilingStatements, statementObservations, type FilingSource, type FilingTable } from "../history/filing-statements";
 import { refreshDecision, scoreDashboard, type MonitorFiling, type MonitorItemResult } from "./monitor-score";
 import { checkCompanyKpis } from "./company-kpis";
-import { joinKpis, KPI_SOURCE, readKpiFiling, resultsReleases, yearEndOf, type KpiReading } from "@/lib/financials/kpis";
+import { joinKpis, kpiSourceOf, readKpiFiling, resultsReleases, yearEndOf, type KpiReading } from "@/lib/financials/kpis";
 import { heldFilings, readOnce, sqlLedger } from "../history/filing-ledger";
 import { notebookMonitorItems } from "../notebook/readings";
 
@@ -125,9 +125,9 @@ export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fet
 /** The figures in the earnings releases made since the report. One that can't be read is left out. */
 async function newReleases(sql: Sql, cik: string, submissions: unknown, cutoff: string, today: string, fetchEdgar: typeof fetch, keep: boolean): Promise<KpiReading[]> {
   const releases = resultsReleases(submissions).filter(f => f.filed > cutoff && f.filed <= today).slice(0, MAX_CAPTURED);
-  const ledger = keep ? sqlLedger(sql) : null, held = await heldFilings(ledger, KPI_SOURCE, cik), yearEnd = yearEndOf(submissions), readings: KpiReading[] = [];
+  const ledger = keep ? sqlLedger(sql) : null, source = kpiSourceOf(submissions), held = await heldFilings(ledger, source, cik), yearEnd = yearEndOf(submissions), readings: KpiReading[] = [];
   for (const f of releases) {
-    const reading = await readOnce(ledger, held, { source: KPI_SOURCE, entityId: cik, key: f.accession, form: f.form, filed: f.filed }, () => readKpiFiling(cik, f, yearEnd, fetchEdgar as (url: string, init?: RequestInit) => Promise<Response>, SEC_USER_AGENT)).catch(() => null);
+    const reading = await readOnce(ledger, held, { source, entityId: cik, key: f.accession, form: f.form, filed: f.filed }, () => readKpiFiling(cik, f, yearEnd, fetchEdgar as (url: string, init?: RequestInit) => Promise<Response>, SEC_USER_AGENT)).catch(() => null);
     if (reading) readings.push(reading);
   }
   return readings;
