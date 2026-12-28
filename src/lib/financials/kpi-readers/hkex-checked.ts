@@ -2,8 +2,9 @@
 // Only these are shown. A row read but not listed is not shown; a company not listed is marked unchecked.
 import { kpiKey, type KpiFact, type KpiUnit } from "@/lib/research/history/kpi-tables";
 
-/** The label as the reader gives it, its unit, and the name to show where that one doesn't say whose figure it is. */
-type Checked = [source: string, unit: KpiUnit, shown?: string];
+/** The label as the reader gives it, its unit, the name to show where that one doesn't say whose figure it is, and the least the
+ * figure can be where a report also gives a subsidiary's under the same label. */
+type Checked = [source: string, unit: KpiUnit, shown?: string, least?: number];
 
 const CHECKED: Record<string, Checked[]> = {
   // CK Hutchison
@@ -189,7 +190,8 @@ const CHECKED: Record<string, Checked[]> = {
     ["Banking: Non-performing loan ratio", "percent", "Ping An Bank: Non-performing loan ratio"],
     ["Banking: Provision coverage ratio", "percent", "Ping An Bank: Provision coverage ratio"],
     ["Banking: Net interest margin", "percent", "Ping An Bank: Net interest margin"],
-    ["Number of retail customers", "count"],
+    // The 2024 annual report gives Ping An Bank's 125.5 million under the group's label.
+    ["Number of retail customers", "count", undefined, 200_000_000],
     ["Contracts per retail customer (contract)", "number"],
     ["Life & Health NBV (RMB)", "money"],
     ["Retail customers", "count", "Ping An Bank: Retail customers"],
@@ -294,6 +296,6 @@ const CHECKED: Record<string, Checked[]> = {
 export const hasCheckedKpis = (code: string) => Object.hasOwn(CHECKED, code);
 
 export function checkedKpis(code: string, facts: KpiFact[]): KpiFact[] {
-  const listed = new Map((CHECKED[code] ?? []).map(([source, unit, shown]) => [`${kpiKey(source)}|${unit}`, shown ?? source]));
-  return facts.flatMap((fact) => { const label = listed.get(`${kpiKey(fact.label)}|${fact.unit}`); return label ? [{ ...fact, label }] : []; });
+  const listed = new Map((CHECKED[code] ?? []).map(([source, unit, shown, least]) => [`${kpiKey(source)}|${unit}`, { label: shown ?? source, least: least ?? -Infinity }]));
+  return facts.flatMap((fact) => { const row = listed.get(`${kpiKey(fact.label)}|${fact.unit}`); return row && fact.value >= row.least ? [{ ...fact, label: row.label }] : []; });
 }

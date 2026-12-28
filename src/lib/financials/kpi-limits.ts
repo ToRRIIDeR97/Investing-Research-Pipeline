@@ -42,15 +42,22 @@ const NOT_READ: Record<string, string> = {
   JP: "Japan’s disclosure site (TDnet) doesn’t allow automated reading, and the government’s (EDINET) needs a free key, which isn’t set up. Until then, only companies that also file with the SEC have KPIs.",
   KR: "South Korea’s filing service (DART) needs a free key, which isn’t set up. Until then, only companies that also file with the SEC have KPIs.",
   GB: "The UK regulator’s site shuts out AI tools, so no reader could be built and tested on it. Only companies that also file with the SEC have KPIs.",
-  HK: "The Hong Kong reader isn’t switched on yet: its figures from older filings are still being checked.",
   TW: "Taiwan’s exchange site doesn’t allow automated reading of these documents.",
   ID: "Indonesia’s exchange refuses automated downloads.",
 };
 
+/** Hong Kong companies whose own restatements break a trend. */
+const HONG_KONG: Record<string, string> = {
+  "1088": "China Shenhua restated its 2025 figures in its 2026 reports: coal production for the September 2025 quarter went from 85.5 to 131.7 million tonnes. Quarters not restated yet aren’t comparable, so don’t read the jump as growth.",
+  "3323": "CNBM restated its 2024 coatings figures (sales volume from 1.11 to 0.93 million tonnes), and 2023 is far smaller, so check its reports before reading a coatings trend.",
+};
 /** Only checked companies are shown for Hong Kong, as for foreign SEC filers. */
 export function marketLimits(symbol: string, unchecked = false): string[] {
   const { country } = exchangeFor(symbol);
-  if (country === "HK") return unchecked ? UNCHECKED_LIMITS : CHECKED_LIMITS;
+  if (country === "HK") {
+    const known = HONG_KONG[symbol.replace(/\.HK$/i, "").replace(/^0+/, "")];
+    return unchecked ? UNCHECKED_LIMITS : [...(known ? [known] : []), ...CHECKED_LIMITS];
+  }
   return [...(READ[country] ?? []), COMPARE];
 }
 export function unreadMarketLimits(symbol: string): string[] {

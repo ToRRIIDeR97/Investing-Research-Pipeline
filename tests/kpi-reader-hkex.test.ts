@@ -368,3 +368,8 @@ test("a company nobody has checked is flagged, and its document isn't fetched", 
   assert.equal(hasCheckedKpis("00700"), true);
   assert.equal(hasCheckedKpis("toString"), false);
 });
+
+test("a subsidiary's figure under the group's label is left out", () => {
+  const fact = (value: number) => ({ label: "Number of retail customers", group: "Customers", unit: "count" as const, value, months: 0 as const, end: "2024-12-31" });
+  assert.deepEqual(checkedKpis("02318", [fact(242_470_000), fact(125_537_900)]).map((f) => f.value), [242_470_000]);
+});
