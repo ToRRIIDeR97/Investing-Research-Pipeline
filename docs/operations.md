@@ -5,6 +5,7 @@ covers:
   - scripts/research-store.ts
   - scripts/monitor-check.ts
   - src/lib/research/monitoring/**
+  - src/lib/financials/kpi-limits.ts
 ---
 
 # Operations
@@ -144,6 +145,23 @@ For each asset's latest `completed` pipeline-v3 run, it:
 A refresh is due when a new filing from step 2 exists, a KPI is past its danger line, or the run's `refresh_schedule.next_refresh_at` has passed. To act on it, start a new run of the asset from the UI or with `POST /api/assets/<id>/research-runs`. The new run links to the last completed run by default, and queuing it is a separate, explicit step. To schedule the check, run the command from cron or launchd. It needs only `DATABASE_URL`, which it reads from `.env.local` when the variable isn't set. Rows accumulate, and nothing prunes them. They are deleted with their asset.
 
 Recovery: a `failed` row usually means the SEC was unreachable or rate-limited it. Run the command again later. SEC asks for a descriptive User-Agent, and the script sends the same placeholder as the pipeline (AR-SEC-6).
+
+## KPI limits and how to handle them
+
+The KPIs tab lists the limits that apply to the company on screen (`src/lib/financials/kpi-limits.ts`). Change that file and this table together.
+
+| What you see | Why | What to do |
+|---|---|---|
+| "No company KPIs to show" for a US company | The figures are only in slides, images or loose text | Take them from the investor presentation |
+| A US figure looks wrong | General rules read it; a unit or a segment can be misread | Compare it with the release. If it is wrong, fix the rule in `kpi-tables.ts`, add a test and raise `KPI_SOURCE` |
+| "This company’s KPIs haven’t been checked yet" | Rules alone got 9 of 79 figures of foreign SEC filers wrong, mostly by not naming the subsidiary or segment | Check each row's newest and oldest figure and its owner against the filing, add it to `kpi-foreign-checked.ts`, raise `FOREIGN_KPI_SOURCE` |
+| A checked row stops at an older quarter | The company renamed the line, or its newest release has no readable table | Look for the new name in the newest 6-K; check and add it as above |
+| Vale, Petrobras, Itaú have few or no KPIs | Their quarterly releases give no tables that can be read | Use their production or results report; adding them to the list won't help |
+| "… filings couldn’t be downloaded or read" | The SEC was busy or a document failed | It is tried again after six hours or a restart; filings already stored aren't asked for again |
+| No KPIs for a Japanese or South Korean company | EDINET and DART need a free key, which isn't set up | Get the key, then a reader can be built. Companies that file with the SEC work already |
+| No KPIs for a Brazilian, Indian or UK company | The official sites refuse or exclude automated downloads | Take them from the results release. Don't work around the block |
+| Hong Kong, Taiwan, Indonesia | Hong Kong's reader isn't accurate enough yet; the other two sites don't allow it | Take them from the results release |
+| Chinese quarterly gaps | Half-year and nine-month totals are left out rather than shown as quarters | Use the yearly figures |
 
 ## Company profiles (logos and leadership)
 

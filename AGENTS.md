@@ -74,7 +74,7 @@ Docs declare the code they describe in a `covers` frontmatter list; `docs/docs.l
 | `docs/architecture.md` | `src/db/schema/**`, `drizzle/*.sql`, `src/lib/workflow/stages.ts`, `src/lib/research/team-plan.ts`, `src/lib/workflow/orchestrator.ts`, `src/lib/research/run-queue.ts`, `docker-compose.yml`, `docs/diagrams/_source/make_diagrams.py`, `tools/gen_*.py` |
 | `docs/local-agent-harness.md` | `src/lib/agent-harness/providers/**`, `src/lib/agent-harness/registry.ts`, `.env.example` |
 | `docs/local-development.md` | `docker-compose.yml`, `package.json`, `scripts/dev-with-db.cjs`, `scripts/worker-with-db.cjs`, `scripts/test-db.cjs`, `src/db/migrate.ts` |
-| `docs/operations.md` | `src/lib/maintenance/**`, `scripts/storage-gc.ts`, `scripts/research-store.ts`, `scripts/monitor-check.ts`, `src/lib/research/monitoring/**` |
+| `docs/operations.md` | `src/lib/maintenance/**`, `scripts/storage-gc.ts`, `scripts/research-store.ts`, `scripts/monitor-check.ts`, `src/lib/research/monitoring/**`, `src/lib/financials/kpi-limits.ts` |
 | `docs/report-visual-guidelines.md` | `src/lib/research/reporting/exhibits.ts`, `src/lib/research/reporting/contracts.ts`, `src/components/report/exhibit-tile.tsx` |
 | `docs/security.md` | `src/proxy.ts`, `src/lib/api/auth.ts`, `src/app/api/session/**`, `src/lib/net.ts`, `src/lib/html-scan.ts`, `src/lib/research/repair/sandbox.ts`, `next.config.ts`, `.env.example`, `.gitignore`, `src/lib/maintenance/research-store.ts` |
 | `docs/system.md` | `src/lib/workflow/**`, `src/lib/research/*.ts`, `src/lib/research/handlers/index.ts`, `src/workers/**`, `src/lib/research/rating/**`, `src/lib/fundamentals/**` |

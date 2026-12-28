@@ -14,6 +14,7 @@ import { StatementView } from "./statement-view";
 import { SummaryView } from "./summary-view";
 import { Switch } from "./controls";
 import ui from "@/components/research-ui.module.css";
+import { KpiLimits } from "./kpi-limits";
 import styles from "./financials.module.css";
 
 export type FinancialsState = { mode: Mode; range: number | null; show: Show; scale: Scale };
@@ -39,7 +40,9 @@ export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { as
   const ready = statements.status === "ready";
   const [segments, retrySegments] = useJson<SegmentsData>(ready && (tab === "segments" || tab === "master") ? `/api/assets/${assetId}/financials/segments` : null);
   const [kpis, retryKpis] = useJson<SegmentsData>(ready && tab === "kpis" ? `/api/assets/${assetId}/financials/kpis` : null);
-  const kpiData = kpis.status === "ready" ? kpis.data : null, [kpiMode, setKpiMode] = useState<Mode>("q");
+  const kpiData = kpis.status === "ready" ? kpis.data : null, [kpiPick, setKpiMode] = useState<Mode | null>(null);
+  // Some companies give KPIs only in their annual report: a quarterly table would open empty.
+  const kpiMode: Mode = kpiPick ?? (kpiData?.rows.length && !Object.values(kpiData.q).some((points) => Object.keys(points).length) ? "a" : "q");
   const kpiEngine = useMemo(() => (statements.status === "ready" && kpiData ? new FinancialsEngine(withNewerQuarters(statements.data, kpiData), null, kpiData) : null), [statements, kpiData]);
   const segmentData = segments.status === "ready" ? segments.data : null;
   const [kept, setKept] = useState<SegmentsData | null>(null);
@@ -84,8 +87,8 @@ export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { as
       : tab === "master" ? <MasterView engine={engine} state={state} set={set} charts={master} onChart={chart} onOpen={setOpen} say={say} />
       : tab === "segments" && waiting ? <section className={styles.card}><InlineLoading label="Reading the segment tables in the company’s filings" lines={5} /></section>
       : tab === "kpis" && kpis.status === "loading" ? <section className={styles.card}><InlineLoading label="Reading the company’s results documents. The first time can take a minute or two." lines={5} /></section>
-      : tab === "kpis" && !kpiEngine?.sections.kpis.length ? <section className={`${styles.card} ${styles.empty}`}><h2>No company KPIs to show</h2><p>{kpis.status === "failed" ? kpis.message : kpiData?.note}</p>{kpis.status === "failed" && kpis.retry ? <button type="button" className={ui.secondary} onClick={retryKpis}>Try again</button> : null}</section>
-      : tab === "kpis" ? <StatementView key={tab} engine={kpiEngine!} tab={tab} state={{ ...state, mode: kpiMode, show: state.show === "Share of total" ? "Amounts" : state.show }} set={setForKpis} charts={shown} onChart={chart} onOpen={setOpen} say={say} note={kpiData?.note} />
+      : tab === "kpis" && !kpiEngine?.sections.kpis.length ? <section className={`${styles.card} ${styles.empty}`}><h2>No company KPIs to show</h2><p>{kpis.status === "failed" ? kpis.message : kpiData?.note}</p><KpiLimits limits={kpiData?.limits} empty />{kpis.status === "failed" && kpis.retry ? <button type="button" className={ui.secondary} onClick={retryKpis}>Try again</button> : null}</section>
+      : tab === "kpis" ? <StatementView key={tab} engine={kpiEngine!} tab={tab} state={{ ...state, mode: kpiMode, show: state.show === "Share of total" ? "Amounts" : state.show }} set={setForKpis} charts={shown} onChart={chart} onOpen={setOpen} say={say} note={kpiData?.note} limits={kpiData?.limits} />
       : noSegments ? <section className={`${styles.card} ${styles.empty}`}><h2>No breakdown to show</h2><p>{segments.status === "failed" ? segments.message : kept?.note}</p>{segments.status === "failed" && segments.retry ? <button type="button" className={ui.secondary} onClick={retrySegments}>Try again</button> : null}</section>
       : <StatementView key={tab} engine={engine} tab={tab} state={state} set={set} charts={shown} onChart={chart} onOpen={setOpen} say={say} />}
     {open ? <MetricPanel key={open} engine={panelEngine} id={open} mode={panelMode} charted={tab === "master" ? master.some((c) => c.id === open) : shown.includes(open)} onChart={tab === "summary" ? null : chart} onClose={() => setOpen(null)} notice={message} /> : null}

@@ -1,6 +1,7 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 import { ApiError } from "@/lib/api/errors";
 import { FinancialsUnavailable, loadFinancials, loadKpis, loadSegments } from "@/lib/financials/load";
+import { unreadMarketLimits } from "@/lib/financials/kpi-limits";
 import type { SegmentsData } from "@/lib/financials/types";
 import { loadFundamentals } from "@/lib/fundamentals/load";
 import { fetchCapped } from "@/lib/net";
@@ -39,14 +40,14 @@ export async function assetFinancials(id: string) {
   return answered(loadFinancials(ticker, name, fetchCapped, (symbol) => loadFundamentals(symbol, { sql: pipelineSql() })));
 }
 
-async function secOnly(id: string, load: (ticker: string, name: string) => Promise<SegmentsData>, note: string): Promise<SegmentsData> {
+async function secOnly(id: string, load: (ticker: string, name: string) => Promise<SegmentsData>, note: string, limits?: (ticker: string) => string[]): Promise<SegmentsData> {
   const { ticker, name } = await listedCompany(id);
   try { return await answered(load(ticker, name)); }
   catch (error) {
     if (!(error instanceof ApiError) || error.code !== "NOT_SEC_FILER") throw error;
-    return { rows: [], a: {}, q: {}, note };
+    return { rows: [], a: {}, q: {}, note, ...(limits ? { limits: limits(ticker) } : {}) };
   }
 }
 
 export const assetSegments = (id: string) => secOnly(id, loadSegments, "Business segments are only read from SEC filings, and this company doesn’t file there.");
-export const assetKpis = (id: string) => secOnly(id, (ticker, name) => loadKpis(ticker, name, fetchCapped, (symbol) => loadFundamentals(symbol, { sql: pipelineSql() })), "Company KPIs aren’t read for this company’s market yet.");
+export const assetKpis = (id: string) => secOnly(id, (ticker, name) => loadKpis(ticker, name, fetchCapped, (symbol) => loadFundamentals(symbol, { sql: pipelineSql() })), "No KPIs could be read for this company.", unreadMarketLimits);

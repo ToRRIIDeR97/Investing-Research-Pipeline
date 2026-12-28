@@ -40,4 +40,6 @@ export type SegmentsData = {
   a: Record<string, Record<string, number>>;
   q: Record<string, Record<string, number>>;
   note: string | null;
+  /** What couldn’t be read and what to do about it. */
+  limits?: string[];
 };

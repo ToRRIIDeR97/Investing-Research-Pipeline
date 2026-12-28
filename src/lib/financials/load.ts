@@ -10,6 +10,7 @@ import { calendarOf, financialsFromSpine } from "./spine";
 import { kpiReaderFor, readKpis, type KpiReader } from "./kpi-readers";
 import { hasOwnKpis, isForeignFiler, kpisData, kpiSourceOf, periodicReports, readKpiFiling, resultsReleases, yearEndOf, type KpiFiling, type KpiReading } from "./kpis";
 import { hasCheckedKpis } from "./kpi-foreign-checked";
+import { CHECKED_LIMITS, companyLimits, failedLimit, marketLimits, UNCHECKED_LIMITS, US_LIMITS } from "./kpi-limits";
 import type { FinancialsData, SegmentsData } from "./types";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
 
@@ -207,6 +208,8 @@ const kpisByCik = remembered(async (cik, ticker, fetchImpl): Promise<SegmentsDat
   const calendar = (facts && reportingCalendar(facts)) ?? (hasCheckedKpis(cik) ? plainCalendar(yearEndOf(submissions)) : null);
   if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
   const ledger = ledgerFor(fetchImpl), source = kpiSourceOf(submissions), held = await heldFilings(ledger, source, cik), yearEnd = yearEndOf(submissions);
+  let failed = 0;
+  const limited = (data: SegmentsData, limits: string[]): SegmentsData => ({ ...data, limits: [...companyLimits(cik), ...failedLimit(failed), ...limits] });
   const readAll = async (filings: KpiFiling[]) => {
     const queue = [...filings], readings: KpiReading[] = [];
     await Promise.all(Array.from({ length: PARALLEL }, async () => {
@@ -217,14 +220,18 @@ const kpisByCik = remembered(async (cik, ticker, fetchImpl): Promise<SegmentsDat
       }
     }));
     if (filings.length && !readings.length) throw new FinancialsUnavailable("upstream", "The filings couldn't be read just now. Try again shortly.");
+    failed += filings.length - readings.length;
     return readings;
   };
   // A foreign company's checked figures can be in either kind of filing, so both are read.
-  if (isForeignFiler(submissions)) return kpisData(await readAll([...resultsReleases(submissions), ...periodicReports(submissions)]), calendar, "foreign");
+  if (isForeignFiler(submissions)) {
+    const readings = await readAll([...resultsReleases(submissions), ...periodicReports(submissions)]);
+    return limited(kpisData(readings, calendar, "foreign"), hasCheckedKpis(cik) ? CHECKED_LIMITS : UNCHECKED_LIMITS);
+  }
   const releases = await readAll(resultsReleases(submissions));
-  if (hasOwnKpis(releases)) return kpisData(releases, calendar, "releases");
+  if (hasOwnKpis(releases)) return limited(kpisData(releases, calendar, "releases"), US_LIMITS);
   const reports = await readAll(periodicReports(submissions));
-  return kpisData([...releases, ...reports], calendar, !releases.some((r) => r.facts.length) ? "reports" : hasOwnKpis(reports) ? "both" : "releases");
+  return limited(kpisData([...releases, ...reports], calendar, !releases.some((r) => r.facts.length) ? "reports" : hasOwnKpis(reports) ? "both" : "releases"), US_LIMITS);
 });
 
 const kpisFor = async (ticker: string, name: string, fetchImpl: FetchLike) => kpisByCik((await factsFor(ticker, name, fetchImpl)).cik, ticker, fetchImpl);
@@ -247,7 +254,7 @@ async function kpisFromMarket(symbol: string, reader: KpiReader, fetchImpl: Fetc
   const yearEnd = calendar.yearEnds.at(-1)!.end.slice(5).replace("-", "");
   try {
     const readings = await readKpis(reader, symbol, yearEnd, { ...(fetchImpl === fetchCapped ? {} : { fetchImpl }), ledger: ledgerFor(fetchImpl) });
-    return kpisData(readings, calendar, "releases", reader.from);
+    return { ...kpisData(readings, calendar, "releases", reader.from), limits: marketLimits(symbol) };
   } catch { throw new FinancialsUnavailable("upstream", `${reader.from} couldn't be read just now. Try again shortly.`); }
 }
 
@@ -269,7 +276,7 @@ async function kpisElsewhere(symbol: string, name: string, fetchImpl: FetchLike,
       // With nothing from either, what the market's reader said stands; a reader that failed is tried again.
       if (!data.rows.length && own) return { data: own, complete: true };
       if (!data.rows.length && failed) throw failed;
-      const from = `the company’s filings with the SEC, where it files as ${found.name}`;
+      const from = `the company’s filings with the SEC, where it files as ${found.name.replace(/\.$/, "")}`;
       return { data: { ...data, note: data.rows.length ? `These figures come from ${from}. ${data.note}` : `${data.note} These were looked for in ${from}.` }, complete: !failed };
     }
   } catch (error) {

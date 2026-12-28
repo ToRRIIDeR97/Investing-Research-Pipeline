@@ -18,6 +18,10 @@
 .empty h2 { font-size: 18px; font-weight: 700; }
 .empty p { max-width: 460px; color: var(--ink-2); font-size: 14px; }
 
+.limits { max-width: 720px; color: var(--ink-2); font-size: 13px; text-align: left; }
+.limits h3 { font-size: 13px; font-weight: 700; color: var(--ink); }
+.limits ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; list-style: disc; }
+
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
 .find { flex: 1 1 170px; min-width: 0; height: 38px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--tile); font-size: 13px; }
 .find:hover { border-color: var(--line-strong); }

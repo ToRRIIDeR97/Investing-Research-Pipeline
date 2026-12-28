@@ -8,6 +8,7 @@ import { PeriodChart, StackChart, Trend } from "./charts";
 import { copyTable, Find, Pick, showNewest, Switch } from "./controls";
 import type { FinancialsState } from "./company-financials";
 import ui from "@/components/research-ui.module.css";
+import { KpiLimits } from "./kpi-limits";
 import styles from "./financials.module.css";
 
 const NOTES: Record<SectionKey | "ratios", string> = {
@@ -19,9 +20,9 @@ const NOTES: Record<SectionKey | "ratios", string> = {
   segments: "Names and groupings are the company’s own. History starts where the current grouping starts.",
 };
 
-export function StatementView({ engine, tab, state, set, charts, onChart, onOpen, say, note }: {
+export function StatementView({ engine, tab, state, set, charts, onChart, onOpen, say, note, limits }: {
   engine: FinancialsEngine; tab: SectionKey | "ratios"; state: FinancialsState; set: (change: Partial<FinancialsState>) => void;
-  charts: string[]; onChart: (id: string) => void; onOpen: (id: string) => void; say: (message: string) => void; note?: string | null;
+  charts: string[]; onChart: (id: string) => void; onOpen: (id: string) => void; say: (message: string) => void; note?: string | null; limits?: string[];
 }) {
   const { mode, range, scale } = state, show: Show = state.show, ratios = tab === "ratios", kpis = tab === "kpis";
   const [query, setQuery] = useState(""), [toggled, setToggled] = useState<Record<string, boolean>>({});
@@ -93,5 +94,6 @@ export function StatementView({ engine, tab, state, set, charts, onChart, onOpen
       </div>
     </section>
     <p className={styles.muted}>{note ? `${note} ` : ""}{NOTES[tab]}{ratios && engine.data.priceNote ? ` ${engine.data.priceNote}` : ""} {engine.data.notes.join(" ")} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>
+    <KpiLimits limits={limits} />
   </div>;
 }
