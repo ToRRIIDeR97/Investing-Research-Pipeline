@@ -4,7 +4,6 @@ import type { GridTable, ReadDocument } from "@/lib/research/history/kpi-tables"
 import type { KpiReading } from "../kpis";
 import { bivaKpis } from "./biva";
 import { cninfoKpis } from "./cninfo";
-import { hkexKpis } from "./hkex";
 
 export type KpiReaderDeps = {
   /** Tests inject one. Without it, requests go through `politeBytes`. */
@@ -28,7 +27,8 @@ export type KpiReader = {
   read: (filing: ListedFiling, context: { code: string; fiscalYearEnd: string }, deps: KpiReaderDeps) => Promise<KpiReading>;
 };
 
-export const KPI_READERS: KpiReader[] = [hkexKpis, cninfoKpis, bivaKpis];
+// Hong Kong (hkex.ts) stays out until its figures from older filings are checked.
+export const KPI_READERS: KpiReader[] = [cninfoKpis, bivaKpis];
 
 export const kpiReaderFor = (symbol: string) => KPI_READERS.find((r) => r.codeOf(symbol) !== null) ?? null;
 

@@ -254,7 +254,7 @@ async function kpisFromMarket(symbol: string, reader: KpiReader, fetchImpl: Fetc
   const yearEnd = calendar.yearEnds.at(-1)!.end.slice(5).replace("-", "");
   try {
     const readings = await readKpis(reader, symbol, yearEnd, { ...(fetchImpl === fetchCapped ? {} : { fetchImpl }), ledger: ledgerFor(fetchImpl) });
-    return { ...kpisData(readings, calendar, "releases", reader.from), limits: marketLimits(symbol) };
+    return { ...kpisData(readings, calendar, "releases", reader.from), limits: marketLimits(symbol, readings.some((r) => r.unchecked)) };
   } catch { throw new FinancialsUnavailable("upstream", `${reader.from} couldn't be read just now. Try again shortly.`); }
 }
 

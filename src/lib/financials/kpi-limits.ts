@@ -42,12 +42,17 @@ const NOT_READ: Record<string, string> = {
   JP: "Japan’s disclosure site (TDnet) doesn’t allow automated reading, and the government’s (EDINET) needs a free key, which isn’t set up. Until then, only companies that also file with the SEC have KPIs.",
   KR: "South Korea’s filing service (DART) needs a free key, which isn’t set up. Until then, only companies that also file with the SEC have KPIs.",
   GB: "The UK regulator’s site shuts out AI tools, so no reader could be built and tested on it. Only companies that also file with the SEC have KPIs.",
-  HK: "The Hong Kong reader isn’t switched on: in its last full test, only 60 of 70 figures were right.",
+  HK: "The Hong Kong reader isn’t switched on yet: its figures from older filings are still being checked.",
   TW: "Taiwan’s exchange site doesn’t allow automated reading of these documents.",
   ID: "Indonesia’s exchange refuses automated downloads.",
 };
 
-export const marketLimits = (symbol: string): string[] => [...(READ[exchangeFor(symbol).country] ?? []), COMPARE];
+/** Only checked companies are shown for Hong Kong, as for foreign SEC filers. */
+export function marketLimits(symbol: string, unchecked = false): string[] {
+  const { country } = exchangeFor(symbol);
+  if (country === "HK") return unchecked ? UNCHECKED_LIMITS : CHECKED_LIMITS;
+  return [...(READ[country] ?? []), COMPARE];
+}
 export function unreadMarketLimits(symbol: string): string[] {
   const { country, place } = exchangeFor(symbol);
   return [NOT_READ[country] ?? (country && country !== "US" ? `No KPI reader has been built for ${place}.` : "No filings of this company were found at the SEC or at an exchange the app reads."), NO_KPIS];

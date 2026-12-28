@@ -19,6 +19,11 @@ test("a market with a reader isn't described as unread", () => {
   }
 });
 
+test("a Hong Kong company that nobody checked says its figures are hidden", () => {
+  assert.match(marketLimits("0002.HK", true)[0], /hidden on purpose/);
+  assert.match(marketLimits("0700.HK")[0], /checked list/);
+});
+
 test("known gaps are found by padded SEC number, and failed filings are counted", () => {
   assert.match(companyLimits("0000917851")[0], /Vale/);
   assert.deepEqual(companyLimits("0000320193"), []);

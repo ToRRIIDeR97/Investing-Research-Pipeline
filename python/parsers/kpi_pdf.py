@@ -21,6 +21,8 @@ MAX_ROWS = 400
 MAX_CELL = 400
 
 NUMBER = re.compile(r"^[(\-−–+]*\s*(?:RMB|HK\$|US\$|R\$|[$¥€£])?\s*[(\-−–+]*\s*\d[\d,.\s]*\s*[)%x]*\s*%?\)?$|^[—–-]+$|^(?:n/?a|n\.m\.?|不适用|不適用)$", re.I)
+MARK = re.compile(r"^[\d,()*#†‡]$")
+FIGURE_END = re.compile(r"^[\d%)]$")
 YEAR = re.compile(r"^(?:19|20)\d\d(?:年)?$")
 
 
@@ -49,9 +51,31 @@ def page_texts(path, deadline):
         document.close()
 
 
+def without_marks(page):
+    """A footnote mark raised beside a figure or a label ("877⁴") would read as more digits, so it is left out."""
+    ends = {}
+    for char in page.chars:
+        ends.setdefault(int(char["x1"]), []).append(char)
+    marks = set()
+    for char in sorted(page.chars, key=lambda c: c["x0"]):
+        size = char["size"]
+        if not MARK.match(char["text"]):
+            continue
+        # Only beside a figure: a mark on a label does no harm, and taking it out would leave a hole in the label.
+        for x in range(int(char["x0"]) - 4, int(char["x0"]) + 2):
+            for last in ends.get(x, ()):
+                beside = -1 <= char["x0"] - last["x1"] < 0.3 * last["size"] and abs(last["bottom"] - char["bottom"]) < last["size"]
+                smaller = size < 0.75 * last["size"] and char["bottom"] < last["bottom"] - 0.15 * last["size"]
+                # "1,2": the next character of a mark already found.
+                more = id(last) in marks and abs(last["size"] - size) < 0.1 and abs(last["bottom"] - char["bottom"]) < 0.5
+                if beside and (smaller and FIGURE_END.match(last["text"]) or more):
+                    marks.add(id(char))
+    return page.filter(lambda o: id(o) not in marks) if marks else page
+
+
 def lines_of(page):
     """Words grouped into lines, and each line into cells where the space is wider than between words."""
-    words = page.extract_words(x_tolerance=1.5, y_tolerance=2, keep_blank_chars=False, use_text_flow=False)[:MAX_WORDS]
+    words = without_marks(page).extract_words(x_tolerance=1.5, y_tolerance=2, keep_blank_chars=False, use_text_flow=False)[:MAX_WORDS]
     words.sort(key=lambda w: ((w["top"] + w["bottom"]) / 2, w["x0"]))
     rows = []
     for word in words:

@@ -160,7 +160,7 @@ The KPIs tab lists the limits that apply to the company on screen (`src/lib/fina
 | "… filings couldn’t be downloaded or read" | The SEC was busy or a document failed | It is tried again after six hours or a restart; filings already stored aren't asked for again |
 | No KPIs for a Japanese or South Korean company | EDINET and DART need a free key, which isn't set up | Get the key, then a reader can be built. Companies that file with the SEC work already |
 | No KPIs for a Brazilian, Indian or UK company | The official sites refuse or exclude automated downloads | Take them from the results release. Don't work around the block |
-| Hong Kong, Taiwan, Indonesia | Hong Kong's reader isn't accurate enough yet; the other two sites don't allow it | Take them from the results release |
+| Hong Kong, Taiwan, Indonesia | Hong Kong's reader is off until its older filings are checked; the other two sites don't allow it | Take them from the results release |
 | Chinese quarterly gaps | Half-year and nine-month totals are left out rather than shown as quarters | Use the yearly figures |
 
 ## Company profiles (logos and leadership)
