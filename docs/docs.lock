@@ -240,7 +240,7 @@ docs/security.md	src/proxy.ts	b49bed118774
 
 docs/system.md	src/lib/fundamentals/api.ts	62a2ea63a1aa
 
-docs/system.md	src/lib/fundamentals/concepts.ts	4cd0b5fc7de0
+docs/system.md	src/lib/fundamentals/concepts.ts	1f63c124f354
 
 docs/system.md	src/lib/fundamentals/contracts.ts	a8f23e997ca8
 
@@ -296,7 +296,7 @@ docs/system.md	src/lib/fundamentals/readers/twse.ts	d5365ee26e7e
 
 docs/system.md	src/lib/fundamentals/readers/zip.ts	b6781c815e17
 
-docs/system.md	src/lib/fundamentals/sec-extract.ts	39895ce0b41a
+docs/system.md	src/lib/fundamentals/sec-extract.ts	63d25474f6a1
 
 docs/system.md	src/lib/fundamentals/snapshots.ts	cd52233136a9
 

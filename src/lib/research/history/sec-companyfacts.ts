@@ -1,3 +1,5 @@
+import { accountsCurrency, currentStandard } from "./accounting-standard";
+
 type SecFact = {
   start?: string;
   end?: string;
@@ -119,19 +121,10 @@ function latest(rows: SecFact[]): SecFact | null {
 
 const PERIODIC_FORMS = new Set(["10-K", "10-Q", "20-F", "40-F"]);
 
-export function dominantCurrency(companyFacts: unknown): string {
-  const counts = new Map<string, number>();
-  for (const taxonomy of ["us-gaap", "ifrs-full"]) {
-    for (const concept of Object.values(((companyFacts as any)?.facts?.[taxonomy] ?? {}) as Record<string, any>)) {
-      for (const [unit, rows] of Object.entries(concept?.units ?? {})) if (/^[A-Z]{3}$/.test(unit) && Array.isArray(rows)) counts.set(unit, (counts.get(unit) ?? 0) + rows.length);
-    }
-  }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
-}
+export const dominantCurrency = (companyFacts: unknown): string => accountsCurrency((companyFacts as any)?.facts ?? {});
 
 export function reportingTaxonomy(companyFacts: unknown): "us-gaap" | "ifrs-full" {
-  const count = (t: string) => Object.keys(((companyFacts as any)?.facts?.[t] ?? {}) as object).length;
-  return count("ifrs-full") > count("us-gaap") ? "ifrs-full" : "us-gaap";
+  return currentStandard((companyFacts as any)?.facts ?? {});
 }
 
 export function secQuarterlyObservations(companyFacts: unknown, cutoff: Date): SecQuarterlyObservation[] {

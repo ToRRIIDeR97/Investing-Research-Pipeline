@@ -1,3 +1,4 @@
+import { accountsCurrency, oneStandard, PROFIT, standardName } from "@/lib/research/history/accounting-standard";
 import { BANK, COMPANY, type LineDef, type Template } from "./template";
 import type { FinancialsData, SectionKey, Series, StatementRow } from "./types";
 
@@ -22,7 +23,7 @@ export type Calendar = {
 export function reportingCalendar(facts: Row): Calendar | null {
   const labels = new Map<string, number>();
   const ends = new Set<string>();
-  for (const tag of ["NetIncomeLoss", "ProfitLoss", "NetCashProvidedByUsedInOperatingActivities", "CashFlowsFromUsedInOperatingActivities"]) {
+  for (const tag of [...PROFIT, "NetCashProvidedByUsedInOperatingActivities", "CashFlowsFromUsedInOperatingActivities"]) {
     const latest = new Map<string, Fact>();
     for (const fact of factsFor(facts, tag)) {
       if (!fact.start || !ANNUAL_FORM.test(String(fact.form))) continue;
@@ -58,23 +59,15 @@ export function reportingCalendar(facts: Row): Calendar | null {
   return { place, yearEnds };
 }
 
+/** Every standard's facts under a tag. `oneStandard` has already left one standard for each year. */
 function factsFor(facts: Row, tag: string, unit?: string): Fact[] {
-  for (const taxonomy of TAXONOMIES) {
-    const units = facts?.[taxonomy]?.[tag]?.units;
-    if (!units) continue;
-    const rows = (unit ? units[unit] : Object.values(units).flat()) as Fact[] | undefined;
-    if (rows?.length) return rows.filter((f) => f.end && f.filed && Number.isFinite(f.val) && PERIODIC_FORM.test(String(f.form)));
-  }
-  return [];
+  return TAXONOMIES.flatMap((taxonomy) => {
+    const units = facts?.[taxonomy]?.[tag]?.units ?? {};
+    return ((unit ? units[unit] : Object.values(units).flat()) ?? []) as Fact[];
+  }).filter((f) => f.end && f.filed && Number.isFinite(f.val) && PERIODIC_FORM.test(String(f.form)));
 }
 
-export function reportingCurrency(facts: Row): string {
-  const count = new Map<string, number>();
-  for (const tag of ["Assets", "NetIncomeLoss", "ProfitLoss", "StockholdersEquity", "Equity"]) for (const taxonomy of TAXONOMIES) {
-    for (const [unit, rows] of Object.entries(facts?.[taxonomy]?.[tag]?.units ?? {})) if (/^[A-Z]{3}$/.test(unit)) count.set(unit, (count.get(unit) ?? 0) + (rows as Fact[]).length);
-  }
-  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
-}
+export const reportingCurrency = (facts: Row): string => accountsCurrency(facts);
 
 export function isBank(facts: Row, currency: string): boolean {
   const newest = (tag: string) => factsFor(facts, tag, currency).reduce((day, f) => (f.end > day ? f.end : day), "");
@@ -183,7 +176,7 @@ export function buildFinancials(input: {
   facts: Row; ticker: string; name: string; closes: MonthClose[]; splits: Split[];
   price: FinancialsData["price"]; priceCurrency: string | null; filingsUrl: string | null;
 }): FinancialsData | null {
-  const { facts, closes, splits } = input;
+  const { closes, splits } = input, { facts, change } = oneStandard(input.facts);
   const calendar = reportingCalendar(facts);
   if (!calendar) return null;
   const currency = reportingCurrency(facts);
@@ -198,7 +191,11 @@ export function buildFinancials(input: {
     return [...profitKeys].filter((k) => assetKeys.has(k));
   };
   const continuous = (keys: string[]) => { const out = [...keys]; for (let i = out.length - 1; i > 0; i--) if (sortKey(out[i]) - sortKey(out[i - 1]) !== 1) return out.slice(i); return out; };
-  const annual = core(annualRaw).sort();
+  // A yearly report can leave out net income or total assets under their usual tags. The year still counts when it gives
+  // pre-tax profit and part of the balance sheet; the missing line is worked out or left blank.
+  const full = core(annualRaw).sort(), any = (...keys: string[]) => new Set(keys.flatMap((k) => [...(annualRaw.get(k)?.keys() ?? [])]));
+  const profits = any("ni", "pt"), balances = any("ta", "eq", "ca");
+  const annual = [...new Set([...full, ...[...profits].filter((y) => balances.has(y) && (!full.length || y > full[0]))])].sort();
   const annualRun = annual.slice(Math.max(0, annual.findIndex((_, i) => annual.slice(i).every((y, j, s) => !j || Number(y) - Number(s[j - 1]) === 1))));
   const quarters = continuous(core(quarterRaw).sort((x, y) => sortKey(x) - sortKey(y)));
   if (!annualRun.length && !quarters.length) return null;
@@ -209,6 +206,9 @@ export function buildFinancials(input: {
   const annualEnds = annualRun.map((y) => calendar.yearEnds.find((e) => String(e.year) === y)?.end ?? endOf.get(`${y}-4`) ?? "");
   const quarterEnds = usable.map((k) => endOf.get(k) ?? "");
 
+  // The first year on the new standard, when an earlier year on the old one is shown too.
+  const first = change ? calendar.yearEnds.find((y) => Math.abs(daysBetween(y.end, change.firstYearEnd)) < 15)?.year : undefined;
+  const changed = first !== undefined && annualRun.includes(String(first)) && annualRun[0] < String(first) ? first : null;
   const a = fill(template, annualRaw, annualRun), q = fill(template, quarterRaw, usable);
   const foreign = !factsFor(facts, "NetIncomeLoss").some((f) => String(f.form).startsWith("10-")) && !factsFor(facts, "ProfitLoss").some((f) => String(f.form).startsWith("10-"));
   const comparable = !foreign && (!input.priceCurrency || input.priceCurrency === currency);
@@ -222,7 +222,10 @@ export function buildFinancials(input: {
     a, q,
     priceA: annualEnds.map((e) => (comparable && e ? closeAt(closes, e) : null)), priceQ: quarterEnds.map((e) => (comparable && e ? closeAt(closes, e) : null)),
     price: comparable ? input.price : null, priceNote,
-    notes: usable.length ? [] : ["This company files once a year, so there are no quarterly figures."],
+    notes: [
+      ...(usable.length ? [] : ["This company files once a year, so there are no quarterly figures."]),
+      ...(changed ? [`The accounts follow ${standardName(change!.to)} from fiscal ${changed} and ${standardName(change!.from)} before that, so the two aren’t fully comparable.`] : []),
+    ],
     filingsUrl: input.filingsUrl,
   };
 }

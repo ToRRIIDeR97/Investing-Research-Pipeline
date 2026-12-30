@@ -1,5 +1,6 @@
 // Canonical periods from SEC companyfacts (or the warehouse's facts in the same shape).
 import { reportingCurrency } from "@/lib/financials/dataset";
+import { oneStandard } from "@/lib/research/history/accounting-standard";
 import { ALL_CODES, CONCEPTS, NON_ADDITIVE, POSITIVE_CODES, type ConceptEntry } from "./concepts";
 import type { CanonicalCode, FundamentalsOrigin, FundamentalValue } from "./contracts";
 import { ANCHORS, ANNUAL_LIMIT, daysApart, isDay, periodsFrom, QUARTER_LIMIT, type Statements } from "./periods";
@@ -14,7 +15,7 @@ const isYear = (days: number) => days >= 350 && days <= 380;
 const isQuarter = (days: number) => days >= 80 && days <= 100;
 
 export function secStatements(companyFacts: unknown, origin: FundamentalsOrigin): Statements {
-  const facts: Facts = (companyFacts as Facts)?.facts ?? {};
+  const facts: Facts = oneStandard((companyFacts as Facts)?.facts ?? {}).facts;
   const currency = reportingCurrency(facts);
   const unitOf = (unit: ConceptEntry["unit"]) => unit === "perShare" ? `${currency}/shares` : unit === "shares" ? "shares" : currency;
 

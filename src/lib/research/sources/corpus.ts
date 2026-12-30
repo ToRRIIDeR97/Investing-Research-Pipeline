@@ -18,6 +18,7 @@ import { spineResearchContext } from "@/lib/research/sources/spine-context";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 export { resolveSecCik };
 import { isResultsRelease } from "@/lib/research/history/press-release";
+import { currentAccounts } from "@/lib/research/history/accounting-standard";
 import { dominantCurrency, reportingTaxonomy } from "@/lib/research/history/sec-companyfacts";
 import { sqlLedger } from "@/lib/research/history/filing-ledger";
 import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
@@ -850,7 +851,8 @@ async function fetchSecContext(ctx: RunContext) {
   if (!submissionsRes.ok) throw new Error(`SEC submissions failed: ${submissionsRes.status}`);
   const submissions = await submissionsRes.json();
   const cutoffDate = ctx.marketDataCutoffAt?.slice(0, 10) || new Date().toISOString().slice(0, 10);
-  const { companyFacts, origin: companyFactsOrigin } = await loadCompanyFacts({ cik, submissions, cutoffDate, userAgent: SEC_USER_AGENT, ledger: sqlLedger(pipelineSql()) });
+  const { companyFacts: filedFacts, origin: companyFactsOrigin } = await loadCompanyFacts({ cik, submissions, cutoffDate, userAgent: SEC_USER_AGENT, ledger: sqlLedger(pipelineSql()) });
+  const companyFacts = currentAccounts(filedFacts, cutoffDate);
   const earliestDate = new Date(cutoffDate);
   earliestDate.setMonth(earliestDate.getMonth() - 66);
   const earliestDateText = Number.isNaN(earliestDate.getTime())

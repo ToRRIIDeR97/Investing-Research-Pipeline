@@ -16,7 +16,7 @@ const stock = (gaap: string[], ifrs: string[], yahoo: string[], unit: ConceptEnt
 
 export const CONCEPTS: Record<CanonicalCode, ConceptEntry> = {
   revenue: flow(["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "RevenuesNetOfInterestExpense"],
-    ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods"], ["TotalRevenue", "OperatingRevenue"]),
+    ["Revenue", "RevenueFromContractsWithCustomers", "RevenueFromSaleOfGoods", "RevenueAndOperatingIncome"], ["TotalRevenue", "OperatingRevenue"]),
   cost_of_revenue: flow(["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"], ["CostOfSales"], ["CostOfRevenue"]),
   gross_profit: flow(["GrossProfit"], ["GrossProfit"], ["GrossProfit"]),
   research_and_development: flow(["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"], ["ResearchAndDevelopmentExpense"], ["ResearchAndDevelopment"]),
@@ -24,13 +24,13 @@ export const CONCEPTS: Record<CanonicalCode, ConceptEntry> = {
   operating_income: flow(["OperatingIncomeLoss"], ["ProfitLossFromOperatingActivities"], ["OperatingIncome", "EBIT"]),
   interest_expense: flow(["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"], ["FinanceCosts", "InterestExpense"], ["InterestExpense", "InterestExpenseNonOperating"]),
   income_tax_expense: flow(["IncomeTaxExpenseBenefit"], ["IncomeTaxExpenseContinuingOperations"], ["TaxProvision"]),
-  net_income: flow(["NetIncomeLoss", "ProfitLoss"], ["ProfitLossAttributableToOwnersOfParent", "ProfitLoss"], ["NetIncome", "NetIncomeCommonStockholders"]),
+  net_income: flow(["NetIncomeLoss", "ProfitLoss"], ["ProfitLossAttributableToOwnersOfParent", "ProfitLoss", "ProfitLossFromContinuingOperations"], ["NetIncome", "NetIncomeCommonStockholders"]),
   basic_eps: flow(["EarningsPerShareBasic", "EarningsPerShareBasicAndDiluted"], ["BasicEarningsLossPerShare"], ["BasicEPS"], "perShare"),
   diluted_eps: flow(["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"], ["DilutedEarningsLossPerShare"], ["DilutedEPS"], "perShare"),
   diluted_shares: flow(["WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"], ["AdjustedWeightedAverageShares", "WeightedAverageShares"], ["DilutedAverageShares", "BasicAverageShares"], "shares"),
   operating_cash_flow: flow(["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"], ["CashFlowsFromUsedInOperatingActivities"], ["OperatingCashFlow", "CashFlowFromContinuingOperatingActivities"]),
   capital_expenditures: flow(["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
-    ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "PurchaseOfPropertyPlantAndEquipment"], ["CapitalExpenditure", "PurchaseOfPPE"]),
+    ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "PurchaseOfPropertyPlantAndEquipment", "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"], ["CapitalExpenditure", "PurchaseOfPPE"]),
   // Always operating cash flow less capital spending, computed by us.
   free_cash_flow: flow([], [], []),
   depreciation_amortization: flow(["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet", "Depreciation"],
@@ -47,7 +47,7 @@ export const CONCEPTS: Record<CanonicalCode, ConceptEntry> = {
   ppe_net: stock(["PropertyPlantAndEquipmentNet"], ["PropertyPlantAndEquipment"], ["NetPPE"]),
   goodwill: stock(["Goodwill"], ["Goodwill"], ["Goodwill"]),
   intangible_assets: stock(["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"], ["IntangibleAssetsOtherThanGoodwill"], ["OtherIntangibleAssets"]),
-  total_assets: stock(["Assets"], ["Assets"], ["TotalAssets"]),
+  total_assets: stock(["Assets", "LiabilitiesAndStockholdersEquity"], ["Assets", "EquityAndLiabilities"], ["TotalAssets"]),
   accounts_payable: stock(["AccountsPayableCurrent", "AccountsPayableAndAccruedLiabilitiesCurrent"], ["TradeAndOtherCurrentPayables"], ["AccountsPayable"]),
   deferred_revenue: stock(["ContractWithCustomerLiabilityCurrent", "DeferredRevenueCurrent"], ["CurrentContractLiabilities"], ["CurrentDeferredRevenue"]),
   total_current_liabilities: stock(["LiabilitiesCurrent"], ["CurrentLiabilities"], ["CurrentLiabilities"]),

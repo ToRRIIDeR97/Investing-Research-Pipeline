@@ -162,6 +162,7 @@ The KPIs tab lists the limits that apply to the company on screen (`src/lib/fina
 | No KPIs for a Brazilian, Indian or UK company | The official sites refuse or exclude automated downloads | Take them from the results release. Don't work around the block |
 | A Hong Kong company's KPIs "haven’t been checked yet" | Only 39 companies are on the checked list | Check its rows as for a foreign SEC filer, add them to `kpi-readers/hkex-checked.ts`, raise the number in `hkexKpis.source` |
 | A trend jumps (China Shenhua, CNBM) | The company restated earlier figures, and older periods stay on the old basis | Compare only periods from the same report |
+| A company's statements stop at an old year | The SEC's data file lacks the report, and the filing couldn't be read | It is tried again after six hours. If it stays, open the filing: some tag only the cover page, and then there is nothing to read |
 | Taiwan, Indonesia | Their sites don't allow automated reading | Take them from the results release |
 | Chinese quarterly gaps | Half-year and nine-month totals are left out rather than shown as quarters | Use the yearly figures |
 

@@ -1,6 +1,7 @@
 // The ledger of filings already read (table filing_ledger): which ones, and the figures taken from each. A source is asked
 // what it lists, and only filings missing here are downloaded. The files are not kept.
 import type postgres from "postgres";
+import { readFilingFacts } from "./filing-facts";
 
 type Sql = ReturnType<typeof postgres>;
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -52,7 +53,7 @@ export const heldFilings = async (ledger: FilingLedger | null, source: string, e
 
 type Fact = { accn?: string; filed?: string; form?: string; start?: string; end?: string; frame?: string; val?: unknown };
 type Tree = Record<string, Record<string, { units?: Record<string, Fact[]> }>>;
-type FilingFacts = { entityName: string | null; facts: Tree };
+type FilingFacts = { entityName: string | null; facts: Tree; /** Read from the filing itself, so there is nothing more to get. */ direct?: true };
 
 /** SEC's one file per company, split into the figures each filing reported. */
 export function splitByFiling(companyFacts: any): NewEntry[] {
@@ -107,42 +108,81 @@ export function joinFilings(cik: string, entries: LedgerEntry[]): any {
 
 const REPORT = /^(10-K|10-Q|20-F|40-F|6-K|10-KT|10-QT)(\/A)?$/;
 
-/** The reports in SEC's list of a company's filings. */
-export function listedReports(submissions: unknown): { key: string; form: string; filed: string }[] {
+export type ListedReport = { key: string; form: string; filed: string; /** A yearly or quarterly report with figures in XBRL. */ tagged: boolean };
+const TAGGED = /^(10-K|10-Q|20-F|40-F|10-KT|10-QT)(\/A)?$/;
+
+/**
+ * The reports in SEC's list of a company's filings. An amendment counts as tagged only when the report it amends isn't:
+ * some companies file the report first and its XBRL figures later, in the amendment.
+ */
+export function listedReports(submissions: unknown): ListedReport[] {
   const recent = (submissions as { filings?: { recent?: Record<string, unknown[]> } } | null)?.filings?.recent;
-  return (recent?.form ?? []).flatMap((form, i) => (REPORT.test(String(form)) && recent?.accessionNumber?.[i]
-    ? [{ key: String(recent.accessionNumber[i]), form: String(form), filed: String(recent.filingDate?.[i] ?? "").slice(0, 10) }] : []));
+  const rows = (recent?.form ?? []).map((form, i) => ({
+    key: String(recent!.accessionNumber?.[i] ?? ""), form: String(form), filed: String(recent!.filingDate?.[i] ?? "").slice(0, 10),
+    xbrl: TAGGED.test(String(form)) && Boolean(Number(recent!.isXBRL?.[i] ?? 0)), period: `${String(form).replace("/A", "")}|${String(recent!.reportDate?.[i] ?? "")}`,
+  })).filter((r) => REPORT.test(r.form) && r.key);
+  const originals = new Set(rows.filter((r) => r.xbrl && !r.form.endsWith("/A")).map((r) => r.period));
+  return rows.map(({ xbrl, period, ...r }) => ({ ...r, tagged: xbrl && !(r.form.endsWith("/A") && originals.has(period)) }));
 }
 
 const RECHECK_MS = 6 * 3_600_000, SETTLE_MS = 7 * 86_400_000;
+/** At most this many missing reports are read from the filings themselves at a time, newest first. */
+const DIRECT = 6;
+
+type Direct = { entry: NewEntry; at: ListedReport };
+/** Reports SEC's file leaves out, read from the filings. One that can't be read now is asked for again later. */
+async function readMissing(input: { cik: string; userAgent: string; fetchImpl: FetchLike }, reports: ListedReport[]): Promise<Direct[]> {
+  const out: Direct[] = [];
+  for (const at of [...reports].sort((a, b) => b.filed.localeCompare(a.filed)).slice(0, DIRECT)) {
+    try { out.push({ at, entry: { key: at.key, form: at.form, filed: at.filed, values: { ...((await readFilingFacts(input.cik, at, input)) ?? { entityName: null, facts: {} }), direct: true } } }); }
+    catch (error) { console.warn(`${at.key} couldn't be read: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  return out;
+}
+
+/** SEC's file can hold a report with only a figure or two from its cover: without the accounts it is as good as missing. */
+const hasAccounts = (e: Pick<LedgerEntry, "values">) => { const v = e.values as FilingFacts | null; return !!v && (!!v.direct || !!v.facts?.["us-gaap"] || !!v.facts?.["ifrs-full"]); };
+const withFigures = (e: Pick<LedgerEntry, "values">) => Object.keys((e.values as FilingFacts | null)?.facts ?? {}).length > 0;
 
 /**
  * SEC's figures for one company. SEC serves them as one file, so it is downloaded only when a listed report isn't in the
  * ledger, and only the new filings' figures are added. SEC publishes a report's figures some time after listing it, so a
- * report without any is asked for again during its first week. The ledger also answers when SEC can't be reached.
+ * report without any is asked for again during its first week. SEC sometimes leaves a report out for good, so a yearly or
+ * quarterly one is then read from the filing itself. The ledger also answers when SEC can't be reached.
  */
 export async function companyFactsJson(input: {
   cik: string; submissions: unknown; userAgent: string; fetchImpl: FetchLike; ledger: FilingLedger | null; now?: Date;
 }): Promise<any> {
   const { cik, ledger } = input, now = (input.now ?? new Date()).getTime();
   const held = await heldFilings(ledger, "sec", cik), known = new Map(held.map((e) => [e.key, e]));
-  const listed = listedReports(input.submissions), hasFigures = held.some((e) => e.values);
+  const listed = listedReports(input.submissions), hasFigures = held.some(withFigures);
   const wanted = listed.filter((r) => {
     const e = known.get(r.key);
     if (!e) return true;
     const checked = Date.parse(e.checkedAt);
-    return !e.values && checked - Date.parse(r.filed) < SETTLE_MS && now - checked > RECHECK_MS;
+    return (r.tagged ? !hasAccounts(e) : !e.values && checked - Date.parse(r.filed) < SETTLE_MS) && now - checked > RECHECK_MS;
   });
   if (hasFigures && listed.length && !wanted.length) return joinFilings(cik, held);
   try {
     const response = await input.fetchImpl(`https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, { headers: { "User-Agent": input.userAgent } });
-    if (!response.ok) throw Object.assign(new Error(`SEC companyfacts failed: ${response.status}`), { status: response.status });
-    const served = await response.json();
-    if (!ledger) return served;
-    const fresh = splitByFiling(served).filter((f) => !known.get(f.key)?.values), found = new Set(fresh.map((f) => f.key));
+    const failed = () => Object.assign(new Error(`SEC companyfacts failed: ${response.status}`), { status: response.status });
+    // A company SEC has no file for yet can still have a tagged report.
+    if (!response.ok && !(response.status === 404 && wanted.some((r) => r.tagged))) throw failed();
+    const served = response.ok ? await response.json() : { cik: Number(cik), entityName: null, facts: {} };
+    const entries = splitByFiling(served), inFile = new Set(entries.filter(hasAccounts).map((f) => f.key));
+    const direct = await readMissing(input, wanted.filter((r) => r.tagged && !inFile.has(r.key)));
+    if (!response.ok && !direct.some((d) => withFigures(d.entry))) throw failed();
+    // What SEC's file lacks: read just now, or held from before.
+    const readNow = new Set(direct.map((d) => d.at.key));
+    const own = [...held.filter((e) => withFigures(e) && !inFile.has(e.key) && !readNow.has(e.key)), ...direct.map((d) => d.entry)], replaced = new Set(own.map((e) => e.key));
+    const all = joinFilings(cik, [...entries.filter((e) => !replaced.has(e.key)), ...own].map((e) => ({ checkedAt: "", ...e })));
+    const answer = own.length ? { ...all, entityName: served.entityName ?? all.entityName } : served;
+    if (!ledger) return answer;
+    const adds = (f: NewEntry) => { const before = known.get(f.key); return !replaced.has(f.key) && (!before?.values || (!hasAccounts(before) && hasAccounts(f))); };
+    const fresh = [...entries.filter(adds), ...direct.map((d) => d.entry)], found = new Set(fresh.map((f) => f.key));
     // Without SEC's list there is no telling whether the ledger is complete, so nothing is added.
-    if (listed.length) await ledger.add("sec", cik, [...fresh, ...wanted.filter((r) => !found.has(r.key)).map((r) => ({ ...r, values: null }))]).catch(quiet);
-    return served;
+    if (listed.length) await ledger.add("sec", cik, [...fresh, ...wanted.filter((r) => !found.has(r.key)).map(({ key, form, filed }) => ({ key, form, filed, values: null }))]).catch(quiet);
+    return answer;
   } catch (error) {
     if (hasFigures) return joinFilings(cik, held);
     throw error;

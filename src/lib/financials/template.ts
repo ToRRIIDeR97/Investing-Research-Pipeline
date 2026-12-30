@@ -25,13 +25,15 @@ const PRETAX = [
   "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
   "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic", "ProfitLossBeforeTax",
 ];
-const REVENUE = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "SalesRevenueGoodsNet", "Revenue", "RevenueFromContractsWithCustomers"];
-const NET_INCOME = ["NetIncomeLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLoss"];
+const REVENUE = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "SalesRevenueGoodsNet", "Revenue", "RevenueFromContractsWithCustomers", "RevenueAndOperatingIncome"];
+const NET_INCOME = ["NetIncomeLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLoss", "ProfitLossFromContinuingOperations"];
+// Some companies tag only one side of the balance sheet, or only its two parts.
+const ASSETS = ["Assets", "LiabilitiesAndStockholdersEquity", "EquityAndLiabilities"];
 const EQUITY = ["StockholdersEquity", "EquityAttributableToOwnersOfParent", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "Equity"];
 const DEPRECIATION = ["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet", "DepreciationAndAmortization", "DepreciationAndAmortisationExpense", "AdjustmentsForDepreciationAndAmortisationExpense", "AdjustmentsForDepreciationExpense", "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss", "Depreciation"];
 const STOCK_PAY = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense", "AdjustmentsForSharebasedPayments"];
 const flows = {
-  ocf: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", "CashFlowsFromUsedInOperatingActivities"],
+  ocf: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", "CashFlowsFromUsedInOperatingActivities", "CashFlowsFromUsedInOperatingActivitiesContinuingOperations"],
   icf: ["NetCashProvidedByUsedInInvestingActivities", "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations", "CashFlowsFromUsedInInvestingActivities"],
   fin: ["NetCashProvidedByUsedInFinancingActivities", "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations", "CashFlowsFromUsedInFinancingActivities"],
 };
@@ -47,7 +49,7 @@ const profit: LineDef[] = [
   { key: "pt", label: "Income before tax", total: true, tags: PRETAX },
   { key: "tax", label: "Income tax", tags: ["IncomeTaxExpenseBenefit", "IncomeTaxExpenseContinuingOperations"] },
   { key: "oni", label: "Minority interests and other", derive: (g) => { const v = diff(diff(g("pt"), g("tax")), g("ni")); return v === null ? null : -v; } },
-  { key: "ni", label: "Net income", total: true, tags: NET_INCOME },
+  { key: "ni", label: "Net income", total: true, tags: NET_INCOME, derive: (g) => diff(g("pt"), g("tax")) },
 ];
 const equityRows: LineDef[] = [
   { key: "pref", label: "Preferred stock", heading: "What shareholders own", tags: ["PreferredStockValue", "TemporaryEquityCarryingAmountAttributableToParent"] },
@@ -97,7 +99,8 @@ export const COMPANY: Template = {
     { key: "gw", label: "Goodwill", tags: ["Goodwill"] },
     { key: "int", label: "Intangible assets", tags: ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet", "IntangibleAssetsOtherThanGoodwill"] },
     { key: "onca", label: "Other long-term assets", derive: (g) => g("ca") === null ? null : minus(g("ta"), g("ca"), g("lti"), g("ppe"), g("rou"), g("gw"), g("int")) },
-    { key: "ta", label: "Total assets", total: true, tags: ["Assets"] },
+    { key: "nca", label: "Long-term assets", hidden: true, tags: ["NoncurrentAssets", "AssetsNoncurrent"] },
+    { key: "ta", label: "Total assets", total: true, tags: ASSETS, derive: (g) => { const a = g("ca"), b = g("nca"); return a === null || b === null ? null : a + b; } },
     { key: "ap", label: "Accounts payable", heading: "What it owes", tags: ["AccountsPayableCurrent", "AccountsPayableTradeCurrent", "AccountsPayableAndAccruedLiabilitiesCurrent", "TradeAndOtherCurrentPayables"] },
     { key: "dr", label: "Deferred revenue", tags: ["ContractWithCustomerLiabilityCurrent", "DeferredRevenueCurrent", "CurrentContractLiabilities"] },
     { key: "cp", label: "Short-term borrowing", tags: ["CommercialPaper", "ShortTermBorrowings", "ShorttermBorrowings"] },
@@ -122,7 +125,9 @@ export const COMPANY: Template = {
     { key: "cdr", label: "Change in deferred revenue", tags: ["IncreaseDecreaseInContractWithCustomerLiability", "IncreaseDecreaseInDeferredRevenue"] },
     { key: "ocfo", label: "Other operating items", derive: rest("ocf", "ni2", "da", "sbc", "dtx", "car", "cinv", "cap", "cdr") },
     { key: "ocf", label: "Cash from operations", total: true, tags: flows.ocf },
-    { key: "capex", label: "Capital spending", out: true, heading: "Investing", tags: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"] },
+    { key: "capex", label: "Capital spending", out: true, heading: "Investing", tags: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+      // Property together with intangibles: the only figure some IFRS companies give.
+      "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets", "PaymentsToAcquireOtherPropertyPlantAndEquipment"] },
     { key: "acq", label: "Acquisitions", out: true, tags: ["PaymentsToAcquireBusinessesNetOfCashAcquired", "PaymentsToAcquireBusinessesAndInterestInAffiliates"] },
     { key: "bsec", label: "Investments bought", out: true, tags: ["PaymentsToAcquireAvailableForSaleSecuritiesDebt", "PaymentsToAcquireInvestments", "PaymentsToAcquireAvailableForSaleSecurities", "PaymentsToAcquireMarketableSecurities"] },
     { key: "msec", label: "Investments matured", tags: ["ProceedsFromMaturitiesPrepaymentsAndCallsOfAvailableForSaleSecurities", "ProceedsFromMaturitiesPrepaymentsAndCallsOfShorttermInvestments"] },
@@ -180,7 +185,7 @@ export const BANK: Template = {
     { key: "gw", label: "Goodwill", tags: ["Goodwill"] },
     { key: "int", label: "Intangible assets", tags: ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"] },
     { key: "oas", label: "Other assets, including loans at fair value", derive: rest("ta", "cash", "rc", "sti", "lhs", "lhi", "srv", "ppe", "gw", "int") },
-    { key: "ta", label: "Total assets", total: true, tags: ["Assets"] },
+    { key: "ta", label: "Total assets", total: true, tags: ASSETS },
     { key: "ibd", label: "Deposits that earn interest", heading: "What it owes", tags: ["InterestBearingDepositLiabilities"] },
     { key: "nbd", label: "Deposits that don't earn interest", tags: ["NoninterestBearingDepositLiabilities"] },
     { key: "dep", label: "Total deposits", total: true, tags: ["Deposits"] },

@@ -119,8 +119,16 @@ async function secFinancials(ticker: string, name: string, fetchImpl: FetchLike)
     filingsUrl: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=10-&dateb=&owner=include&count=40`,
   });
   if (!data) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
+  const late = overdueNote(data.annualEnds.at(-1), Date.now());
+  if (late) data.notes.push(late);
   data.source = { origin: "sec_companyfacts", filingSource: "sec", asOf: data.annualEnds.at(-1) || null, attempts: [] };
   return data;
+}
+
+/** A year's report is due within about four months of its end. Past that, the page says why its figures stop. */
+export function overdueNote(newest: string | undefined, now: number): string | null {
+  if (!newest || now - Date.parse(`${newest}T00:00:00Z`) < (365 + 150) * 86_400_000) return null;
+  return `These figures stop at the year to ${newest}. A later yearly report hasn’t been filed with the SEC, has no figures that can be read here, or covers more or less than 12 months.`;
 }
 
 const financialsFor = remembered(secFinancials);
@@ -141,7 +149,7 @@ export function filingsWithSegments(facts: Facts): PeriodicFiling[] {
   const found = new Map<string, PeriodicFiling>();
   for (const taxonomy of ["us-gaap", "ifrs-full"]) for (const tag of ["Assets", "NetIncomeLoss", "ProfitLoss"]) {
     for (const f of Object.values(facts?.[taxonomy]?.[tag]?.units ?? {}).flat() as Facts[]) {
-      if (!/^(10-K|10-Q|20-F)$/.test(String(f.form)) || !f.accn || f.filed < INLINE_SINCE) continue;
+      if (!/^(10-K|10-Q|20-F|40-F)$/.test(String(f.form)) || !f.accn || f.filed < INLINE_SINCE) continue;
       const seen = found.get(f.accn);
       if (!seen || seen.end < f.end) found.set(f.accn, { accession: f.accn, form: f.form, filed: f.filed, end: f.end, cik: f.cik });
     }
