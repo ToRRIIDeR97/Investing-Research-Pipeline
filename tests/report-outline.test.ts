@@ -7,9 +7,11 @@ const outline = (sections: Array<{ title: string; coverage: string[] }>) => ({ s
 test("outline validation reports every violation and names the sections in one error", () => {
   assert.throws(() => validateProductOutline(outline([
     { title: "Summary Judgment", coverage: ["conclusion", "valuation", "downside"] },
-    { title: "What Changed in the Reported Record", coverage: ["history", "evidence"] },
+    { title: "What Changed in the Reported Record", coverage: ["evidence"] },
+    { title: "Financials", coverage: ["history", "evidence"] },
     { title: "Valuation and Permanent-Loss Test", coverage: ["valuation", "downside", "forecasts"] },
   ])), (error: Error) => error.message.includes('"What Changed in the Reported Record"')
+    && !error.message.includes('"Financials"')
     && error.message.includes('"Summary Judgment", "Valuation and Permanent-Loss Test"'));
   assert.doesNotThrow(() => validateProductOutline(outline([
     { title: "Summary Judgment", coverage: ["conclusion"] },
@@ -49,14 +51,14 @@ test("code repairs the chapter labels that failed the outline in runs 02c8d48b a
        coverage: coverage.map(c => ({ ...c, status: "qualified", rationale: "r" })), questions: [] }) as unknown as ReportOutline;
   const fixed = normalizeOutlineStructure(plan([
     { id: "summary", coverage: ["conclusion"] },
-    { id: "history", coverage: ["history", "evidence"] },
+    { id: "history", coverage: ["evidence"] },
     { id: "scenarios", coverage: ["forecasts", "valuation"] },
     { id: "valuation", coverage: ["valuation", "downside"] },
   ], [{ key: "business", section_ids: [] }, { key: "valuation", section_ids: ["scenarios", "valuation"] },
       { key: "forecasts", section_ids: ["scenarios"] }, { key: "downside", section_ids: ["valuation"] }]));
   assert.doesNotThrow(() => validateProductOutline(fixed));
   const by = (id: string) => fixed.sections.find(s => s.id === id)!.coverage;
-  assert.deepEqual(by("history"), ["history", "evidence", "business"]);
+  assert.deepEqual(by("history"), ["evidence", "business"]);
   assert.deepEqual(by("scenarios"), ["forecasts", "valuation", "downside"]);
   assert.deepEqual(by("valuation"), ["downside"]);
   const check = (key: string) => fixed.coverage.find(c => c.key === key)!.section_ids;

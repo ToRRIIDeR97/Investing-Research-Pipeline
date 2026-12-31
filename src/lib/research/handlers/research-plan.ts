@@ -59,10 +59,6 @@ export function buildResearchPlan(ctx: import("../run-context").ResearchRunConte
     required_analysis_modules: profile?.required_artifacts || [],
     required_process_nodes: profile?.required_process_nodes || [],
     valuation_methods: profile?.valuation_methods || [],
-    backtest_requirement: {
-      required: true,
-      rationale: "The current v3 workflow includes the five-bucket framework backtest before decision synthesis.",
-    },
     applicable_stages: plannedStages.map(({ stage, ledger_status, skip_reason }) => ({
       key: stage.key,
       order: stage.order,

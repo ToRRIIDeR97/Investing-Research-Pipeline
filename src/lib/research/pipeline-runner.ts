@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { pipelineSql } from "@/db/pipeline-sql";
-import { advanceStage, startRun, startReadyStages, failRun, getRunProgress } from "@/lib/workflow/orchestrator";
+import { advanceStage, alignStageLedger, startRun, startReadyStages, failRun, getRunProgress } from "@/lib/workflow/orchestrator";
 import type { ValidationResult } from "@/lib/workflow/validators";
 import { ResearchAgentRunError } from "@/lib/agent-harness/errors";
 import { ModelBudgetExhausted } from "@/lib/agents/model-calls";
@@ -123,6 +123,7 @@ export async function runResearchPipeline(runId: string, options: { signal?: Abo
     await sql`UPDATE research_tasks SET status = 'failed', failure_reason = 'Interrupted worker attempt',
       budget_reservation_usd = NULL, updated_at = NOW()
       WHERE research_run_id = ${runId} AND status = 'running'`;
+    await alignStageLedger(runId);
     const briefs = teamBriefScheduler(ctx => prepareResearchTeam(sql, ctx));
     try {
       if (run.status === "pending") await startRun(runId);

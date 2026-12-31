@@ -54,7 +54,8 @@ const QUALIFIERS: [RegExp, string][] = [
   [/\b(?:forecast|projected|expected|assum\w+|modell?ed|would|could|if)\b/i, "projected"], [/\bimpl(?:ied|ies|ying)\b/i, "implied"], [/\bmarket[- ]implied|price implies\b/i, "market"],
   [/\bpersonal\b/i, "personal"], [/\bstudent\b/i, "student"], [/\b(?:home|mortgage)\b/i, "home"], [/\bcredit cards?\b/i, "card"], [/\bbrokered\b/i, "brokered"], [/\binsured\b/i, "insured"],
   [/\bexcluding|\bex-|\bbefore\b|\bnet of\b|\bwithout\b/i, "excluding"], [/\bincluding\b/i, "including"], [/\bannuali[sz]ed\b/i, "annualized"], [/\bincremental\b/i, "incremental"],
-  [/\bmedian\b/i, "median"], [/\baverage\b/i, "average"], [/\bpeers?\b|\bcompetitors?\b|\bindustry\b/i, "peers"], [/\b(?:minimum|required|requirement|regulatory|threshold)\b/i, "requirement"],
+  [/\bnon-?interest[- ]bearing\b/i, "noninterest-bearing"], [/(?<!non-?)\binterest[- ]bearing\b/i, "interest-bearing"], [/\bcrypto\w*\b/i, "crypto"], [/\b(?:tech(?:nology)? platform|loan platform)\b/i, "platform"],
+  [/\bgross\b/i, "gross"], [/\brang(?:e|es|ed|ing)\b|\bbetween\b/i, "sensitivity"], [/\bmedian\b/i, "median"], [/\baverage\b/i, "average"], [/\bpeers?\b|\bcompetitors?\b|\bindustry\b/i, "peers"], [/\b(?:minimum|required|requirement|regulatory|threshold)\b/i, "requirement"],
   [/\bsensitivit\w+|\bbreakeven|\bbreak-even/i, "sensitivity"],
 ];
 const SCENARIO = /\b(bear|base|bull|impairment|tail)\b(?=[- ](?:case|scenario|terminal|cost|value|assum|year|discount)|'s|’s)|\b(?:in|the) (bear|base|bull)\b/gi;

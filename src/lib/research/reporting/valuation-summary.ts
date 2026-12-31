@@ -223,7 +223,7 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
     :source?.verification_status==='mismatch'
       ?`The ${price(marketPrice,currency,true)} close on ${priceDate} doesn’t match the second price source.`
       :`The ${price(marketPrice,currency,true)} close on ${priceDate} hasn’t been checked against a second price source.`);
-  if(decision.decision==='pending')issues.push('The investment decision is still pending human review.');
+  if(decision.decision==='pending')issues.push('You have not recorded an investment decision.');
   else if(options.conclusionStatus==='withheld')issues.push('The report’s conclusion is withheld until open evidence gaps are resolved.');
   for(const gap of (Array.isArray(valuation.source_gaps)?valuation.source_gaps:[]))issues.push(gapText(gap));
   if(reconciliation.reconciliation_status&&!/^(reconciled|satisfied|passed|complete)/.test(reconciliation.reconciliation_status))

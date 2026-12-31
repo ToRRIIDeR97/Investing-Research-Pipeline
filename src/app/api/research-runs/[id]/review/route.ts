@@ -7,6 +7,7 @@ import { reviewDecisionSchema } from "@/lib/api/validation";
 import { CURRENT_PIPELINE_VERSION } from "@/lib/research/version";
 import { getReportState, loadReportInputs } from "@/lib/research/reporting/store";
 import type { Sql } from "@/lib/research/run-context";
+import { settlementOf } from "@/lib/research/reporting/settlement";
 import { reviewGate } from "@/lib/research/reporting/depth";
 import { parseRubricRatings } from "@/lib/research/scoring/rubric";
 
@@ -77,6 +78,7 @@ export async function POST(
         if (gate.open_severe > 0 && body.acknowledgeFindings !== true) throw new ApiError(`The review left ${gate.open_severe} high or critical findings open. Read and acknowledge them before approving.`, 422, "FINDINGS_NOT_ACKNOWLEDGED");
       }
 
+      const settled = runs[0].status === "completed" && Boolean(settlementOf(runs[0].metadata_json));
       const existing = await tx`
         SELECT * FROM review_decisions
         WHERE research_run_id = ${runId} AND status = ${status}
@@ -87,9 +89,9 @@ export async function POST(
         priorRevision?.notes === (parsed.open_questions || parsed.watchlist_reason || "Address unresolved review findings") &&
         stages[0].status !== "waiting_for_human";
       if (existing[0] && (!report.required || runs[0].metadata_json?.report_approval?.report_hash === body.reportHash || sameRevisionRequest)) {
-        return { decision: existing[0], inserted: false, stageStatus: String(stages[0].status), runStatus: String(runs[0].status) };
+        return { decision: existing[0], inserted: false, settled, stageStatus: String(stages[0].status), runStatus: String(runs[0].status) };
       }
-      if (stages[0].status !== "waiting_for_human") {
+      if (stages[0].status !== "waiting_for_human" && !settled) {
         throw new ApiError(
           `Human review is not actionable (status: ${stages[0].status})`,
           422,
@@ -139,13 +141,13 @@ export async function POST(
             validation_result_json = NULL, transient_failures = 0, last_transient_error = NULL, updated_at = NOW()
             WHERE research_run_id = ${runId} AND stage_key IN ('report_draft', 'ai_reviewer', 'human_review', 'export', 'refresh_schedule')`;
           await tx`UPDATE research_runs SET status = 'running', completed_at = NULL,
-            metadata_json = (metadata_json - 'report_approval') || ${tx.json({ report_revision_request: {
+            metadata_json = (metadata_json - 'report_approval' - 'report_settlement' - 'auto_repair') || ${tx.json({ report_revision_request: {
               decision_id: rows[0].id, notes: parsed.open_questions || parsed.watchlist_reason || "Address unresolved review findings",
               report_hash: report.document?.content_hash,
             } })} WHERE id = ${runId}`;
         }
       }
-      return { decision: rows[0], inserted: true, stageStatus: String(stages[0].status), regenerateReport: report.required && status === "needs_more_work" };
+      return { decision: rows[0], inserted: true, settled, stageStatus: String(stages[0].status), regenerateReport: report.required && status === "needs_more_work" };
     });
     const decision = transaction.decision as Record<string, unknown>;
     inserted = transaction.inserted;
@@ -162,6 +164,10 @@ export async function POST(
 
     if (!isApprovedHumanDecision(status)) {
       return (inserted ? createdResponse : successResponse)(decision);
+    }
+
+    if (transaction.settled) {
+      return (inserted ? createdResponse : successResponse)({ decision, workflow: { success: true, status: "completed" } });
     }
 
     const approval = await approveHumanReview(runId, parsed.reviewed_by);

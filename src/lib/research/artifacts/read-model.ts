@@ -1,3 +1,4 @@
+import { settlementOf } from "@/lib/research/reporting/outcome";
 import postgres from "postgres";
 import { pipelineSql } from "@/db/pipeline-sql";
 import { buildResearchMemo, SNAPSHOT_METRIC_KEYS } from "@/lib/research/reporting/research-memo";
@@ -183,7 +184,8 @@ export async function getResearchRunReport(
     { type: "operating_scenario_set", label: "Operating scenarios" },
     { type: "annual_price_target_path", label: "Annual price targets" },
     { type: "decision_record", label: "Decision" },
-    { type: "backtest_review", label: "Backtest review", stageKey: "backtest_review" },
+    { type: "financial_cross_check", label: "Financial statement analysis", stageKey: "financial_analysis" },
+    { type: "signal_results", label: "Company signals", stageKey: "signal_test" },
     {
       type: "ai_review",
       label: "AI review",
@@ -194,7 +196,7 @@ export async function getResearchRunReport(
   ];
   const missingSections = requiredSections
     .filter((section) => {
-      if (section.stageKey && stageStatus.get(section.stageKey) === "skipped") return false;
+      if (section.stageKey && ["skipped", undefined].includes(stageStatus.get(section.stageKey))) return false;
       if (section.artifactTypes) {
         return section.artifactTypes.some((type) => !byType[type]?.length);
       }
@@ -226,7 +228,7 @@ export async function getResearchRunReport(
     memo = buildResearchMemo(
       memoRows.map((row) => ({ artifact_type: row.artifact_type, artifact_version: row.artifact_version, content_json: objectValue(row.content_json) })),
       reportDocument,
-      { runStatus: run.status, humanReviewStatus: stageStatus.get("human_review") ?? null, latestDecision: reviews[0]?.status ?? null,
+      { runStatus: run.status, humanReviewStatus: stageStatus.get("human_review") ?? null, latestDecision: reviews[0]?.status ?? null, settlement: settlementOf(run.metadata_json),
         newerValuation: newerValidated ? { version: newerValidated.artifact_version, createdAt: newerValidated.created_at } : null },
     );
   } catch (error) {

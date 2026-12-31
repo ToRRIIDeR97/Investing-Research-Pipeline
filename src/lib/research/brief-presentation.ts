@@ -1,8 +1,10 @@
+import type { RunOutcome } from "./reporting/outcome";
 import { runStatusWord } from "./run-status";
 
 interface BriefRun {
   id: string;
   status: string;
+  outcome?: RunOutcome | null;
   stages?: { stage_key: string; status: string }[];
 }
 
@@ -20,7 +22,7 @@ export function researchBriefAction(run: BriefRun | null, assetId: string) {
     return { label: "Needs your decision", tone: "pending", action: "Run details", href: pipelineHref };
   }
   return {
-    label: runStatusWord(run.status, run.stages?.find((stage) => stage.status === "waiting_for_human")?.stage_key),
+    label: runStatusWord(run.status, run.stages?.find((stage) => stage.status === "waiting_for_human")?.stage_key, null, run.outcome),
     tone: ["completed", "approved"].includes(run.status) ? "complete" : run.status === "failed" ? "error" : ["needs_more_work", "running", "queued", "pending", "planning"].includes(run.status) ? run.status : "neutral",
     action: "Run details",
     href: pipelineHref,

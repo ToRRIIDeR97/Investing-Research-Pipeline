@@ -9,7 +9,7 @@ export const hasCodeExhibits = (standard: unknown) => typeof standard === 'strin
 export type ExhibitKey =
   | 'quarterly_results' | 'history_statistics' | 'operating_margin_trend' | 'segment_economics' | 'cash_conversion'
   | 'capital_allocation' | 'scenario_drivers' | 'scenario_values' | 'valuation_bridge' | 'valuation_matrix'
-  | 'sensitivity_grid' | 'stress_cases';
+  | 'sensitivity_grid' | 'stress_cases' | 'operating_measures' | 'segment_profit' | 'capital_raises' | 'share_issuance' | 'bank_sensitivity_grid' | 'company_signals';
 export type ExhibitEntry = { key: ExhibitKey; title: string; home: string; fallback: string[] };
 
 export const EXHIBITS: readonly ExhibitEntry[] = [
@@ -17,7 +17,7 @@ export const EXHIBITS: readonly ExhibitEntry[] = [
   { key: 'history_statistics', title: 'Historical statistics', home: 'history', fallback: ['business'] },
   { key: 'operating_margin_trend', title: 'Operating margin trend', home: 'history', fallback: ['business'] },
   { key: 'segment_economics', title: 'Segment economics', home: 'business', fallback: ['history'] },
-  { key: 'cash_conversion', title: 'Cash conversion', home: 'business', fallback: ['history', 'management'] },
+  { key: 'cash_conversion', title: 'Cash conversion', home: 'history', fallback: ['business', 'management'] },
   { key: 'capital_allocation', title: 'Capital allocation', home: 'management', fallback: ['business'] },
   { key: 'scenario_drivers', title: 'Scenario drivers', home: 'forecasts', fallback: ['valuation'] },
   { key: 'scenario_values', title: 'Value per share by scenario', home: 'valuation', fallback: [] },
@@ -25,6 +25,12 @@ export const EXHIBITS: readonly ExhibitEntry[] = [
   { key: 'valuation_matrix', title: 'Valuation matrix', home: 'valuation', fallback: [] },
   { key: 'sensitivity_grid', title: 'Sensitivity to discount rate and terminal growth', home: 'valuation', fallback: ['downside'] },
   { key: 'stress_cases', title: 'Stress cases', home: 'downside', fallback: ['valuation'] },
+  { key: 'operating_measures', title: 'Customers, volumes and other operating measures', home: 'business', fallback: ['history'] },
+  { key: 'segment_profit', title: 'Segment profit as reported', home: 'business', fallback: ['history'] },
+  { key: 'capital_raises', title: 'New capital needed by scenario', home: 'valuation', fallback: ['downside'] },
+  { key: 'share_issuance', title: 'New shares and value per share by scenario', home: 'valuation', fallback: ['downside'] },
+  { key: 'bank_sensitivity_grid', title: 'Sensitivity to cost of equity and terminal return on tangible equity', home: 'valuation', fallback: ['downside'] },
+  { key: 'company_signals', title: 'Company signals and what testing them showed', home: 'monitoring', fallback: ['valuation'] },
 ];
 
 export type ExhibitColumn = { key: string; label: string; numeric: boolean };
@@ -297,11 +303,83 @@ function stressCases(ctx: Context): Built {
   return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)} under severe assumptions; return against the stored market price, in percent.`, notes: [] };
 }
 
+function reportedMeasures(group: 'operating' | 'segment_profit') {
+  return (ctx: Context): Built => {
+    const c = contentOf(newest(ctx.artifacts, 'reported_measures'), 'reported_measures', 'reported measures');
+    const rows: any[] = Array.isArray(c.measures) ? c.measures.filter((m: any) => m?.group === group && typeof m.statement === 'string') : [];
+    if (!rows.length) throw new Unavailable('No stored figures of this kind.');
+    return { kind: 'table', table: { columns: [{ key: 'period_end', label: 'Period end', numeric: false }, { key: 'statement', label: 'What the source reports', numeric: false }],
+      rows: rows.map(m => [formatCell(m.period_end, 'text'), m.statement]) }, caption: 'Figures as stated in the sources read for this research, newest first.', notes: [] };
+  };
+}
+
+function capitalRaises(ctx: Context): Built {
+  const c = valuationSet(ctx);
+  const raises = c.capital_raises && typeof c.capital_raises === 'object' ? c.capital_raises : {};
+  const byCase = SCENARIOS.map(t => new Map<number, unknown>((Array.isArray(raises[t]) ? raises[t] : []).filter((r: any) => Number.isInteger(r?.fiscal_year)).map((r: any) => [r.fiscal_year, r.amount])));
+  const years = [...new Set(byCase.flatMap(m => [...m.keys()]))].sort((a, b) => a - b);
+  if (!years.length) throw new Unavailable('The valuation needs no new capital, or stores none.');
+  return { kind: 'table', table: { columns: [{ key: 'fiscal_year', label: 'Year', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
+    rows: years.map(y => [`FY${y}`, ...byCase.map(m => formatCell(m.get(y), 'money'))]) },
+    caption: `New common equity the forecast needs in each case, in ${priceCurrency(c)} millions.`, notes: ['A dash means no new capital that year.'] };
+}
+
+function shareIssuance(ctx: Context): Built {
+  const c = valuationSet(ctx);
+  const cases = SCENARIOS.map(t => c.share_issuance?.[t]).map(s => s && typeof s === 'object' && Array.isArray(s.issues) ? s : null);
+  if (!cases.some(Boolean)) throw new Unavailable('The valuation needs no new shares, or stores none.');
+  const rows: [string, Kind, (s: any) => unknown][] = [
+    ['Shares today (millions)', 'shares', s => s.shares_today],
+    ['New shares sold (millions)', 'shares', s => s.shares_end - s.shares_today],
+    ['Shares after the last sale (millions)', 'shares', s => s.shares_end],
+    ['Share of the company a holder of today keeps', 'ratio', s => s.stake_kept],
+    ['Value per share, shares sold at what they are worth', 'per_share', s => s.value_per_share?.at_value],
+    ['Value per share, shares sold 20% below that', 'per_share', s => s.value_per_share?.at_20pct_below_value],
+    ["Value per share, shares sold at today's market price", 'per_share', s => s.value_per_share?.at_market_price],
+    ['Value per share, no new shares and slower growth', 'per_share', s => s.value_per_share?.no_new_shares],
+  ];
+  return { kind: 'table', table: { columns: [{ key: 'item', label: 'Item', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
+    rows: rows.map(([name, kind, read]) => [name, ...cases.map(s => formatCell(s ? read(s) : null, kind))]) },
+    caption: `Shares sold to raise the capital in the table above, and value per share today in ${priceCurrency(c)}.`,
+    notes: ['The main value per share assumes new shares are sold at what they are worth in that year.', 'A dash means the case needs no new shares, or the figure cannot be computed.'] };
+}
+
+function bankSensitivityGrid(ctx: Context): Built {
+  const c = valuationSet(ctx);
+  const source = columnar(c.sensitivity_grid, 'sensitivity grid');
+  const [r, g, v] = ['cost_of_equity', 'terminal_rote', 'value_per_share'].map(k => source.columns.indexOf(k));
+  if (r < 0 || g < 0 || v < 0) throw new Unavailable('This valuation has no cost of equity and terminal return grid.');
+  const cells = source.rows.filter(row => finite(row[r]) && finite(row[g]));
+  const rates = [...new Set(cells.map(row => row[r] as number))].sort((a, b) => a - b);
+  const returns = [...new Set(cells.map(row => row[g] as number))].sort((a, b) => a - b);
+  if (rates.length < 2 || returns.length < 2) throw new Unavailable('The sensitivity grid needs at least two rates and two returns.');
+  return { kind: 'table', table: { columns: [{ key: 'cost_of_equity', label: 'Cost of equity', numeric: true },
+    ...returns.map(x => ({ key: `terminal_rote_${x}`, label: `Terminal return ${formatCell(x, 'ratio')}`, numeric: true }))],
+    rows: rates.map(rate => [formatCell(rate, 'ratio'), ...returns.map(x => formatCell(cells.find(row => row[r] === rate && row[g] === x)?.[v], 'per_share'))]) },
+    caption: `Value per share today in ${priceCurrency(c)}, base case, by cost of equity (rows) and terminal return on tangible equity (columns).`, notes: [] };
+}
+
+const VERDICT_WORDS: Record<string, string> = { supported: 'Held', contradicted: 'Went the other way', no_clear_link: 'No clear link', too_few_to_judge: 'Too few to judge', not_tested: 'Not tested' };
+const STATE_WORDS: Record<string, string> = { on: 'On', off: 'Off', unknown: 'Unknown' };
+function companySignals(ctx: Context): Built {
+  const c = contentOf(newest(ctx.artifacts, 'signal_results'), 'signal_results', 'company signals');
+  const signals: any[] = Array.isArray(c.signals) ? c.signals.filter((s: any) => s && typeof s === 'object') : [];
+  if (!signals.length) throw new Unavailable('No company signals were tested.');
+  const test = (t: any) => `${VERDICT_WORDS[t?.verdict] ?? MISSING}${t?.tested > 0 ? ` (${t.hits} of ${t.tested})` : ''}`;
+  const keys = [['signal', 'Signal'], ['rule', 'When it is on'], ['now', 'Now'], ['occurrences', 'Times seen'], ['own_results', 'Company results after'], ['shares', 'Shares against sector after']];
+  return { kind: 'table', table: { columns: keys.map(([key, title]) => ({ key, label: title, numeric: key === 'occurrences' })),
+    rows: signals.map(s => [String(s.name ?? ''), String(s.rule ?? ''), STATE_WORDS[s.state] ?? MISSING, formatCell(s.occurrences, 'year'), test(s.own_results), test(s.shares)]) },
+    caption: `Signals tied to this company${typeof c.window?.start === 'string' ? `, checked from ${c.window.start} to ${c.window.end}` : ''}, using only what was public at the time.`,
+    notes: Array.isArray(c.limitations) ? c.limitations.filter((n: unknown) => typeof n === 'string').slice(0, 6) : [] };
+}
+
 const BUILDERS: Record<ExhibitKey, (ctx: Context) => Built> = {
   quarterly_results: quarterlyResults, history_statistics: historyStatistics, operating_margin_trend: operatingMarginTrend,
   segment_economics: segmentEconomics, cash_conversion: cashConversion, capital_allocation: capitalAllocation,
   scenario_drivers: scenarioDrivers, scenario_values: scenarioValues, valuation_bridge: valuationBridge,
   valuation_matrix: valuationMatrix, sensitivity_grid: sensitivityGrid, stress_cases: stressCases,
+  operating_measures: reportedMeasures('operating'), segment_profit: reportedMeasures('segment_profit'),
+  capital_raises: capitalRaises, share_issuance: shareIssuance, bank_sensitivity_grid: bankSensitivityGrid, company_signals: companySignals,
 };
 
 export function buildExhibits(artifacts: ReportArtifact[], options: { cutoff?: string } = {}): Exhibit[] {

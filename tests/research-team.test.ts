@@ -48,16 +48,22 @@ test("collector searches the requested question and only accepts fetched documen
     for (const [key, value] of Object.entries(prior)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 });
-test("business analysis starts once the financial analytics exist, and forecasts wait for both branches", () => {
+test("business and financials run side by side, and signals and forecasts wait for both", () => {
   const stages = ledger(STAGE_CONFIGS.slice(0, 7).map(s => s.key));
-  assert.deepEqual(readyStages(stages), ["historical_record", "indicator_design"]);
-  stages.find(s => s.stage_key === "historical_record")!.status = "completed";
-  assert.deepEqual(readyStages(stages), ["company_genesis", "historical_diagnosis", "indicator_design"]);
-  stages.find(s => s.stage_key === "company_genesis")!.status = "completed";
-  assert.deepEqual(readyStages(stages), ["historical_diagnosis", "indicator_design"], "segment economics reach the business analysis");
-  stages.find(s => s.stage_key === "historical_diagnosis")!.status = "completed";
-  assert.deepEqual(readyStages(stages), ["business_process_analysis", "indicator_design"]);
-  assert.ok(!readyStages(stages).includes("asset_valuation"));
+  const finish = (key: string) => { stages.find(s => s.stage_key === key)!.status = "completed"; };
+  assert.deepEqual(readyStages(stages), ["historical_record"]);
+  finish("historical_record");
+  assert.deepEqual(readyStages(stages), ["company_genesis", "historical_diagnosis"]);
+  finish("company_genesis"); finish("historical_diagnosis");
+  assert.deepEqual(readyStages(stages), ["financial_analysis", "business_process_analysis"]);
+  finish("business_process_analysis"); finish("moat_analysis");
+  assert.deepEqual(readyStages(stages), ["financial_analysis"], "a finished business track still waits for the financials");
+  finish("financial_analysis");
+  assert.deepEqual(readyStages(stages), ["signal_design", "operating_model"]);
+  finish("operating_model");
+  assert.ok(!readyStages(stages).includes("operating_scenarios"), "scenarios wait for the tested signals");
+  finish("signal_design"); finish("signal_test");
+  assert.deepEqual(readyStages(stages), ["operating_scenarios"]);
   stages.find(s => s.stage_key === "research_plan")!.status = "waiting_for_human";
   assert.deepEqual(readyStages(ledger(STAGE_CONFIGS.slice(0, 3).map(s => s.key))), ["research_plan"]);
 });

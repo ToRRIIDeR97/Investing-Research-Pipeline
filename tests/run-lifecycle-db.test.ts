@@ -280,13 +280,13 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
   });
 
   test("a running run with no stage the worker can dispatch stops visibly instead of staying running", async () => {
-    const runId = await runStoppedAtReview("running", "running");
+    const runId = await runStoppedAtReview("running", "waiting_for_human");
     const result = await runResearchPipeline(runId);
     assert.equal(result.status, "needs_more_work");
     assert.match(result.failure_reason || "", /No stage can run/);
     await resumeResearchRun(runId);
-    assert.equal((await runRow(runId)).status, "waiting_for_human", "the review gate is restored for a reviewer");
-    assert.equal((await stage(runId, "human_review")).status, "waiting_for_human");
+    assert.equal((await runRow(runId)).status, "running", "a resumed run settles its report without a reviewer");
+    assert.equal((await stage(runId, "human_review")).status, "running");
   });
 
   test("RO1: a running run left without a job is queued again by the worker's reconcile step", async () => {

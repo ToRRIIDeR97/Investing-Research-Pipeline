@@ -4,6 +4,8 @@ const STAGE_TERMS: Record<string, string> = {
   company_genesis: "founder founded founding history origin incorporated early customer launch pivot acquisition merger listing chief executive director chair voting control board",
   historical_record: "revenue income margin segment quarter restated definition reported",
   historical_diagnosis: "revenue income margin growth decline driven due mix price volume cost restructuring impairment restated quarter segment",
+  financial_analysis: "revenue income interest margin fee gain provision charge-off delinquency allowance expense tax deposit borrowing warehouse securitization capital ratio liquidity cash flow capital expenditure working capital share issuance repurchase maturity",
+  signal_design: "rate demand delinquency charge-off default regulation law pause restart moratorium funding deposit capital cycle customer spending unemployment refinancing origination seasonal",
   business_process_analysis: "customer member product segment pricing fee revenue mix competitor partner funding distribution management executive compensation incentive bonus performance director board ownership insider voting governance capital allocation buyback acquisition",
   moat_analysis: "competition competitor compete market share switching retention churn brand network scale cost advantage pricing regulation licence patent barrier loyalty cross-buy",
   operating_model: "revenue volume price origination loan deposit member customer average balance yield margin expense capacity capital expenditure guidance outlook backlog segment growth",

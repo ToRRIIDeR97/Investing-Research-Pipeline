@@ -296,15 +296,15 @@ export async function failV3Task(sql: Sql, taskId: string, error: unknown): Prom
 const RUN_CONTEXT_KEYS = ["asset", "research_question", "research_framing", "prior_research", "source_cutoff", "profile", "coverage_requirements", "evidence_claims", "documents_read", "filing_passages",
   "financial_analytics", "financial_statement_summary", "report_facts", "peer_benchmark", "demand_backdrop"];
 
-export const ANALYTICS_DIGEST_STAGES = new Set(["company_genesis", "business_process_analysis", "moat_analysis", "operating_model",
+export const ANALYTICS_DIGEST_STAGES = new Set(["financial_analysis", "signal_design", "company_genesis", "business_process_analysis", "moat_analysis", "operating_model",
   "operating_scenarios", "asset_valuation", "decision_synthesis"]);
 export const FINANCIAL_ANALYTICS_RULE = "financial_analytics is computed by code from the filed statements: 20-quarter statistics (median, min, max, latest, percentile of the latest), segment economics (who earns, who burns), cash conversion, working-capital days and capital allocation. Tables are { columns, rows }; amounts are currency millions and ratios are decimals. Use its figures instead of recomputing them, compare current values with their history, and cite its artifact_id for them. A null value means the input was not captured: say so rather than estimating it.";
 
 export const PEER_BENCHMARK_RULE = "peer_benchmark holds named peers' consolidated SEC figures, in millions of each peer's own currency: last 8 quarters of revenue, operating income and net income, TTM margins and revenue growth, and annual cash flow and capex. A foreign filer may have annual figures only (ttm.basis). Compare the company's growth, margin and capex intensity with them and cite the artifact_id. Never compare a stale peer's figures with current ones without giving its latest_period_end; its gaps name peers without usable SEC data, so name them where a peer comparison would matter. It has no segment detail.";
 export const DEMAND_BACKDROP_RULE = "demand_backdrop holds the home country's demand series (retail sales, consumption, e-commerce, inflation or GDP growth) with latest values and year-on-year change. State whether the forecast's revenue growth needs share gains or pricing above end-demand growth, and cite the artifact_id.";
 const BENCHMARK_INJECTIONS: [string, Set<string>, string][] = [
-  ["peer_benchmark", new Set(["business_process_analysis", "moat_analysis", "asset_valuation", "decision_synthesis"]), PEER_BENCHMARK_RULE],
-  ["demand_backdrop", new Set(["business_process_analysis", "operating_model", "operating_scenarios"]), DEMAND_BACKDROP_RULE],
+  ["peer_benchmark", new Set(["financial_analysis", "business_process_analysis", "moat_analysis", "asset_valuation", "decision_synthesis"]), PEER_BENCHMARK_RULE],
+  ["demand_backdrop", new Set(["business_process_analysis", "signal_design", "operating_model", "operating_scenarios"]), DEMAND_BACKDROP_RULE],
 ];
 
 export function runContextFirst(packet: Record<string, unknown>): Record<string, unknown> {
@@ -383,7 +383,7 @@ export function finishCallPacket(packet: Record<string, unknown>, perCallKeys?: 
 export async function prepareResearchCall(params: ResearchCallParams) {
   const role = STAGE_OWNERS[params.stageKey];
   const asksForSources = Boolean(role && SOURCE_REQUEST_ROLES.includes(role) && !params.taskType.startsWith("team_")
-    && params.agentName === TEAM_ROLES[role].agent);
+    && (params.agentName === TEAM_ROLES[role].agent || params.stageKey === "financial_analysis"));
   const sourceLedger = asksForSources ? await getStageSourceRequests(params.sql, params.ctx.runId, params.stageKey) : null;
   const sourceRequests = asksForSources ? sourceRequestContext(sourceLedger) : null;
   const addRule = (rule: string, unlessPresent = false) => {

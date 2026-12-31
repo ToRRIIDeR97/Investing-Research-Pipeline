@@ -26,8 +26,6 @@
     "test:meli-mock": "tsx scripts/new-meli-run.ts",
     "test:sofi-mock": "RESEARCH_ASSET=SOFI tsx scripts/new-equity-run.ts",
     "test:sofi-v3": "node scripts/test-db.cjs tests/sofi-research-e2e.test.ts",
-    "test:sofi-backtest": "tsx scripts/test-live-backtester.ts",
-    "test:live-backtest": "tsx scripts/test-live-backtester.ts",
     "run:research:resume": "tsx scripts/resume-research-run.ts",
     "run:meli-direct": "RESEARCH_ACCEPTANCE_PROVIDER=direct-openai-compatible tsx scripts/new-meli-run.ts",
     "worker:research": "tsx src/workers/research-worker.ts",

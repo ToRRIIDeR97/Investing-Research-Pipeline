@@ -1,10 +1,10 @@
-AGENTS.md	docs/diagrams/_source/make_diagrams.py	20369967be6e
+AGENTS.md	docs/diagrams/_source/make_diagrams.py	3debe0a6d293
 
 AGENTS.md	docs/generators.json	4bcbf7e48786
 
 AGENTS.md	eslint.config.mjs	199d602eb58f
 
-AGENTS.md	package.json	a21102367d74
+AGENTS.md	package.json	7798de420a64
 
 AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
@@ -36,7 +36,7 @@ DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
 
-docs/architecture.md	docs/diagrams/_source/make_diagrams.py	20369967be6e
+docs/architecture.md	docs/diagrams/_source/make_diagrams.py	3debe0a6d293
 
 docs/architecture.md	drizzle/0000_tiny_master_chief.sql	6e0fb77bfbb6
 
@@ -150,11 +150,11 @@ docs/architecture.md	src/db/schema/workflow.ts	9cc8bdd871a3
 
 docs/architecture.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/architecture.md	src/lib/research/team-plan.ts	a7c1adb6905b
+docs/architecture.md	src/lib/research/team-plan.ts	da97237993c8
 
-docs/architecture.md	src/lib/workflow/orchestrator.ts	05d98c6d75aa
+docs/architecture.md	src/lib/workflow/orchestrator.ts	81093dfef677
 
-docs/architecture.md	src/lib/workflow/stages.ts	f13aff6314d5
+docs/architecture.md	src/lib/workflow/stages.ts	92c6fd17ee98
 
 docs/architecture.md	tools/gen_routes.py	7ce8f27e1551
 
@@ -168,7 +168,7 @@ docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-compatible
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/anthropic-schema.ts	1cbb9b540f5a
 
-docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	f6655ffd832d
+docs/local-agent-harness.md	src/lib/agent-harness/providers/mock.ts	6e031c0f34ae
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/model-list.ts	a520055181ef
 
@@ -178,11 +178,11 @@ docs/local-agent-harness.md	src/lib/agent-harness/providers/opencode-go.ts	4b2b4
 
 docs/local-agent-harness.md	src/lib/agent-harness/providers/provider.ts	23df3bedee3e
 
-docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	db8246186eab
+docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	312a2ceb75ed
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
-docs/local-development.md	package.json	a21102367d74
+docs/local-development.md	package.json	7798de420a64
 
 docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
 
@@ -214,9 +214,9 @@ docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
 
 docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	bab46a9dc87a
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	e3e0d9c638bf
+docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	c7eb0e50ab49
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	129ac4474239
+docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	82a99f2adf81
 
 docs/security.md	.env.example	5a957991df55
 
@@ -310,23 +310,23 @@ docs/system.md	src/lib/fundamentals/yahoo-profile.ts	466334e5cfb0
 
 docs/system.md	src/lib/fundamentals/yahoo.ts	6d8135ef2da2
 
-docs/system.md	src/lib/research/asset-overview.ts	e14ace8ca247
+docs/system.md	src/lib/research/asset-overview.ts	035656161e77
 
 docs/system.md	src/lib/research/asset-profile.ts	913a8e7e0b11
 
 docs/system.md	src/lib/research/asset-snapshot.ts	69e594f4b110
 
-docs/system.md	src/lib/research/brief-presentation.ts	bbb9aa125379
+docs/system.md	src/lib/research/brief-presentation.ts	c4f6795bde91
 
-docs/system.md	src/lib/research/call-packet.ts	84e5d2d2631f
+docs/system.md	src/lib/research/call-packet.ts	86ce8de9c636
 
 docs/system.md	src/lib/research/contract-json-schema.ts	60472872e596
 
-docs/system.md	src/lib/research/evidence-selection.ts	93378527dd01
+docs/system.md	src/lib/research/evidence-selection.ts	84f0368ed6df
 
 docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
-docs/system.md	src/lib/research/handlers/index.ts	8198b46f77c3
+docs/system.md	src/lib/research/handlers/index.ts	fcf38e6d5b8c
 
 docs/system.md	src/lib/research/model-tiering.ts	1b2af838c3df
 
@@ -334,11 +334,11 @@ docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
 
 docs/system.md	src/lib/research/pipeline-helpers.ts	5705a6bee1c8
 
-docs/system.md	src/lib/research/pipeline-runner.ts	1033bff0987a
+docs/system.md	src/lib/research/pipeline-runner.ts	1616c328d5e3
 
 docs/system.md	src/lib/research/primary-run.ts	ef2fa7ebcf95
 
-docs/system.md	src/lib/research/rating/build.ts	5bce694a00ab
+docs/system.md	src/lib/research/rating/build.ts	f2400dc443c0
 
 docs/system.md	src/lib/research/rating/confidence.ts	0ff59c10a714
 
@@ -350,9 +350,9 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	2a2efea2c01b
+docs/system.md	src/lib/research/run-context.ts	d7d19b83a3c2
 
-docs/system.md	src/lib/research/run-flow.ts	9ae3d3f1829d
+docs/system.md	src/lib/research/run-flow.ts	a19bc4498620
 
 docs/system.md	src/lib/research/run-polling.ts	a09145382f8d
 
@@ -362,17 +362,17 @@ docs/system.md	src/lib/research/run-queue.ts	8fefdf147a68
 
 docs/system.md	src/lib/research/run-service.ts	401d6e140fe5
 
-docs/system.md	src/lib/research/run-status.ts	79ec4119142f
+docs/system.md	src/lib/research/run-status.ts	81aab65bc540
 
 docs/system.md	src/lib/research/source-reader-batching.ts	316715f07ef9
 
-docs/system.md	src/lib/research/stage-contracts.ts	b86c658719d9
+docs/system.md	src/lib/research/stage-contracts.ts	c47454fde6e5
 
 docs/system.md	src/lib/research/system-pipeline.ts	15c66f3a9c1d
 
-docs/system.md	src/lib/research/team-plan.ts	a7c1adb6905b
+docs/system.md	src/lib/research/team-plan.ts	da97237993c8
 
-docs/system.md	src/lib/research/team.ts	7a17303138b5
+docs/system.md	src/lib/research/team.ts	dc70034b8932
 
 docs/system.md	src/lib/research/test-assets.ts	654a782e0731
 
@@ -380,11 +380,11 @@ docs/system.md	src/lib/research/v2-contracts.ts	ba5335e734fd
 
 docs/system.md	src/lib/research/version.ts	e118cfb628e4
 
-docs/system.md	src/lib/workflow/orchestrator.ts	05d98c6d75aa
+docs/system.md	src/lib/workflow/orchestrator.ts	81093dfef677
 
-docs/system.md	src/lib/workflow/quality-gates.ts	4b0fc416fc37
+docs/system.md	src/lib/workflow/quality-gates.ts	c1ac1140836a
 
-docs/system.md	src/lib/workflow/stages.ts	f13aff6314d5
+docs/system.md	src/lib/workflow/stages.ts	92c6fd17ee98
 
 docs/system.md	src/lib/workflow/task-queue.ts	11f3bb94148b
 

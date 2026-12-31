@@ -18,7 +18,7 @@ import { WatchlistSection } from "@/components/watchlist/watchlist";
 
 interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run_type: string; priority?: string | null; research_question?: string | null }
 
-const STAGES = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Decided"], ["stopped", "Stopped"], ["idea", "Not started"]] as const;
+const STAGES = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Finished"], ["stopped", "Stopped"], ["idea", "Not started"]] as const;
 
 function homeVerdict(s: NonNullable<AssetOverview["snapshot"]>): string {
   const { base, bull } = s.values, unsure = s.price_verified ? "" : " This price hasn’t been checked against a second source.";

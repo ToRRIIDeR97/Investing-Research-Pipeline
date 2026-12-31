@@ -6,7 +6,7 @@ type Row = Record<string, any>;
 export const ANALYSIS_PACKET_BYTES = 160_000;
 export const PER_CALL_RESERVE_BYTES = 24_000;
 export const ANALYSIS_PACKET_STAGES: ReadonlySet<string> = new Set(["historical_record", "company_genesis", "historical_diagnosis",
-  "business_process_analysis", "moat_analysis", "operating_model", "operating_scenarios", "asset_valuation", "decision_synthesis"]);
+  "business_process_analysis", "moat_analysis", "operating_model", "operating_scenarios", "asset_valuation", "decision_synthesis", "financial_analysis", "signal_design"]);
 
 const FIXED_KEYS = new Set(["asset", "output_contract", "output_schema", "artifact_shape", "research_framing", "request", "role",
   "source_search_attempted", "required_modules", "required_scenario_drivers", "required_process_nodes", "forecast_period"]);

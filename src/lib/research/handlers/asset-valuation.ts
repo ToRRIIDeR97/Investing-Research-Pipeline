@@ -1,3 +1,4 @@
+import { FINANCIAL_ANALYSIS_RULE } from "../financials/rules";
 import { completeV3Task, createV3Task } from "../run-context";
 import type { ResearchRunContext, StageHandler } from "../run-context";
 import { callResearchAgent, exactJsonPrompt } from "../run-context";
@@ -38,6 +39,7 @@ export const valuationPrompt = (p: Record<string, unknown>) => exactJsonPrompt({
   requiredKeys: ["valuation_assumptions"],
   packet: p,
   extraRules: [
+    FINANCIAL_ANALYSIS_RULE,
     "The application builds each operating case's statements and FCFF from the operating scenarios' yearly_drivers (shown in scenario_statements), appends fade years in which growth moves to the terminal rate and reinvestment = growth / RONIC x NOPAT, and values the terminal as NOPAT x (1 + g) x (1 - g / RONIC) / (r - g). It values every case under every valuation set, and computes the anchors, weights, returns, reverse valuation, multiples and stress cases. Supply only valuation_assumptions.",
     "valuation_assumptions.sets holds exactly three sets, conservative, base and aggressive, each with discount_rate, terminal_growth, ronic, fade_years and rationale. default_valuation_sets holds the code-prepared sets: start from them. Valuation sets are separate from operating cases; never make a set pessimistic or optimistic about the business itself.",
     "discount_rate is a decimal cost of capital for free cash flow to the firm and must exceed risk_free_rate.rate; conservative >= base >= aggressive. terminal_growth must be at least 1pt (0.01) below the discount rate and must not exceed risk_free_rate.rate; conservative <= base <= aggressive.",
@@ -53,7 +55,7 @@ export const bankValuationPrompt = (p: Record<string, unknown>) => exactJsonProm
   agentName: "valuation-analyst",
   requiredKeys: ["bank_valuation_assumptions"],
   packet: p,
-  extraRules: [...BANK_METHOD_RULES, COST_OF_CAPITAL_RULE],
+  extraRules: [FINANCIAL_ANALYSIS_RULE, ...BANK_METHOD_RULES, COST_OF_CAPITAL_RULE],
 });
 
 const EquityMethodsOutput = z.object({
@@ -153,6 +155,7 @@ export const equityMethodsPrompt =(p: Record<string, unknown>) => exactJsonPromp
   requiredKeys: Object.keys(EquityMethodsOutput.shape),
   packet: p,
   extraRules: [
+    FINANCIAL_ANALYSIS_RULE,
     "Use the valuation specialist's team_context.brief and the business specialist's accepted assumptions. Identify the supplied operating scenario and numeric assumption behind each cash-flow driver in source_notes. Do not silently change the business assumptions; flag missing inputs for specialist follow-up.",
     "Follow output_schema exactly, including every nested required field and primitive type.",
     `Supply method_inputs for economically appropriate equity methods, each with Bear, Base and Bull annual schedules over the same fiscal years. Choose FCFE, dividend, earnings exit, book or tangible-book exit for financial firms; do not treat bank operating cash flow as FCFF. Use cash amounts in millions of financial_inputs.currency (of the market price's currency when financial_inputs is null) and diluted ordinary shares in millions; the application converts to the price currency and per listed (depositary) share. Terminal multiples use total earnings or equity, never per-share inputs, and are at most ${MAX_TERMINAL_MULTIPLE}. Rates are decimals; a cost of equity must exceed risk_free_rate.rate, and perpetuity growth must be at least ${MIN_TERMINAL_SPREAD * 100}pt below it. Equity methods use equity_bridge 0.`,
@@ -812,10 +815,15 @@ export const assetValuationHandler: StageHandler<Record<string, unknown>> = {
         treatment: "No quarterly SEC diluted-share fact; the latest captured diluted count (financial_inputs) is the minimum forecast denominator. Further issuance is an unquantified source gap.",
       };
     }
+    if (scenarioSet.dilution_assumption && Object.values(scenarioSet.share_issuance ?? {}).some(Boolean)) {
+      scenarioSet.dilution_assumption.treatment = "Reported diluted shares are today's count. share_issuance adds the shares each case must sell to hold its CET1 target; value per share assumes they are sold at what they are worth in that year.";
+    }
     if (!withheldReason) {
       scenarioSet.source_gaps = [
         ...(Array.isArray(scenarioSet.source_gaps) ? scenarioSet.source_gaps : []),
-        "No sourced future share issuance schedule is available beyond the reported diluted share count.",
+        Object.values(scenarioSet.share_issuance ?? {}).some(Boolean)
+          ? "New shares are modeled from the capital the forecast needs (share_issuance); the company has announced no such schedule."
+          : "No sourced future share issuance schedule is available beyond the reported diluted share count.",
         scenarioSet.engine_version === "bank-excess-return-v1"
           ? "No dividend per share is forecast: capital above the CET1 target is counted as distributable (capital_schedule) and the price path includes it."
           : "No dividend forecast: dividend_per_share is 0 in every year.",

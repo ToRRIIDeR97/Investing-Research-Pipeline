@@ -8,7 +8,7 @@ P = lambda n: os.path.join(OUT, n)
 
 s = Svg(1100, 700, "Pragma Research — UML component view (current)",
         "Browser UI calls Next.js API routes (optional operator token; a middleware refuses foreign hosts and cross-site writes); the API writes Postgres and enqueues jobs; "
-        "a separate worker claims jobs and runs the 25-stage pipeline, which calls the agent harness, "
+        "a separate worker claims jobs and runs the 24-stage pipeline, which calls the agent harness, "
         "source discovery and ingestion, backtesting (Python), and export; all state lives in Postgres and ./storage.")
 s.box(30, 60, 220, 70, "Analyst browser", ["src/app/** client pages"], "ui", stereo="actor/UI")
 s.box(310, 50, 260, 90, "Next.js API routes", ["src/app/api/** (110 route files)", "optional token · Host/Origin middleware", "quant: code only; quick brief: model calls"], "api", stereo="component")
@@ -18,7 +18,7 @@ s.box(310, 200, 260, 110, "Workflow orchestrator", ["src/lib/workflow/orchestrat
 s.box(610, 200, 230, 110, "Pipeline runner + team", ["pipeline-runner.ts (parallel)", "handlers/** (STAGE_HANDLERS)", "team.ts · source/research requests"], "lib", stereo="component")
 s.box(30, 370, 230, 100, "Agent harness", ["src/lib/agent-harness/**", "runner · providers · registry", "cache.ts (prompt caching)"], "lib", stereo="component")
 s.box(290, 370, 230, 100, "Sources & memory", ["sources/** (discovery, collector)", "memory/** (passages, embeddings,", "graph) · ingestion/** · market-data/**"], "lib", stereo="component")
-s.box(550, 370, 230, 100, "Backtesting & repair", ["backtesting/** (executor, framework)", "research/repair/** (statement", "repair, node sandbox)"], "lib", stereo="component")
+s.box(550, 370, 230, 100, "Backtesting & repair", ["backtesting/** (executor, on request)", "research/repair/** (statement", "repair, node sandbox)"], "lib", stereo="component")
 s.box(810, 370, 260, 100, "Reporting & export", ["research/reporting/** (adaptive)", "src/lib/export/** · valuation/**", "lineage/** · monitoring/** · staging"], "lib", stereo="component")
 s.box(260, 560, 300, 100, "PostgreSQL 16 + pgvector", ["src/db/schema/** · drizzle 0000–0006, 0009–0030", "runs, stages, tasks, jobs, artifacts,", "evidence graph, price bars, portfolio"], "store", stereo="datastore")
 s.box(600, 560, 220, 100, "./storage", ["sources/<sha256>.<ext>", "backtests/<run>/ · exports/"], "store", stereo="filesystem")
@@ -78,7 +78,7 @@ s.line([(700, 180), (712, 180), (712, 520), (700, 520)], "HTTP", lx=716, ly=500,
 s.save(P("deployment.svg"))
 
 s = Svg(1100, 640, "Pragma Research — UML class view (core domain, from src/db/schema)",
-        "Core persisted domain types and multiplicities: Asset has many ResearchRuns; a run has 25 stages, tasks, jobs, artifacts, "
+        "Core persisted domain types and multiplicities: Asset has many ResearchRuns; a run has 24 stages, tasks, jobs, artifacts, "
         "model call logs, backtests and review decisions; artifacts link to evidence claims, which link to source locations in parsed documents.")
 def cls(x, y, name, attrs, w=200, kind="plain"):
     h = 30 + 15 * len(attrs) + 8
@@ -90,7 +90,7 @@ def cls(x, y, name, attrs, w=200, kind="plain"):
 cls(30, 60, "Asset", ["id, symbol, kind", "→ research_profiles 0..1"], kind="ui")
 cls(30, 200, "Instrument / Listing", ["→ market_price_bars *", "→ corporate_actions *"], kind="ui")
 cls(300, 60, "ResearchRun", ["status, run_type", "pipeline_version = 3", "prior_run_id → run 0..1"], kind="api")
-cls(570, 60, "ResearchStage", ["stage_key, order 1..25", "status, validation_result_json"], kind="api")
+cls(570, 60, "ResearchStage", ["stage_key, order 1..24", "status, validation_result_json"], kind="api")
 cls(840, 60, "ResearchTask", ["status, cost_usd", "output (agent result)"], kind="api")
 cls(300, 220, "ResearchRunJob", ["status queued|running|…", "lease_owner, attempt_count", "max_attempts = 3"], kind="worker")
 cls(570, 220, "ResearchArtifact", ["artifact_type, scope_key, status", "version · supersedes_artifact_id"], w=230, kind="lib")
@@ -108,7 +108,7 @@ def ln(pts):
 def m(x, y, t, anchor="start"):
     s.text(x, y, t, 11, fill="#a33", anchor=anchor)
 ln([(230, 85), (300, 85)]); m(236, 79, "1"); m(294, 79, "*", "end")
-ln([(500, 85), (570, 85)]); m(506, 79, "1"); m(564, 79, "1..25", "end")
+ln([(500, 85), (570, 85)]); m(506, 79, "1"); m(564, 79, "1..24", "end")
 ln([(770, 85), (840, 85)]); m(776, 79, "1"); m(834, 79, "*", "end")
 ln([(130, 128), (130, 200)]); m(136, 142, "1"); m(136, 194, "*")
 ln([(440, 143), (440, 180)]); m(446, 158, "1")
@@ -127,17 +127,17 @@ ln([(770, 400), (840, 400)]); m(774, 394, "*"); m(836, 394, "*", "end")
 s.text(805, 420, "evidence_links", 10.5, fill="#555", italic=True, anchor="middle")
 ln([(940, 433), (940, 500)]); m(946, 447, "*"); m(946, 494, "1")
 s.text(16, 628, "Associations follow FK columns in src/db/schema/*.ts. Attribute lists are abridged; see the schema for full columns. "
-       "Stage count is fixed by STAGE_CONFIGS (25).", 11, fill="#555")
+       "Stage count is fixed by STAGE_CONFIGS (24).", 11, fill="#555")
 s.save(P("class.svg"))
 
 s = Svg(1100, 800, "Research run — UML activity view",
         "Run creation with run-type skips, enqueue, worker claim with per-run advisory lock, scheduling pass over the stage dependency graph, "
-        "team briefs, source and research request loops, parallel handlers, validation, per-stage retries and failureState, human gates, final quality gate.")
+        "team briefs, source and research request loops, parallel handlers, validation, per-stage retries and failureState, the plan gate, one automatic report repair, final quality gate.")
 cx = 330
 s.initial(cx, 55)
 steps = [
-    (75, "POST /api/assets/:id/research-runs", "run pending (v3) + 25 stages; run-type skips set at creation"),
-    (140, "POST …/run-system-pipeline (or approve-plan / review)", "enqueueResearchRun (resumes failed runs) → job queued"),
+    (75, "POST /api/assets/:id/research-runs", "run pending (v3) + 24 stages; run-type skips set at creation"),
+    (140, "POST …/run-system-pipeline (or approve-plan)", "enqueueResearchRun (resumes failed runs) → job queued"),
     (205, "Worker: requeueExpired, reconcile → claim (SKIP LOCKED)", "lease 5 min, renewed every 10 s; lost lease or SIGTERM aborts"),
     (270, "runResearchPipeline: pg_try_advisory_lock(run)", "fail stale running tasks · startRun if pending"),
 ]
@@ -165,7 +165,7 @@ s.line([(914, 502), (1020, 502), (1020, 540)], "yes", lx=990, ly=518)
 s.line([(886, 502), (840, 502), (840, 540)], "no", lx=860, ly=518)
 s.line([(cx, 472), (cx, 494)], "yes", lx=345, ly=486, lanchor="start")
 s.diamond(cx, 508)
-s.text(cx - 20, 496, "human gate (stage 4 / 23)?", 11, fill="#5a4700", italic=True, anchor="end")
+s.text(cx - 20, 496, "plan gate (stage 4)?", 11, fill="#5a4700", italic=True, anchor="end")
 s.box(480, 540, 260, 56, "waiting_for_human; job completes", ["approval → new job enqueued"], "warn", title_size=12)
 s.line([(cx + 14, 508), (610, 508), (610, 540)], "yes", lx=580, ly=502)
 s.line([(cx, 522), (cx, 544)], "no", lx=345, ly=536, lanchor="start")
@@ -286,7 +286,7 @@ s.state(860, 330, 120, 34, "failed", "warn")
 s.state(860, 395, 120, 34, "cancelled", "plain")
 s.line([(62, 317), (90, 317)], None)
 s.line([(200, 317), (300, 317)], "startRun [pending]", lx=250, ly=310)
-s.line([(410, 305), (540, 262)], "human gate", lx=482, ly=290, lanchor="start")
+s.line([(410, 305), (540, 262)], "plan gate", lx=482, ly=290, lanchor="start")
 s.line([(540, 250), (355, 250), (355, 300)], "approve* / legacy request-reset\n[FOR UPDATE]", lx=445, ly=231)
 s.line([(395, 334), (540, 395)], "exception / blocked /\nquality gate fails", lx=490, ly=352, lanchor="start")
 s.line([(540, 410), (355, 410), (355, 334)], "resumeResearchRun on enqueue", lx=445, ly=428)
@@ -320,7 +320,7 @@ s.line([(620, 614), (620, 628), (345, 628), (345, 577)], "resume", lx=480, ly=62
 s.text(760, 625, "cancelRun: open stages → cancelled", 11, fill="#555")
 s.text(760, 640, "resume: failed (or left running) → running; later → pending", 11, fill="#555")
 s.text(290, 700, "resume: an open gate stays waiting; failed export / refresh_schedule reopen", 11, fill="#555")
-s.text(290, 715, "backtest withheld: backtest_review pending → skipped", 11, fill="#555")
+s.text(290, 715, "human_review settles the report: serious finding → report_draft once", 11, fill="#555")
 s.text(760, 655, "skip_and_continue: skipped, run continues", 11, fill="#555")
 s.text(760, 670, "max_retries per stage: 0–3 (stages.ts)", 11, fill="#555")
 s.text(760, 685, "valuation-check rework: stage + dependents → pending", 11, fill="#555")
@@ -334,13 +334,13 @@ s.state(580, 783, 120, 34, "accepted", "api")
 s.state(900, 820, 130, 34, "superseded", "plain")
 s.line([(62, 800), (250, 800)], "save [content contract]", lx=155, ly=792)
 s.line([(315, 817), (315, 860)], "stage validators fail", lx=322, ly=843, lanchor="start")
-s.line([(380, 800), (580, 800)], "human gate approves", lx=480, ly=792)
+s.line([(380, 800), (580, 800)], "plan gate / settling", lx=480, ly=792)
 s.line([(700, 800), (860, 800), (860, 830), (900, 830)], "changed save", lx=780, ly=792)
 s.line([(390, 877), (860, 877), (860, 845), (900, 845)], "retry or re-run: changed save", lx=625, ly=871)
 s.text(445, 832, "plan gate: research_plan only;", 11, fill="#555")
-s.text(445, 847, "stage 23: every current validated artifact", 11, fill="#555")
+s.text(445, 847, "stage 22 settles: every current artifact", 11, fill="#555")
 s.text(40, 918, "One current version per run, type and scope: a save with changed content or status inserts version n+1 and supersedes the rest;", 11, fill="#555")
-s.text(40, 933, "an unchanged save keeps the row. Artifacts saved after stage 23 (export, refresh schedule, chat) stay validated.", 11, fill="#555")
+s.text(40, 933, "an unchanged save keeps the row. Artifacts saved after stage 22 (export, refresh schedule, chat) stay validated.", 11, fill="#555")
 s.save(P("state-machines.svg"))
 
 s = Svg(1120, 1380, "Research run — UML sequence view",
@@ -370,7 +370,7 @@ def frame(label, color, x0, x1, body):
     s.raw(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y[0] - y0 - 10}" fill="none" stroke="{color}" stroke-dasharray="6 3"/>')
     y[0] += 8
 msg(0, 1, "POST /assets/:id/research-runs")
-msg(1, 2, "insert run (pending, v3) + 25 stages [txn]")
+msg(1, 2, "insert run (pending, v3) + 24 stages [txn]")
 msg(1, 0, "201 run", ret=True)
 msg(0, 1, "POST /research-runs/:id/run-system-pipeline")
 msg(1, 2, "enqueueResearchRun (FOR UPDATE, 1 active job)")
@@ -417,7 +417,7 @@ def stop_body():
     msg(3, 2, "release job → queued, no attempt used [owner]")
 frame("alt [cancel or worker shutdown]", "#b23b3b", xs[0] - 60, xs[6] + 65, stop_body)
 assert y[0] < 1350, y[0]
-s.text(16, 1370, "Stage 23 human_review repeats this: POST …/review writes review_decisions; the AI verdict is advisory; a position needs the effective verdict; then completeRun or needs_more_work.", 11, fill="#555")
+s.text(16, 1370, "Stage 22 human_review needs no person: settleReport repairs the report once after a serious finding, saves passed or open_problems, then export and completeRun.", 11, fill="#555")
 s.save(P("sequence-research-run.svg"))
 
 s = Svg(1100, 640, "Trust boundaries and sensitive-data flow",

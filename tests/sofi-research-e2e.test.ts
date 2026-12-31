@@ -26,6 +26,7 @@ import { createStagesForRun, approveResearchPlan, advanceStage, resumeResearchRu
 import { createArtifactRepository } from "../src/lib/research/artifacts/repository";
 import { evaluateQualityGates } from "../src/lib/workflow/quality-gates";
 import { generateMarkdownReport } from "../src/lib/export/report-generator";
+import { loadReviewQueue } from "../src/lib/review/review-queue";
 import { MockProvider } from "../src/lib/agent-harness/providers/mock";
 import { assertModelBudgetAvailable, recordModelCall } from "../src/lib/agents/model-calls";
 import { createV3Task } from "../src/lib/research/run-context";
@@ -287,13 +288,13 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.deepEqual([edited.artifact_version, edited.status, edited.source], [3, "accepted", "reviewer"]);
 
     state = await runQueuedJob(runId);
-    if (state.status !== "waiting_for_human") {
+    if (state.status !== "completed") {
       const failed = await sql`
         SELECT stage_key, status, failure_reason FROM research_stages
         WHERE research_run_id = ${runId} AND status IN ('failed', 'needs_more_work')
         ORDER BY stage_order
       `;
-      assert.fail(`Expected final review gate, got ${state.status}: ${JSON.stringify(failed)}`);
+      assert.fail(`Expected the run to finish by itself, got ${state.status}: ${JSON.stringify(failed)}`);
     }
     const unframed = await sql`SELECT DISTINCT task_type FROM research_tasks WHERE research_run_id = ${runId} AND input_json ? 'packet'
       AND task_type IN ('moat_analysis', 'business_process_analysis', 'management_assessment', 'operating_model', 'decision_synthesis', 'report_outline')
@@ -308,7 +309,11 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const [finalStage] = await sql`
       SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'human_review'
     `;
-    assert.equal(finalStage?.status, "waiting_for_human");
+    assert.equal(finalStage?.status, "completed");
+    const [settledRun] = await sql`SELECT status, metadata_json->'report_settlement' AS settlement, metadata_json->'report_approval' AS approval FROM research_runs WHERE id = ${runId}`;
+    assert.ok(["passed", "open_problems"].includes(settledRun.settlement.status));
+    assert.equal(settledRun.approval, null, "finishing never counts as an approval");
+    assert.equal((await sql`SELECT id FROM review_decisions WHERE research_run_id = ${runId}`).length, 0, "no decision is recorded for the user");
 
     const [draftStage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'report_draft'`;
     assert.equal(draftStage?.status, "completed", "the report draft stage completed");
@@ -325,18 +330,12 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       AND status IN ('validated', 'accepted') AND artifact_type IN ('report_review', 'review_summary', 'findings', 'quality_score', 'recommendations', 'review_verdict', 'depth_checks')`;
     assert.equal(reviewArtifacts.length, 7, `review artifacts: ${reviewArtifacts.map(a => a.artifact_type).join(", ")}`);
 
-    const backtestStages = await sql`
-      SELECT stage_key, status FROM research_stages
-      WHERE research_run_id = ${runId}
-        AND stage_key IN ('indicator_design', 'strategy_design', 'backtest_execution', 'backtest_review')
-    `;
-    assert.equal(backtestStages.length, 4);
-    assert.ok(backtestStages.every((s) => s.status === "completed"));
-
-    const [backtestCount] = await sql`
-      SELECT COUNT(*) AS count FROM backtest_runs WHERE research_run_id = ${runId} AND status = 'completed'
-    `;
-    assert.equal(Number(backtestCount.count), 50);
+    const trackStages = await sql`SELECT stage_key, status FROM research_stages
+      WHERE research_run_id = ${runId} AND stage_key IN ('financial_analysis', 'signal_design', 'signal_test')`;
+    assert.equal(trackStages.length, 3);
+    assert.ok(trackStages.every((s) => s.status === "completed"));
+    const [backtestCount] = await sql`SELECT COUNT(*) AS count FROM backtest_runs WHERE research_run_id = ${runId}`;
+    assert.equal(Number(backtestCount.count), 0, "a research run no longer runs share-price backtests");
 
     const artifacts = await sql`
       SELECT artifact_type, status, content_json FROM research_artifacts WHERE research_run_id = ${runId}
@@ -351,7 +350,8 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       "no_moat_counterfactual", "driver_tree", "operating_model", "top_down_bottom_up_reconciliation", "reinvestment_model", "operating_scenario_set",
       "valuation_scenario_set", "reverse_valuation", "annual_price_target_path", "investment_thesis",
       "risk_register", "catalyst_register", "expected_return_matrix", "thesis_breakers",
-      "monitoring_dashboard", "confidence_assessment", "decision_record"
+      "monitoring_dashboard", "confidence_assessment", "decision_record",
+      "income_statement_analysis", "balance_sheet_analysis", "cash_flow_analysis", "financial_cross_check", "reported_measures", "signal_plan", "signal_results"
     ];
 
     for (const type of expectedTypes) {
@@ -456,7 +456,7 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.notEqual(qualityGateResult.actionReadiness, "investment_ready");
 
     let [draft] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-      AND artifact_type = 'report_document' AND status = 'validated' ORDER BY artifact_version DESC LIMIT 1`;
+      AND artifact_type = 'report_document' AND status IN ('validated', 'accepted') ORDER BY artifact_version DESC LIMIT 1`;
     assert.ok(draft?.content_json?.content_hash, "report must exist before human approval");
     const inputsBeforeChat=await loadReportInputs(sql,runId,cutoffAt);
     const reply=await askResearch(request({message:'What drives the base-case valuation?'}),paramsFor(runId));
@@ -495,7 +495,7 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const methods=artifacts.find(a=>a.artifact_type==='valuation_scenario_set')!.content_json.method_schedules;
     assert.equal(methods.length,3);assert.ok(methods.every((m:any)=>Number.isFinite(m.value_per_share)));
     assert.equal(draft.content_json.sections.filter((s:any)=>s.coverage.includes('valuation')).length,1);
-    assert.ok(!draft.content_json.sections.some((s:any)=>s.coverage.every((k:string)=>['history','evidence'].includes(k))));
+    assert.ok(!draft.content_json.sections.some((s:any)=>s.coverage.every((k:string)=>k==='evidence')));
     const staleReview = await submitReview(request({ status: "approved_for_tracking", reportHash: "stale", reviewed_by: "human-reviewer-1" }), paramsFor(runId));
     assert.equal(staleReview.status, 409, "stale report approval must be rejected");
     const firstHash = draft.content_json.content_hash;
@@ -503,9 +503,9 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       open_questions: "Explain capital spending versus returns on that spending.", reviewed_by: "human-reviewer-1" }), paramsFor(runId));
     assert.equal(revision.status, 201);
     assert.equal((await revision.json()).workflow.status, "revision_queued");
-    assert.equal((await runQueuedJob(runId)).status, "waiting_for_human", "revision must return to the human gate");
+    assert.equal((await runQueuedJob(runId)).status, "completed", "a requested revision finishes by itself");
     [draft] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-      AND artifact_type = 'report_document' AND status = 'validated' ORDER BY artifact_version DESC LIMIT 1`;
+      AND artifact_type = 'report_document' AND status IN ('validated', 'accepted') ORDER BY artifact_version DESC LIMIT 1`;
     assert.notEqual(draft.content_json.content_hash, firstHash, "a substantive revision changes the report hash");
     const [oldVersion] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
       AND artifact_type = 'report_document' AND content_json->>'content_hash' = ${firstHash}`;
@@ -532,9 +532,9 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const [rated] = await sql`SELECT metadata_json->'review_rubric' AS rubric FROM research_runs WHERE id = ${runId}`;
     assert.deepEqual([rated.rubric.ratings, rated.rubric.report_hash], [{ framing: 2, valuation: 1 }, currentHash], "ratings stored with the report version they judged");
 
-    state = await runQueuedJob(runId);
     const [completion] = await sql`SELECT metadata_json->'quality_gate' AS quality FROM research_runs WHERE id = ${runId}`;
-    assert.equal(state.status, "completed", JSON.stringify(completion.quality));
+    const [finished] = await sql`SELECT status FROM research_runs WHERE id = ${runId}`;
+    assert.equal(finished.status, "completed", JSON.stringify(completion.quality));
 
     const [exportStage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'export'`;
     assert.equal(exportStage?.status, "completed");
@@ -544,11 +544,13 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
 
     const [syntheticArtifact] = await sql`
       SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId} AND artifact_type = 'synthetic_report'
+      ORDER BY artifact_version DESC LIMIT 1
     `;
     assert.ok(syntheticArtifact, "synthetic_report artifact must be created by export handler");
     const report = readFileSync(syntheticArtifact.content_json.storagePath, "utf8");
-    assert.equal(report, draft.content_json.markdown, "export must reproduce the report approved by the human");
-    assert.equal(syntheticArtifact.content_json.humanDecision, "approved_for_tracking", "export metadata must retain the human decision");
+    assert.ok(report.endsWith(draft.content_json.markdown), "export must reproduce the reviewed report");
+    const settlement = syntheticArtifact.content_json.settlement;
+    assert.equal(report.startsWith("## Open problems"), settlement === "open_problems", "open problems come first");
     assert.ok(!report.includes("[object Object]"), "export must render typed artifacts as readable text");
 
     const [refreshArtifact] = await sql`
@@ -613,7 +615,7 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       assert.equal((await getTeamRequests(sql, runId))?.state, "processing");
       await resumeResearchRun(runId);
       const result = await runResearchPipeline(runId);
-      assert.equal(result.status, "waiting_for_human", result.failure_reason || result.notes.join("\n"));
+      assert.equal(result.status, "completed", result.failure_reason || result.notes.join("\n"));
       assert.equal(briefCount, 4, "all four specialist roles actually entered concurrent model calls");
       const batch = await getTeamRequests(sql, runId);
       assert.equal(batch?.state, "answered");
@@ -623,14 +625,14 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
         AND attempt_metadata_json->>'request_id' = ${batch!.requests[0].id}`;
       assert.equal(attempts.length, 1, "specialist's missing evidence was routed back to the collector");
       const [report] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-        AND artifact_type = 'report_document' AND status = 'validated'`;
+        AND artifact_type = 'report_document' AND status = 'accepted'`;
       assert.equal(report.content_json.conclusion_status, "withheld");
       const callsBeforeResume = await sql`SELECT id FROM model_call_logs WHERE research_run_id = ${runId}`;
-      assert.equal((await runResearchPipeline(runId)).status, "waiting_for_human");
+      assert.equal((await runResearchPipeline(runId)).status, "completed");
       const callsAfterResume = await sql`SELECT id FROM model_call_logs WHERE research_run_id = ${runId}`;
-      assert.equal(callsAfterResume.length, callsBeforeResume.length, "restarting at a gate does not repeat specialist work");
+      assert.equal(callsAfterResume.length, callsBeforeResume.length, "running a finished run again does not repeat specialist work");
       const [exportStage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'export'`;
-      assert.equal(exportStage.status, "pending");
+      assert.equal(exportStage.status, "completed");
     } finally {
       release();
       MockProvider.prototype.stream = original;
@@ -670,14 +672,14 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
           'Required source role ''peer_company_primary'' is not covered by any fetched documents', 'high', 'open', 'system:source-reader')`;
       await approveResearchPlan(runId, "source-request-test");
       const result = await runResearchPipeline(runId);
-      assert.equal(result.status, "waiting_for_human", result.failure_reason || result.notes.join("\n"));
+      assert.equal(result.status, "completed", result.failure_reason || result.notes.join("\n"));
       assert.ok(discoveryAtBrief.length > 0 && discoveryAtBrief.every(status => status === "completed"), "briefs start only after the collector finishes");
       const [review] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-        AND artifact_type = 'source_review' AND status = 'validated'`;
+        AND artifact_type = 'source_review' AND status IN ('validated', 'accepted')`;
       assert.equal(review.content_json.sufficient, true);
       assert.ok(result.notes.some(note => /moat_analysis is waiting for requested sources/.test(note)));
       const [ledger] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-        AND artifact_type = 'source_requests' AND scope_key = 'moat_analysis' AND status = 'validated'`;
+        AND artifact_type = 'source_requests' AND scope_key = 'moat_analysis' AND status IN ('validated', 'accepted')`;
       assert.equal(ledger.content_json.rounds.length, 1);
       assert.equal(ledger.content_json.rounds[0].state, "fetched");
       assert.equal(ledger.content_json.rounds[0].requests[0].query, peerQuery);
@@ -696,7 +698,70 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
       const [moat] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'moat_analysis'`;
       assert.equal(moat.status, "completed");
       const [reviewStage] = await sql`SELECT status FROM research_stages WHERE research_run_id = ${runId} AND stage_key = 'human_review'`;
-      assert.equal(reviewStage.status, "waiting_for_human");
+      assert.equal(reviewStage.status, "completed");
+    } finally {
+      MockProvider.prototype.stream = original;
+      await deleteAssetCascade(sql, testAssetId, runId);
+    }
+  });
+
+  test("a serious finding is repaired once, and what remains finishes as open problems", { timeout: 120_000 }, async () => {
+    const created = await createRun(request({ run_type: "deep_dive", budget_limit_usd: 100, research_question: "Does the repair run once?",
+      source_cutoff_at: "2026-01-01T00:00:00.000Z", market_data_cutoff_at: "2026-01-01T00:00:00.000Z" }), paramsFor(testAssetId));
+    const { id: runId } = await created.json();
+    const original = MockProvider.prototype.stream;
+    let reviews = 0;
+    const repairPackets: any[] = [];
+    const issue = "The deposit cost is described as falling while the table shows it rising.";
+    MockProvider.prototype.stream = async function* (req, signal) {
+      const packet = JSON.parse(req.prompt.slice(req.prompt.lastIndexOf("Task packet:") + 12).trim());
+      if (reviews > 0 && packet.output_contract === "report_section") repairPackets.push(packet);
+      const rewrite = reviews > 0 && packet.output_contract === "report_section" && JSON.stringify(packet.feedback ?? "").includes(issue);
+      if (packet.output_contract !== "report_review" && !rewrite) { yield* original.call(this, req, signal); return; }
+      if (!rewrite) reviews++;
+      let text = "";
+      for await (const event of original.call(this, req, signal)) if (event.type === "text.delta") text += event.text;
+      const output = JSON.parse(text);
+      if (rewrite) {
+        output.section.paragraphs[0].text += " The deposit cost rose.";
+        yield { type: "response.started", requestId: "repair-test" };
+        yield { type: "text.delta", text: JSON.stringify(output) };
+        yield { type: "usage", usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 } };
+        yield { type: "response.completed" };
+        return;
+      }
+      const section = (packet.document?.sections ?? packet.report?.sections ?? []).find((s: any) => !s.coverage?.includes("conclusion"));
+      output.review_verdict = "needs_more_work";
+      output.findings = [{ section_id: section?.id ?? "business", category: "writing", severity: "high", issue, repair: "Match the table." }];
+      yield { type: "response.started", requestId: "repair-test" };
+      yield { type: "text.delta", text: JSON.stringify(output) };
+      yield { type: "usage", usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 } };
+      yield { type: "response.completed" };
+    };
+    try {
+      assert.equal((await runResearchPipeline(runId)).status, "waiting_for_human");
+      await approveResearchPlan(runId, "repair-test");
+      const result = await runResearchPipeline(runId);
+      assert.equal(result.status, "completed", result.failure_reason || result.notes.join("\n"));
+      assert.ok(repairPackets.length > 0, "the named chapter was rewritten");
+      assert.ok(repairPackets.some(packet => JSON.stringify(packet.feedback ?? "").includes(issue)), "the writer received the finding");
+      const [run] = await sql`SELECT metadata_json->'report_settlement' AS settlement, metadata_json->'auto_repair' AS repair FROM research_runs WHERE id = ${runId}`;
+      assert.equal(run.settlement.status, "open_problems");
+      assert.equal(run.settlement.repaired, true);
+      assert.ok(run.settlement.problems.some((p: any) => p.issue === issue));
+      const [repairs] = await sql`SELECT count(*)::int AS n FROM research_artifacts WHERE research_run_id = ${runId} AND artifact_type = 'report_document'`;
+      assert.equal(repairs.n, 2, "the first draft is kept as an earlier version");
+      const [exported] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId} AND artifact_type = 'synthetic_report'`;
+      const text = readFileSync(exported.content_json.storagePath, "utf8");
+      assert.ok(text.startsWith("## Open problems") && text.includes(issue));
+      const queue = await loadReviewQueue(sql as any, { summaries: false, runId });
+      assert.ok(queue.some(item => item.run_id === runId), "a finished run can be opened to record a decision");
+      const [{ content_json: document }] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
+        AND artifact_type = 'report_document' AND status = 'accepted' ORDER BY artifact_version DESC LIMIT 1`;
+      const decided = await submitReview(request({ status: "watchlist", reviewed_by: "human-reviewer-1", reportHash: document.content_hash, acknowledgeFindings: true }), paramsFor(runId));
+      assert.equal(decided.status, 201, JSON.stringify(await decided.clone().json()));
+      const [after] = await sql`SELECT status FROM research_runs WHERE id = ${runId}`;
+      assert.equal(after.status, "completed");
     } finally {
       MockProvider.prototype.stream = original;
       await deleteAssetCascade(sql, testAssetId, runId);
@@ -847,7 +912,7 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const writersBefore = await sql`SELECT count(*)::int AS n FROM research_tasks WHERE research_run_id = ${runId} AND task_type IN ('report_outline', 'report_section')`;
 
     assert.equal((await queueRun(request(), paramsFor(runId))).status, 202);
-    assert.equal((await runQueuedJob(runId)).status, "waiting_for_human");
+    assert.equal((await runQueuedJob(runId)).status, "completed");
     const draftAfter = await stage("report_draft");
     assert.equal(draftAfter.status, "completed");
     assert.equal(String(draftAfter.completed_at), String(draftBefore.completed_at), "report_draft did not run again");
@@ -867,13 +932,13 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     const cutoffAt = "2026-01-01T00:00:00.000Z";
     const create = async (body: Record<string, unknown>) => createRun(request({ run_type: "deep_dive", research_question: "Mock SOFI lineage?",
       requested_by: "system-test-harness", budget_limit_usd: 100, source_cutoff_at: cutoffAt, market_data_cutoff_at: cutoffAt, ...body }), paramsFor(testAssetId));
-    const toFinalGate = async (runId: string) => {
+    const toFinish = async (runId: string) => {
       assert.equal((await queueRun(request(), paramsFor(runId))).status, 202);
       assert.equal((await runQueuedJob(runId)).status, "waiting_for_human");
       assert.equal((await approvePlan(request({ approved_by: "system-test-harness" }), paramsFor(runId))).status, 200);
-      assert.equal((await runQueuedJob(runId)).status, "waiting_for_human");
+      assert.equal((await runQueuedJob(runId)).status, "completed");
       const [draft] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-        AND artifact_type = 'report_document' AND status = 'validated' ORDER BY artifact_version DESC LIMIT 1`;
+        AND artifact_type = 'report_document' AND status IN ('validated', 'accepted') ORDER BY artifact_version DESC LIMIT 1`;
       return draft.content_json;
     };
 
@@ -881,12 +946,11 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.equal(createdA.status, 201);
     const runA = await createdA.json();
     assert.equal(runA.prior_run_id, null);
-    const draftA = await toFinalGate(runA.id);
+    const draftA = await toFinish(runA.id);
     assert.ok(!draftA.markdown.includes("Changes since the prior run"), "a run without a prior has no change log");
     const approval = await submitReview(request({ status: "approved_for_tracking", reviewed_by: "human-reviewer-1", reportHash: draftA.content_hash,
       acknowledgeFindings: true, open_questions: "Explain capital spending versus returns." }), paramsFor(runA.id));
     assert.equal(approval.status, 201, JSON.stringify(await approval.clone().json()));
-    assert.equal((await runQueuedJob(runA.id)).status, "completed");
     const tasksA = await sql`SELECT input_json FROM research_tasks WHERE research_run_id = ${runA.id} AND input_json ? 'packet'`;
     assert.ok(tasksA.length > 0 && tasksA.every(t => !("prior_research" in t.input_json.packet)));
     const [noLog] = await sql`SELECT count(*)::int AS n FROM research_artifacts WHERE research_run_id = ${runA.id} AND artifact_type IN ('prior_research', 'version_change_log')`;
@@ -940,7 +1004,7 @@ describe("SOFI Research End-to-End Acceptance (Component 9)", { skip: process.en
     assert.ok(prior.content_json.documents.length > 0 || prior.content_json.omitted.documents > 0);
     assert.equal(prior.content_json.valuation_summary.weighted_value_per_share, Number(valuationA.weighted));
 
-    const draftB = await toFinalGate(runB.id);
+    const draftB = await toFinish(runB.id);
     const tasksB = await sql`SELECT task_type, input_json FROM research_tasks WHERE research_run_id = ${runB.id}
       AND task_type IN ('operating_model', 'report_outline', 'report_section')`;
     assert.ok(tasksB.some(t => t.task_type === "operating_model") && tasksB.some(t => t.task_type === "report_section"));

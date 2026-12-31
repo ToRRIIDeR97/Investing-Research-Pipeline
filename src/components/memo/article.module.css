@@ -118,3 +118,7 @@
   .contents button:active, .why button:active, .cite:active { transform: scale(var(--press-scale)); }
 }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
+.problems { margin: 16px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; }
+.problems h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+.problems p { margin: 0 0 8px; color: var(--ink-3); }
+.problems ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; list-style: disc; }

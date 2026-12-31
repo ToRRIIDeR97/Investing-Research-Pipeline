@@ -9,7 +9,7 @@ covers:
 
 Use a visual when it answers a question that matters to understanding the business. Keep the full reasoning and evidence available below it. A report should remain a readable research document, not a dashboard.
 
-Reports of standards `asset-framework-2.1-adaptive-3` and `-adaptive-4` (six fixed chapters) split the work. **Code builds every table and chart** from stored artifacts and places them in chapters (the exhibits below). **The model draws only qualitative visuals**: `process` diagrams and `organization` charts, where a diagram explains more than prose. The outline plans no charts (it has no `chart_plan`), and the section writer returns no tables or chart specifications. If it still sends them, code drops them before storage.
+Reports of standards `asset-framework-2.1-adaptive-3` and `-adaptive-4` (seven fixed chapters) split the work. **Code builds every table and chart** from stored artifacts and places them in chapters (the exhibits below). **The model draws only qualitative visuals**: `process` diagrams and `organization` charts, where a diagram explains more than prose. The outline plans no charts (it has no `chart_plan`), and the section writer returns no tables or chart specifications. If it still sends them, code drops them before storage.
 
 ## Code-built exhibits
 
@@ -21,14 +21,20 @@ Reports of standards `asset-framework-2.1-adaptive-3` and `-adaptive-4` (six fix
 | Historical statistics | table | history | business | `financial_analytics.statistics` |
 | Operating margin trend | chart, lines in % | history | business | `financial_analytics.quarterly`; needs 2 or more values |
 | Segment economics | table | business | history | `financial_analytics.segments.annual` |
-| Cash conversion | table | business | history, management | `financial_analytics.cash_conversion.quarterly`, last 8 |
+| Cash conversion | table | history | business, management | `financial_analytics.cash_conversion.quarterly`, last 8 |
 | Capital allocation | table | management | business | `financial_analytics.capital_allocation.quarterly`, last 8 |
 | Scenario drivers | table | forecasts | valuation | `operating_scenario_set` yearly drivers: bear, base and bull revenue growth and operating margin per year |
 | Value per share by scenario | chart, bars | valuation | none | `valuation_scenario_set` value per share today, through `buildVisual` |
 | Valuation bridge, base case | chart, waterfall | valuation | none | `valuation_scenario_set` base case, through `buildVisual` |
 | Valuation matrix | table | valuation | none | `valuation_scenario_set.valuation_matrix` |
 | Sensitivity to discount rate and terminal growth | table | valuation | downside | `valuation_scenario_set.sensitivity_grid`, discount rate by terminal growth |
+| Sensitivity to cost of equity and terminal return on tangible equity | table | valuation | downside | `valuation_scenario_set.sensitivity_grid` of a bank |
+| New capital needed by scenario | table | valuation | downside | `valuation_scenario_set.capital_raises` |
+| New shares and value per share by scenario | table | valuation | downside | `valuation_scenario_set.share_issuance` |
 | Stress cases | table | downside | valuation | `valuation_scenario_set.stress_cases` |
+| Customers, volumes and other operating measures | table | business | history | `reported_measures`, group `operating`: statements quoted from accepted claims |
+| Segment profit as reported | table | business | history | `reported_measures`, group `segment_profit` |
+| Company signals and what testing them showed | table | monitoring | valuation | `signal_results` |
 
 Rules every exhibit follows:
 

@@ -1,3 +1,5 @@
+import { FINANCIAL_ANALYSIS_RULE } from "../financials/rules";
+import { SIGNAL_RESULTS_RULE } from "../signals/rules";
 import type { ResearchRunContext, StageHandler } from "../run-context";
 import { callResearchAgent, exactJsonPrompt } from "../run-context";
 import { DECISION_REGISTERS_CONTRACT, DECISION_REGISTER_KEYS, DECISION_SYNTHESIS_CONTRACT, DECISION_THESIS_CONTRACT, DECISION_THESIS_KEYS } from "../stage-contracts";
@@ -13,8 +15,7 @@ import {
 } from "../decision/finalize";
 import { fillMonitoringLevels } from "../decision/monitoring-levels";
 import { FinancialAnalytics } from "../history/analytics";
-import { loadBenchmarkPriceHistory, loadStoredPriceHistory } from "@/lib/market-data/price-history";
-import { buildStockRating, splitAdjustedCloses } from "../rating/build";
+import { buildStockRating } from "../rating/build";
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -26,24 +27,18 @@ async function saveStockRating(sql: Sql, ctx: ResearchRunContext, valuation: Rec
       SELECT content_json FROM research_artifacts
       WHERE research_run_id = ${ctx.runId} AND artifact_type = 'market_price_history' AND status IN ('validated', 'accepted')
       ORDER BY artifact_version DESC, created_at DESC LIMIT 1`;
-    const [stock, benchmark] = await Promise.all([
-      loadStoredPriceHistory(sql, ctx.assetId, ctx.symbol, cutoffAt),
-      loadBenchmarkPriceHistory(sql, cutoffAt),
-    ]);
     const observations: any[] = Array.isArray(historicalRecord?.observations) ? historicalRecord!.observations : [];
     const years = new Set(observations
       .filter((o) => !o.segment && !o.geography && o.periodicity === "annual" && Number.isFinite(Number(o.fiscal_year)))
       .map((o) => Number(o.fiscal_year)));
     content = buildStockRating({
       valuation, priceHistory: priceHistory?.content_json ?? null,
-      stockCloses: splitAdjustedCloses(stock.bars, stock.splits),
-      benchmarkCloses: benchmark.bars.length ? splitAdjustedCloses(benchmark.bars, benchmark.splits) : null,
       yearsCaptured: years.size,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`stock rating failed for run ${ctx.runId}: ${message}`);
-    content = { ...buildStockRating({ valuation: null, priceHistory: null, stockCloses: [], benchmarkCloses: null, yearsCaptured: 0 }),
+    content = { ...buildStockRating({ valuation: null, priceHistory: null, yearsCaptured: 0 }),
       withheld_reason: `Rating failed: ${message}` };
   }
   await createArtifactRepository(pipelineDb()).upsertArtifact({
@@ -151,15 +146,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
       marketDataCutoffAt: ctx.marketDataCutoffAt?.toISOString() || null,
       pipelineVersion: CURRENT_PIPELINE_VERSION,
     });
-    const [backtestReview] = await sql`
-      SELECT content_json
-      FROM research_artifacts
-      WHERE research_run_id = ${ctx.runId}
-        AND artifact_type = 'backtest_review'
-        AND status IN ('validated', 'accepted')
-      ORDER BY created_at DESC
-      LIMIT 1
-    `;
     const valuationRows = await sql`
       SELECT artifact_type, content_json
       FROM research_artifacts
@@ -242,7 +228,6 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
       required_modules: ["thesis_synthesis"],
       applicable_archetypes: ctx.archetypeKeys,
       applicable_overlays: ctx.overlayKeys,
-      backtest_review: backtestReview?.content_json || null,
       accepted_valuation: acceptedValuation,
       terminal_return_inputs: terminalReturnInputs,
       operating_scenario_probabilities: operatingScenarios?.content_json
@@ -286,8 +271,9 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
 
     const decisionRules = [
         "Synthesize the final investment decision, including a clear thesis statement, risk factors, and upcoming catalysts.",
-        "Use the backtest only as timing/risk evidence. Preserve its proxy-data limitations and do not claim that it proves the fundamental thesis.",
-        "If the backtest framework gate did not pass, state exactly: Conclusion withheld - research incomplete.",
+        FINANCIAL_ANALYSIS_RULE,
+        SIGNAL_RESULTS_RULE,
+        "Include in monitoring_dashboard the signals worth watching, with their current state, and use a supported signal's condition as a thesis breaker where it would change the view.",
         "Follow output_schema exactly. Cover each material, evidence-supported risk, catalyst, thesis breaker, and monitoring indicator; do not limit these registers to a single item.",
         "Copy risk supporting_claim_ids exactly from evidence_claims; never invent UUIDs.",
         "Derive material risks from this asset's business, applicable archetypes, overlays and accepted evidence. Include regulatory capital only when relevant to the business. Explain capital allocation, ownership and dilution where material; do not import another company's metrics. Map confidence to specific evidence gaps.",
@@ -296,7 +282,7 @@ export const decisionSynthesisHandler: StageHandler<Record<string, unknown>> = {
         ] : []),
         "Code sets investment_thesis.valuation_accepted_first and the expected_return_matrix status, bear, base, bull and probability-weighted returns and dilution_omitted from accepted_valuation, terminal_return_inputs and operating_scenario_probabilities; values you give for them are replaced. Code also sets no_rerating_return from accepted_valuation.valuation_scenario_set.cross_checks.no_rerating (base case). Judge weak_stock_outcome and permanent_loss_limit over the terminal_year horizon; for permanent_loss_limit weigh the code-built stress_cases (impairment and tail below bear) rather than copying the bear return.",
         "Risk probability and confidence must be between 0 and 1; risk severity must be between 1 and 5.",
-        "The decision must remain pending because human review is the approval gate.",
+        "The decision must remain pending: only the reader decides whether to act on this research.",
         "For a KPI that financial_analytics covers, use its metric key (for example operating_margin, fcf_ttm, dso, net_cash, shares, segment.<Segment>.operating_income): code then sets current_level and its 20-quarter median and percentile. Otherwise use latest_reported_metrics. When a current level is unavailable or stale, set it to null and explain the gap in source_role; never use zero as a missing-data placeholder.",
         "Each KPI must have a stable metric_key matching the captured quarterly history, a precise definition, reporting_basis and unit. Express current levels and bear/bull thresholds in that same unit. When the required series is absent, retain the KPI with current_level null and explain the missing disclosure; do not map it to a different definition.",
     ];

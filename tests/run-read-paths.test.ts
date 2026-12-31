@@ -103,6 +103,18 @@ test("analysis coverage matches artifact names first and serialises bodies only 
     "draft artifacts do not count as coverage");
 });
 
+test("a missing module name does not stop a report that has already been settled", async () => {
+  const { evaluateQualityGates } = await import("../src/lib/workflow/quality-gates");
+  const settlement = { status: "open_problems", problems: [], report_hash: null, input_hash: null, repaired: true, settled_at: "2026-12-26T00:00:00Z" };
+  const result = (metadata_json: unknown) => {
+    const { errors, warnings, missingCoverage } = evaluateQualityGates({ run: { run_type: "deep_dive", pipeline_version: 3, metadata_json }, profile: { required_modules_json: ["deposit_mix"] }, artifacts: [] });
+    const named = (texts: string[]) => texts.some(text => text.includes("deposit_mix"));
+    return [named(errors), named(warnings), missingCoverage.find(item => item.key === "analysis_deposit_mix")?.requiredForCompletion];
+  };
+  assert.deepEqual(result({}), [true, false, true]);
+  assert.deepEqual(result({ report_settlement: settlement }), [false, true, false]);
+});
+
 test("the artifacts route honours ?type= and sends each body once; the report sends report_document once", { skip }, async () => {
   const { GET } = await import("../src/app/api/research-runs/[id]/artifacts/route");
   const { getResearchRunReport } = await import("../src/lib/research/artifacts/read-model");

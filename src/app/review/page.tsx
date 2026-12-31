@@ -37,8 +37,8 @@ function reviewOutcome(review: ReviewSummary["review"] | null | undefined): [str
 
 const ticker = (item: { asset_kind: string; asset_slug: string }) => item.asset_kind === "equity" ? item.asset_slug.toUpperCase() : null;
 
-async function fetchQueue(): Promise<ReviewQueueItem[]> {
-  const res = await fetch("/api/review/queue");
+async function fetchQueue(runId: string | null): Promise<ReviewQueueItem[]> {
+  const res = await fetch(`/api/review/queue${runId ? `?run=${encodeURIComponent(runId)}` : ""}`);
   if (!res.ok) throw new Error("queue");
   const data = await res.json();
   return Array.isArray(data) ? data : [];
@@ -54,7 +54,7 @@ function Reviews() {
   const [overviewAttempt, setOverviewAttempt] = useState(0);
   const [decided, setDecided] = useState<string | null>(null);
 
-  const load = useCallback(() => fetchQueue().then((data) => { setError(""); setItems(data); }, () => setError("Your reviews couldn’t be loaded.")), []);
+  const load = useCallback(() => fetchQueue(runId).then((data) => { setError(""); setItems(data); }, () => setError("Your reviews couldn’t be loaded.")), [runId]);
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => { fetch("/api/assets/overview").then((res) => { if (!res.ok) throw new Error(); return res.json(); }).then((data) => { setAssets(Array.isArray(data) ? data : []); setOverview("ready"); }, () => setOverview("failed")); }, [items, overviewAttempt]);
@@ -74,7 +74,7 @@ function Reviews() {
   const past = assets.filter((asset) => stageOf(asset, open).key === "done");
   return <div className={ui.page}>
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Reviews</h1></div></header>
-    <p className={ui.intro}>Plans to approve and reports to decide on.</p>
+    <p className={ui.intro}>Plans to approve, and reports that finished on their own.</p>
     {decided && <p className={ui.banner} role="status">{decided}</p>}
     {error ? <p className={ui.error} role="alert">{error}<button type="button" onClick={() => void load()}>Try again</button></p>
       : !items ? <PageLoading shape="list" label="Loading reviews" />
@@ -99,7 +99,7 @@ function Reviews() {
         </section>;
       })}</div>}
     {overview === "failed" && <p className={ui.error} role="alert">Plans waiting for approval couldn’t be loaded.<button type="button" onClick={() => setOverviewAttempt((n) => n + 1)}>Try again</button></p>}
-    {past.length > 0 && <><h2 className={styles.past}>Decided</h2><Card><div className={cards.list}>{past.map((asset) => <AssetRow key={asset.id} asset={asset} />)}</div></Card></>}
+    {past.length > 0 && <><h2 className={styles.past}>Finished</h2><Card><div className={cards.list}>{past.map((asset) => <AssetRow key={asset.id} asset={asset} />)}</div></Card></>}
   </div>;
 }
 
@@ -188,7 +188,7 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
       <div className={styles.who}>
         <CompanyLogo subject={{ asset_id: item.asset_id }} name={item.asset_name} size={56} />
         <div><h1>{item.asset_name}</h1>
-          <p className={styles.meta}>{ticker(item) && <span>{ticker(item)}</span>}{item.replaced_by ? <Tag tone="neutral">Replaced by a newer report</Tag> : <Tag tone="waiting">Needs your decision</Tag>}</p></div>
+          <p className={styles.meta}>{ticker(item) && <span>{ticker(item)}</span>}{item.replaced_by ? <Tag tone="neutral">Replaced by a newer report</Tag> : item.settled ? <Tag tone="neutral">Finished, no decision recorded</Tag> : <Tag tone="waiting">Needs your decision</Tag>}</p></div>
       </div>
       <Link href={`/assets/${item.asset_id}/view?view=memo&run=${item.run_id}`} className={ui.secondary}>Open full report<ArrowUpRight size={14} /></Link>
     </header>
