@@ -1,7 +1,7 @@
 import { jsonbText, pipelineSql } from "@/db/pipeline-sql";
 import postgres from "postgres";
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { canonicalResearchKey } from "@/lib/research/v2-contracts";
 import { canonicalMetricPlan, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
@@ -25,7 +25,7 @@ import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
 import { fxSeriesFor } from "@/lib/research/valuation/v2";
 import { SourceRole } from "@/lib/research/sources/roles";
 import { syncAssetPriceHistory, syncBenchmarkPriceHistory, type PriceHistorySync } from "@/lib/market-data/price-history";
-import { readStoredFile } from "@/lib/storage/stored-file";
+import { readStoredFile, writeStoredFile } from "@/lib/storage/stored-file";
 
 type Sql = ReturnType<typeof postgres>;
 export interface RunContext {
@@ -1605,9 +1605,7 @@ async function storeSourcePayload(sql: Sql, ctx: RunContext, payload: SourcePayl
   await mkdir(storageDir, { recursive: true });
   const extension = payload.mimeType.includes("html") ? "html" : payload.mimeType.includes("csv") ? "csv" : "json";
   const storagePath = `storage/sources/${hash}.${extension}`;
-  await writeFile(join(process.cwd(), storagePath), content, { encoding: "utf8", flag: "wx" }).catch((error) => {
-    if (error?.code !== "EEXIST") throw error;
-  });
+  await writeStoredFile(join(process.cwd(), storagePath), content);
 
   const rows = await sql`
     INSERT INTO source_documents (

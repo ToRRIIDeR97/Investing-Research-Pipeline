@@ -2,7 +2,7 @@ import postgres from "postgres";
 import { createHash } from "node:crypto";
 import { readdir, rm, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { GZ_SUFFIX, readStoredFile, readStoredText } from "../storage/stored-file";
+import { COMPRESSED_SUFFIXES, readStoredFile, readStoredText } from "../storage/stored-file";
 
 type Sql = postgres.Sql;
 
@@ -60,9 +60,10 @@ async function fileHash(path: string): Promise<string | null> {
   try { return createHash("sha256").update(await readStoredFile(path)).digest("hex"); } catch { return null; }
 }
 
+/** A compressed copy counts as referenced by its plain path. */
 export function referencedWithGz(paths: Set<string>): Set<string> {
   const out = new Set(paths);
-  for (const p of paths) out.add(p + GZ_SUFFIX);
+  for (const p of paths) for (const suffix of COMPRESSED_SUFFIXES) out.add(p + suffix);
   return out;
 }
 
