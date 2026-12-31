@@ -33,7 +33,6 @@ export const analysis_sections = pgTable(
   },
   (table) => [
     unique("analysis_sections_run_module_unique").on(table.research_run_id, table.module_key),
-    index("analysis_sections_run_idx").on(table.research_run_id),
   ]
 );
 
@@ -101,7 +100,6 @@ export const indicator_definitions = pgTable(
   },
   (table) => [
     unique("indicator_definitions_run_key_unique").on(table.research_run_id, table.indicator_key),
-    index("indicator_definitions_run_idx").on(table.research_run_id),
   ]
 );
 
@@ -139,7 +137,6 @@ export const strategy_combinations = pgTable(
   },
   (table) => [
     unique("strategy_combinations_run_key_unique").on(table.research_run_id, table.combination_key),
-    index("strategy_combinations_run_idx").on(table.research_run_id),
     index("strategy_combinations_backtest_run_id_idx").on(table.backtest_run_id),
   ]
 );
