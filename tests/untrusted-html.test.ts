@@ -167,3 +167,14 @@ test("a table with more rows than a call takes arguments is read in full", () =>
   assert.equal(htmlBlocks(`<table>${rows}</table>`)[0].text.split("\n").length, 200_000);
   assert.equal(htmlToStructuredText(`<table>${rows}`).split("\n").length, 200_000);
 });
+
+test("a stored page nested too deeply for the DOM parser is still indexed, in seconds", () => {
+  for (const [depth, open, close] of [[20_000, "<div>", ""], [20_000, "<div>", "</div>"], [500_000, "<div>", ""], [500_000, "<b>", "</b>"]] as const) {
+    const started = performance.now();
+    const blocks = contentBlocks(`<h1>Outlook</h1>${open.repeat(depth)}Margins rose this year.${close.repeat(depth)}`, "text/html");
+    assert.ok(performance.now() - started < 30_000, `${depth} ${open}`);
+    assert.ok(blocks.some((block) => block.text.includes("Margins rose this year.")), `${depth} ${open}`);
+  }
+  const page = "<html><body><h2>Risk</h2><div><p>One</p><font>Two</font></div></body></html>";
+  assert.deepEqual(contentBlocks(page, "text/html"), htmlBlocks(page));
+});

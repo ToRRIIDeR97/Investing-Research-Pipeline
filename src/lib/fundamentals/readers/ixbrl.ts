@@ -1,6 +1,6 @@
 // Reads inline XBRL pages and plain XBRL instances. Nothing outside the file is loaded, and facts with dimensions are ignored.
 import * as cheerio from "cheerio";
-import { scanTags } from "@/lib/html-scan";
+import { nestedTooDeeply } from "@/lib/html-scan";
 import { ALL_CODES, CONCEPTS, POSITIVE_CODES } from "../concepts";
 import type { CanonicalCode, FundamentalsOrigin, FundamentalValue } from "../contracts";
 import { ANCHORS, ANNUAL_LIMIT, daysApart, isDay, periodsFrom, QUARTER_LIMIT, type Statements } from "../periods";
@@ -10,9 +10,6 @@ export const MAX_INSTANCE_BYTES = 40_000_000;
 const MAX_FACTS = 200_000;
 /** Nodes read in one file. A real filing's contexts and tags barely nest, so it reads each node a few times at most. */
 const MAX_NODE_READS = 60_000_000;
-
-/** The parser searches its stack of open elements at every tag, so its time is the sum of the depths. This is a few seconds. */
-const MAX_DEPTH_SUM = 3_000_000_000;
 
 export class InstanceError extends Error {}
 
@@ -72,24 +69,6 @@ export function factNumber(text: string, format: string | undefined, scale: stri
 
 type Node = { type: string; name: string; data?: string; attribs: Record<string, string>; children?: Node[] };
 
-const NEVER_DEEP = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
-  "p", "li", "dt", "dd", "option", "tr", "td", "th"]);
-
-function checkNesting(source: string): void {
-  const open = new Map<string, number>();
-  let depth = 0, sum = 0;
-  for (const tag of scanTags(source)) {
-    const name = /^<\/?([^\s/>]+)/.exec(tag.raw)![1], count = open.get(name) ?? 0;
-    if (tag.closing) {
-      if (count) { open.set(name, count - 1); depth--; }
-    } else if (!tag.selfClosing && !NEVER_DEEP.has(name)) {
-      open.set(name, count + 1);
-      depth++;
-    }
-    if ((sum += depth) > MAX_DEPTH_SUM) throw new InstanceError("The XBRL file is nested too deeply to read.");
-  }
-}
-
 /** Everything under a node, in document order. The parser's own search takes time cubic in the depth, and its text recurses. */
 function reader() {
   let reads = 0;
@@ -108,7 +87,7 @@ type Context = { start: string | null; end: string; dimensional: boolean };
 export function parseInstance(bytes: Uint8Array): Instance {
   if (bytes.byteLength > MAX_INSTANCE_BYTES) throw new InstanceError("The XBRL file is too large.");
   const source = decodeDocument(bytes);
-  checkNesting(source);
+  if (nestedTooDeeply(source, true)) throw new InstanceError("The XBRL file is nested too deeply to read.");
   const $ = cheerio.load(source, { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
   const walk = reader();
   const elementsUnder = (from: Node | undefined) => {
