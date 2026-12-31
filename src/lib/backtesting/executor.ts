@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -49,6 +49,15 @@ export function backtestEnv(env: Record<string, string | undefined> = process.en
 export function isInside(directory: string, path: string) {
   const rel = relative(resolve(directory), resolve(path));
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+/** Strategy code can write to its folder, so links it left there must not redirect the files a later attempt writes. */
+export async function removeLinks(directory: string): Promise<void> {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isSymbolicLink()) await rm(path);
+    else if (entry.isDirectory()) await removeLinks(path);
+  }
 }
 
 function dateOnly(value: string | Date | null | undefined) {
@@ -167,6 +176,7 @@ export async function executeBacktestTask(task: ResearchTask): Promise<void> {
 
   try {
     await mkdir(artifactDir, { recursive: true });
+    await removeLinks(artifactDir);
 
     const assetRows = await sql`
       SELECT canonical_name
