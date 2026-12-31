@@ -37,7 +37,7 @@ const decode = (bytes: Buffer, suffix: Suffix | "", maxBytes = MAX_DECOMPRESSED_
   suffix === BR_SUFFIX ? unbrotli(bytes, { maxOutputLength: maxBytes }) : suffix === GZ_SUFFIX ? unzip(bytes, { maxOutputLength: maxBytes }) : bytes;
 
 /** The file as it is on disk (plain, .br or .gz), decoded by its own suffix. */
-export const readPhysicalFile = async (path: string) => decode(await readFile(path), suffixOf(path));
+export const readPhysicalFile = async (path: string) => decode(await readFile(/*turbopackIgnore: true*/ path), suffixOf(path));
 
 /** Where the stored file at `path` is on disk, or null. Looks twice, because compaction may swap the form between two looks. */
 export async function storedFileLocation(path: string): Promise<string | null> {
@@ -54,7 +54,7 @@ export async function readStoredFile(path: string): Promise<Buffer> {
   for (let look = 0; look < 2; look += 1) {
     for (const suffix of ["", ...COMPRESSED_SUFFIXES] as const) {
       let bytes: Buffer;
-      try { bytes = await readFile(path + suffix); } catch (error) {
+      try { bytes = await readFile(/*turbopackIgnore: true*/ path + suffix); } catch (error) {
         if (!missing(error)) throw error;
         notFound ??= error;
         continue;
@@ -124,14 +124,14 @@ export async function recompressFile(path: string, suffix: Suffix): Promise<{ be
   const physical = await storedFileLocation(path);
   if (!physical) return null;
   const from = physical === path ? "" : suffixOf(physical);
-  const current = await readFile(physical);
+  const current = await readFile(/*turbopackIgnore: true*/ physical);
   if (!from && current.length > MAX_DECOMPRESSED_BYTES) return null;
   const original = await decode(current, from);
   const packed = await encode(original, suffix, MAX_QUALITY);
   if (from && packed.length >= current.length) return null;
   await writeAtomic(path + suffix, packed, async (tmp) => {
-    if (!original.equals(await decode(await readFile(tmp), suffix))) throw new Error(`Compressed copy of ${physical} did not round-trip`);
-    if (!current.equals(await readFile(physical))) throw new Error(`${physical} changed while it was being compressed`);
+    if (!original.equals(await decode(await readFile(/*turbopackIgnore: true*/ tmp), suffix))) throw new Error(`Compressed copy of ${physical} did not round-trip`);
+    if (!current.equals(await readFile(/*turbopackIgnore: true*/ physical))) throw new Error(`${physical} changed while it was being compressed`);
   });
   if (from !== suffix) await unlink(physical);
   return { before: current.length, after: packed.length };
@@ -141,8 +141,8 @@ export async function recompressFile(path: string, suffix: Suffix): Promise<{ be
 export async function expandFile(path: string): Promise<{ before: number; after: number } | null> {
   const physical = await storedFileLocation(path);
   if (!physical || physical === path) return null;
-  const packed = await readFile(physical), original = await decode(packed, suffixOf(physical));
-  await writeAtomic(path, original, async (tmp) => { if (!original.equals(await readFile(tmp))) throw new Error(`${path} did not write back unchanged`); });
+  const packed = await readFile(/*turbopackIgnore: true*/ physical), original = await decode(packed, suffixOf(physical));
+  await writeAtomic(path, original, async (tmp) => { if (!original.equals(await readFile(/*turbopackIgnore: true*/ tmp))) throw new Error(`${path} did not write back unchanged`); });
   await unlink(physical);
   return { before: packed.length, after: original.length };
 }
