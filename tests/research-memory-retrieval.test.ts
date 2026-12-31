@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { coversPeriod, htmlToStructuredText, parseDocument, loadRunCorpus, openingPassages, periodHints, retrievePassages, runDocuments } from "../src/lib/research/memory";
-import { storeDiscoveredSources } from "../src/lib/research/sources/corpus";
+import { buildSourcePacket, storeDiscoveredSources } from "../src/lib/research/sources/corpus";
 
 const skip = process.env.RUN_DB_INTEGRATION !== "1";
 delete process.env.RESEARCH_EMBEDDING_PROVIDER;
@@ -246,4 +246,27 @@ test("a document shared by two runs carries each run's own title and source role
     assert.ok(passages.length > 0);
     assert.ok(passages.every(p => !p.title.includes("Alpha")), "another asset's name never reaches the packet");
   } finally { await removeRuns(sql, [alpha, beta]); await sql.end(); }
+});
+
+test("the evidence packet lists its searches in their fixed order although they run together", { skip }, async () => {
+  const sql = postgres(process.env.DATABASE_URL!);
+  const run = await newRun(sql);
+  try {
+    const topics = ["pricing", "churn", "litigation"];
+    for (const role of ["customer_or_channel", "industry_primary", "regulatory_or_government"]) for (const n of [1, 2]) {
+      await store(sql, run, { title: `${role} ${n}`, role, publishedAt: `2026-0${n}-01`, content: topics.map(topic =>
+        `# ${topic} in ${role} ${n}\n\n${Array.from({ length: 90 }, (_, i) => `The ${topic} discussion ${n}.${i} for ${role}.`).join(" ")}`).join("\n\n") });
+    }
+    const sources = (await runDocuments(sql, run.runId)).map(doc => ({ sourceId: doc.id, parseId: "", chunkId: "", title: doc.title, sourceType: doc.sourceType }));
+    const questions = topics.map((topic, i) => ({ id: `q${i}`, question: `How does ${topic} change?` })) as any;
+    const build = () => buildSourcePacket(sql as any, run.ctx as any, sources as any, { questions, cutoff: new Date("2026-10-01"), readCore: true });
+    const first = await build();
+    const blocks = first.chunks.map(chunk => chunk.need).filter((need, i, all) => need !== all[i - 1]);
+    assert.equal(new Set(blocks).size, blocks.length, "each search's passages stay together");
+    const asked = blocks.filter(need => need.startsWith("question:"));
+    assert.deepEqual(asked, ["question:q0", "question:q1", "question:q2"], "questions keep the plan's order");
+    assert.deepEqual(blocks.slice(blocks.indexOf(asked[0]), blocks.indexOf(asked[0]) + asked.length), asked, `and stay together: ${blocks}`);
+    assert.equal(new Set(first.chunks.map(chunk => chunk.document_chunk_id)).size, first.chunks.length);
+    assert.deepEqual(await build(), first);
+  } finally { await removeRuns(sql, [run]); await sql.end(); }
 });
