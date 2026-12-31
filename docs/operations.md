@@ -102,7 +102,7 @@ Applied on 2026-11-28 (main checkout, backup first): storage GC repointed 150 du
 
 A task's `research_tasks.input_json` holds the packet its model call was sent. The packets of one run repeat the same claims and artifacts, and Postgres compresses each row on its own, so they are the largest part of a run after its source chunks (87 MB of a 632 MB database in October 2026).
 
-`scripts/storage-pack.ts` (`npm run storage:pack`, logic in `src/lib/maintenance/task-packs.ts`) moves the inputs of completed and cancelled runs into one compressed row per run in `task_input_packs` (migration `0034`). Each task keeps its short values (provider, model, versions, prompt hash) and a `$packed` reference.
+`scripts/storage-pack.ts` (`npm run storage:pack`, logic in `src/lib/maintenance/task-packs.ts`) moves the inputs of completed and cancelled runs into one compressed row per run in `task_input_packs` (migration `0033`). Each task keeps its short values (provider, model, versions, prompt hash) and a `$packed` reference.
 
 ```bash
 npm run storage:pack                                 # dry run: tasks, runs and bytes
@@ -247,7 +247,7 @@ For markets whose sites can't be read automatically (Indonesia, Taiwan) or publi
 - **On the page.** Use "Have the annual report? Add it" under the source line, check the figures shown, then Accept.
 - **In bulk.** Put XBRL files or ZIPs in `storage/filings-inbox/<YAHOO SYMBOL>/` (or `FILINGS_INBOX_DIR`), for example `BBCA.JK/instance.zip`, and run `npm run filings:import`. Each file is reported as accepted or rejected with the reason. Files that pass are used at once.
 
-PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` to `0034`; `0032` drops the short-lived `filing_files` table, which held only downloads).
+PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` to `0033`; `0032` drops the short-lived `filing_files` table, which held only downloads).
 
 ## Stored filings
 
