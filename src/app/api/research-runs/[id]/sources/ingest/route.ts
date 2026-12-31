@@ -5,11 +5,12 @@ import { research_run_sources, source_documents } from "@/db/schema/corpus";
 import { handleApiError, createdResponse, ApiError } from "@/lib/api/errors";
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
-import { writeFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { document_parses } from "@/db/schema/corpus";
 import { invokeDoclingParser, storeParseResults, UnparseableUploadError } from "@/lib/ingestion/parser";
 import { isSourceUrl, MAX_UPLOAD_BYTES, storedExtension } from "@/lib/ingestion/upload";
+import { writeStoredFile } from "@/lib/storage/stored-file";
 
 export async function POST(
   request: NextRequest,
@@ -107,7 +108,7 @@ export async function POST(
 
     const storageFilename = `${hash}.${ext}`;
     const storagePath = join(storageDir, storageFilename);
-    await writeFile(storagePath, buffer);
+    await writeStoredFile(storagePath, buffer);
 
     const [existing] = await db
       .select()

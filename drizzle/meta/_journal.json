@@ -218,6 +218,13 @@
       "when": 1793491200000,
       "tag": "0032_filing_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793664000000,
+      "tag": "0034_storage_footprint",
+      "breakpoints": true
     }
   ]
 }

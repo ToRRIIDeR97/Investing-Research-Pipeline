@@ -60,7 +60,6 @@ export const source_role_coverage = pgTable(
       table.source_role,
       table.artifact_type
     ),
-    index("source_role_coverage_run_idx").on(table.research_run_id),
     index("source_role_coverage_role_idx").on(table.source_role),
     index("source_role_coverage_source_document_id_idx").on(table.source_document_id),
   ]
@@ -82,7 +81,6 @@ export const source_role_assignments = pgTable(
   },
   (table) => [
     uniqueIndex("source_role_assignments_document_role_unique").on(table.source_document_id, table.role),
-    index("source_role_assignments_document_idx").on(table.source_document_id),
     index("source_role_assignments_role_idx").on(table.role),
   ]
 );

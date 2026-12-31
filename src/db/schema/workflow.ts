@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   index,
   check,
+  customType,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
@@ -142,6 +143,18 @@ export const research_tasks = pgTable(
     index("research_tasks_stage_id_idx").on(table.stage_id),
   ]
 );
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/** Inputs of a finished run's tasks, moved out of `research_tasks.input_json` by `npm run storage:pack` (src/lib/maintenance/task-packs.ts). */
+export const task_input_packs = pgTable("task_input_packs", {
+  id: uuid("id").primaryKey(),
+  research_run_id: uuid("research_run_id").notNull().references(() => research_runs.id, { onDelete: "cascade" }),
+  sha256: text("sha256").notNull(),
+  raw_bytes: integer("raw_bytes").notNull(),
+  task_count: integer("task_count").notNull(),
+  payload: bytea("payload").notNull(),
+}, (table) => [index("task_input_packs_research_run_id_idx").on(table.research_run_id)]);
 
 export const task_dependencies = pgTable("task_dependencies", {
   id: uuid("id").primaryKey().defaultRandom(),

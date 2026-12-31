@@ -4,8 +4,8 @@ import { mergeSourceReaderOutputs, type SourceReaderBatch, type SourceReaderChun
 import { cleanQuestionIds, questionTerms, type PlanQuestion } from "./reading-coverage";
 
 type Row = Record<string, any>;
-const FULL_READS = ["evidence_extraction_batch", "evidence_extraction_gap"];
-const FOCUSED_READS = ["evidence_extraction_question", "evidence_extraction_role_gap"];
+export const FULL_READS = ["evidence_extraction_batch", "evidence_extraction_gap"];
+export const FOCUSED_READS = ["evidence_extraction_question", "evidence_extraction_role_gap"];
 const MAX_TASKS = 800;
 
 export interface ReaderIdentity {

@@ -739,14 +739,14 @@ The run page (`src/app/assets/[id]/run/page.tsx`), the valuation workbench (`src
 
 ## Invariants
 
-- PostgreSQL owns all research state. Files under `storage/` are referenced from database rows by path and hash. Each machine has its own database; `npm run store:sync` copies rows, deletions and files between machines through the `research-store` branch ([operations](operations.md#sync-research-between-machines)).
+- PostgreSQL owns all research state. Files under `storage/` are referenced from database rows by path and hash; text sources are on disk as `<path>.br` (or `.gz`) and are read only through `readStoredFile`. Each machine has its own database; `npm run store:sync` copies rows, deletions and files between machines through the `research-store` branch ([operations](operations.md#sync-research-between-machines)).
 - Agents propose and validators accept. Model calls have no tool execution. Output passes structured-output parsing, then stage contracts and validators, before artifacts are `validated`. A human gate moves what it approved to `accepted`: plan approval accepts `research_plan`. Settling the report at stage 22 accepts every current artifact (the report and its inputs). Artifacts saved after that (export, refresh schedule, chat) stay `validated`.
 - A run has one current artifact per type and scope. A save with changed content or status adds the next version and marks the earlier ones `superseded`, including on stage retries and re-runs; an unchanged save keeps the current row. Readers take `validated` or `accepted` and never `superseded`.
 - Execution goes only through `research_run_jobs`, which are owner-guarded by `lease_owner`, and through the per-run advisory lock in `runResearchPipeline`. The API never runs the pipeline in-process.
 - `cancelled` and `completed` runs are terminal: enqueue refuses them and `failRun` never overwrites a cancellation.
 - The 24 stages, their retries (0–3), budgets and `failureState` come from `STAGE_CONFIGS`. Dependencies come from `STAGE_DEPENDENCIES`. The one human gate is stage 4 (research plan).
 - Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`.
-- A model task's `input_json` holds its packet once. A prompt that ends with exactly that packet is stored as `prompt_instructions` plus `prompt_sha256` and `prompt_bytes`; jsonb reorders keys, so the hash identifies the bytes sent. Other prompts are stored whole.
+- A model task's `input_json` holds its packet once. A prompt that ends with exactly that packet is stored as `prompt_instructions` plus `prompt_sha256` and `prompt_bytes`; jsonb reorders keys, so the hash identifies the bytes sent. Other prompts are stored whole. `npm run storage:pack` can move a finished run's inputs, losslessly, into `task_input_packs` ([operations](operations.md#packing-task-inputs)).
 
 ## Known gaps
 

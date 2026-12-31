@@ -1,8 +1,8 @@
 import { createHash } from "crypto";
-import { mkdir, writeFile } from "fs/promises";
+import { mkdir } from "fs/promises";
 import { join } from "path";
 import { pipelineSql } from "@/db/pipeline-sql";
-import { readStoredFile } from "@/lib/storage/stored-file";
+import { readStoredFile, writeStoredFile } from "@/lib/storage/stored-file";
 
 const STORAGE_ROOT = join(process.cwd(), "storage", "sources");
 
@@ -65,7 +65,7 @@ export async function ingestSourceFile(params: {
   }
 
   await mkdir(STORAGE_ROOT, { recursive: true });
-  await writeFile(join(process.cwd(), storagePath), params.buffer);
+  await writeStoredFile(join(process.cwd(), storagePath), params.buffer);
 
   const result = await sql`
     INSERT INTO source_documents (

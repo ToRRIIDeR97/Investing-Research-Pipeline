@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { constants, createReadStream } from "node:fs";
 import { appendFile, copyFile, lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { GZ_SUFFIX } from "../storage/stored-file";
+import { plainPath, readPhysicalFile, storedFileLocation } from "../storage/stored-file";
 
 type Sql = postgres.Sql;
 
@@ -13,6 +13,8 @@ export const EXCLUDED_TABLES = new Set(["research_run_jobs", "research_worker_he
   "security_identities", "fundamental_snapshots", "filing_ledger", "screener_rows",
   // Personal: never copied to the shared branch.
   "portfolio_holdings", "portfolio_events", "portfolio_snapshots", "stock_alerts", "saved_screens"]);
+/** Tables a store may lack because it was written before they existed. They import as empty; any other difference is refused. */
+const ADDED_TABLES = new Set(["task_input_packs"]);
 export const MAX_FILE_BYTES = 95 * 1024 * 1024;
 const BATCH_ROWS = 500;
 const BATCH_BYTES = 16 * 1024 * 1024;
@@ -252,7 +254,25 @@ async function sameFile(a: string, b: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/** The same content, whichever way each side is compressed. */
+async function sameContent(a: string, b: string): Promise<boolean> {
+  if (plainPath(a) === a && plainPath(b) === b) return sameFile(a, b);
+  try {
+    const [ba, bb] = await Promise.all([readPhysicalFile(a), readPhysicalFile(b)]);
+    return ba.equals(bb);
+  } catch { return false; }
+}
+
+/** The regular file (never a symlink) the store holds for a storage path, in whichever form it was pushed. */
+async function storeCopy(path: string): Promise<string | null> {
+  const found = await storedFileLocation(path);
+  return found && (await lstat(found)).isFile() ? found : null;
+}
+
 const posix = (path: string) => path.split(sep).join("/");
+
+/** The folders whose files may be stored compressed. Elsewhere a .gz is just a file of that name. */
+const COMPRESSED_DIRS = new Set(["sources", "parses"]);
 
 export async function readTombstones(storeDir: string): Promise<Tombstones> {
   const dir = join(resolve(storeDir), "tombstones");
@@ -334,16 +354,22 @@ export async function mirrorFiles(referenced: Iterable<string>, options: { store
     if (!rest.length) { skipped.set(ref, "not inside a storage/ folder"); continue; }
     if (!roots.has(first)) roots.set(first, realpath(join(storageDir, first)).catch(() => null));
     const root = await roots.get(first);
-    if (!root) continue;
+    // Named by a row but not on this machine (a failed copy): what the store has may be the only one, so it stays.
+    const keepPushed = async () => {
+      const kept = await storeCopy(join(filesDir, posix(relative(options.projectRoot, source))));
+      if (kept) wanted.add(posix(relative(filesDir, kept)));
+    };
+    if (!root) { await keepPushed(); continue; }
     let info;
-    try { info = await stat(source); } catch {
-      try { info = await stat(source + GZ_SUFFIX); source += GZ_SUFFIX; } catch { continue; }
-    }
+    try { source = await storedFileLocation(source) ?? source; info = await stat(source); } catch { await keepPushed(); continue; }
     for (const file of info.isDirectory() ? await listFiles(source, links) : [source]) {
       const rel = posix(relative(options.projectRoot, file));
       const real = await realpath(file).catch(() => null);
       if (!real?.startsWith(root + sep)) { skipped.set(rel, `resolves outside storage/${first}`); continue; }
       if ((await stat(real)).size > maxFileBytes) { skipped.set(rel, `over ${megabytes(maxFileBytes)}, GitHub's limit`); continue; }
+      // Machines compress at different times. A compressed copy already in the store stays, so the form doesn't flip on every sync.
+      const pushed = COMPRESSED_DIRS.has(first) ? await storeCopy(join(filesDir, plainPath(rel))) : null;
+      if (pushed && pushed !== plainPath(pushed) && await sameContent(real, pushed)) { wanted.add(posix(relative(filesDir, pushed))); continue; }
       wanted.add(rel);
       const target = join(filesDir, rel);
       if (await sameFile(real, target)) continue;
@@ -367,8 +393,9 @@ export async function importFiles(options: { storeDir: string; projectRoot: stri
     if (top !== "storage" || !rest.length) { result.skipped.push({ path: rel, reason: "outside storage/" }); continue; }
     const target = resolve(options.projectRoot, rel);
     try {
-      await stat(target);
-      if (!await sameFile(file, target)) result.conflicts.push(rel);
+      const here = COMPRESSED_DIRS.has(first) ? await storedFileLocation(plainPath(target)) ?? target : target;
+      await stat(here);
+      if (!await sameContent(file, here)) result.conflicts.push(rel);
       continue;
     } catch { /* missing here: copy it */ }
     try {
@@ -508,7 +535,7 @@ export async function importStore(sql: Sql, options: { storeDir: string; project
   const tables = await describeTables(sql);
   const local = schemaOf(tables);
   const differing = [...new Set([...Object.keys(local), ...Object.keys(manifest.schema)])]
-    .filter(t => JSON.stringify(local[t]) !== JSON.stringify(manifest.schema[t]));
+    .filter(t => JSON.stringify(local[t]) !== JSON.stringify(manifest.schema[t]) && !(ADDED_TABLES.has(t) && !manifest.schema[t]));
   if (differing.length) {
     throw new Error(`Schema mismatch in ${differing.join(", ")}. Bring both machines to the same code and run npm run db:migrate first.`);
   }

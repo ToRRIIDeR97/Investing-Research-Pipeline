@@ -18,6 +18,7 @@
     "filings:import": "tsx scripts/filings-import.ts",
     "storage:compact": "tsx scripts/storage-compact.ts",
     "storage:gc": "tsx scripts/storage-gc.ts",
+    "storage:pack": "tsx scripts/storage-pack.ts",
     "clean:next": "node scripts/clean-next-cache.cjs",
     "test:provider-smoke": "tsx scripts/provider-smoke.ts",
     "test:provider-cache-smoke": "tsx scripts/provider-cache-smoke.ts",

@@ -40,27 +40,21 @@ export async function indexDocumentContent(sql: postgres.Sql, input: { sourceId:
       RETURNING id`;
     const parseId = String(parse.id);
     await tx`DELETE FROM document_chunks WHERE document_parse_id = ${parseId}`;
-    const rows = parsed.passages.map(passage => ({
-      source_document_id: input.sourceId,
-      document_parse_id: parseId,
-      chunk_index: passage.index,
-      section_title: passage.sectionPath.at(-1) || input.title,
-      page_start: passage.page,
-      page_end: passage.page,
-      char_start: passage.charStart,
-      char_end: passage.charEnd,
-      text: passage.text,
-      token_count: Math.ceil(passage.text.length / 4),
-      metadata_json: tx.json({ section_path: passage.sectionPath, block_types: passage.blockTypes, parser: MEMORY_PARSER }),
-    }));
-    for (let start = 0; start < rows.length; start += 200) {
-      await tx`INSERT INTO document_chunks ${tx(rows.slice(start, start + 200), "source_document_id", "document_parse_id", "chunk_index",
-        "section_title", "page_start", "page_end", "char_start", "char_end", "text", "token_count", "metadata_json")}`;
+    // search_tsv goes in with the row: setting it afterwards left a dead copy of every passage and indexed each one twice.
+    for (let start = 0; start < parsed.passages.length; start += 200) {
+      const batch = parsed.passages.slice(start, start + 200);
+      await tx`INSERT INTO document_chunks (source_document_id, document_parse_id, chunk_index, section_title, page_start, page_end,
+          char_start, char_end, text, token_count, metadata_json, search_tsv)
+        SELECT ${input.sourceId}, ${parseId}, p.chunk_index, p.section_title, p.page, p.page, p.char_start, p.char_end, p.text, p.token_count, p.metadata::jsonb,
+          setweight(to_tsvector('english', COALESCE(p.metadata::jsonb->'section_path', '[]'::jsonb)), 'A') || setweight(to_tsvector('english', p.text), 'B')
+        FROM unnest(${batch.map(passage => passage.index)}::int[], ${batch.map(passage => passage.sectionPath.at(-1) || input.title)}::text[],
+          ${batch.map(passage => passage.page) as number[]}::int[], ${batch.map(passage => passage.charStart)}::int[], ${batch.map(passage => passage.charEnd)}::int[],
+          ${batch.map(passage => passage.text)}::text[], ${batch.map(passage => Math.ceil(passage.text.length / 4))}::int[],
+          ${batch.map(passage => JSON.stringify({ section_path: passage.sectionPath, block_types: passage.blockTypes, parser: MEMORY_PARSER }))}::text[])
+          WITH ORDINALITY AS p(chunk_index, section_title, page, char_start, char_end, text, token_count, metadata, position) ORDER BY p.position`;
     }
-    await tx`UPDATE document_chunks SET search_tsv = setweight(to_tsvector('english', COALESCE(metadata_json->'section_path', '[]'::jsonb)), 'A')
-      || setweight(to_tsvector('english', text), 'B') WHERE document_parse_id = ${parseId}`;
     await tx`UPDATE document_parses SET status = 'completed', completed_at = NOW() WHERE id = ${parseId}`;
-    return { parseId, passages: rows.length, status: "indexed" as const, warnings };
+    return { parseId, passages: parsed.passages.length, status: "indexed" as const, warnings };
   });
 }
 
