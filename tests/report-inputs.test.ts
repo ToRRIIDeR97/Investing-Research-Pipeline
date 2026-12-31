@@ -59,6 +59,25 @@ test("loadReportInputs keeps evidence from undated documents except in point-in-
       await persistEvidence(sql, ctx, [source], { evidence_claims: [{ claim_text: `Ad revenue grew 13.9% (${source.title}).`, claim_type: "industry",
         claim_category: "fact", confidence: 0.8, source_id: source.sourceId, document_chunk_id: String(chunk.id) }] });
     }
+    const [first, second] = stored;
+    const [chunk] = await sql`SELECT dc.id, dc.char_start FROM document_chunks dc JOIN document_parses dp ON dp.id = dc.document_parse_id
+      WHERE dc.source_document_id = ${first.sourceId} AND dp.parser_name = 'research-memory' LIMIT 1`;
+    const claim = (text: string, over = {}) => ({ claim_text: text, source_id: first.sourceId, document_chunk_id: String(chunk.id), confidence: 0.8, claim_type: "batch_test", ...over });
+    const written = await persistEvidence(sql, ctx, stored, { evidence_claims: [
+      claim("Kept after a rejected copy.", { source_id: second.sourceId }), claim("Kept after a rejected copy."), claim("Kept after a rejected copy.", { claim_type: "late" }),
+      claim(`Ad revenue grew 13.9% (${first.title}).`), claim("Chunk id in another spelling.", { document_chunk_id: `{${String(chunk.id).toUpperCase()}}` }),
+      claim("A chunk that does not exist.", { document_chunk_id: randomUUID() }),
+    ] });
+    assert.equal(written, 2, "stored and repeated texts, and chunks of another source, are left out");
+    const batch = await sql`SELECT ec.claim_text, sl.source_document_id, sl.document_chunk_id, sl.char_start, el.quoted_text, el.confidence, el.support_type
+      FROM evidence_claims ec JOIN evidence_links el ON el.evidence_claim_id = ec.id JOIN source_locations sl ON sl.id = el.source_location_id
+      WHERE ec.research_run_id = ${run.runId} AND ec.claim_type = 'batch_test' ORDER BY ec.claim_text`;
+    assert.deepEqual(batch.map(row => ({ ...row })), ["Chunk id in another spelling.", "Kept after a rejected copy."].map(text => ({ claim_text: text, source_document_id: first.sourceId,
+      document_chunk_id: String(chunk.id), char_start: chunk.char_start || null, quoted_text: text, confidence: "0.8", support_type: "supports" })));
+    await assert.rejects(persistEvidence(sql, ctx, stored, { evidence_claims: [claim("Rolled back with the bad row."), claim("A malformed chunk id here.", { document_chunk_id: "chunk-1" })] }), /invalid input syntax for type uuid/);
+    assert.equal((await sql`SELECT 1 FROM evidence_claims WHERE research_run_id = ${run.runId} AND claim_text = 'Rolled back with the bad row.'`).length, 0);
+    await sql`DELETE FROM evidence_links WHERE evidence_claim_id IN (SELECT id FROM evidence_claims WHERE research_run_id = ${run.runId} AND claim_type = 'batch_test')`;
+    await sql`DELETE FROM evidence_claims WHERE research_run_id = ${run.runId} AND claim_type = 'batch_test'`;
     const cutoff = new Date().toISOString();
     const titles = async () => (await loadReportInputs(sql as any, run.runId, cutoff)).evidence.map(e => `${e.source_title}:${e.published_at}`).sort();
     assert.deepEqual(await titles(), ["Dated report:2026-09-01T00:00:00.000Z", "Undated report:null"]);

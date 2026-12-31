@@ -86,10 +86,8 @@ async function loadRun(sql: ReturnType<typeof postgres>, runId: string) {
 
 export async function getResearchRunArtifacts(runId: string, artifactType?: string) {
   const sql = pipelineSql();
-  const run = await loadRun(sql, runId);
-  if (!run) return null;
-  const rows = artifactType
-    ? await sql`
+  const loadRows = () => artifactType
+    ? sql`
         SELECT DISTINCT ON (artifact_type, scope_key) *
         FROM research_artifacts
         WHERE research_run_id = ${runId}
@@ -97,13 +95,15 @@ export async function getResearchRunArtifacts(runId: string, artifactType?: stri
           AND status <> 'superseded'
         ORDER BY artifact_type, scope_key, artifact_version DESC, created_at DESC
       `
-    : await sql`
+    : sql`
         SELECT DISTINCT ON (artifact_type, scope_key) *
         FROM research_artifacts
         WHERE research_run_id = ${runId}
           AND status <> 'superseded'
         ORDER BY artifact_type, scope_key, artifact_version DESC, created_at DESC
       `;
+  const [run, rows] = await Promise.all([loadRun(sql, runId), loadRows()]);
+  if (!run) return null;
   return rows.map((row) => normalizeArtifact(row as Record<string, unknown>));
 }
 

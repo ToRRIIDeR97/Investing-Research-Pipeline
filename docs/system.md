@@ -165,6 +165,8 @@ Source text reaches the source reader through the research memory (`src/lib/rese
 3. One search per key question of the approved plan (`questionNeed`), over documents from the last two years, 8 passages each. It runs even when the run holds no recognised filing.
 4. The KPI, governance and role needs over the documents not read in full, on half the sampling budget.
 
+The searches share one read of the run's documents and run up to four at a time (one at a time with embeddings on); their passages are added in the order above.
+
 The reader tags claims with the plan's `question_ids`; ids the plan does not have are dropped. A question left with fewer than 3 claims gets one wider search and one more reader call on unread passages (`evidence_extraction_question`). Quick updates and documents fetched for a specialist's request only sample. The stage stores what was read in `research_runs.metadata_json.source_coverage` (`recordSourceCoverage` in `src/lib/research/sources/reading-coverage.ts`): passages stored, worth reading and read per core document, and accepted claims per question. The run page shows it as **Source coverage**.
 
 **Passages an earlier run read are not read again.** `loadReusedReadings` (`src/lib/research/sources/claim-reuse.ts`) looks in the asset's completed source-reader tasks for passages with the same document URL and text, read by the same provider, model, effort, thinking setting and prompt with at least this run's KPIs, and only the rest goes to the reader. Reused claims are moved to this run's document, passage and offsets and pass the same citation checks; a claim rejected in any run, or whose document is dated after the cutoff, is left out. Question ids carry over only for a question with the same wording; for a new question code assigns them by shared words, and a thin one gets the usual follow-up, which may read a reused passage again. `source_coverage` counts reused passages, documents and claims apart from those read. `fresh_read` on run creation ("Read every document again") or `RESEARCH_FRESH_READ=1` turns reuse off.
@@ -745,7 +747,7 @@ The run page (`src/app/assets/[id]/run/page.tsx`), the valuation workbench (`src
 - Execution goes only through `research_run_jobs`, which are owner-guarded by `lease_owner`, and through the per-run advisory lock in `runResearchPipeline`. The API never runs the pipeline in-process.
 - `cancelled` and `completed` runs are terminal: enqueue refuses them and `failRun` never overwrites a cancellation.
 - The 24 stages, their retries (0–3), budgets and `failureState` come from `STAGE_CONFIGS`. Dependencies come from `STAGE_DEPENDENCIES`. The one human gate is stage 4 (research plan).
-- Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`.
+- Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`. The reservation and the ledger write each send their statements together, so parallel stages hold the run-row lock for as few round trips as possible.
 - A model task's `input_json` holds its packet once. A prompt that ends with exactly that packet is stored as `prompt_instructions` plus `prompt_sha256` and `prompt_bytes`; jsonb reorders keys, so the hash identifies the bytes sent. Other prompts are stored whole. `npm run storage:pack` can move a finished run's inputs, losslessly, into `task_input_packs` ([operations](operations.md#packing-task-inputs)).
 
 ## Known gaps

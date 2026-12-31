@@ -342,12 +342,9 @@ export async function loadRunQualityData(
   const [run] = await sql`SELECT * FROM research_runs WHERE id = ${runId}`;
   if (!run) throw new Error(`Research run not found: ${runId}`);
 
-  const [asset] = await sql`SELECT * FROM assets WHERE id = ${run.asset_id}`;
-  const [profile] = run.profile_id
-    ? await sql`SELECT * FROM research_profiles WHERE id = ${run.profile_id}`
-    : [];
-
   const [
+    [asset],
+    [profile],
     stages,
     tasks,
     sources,
@@ -366,6 +363,8 @@ export async function loadRunQualityData(
     unlinkedFactClaims,
     artifactHeads,
   ] = await Promise.all([
+    sql`SELECT * FROM assets WHERE id = ${run.asset_id}`,
+    run.profile_id ? sql`SELECT * FROM research_profiles WHERE id = ${run.profile_id}` : [],
     sql`SELECT stage_key, status FROM research_stages WHERE research_run_id = ${runId} ORDER BY stage_order`,
     Number(run.pipeline_version || 1) >= 3
       ? sql`SELECT id, task_key, task_type, status, output_json, created_at FROM research_tasks

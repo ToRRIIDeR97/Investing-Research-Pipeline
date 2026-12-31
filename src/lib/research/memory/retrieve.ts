@@ -168,11 +168,24 @@ function competitionRanks<T>(items: T[], key: (item: T) => string): Map<T, numbe
   return ranks;
 }
 
-async function latestParses(sql: postgres.Sql, ids: string[]): Promise<string[]> {
-  return (await sql`SELECT DISTINCT ON (source_document_id) id FROM document_parses
+async function parsesByDocument(sql: postgres.Sql, ids: string[]): Promise<Map<string, string>> {
+  return new Map((await sql`SELECT DISTINCT ON (source_document_id) source_document_id, id FROM document_parses
     WHERE source_document_id = ANY(${ids}::uuid[]) AND parser_name = ${MEMORY_PARSER} AND parser_version = ${MEMORY_PARSER_VERSION} AND status = 'completed'
-    ORDER BY source_document_id, completed_at DESC NULLS LAST, created_at DESC`).map(row => String(row.id));
+    ORDER BY source_document_id, completed_at DESC NULLS LAST, created_at DESC`).map(row => [String(row.source_document_id), String(row.id)] as const));
 }
+
+const latestParses = async (sql: postgres.Sql, ids: string[]) => [...(await parsesByDocument(sql, ids)).values()];
+
+/** A run's documents and their current parses, read once and shared by several searches of the same documents. */
+export interface RunCorpus { documents: RunDocument[]; parses: Map<string, string> }
+
+export async function loadRunCorpus(sql: postgres.Sql, runId: string, documents: RunDocument[]): Promise<RunCorpus> {
+  const ids = documents.map(doc => doc.id);
+  await ensureIndexed(sql, ids, runId);
+  return { documents, parses: ids.length ? await parsesByDocument(sql, ids) : new Map() };
+}
+
+const parsesIn = (corpus: RunCorpus, ids: string[]) => ids.flatMap(id => corpus.parses.get(id) ?? []);
 
 export async function passageCounts(sql: postgres.Sql, runId: string, documents: RunDocument[]): Promise<Map<string, number>> {
   const ids = documents.map(doc => doc.id);
@@ -225,9 +238,9 @@ interface Candidate {
   graph?: { seed: boolean; citations: number };
 }
 
-export async function retrievePassages(sql: postgres.Sql, input: { runId: string; need: RetrievalNeed; embeddings?: EmbeddingProvider | null }): Promise<RetrievalResult> {
+export async function retrievePassages(sql: postgres.Sql, input: { runId: string; need: RetrievalNeed; embeddings?: EmbeddingProvider | null; corpus?: RunCorpus }): Promise<RetrievalResult> {
   const { need } = input;
-  const all = await runDocuments(sql, input.runId);
+  const all = input.corpus?.documents ?? await runDocuments(sql, input.runId);
   const scoped = scopedDocuments(all, need);
   const result: RetrievalResult = { need_key: need.key, passages: [], gaps: [], ranking: "keyword" };
   if (!scoped.length) {
@@ -236,8 +249,8 @@ export async function retrievePassages(sql: postgres.Sql, input: { runId: string
     return result;
   }
   const ids = scoped.map(doc => doc.id);
-  await ensureIndexed(sql, ids, input.runId);
-  const parseIds = await latestParses(sql, ids);
+  if (!input.corpus) await ensureIndexed(sql, ids, input.runId);
+  const parseIds = input.corpus ? parsesIn(input.corpus, ids) : await latestParses(sql, ids);
   const query = need.phrases?.length ? phraseQuery(need.phrases) : orQuery(need.query);
   const limit = Math.max(1, Math.floor(need.maxPassages ?? 8));
   const depth = Math.max(limit * 5, 50);
@@ -329,18 +342,19 @@ export async function retrievePassages(sql: postgres.Sql, input: { runId: string
   return result;
 }
 
-export async function openingPassages(sql: postgres.Sql, input: { runId: string; sourceIds: string[]; perDocument: number }): Promise<RetrievedPassage[]> {
+export async function openingPassages(sql: postgres.Sql, input: { runId: string; sourceIds: string[]; perDocument: number; corpus?: RunCorpus; documents?: RunDocument[] }): Promise<RetrievedPassage[]> {
   if (!input.sourceIds.length) return [];
-  await ensureIndexed(sql, input.sourceIds, input.runId);
-  const documents = new Map((await runDocuments(sql, input.runId)).map(doc => [doc.id, doc]));
-  const rows = await sql`
-    WITH parses AS (
-      SELECT DISTINCT ON (source_document_id) id FROM document_parses
-      WHERE source_document_id = ANY(${input.sourceIds}::uuid[]) AND parser_name = ${MEMORY_PARSER} AND parser_version = ${MEMORY_PARSER_VERSION} AND status = 'completed'
-      ORDER BY source_document_id, completed_at DESC NULLS LAST, created_at DESC
-    )
-    SELECT dc.* FROM document_chunks dc JOIN parses ON parses.id = dc.document_parse_id
-    WHERE dc.chunk_index < ${input.perDocument}
-    ORDER BY dc.source_document_id, dc.chunk_index`;
+  if (!input.corpus) await ensureIndexed(sql, input.sourceIds, input.runId);
+  const [all, parseIds] = await Promise.all([
+    input.corpus?.documents ?? input.documents ?? runDocuments(sql, input.runId),
+    input.corpus ? parsesIn(input.corpus, input.sourceIds) : latestParses(sql, input.sourceIds),
+  ]);
+  const documents = new Map(all.map(doc => [doc.id, doc]));
+  // Only the columns a passage uses, so the search vectors stay in the database.
+  const rows = parseIds.length ? await sql`
+    SELECT id, source_document_id, document_parse_id, chunk_index, section_title, page_start, char_start, char_end, text, metadata_json
+    FROM document_chunks
+    WHERE document_parse_id = ANY(${parseIds}::uuid[]) AND chunk_index < ${input.perDocument}
+    ORDER BY source_document_id, chunk_index` : [];
   return rows.map(row => toPassage(row, documents, 0, "keyword"));
 }

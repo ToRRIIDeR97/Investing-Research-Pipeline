@@ -61,14 +61,14 @@ export async function createStagesForRun(runId: string): Promise<void> {
     throw new Error(`Research run not found: ${runId}`);
   }
 
-  await insertStages(sql, runId, runs[0].run_type);
+  await sql.begin((tx) => insertStages(tx as unknown as Sql, runId, runs[0].run_type));
 }
 
+// Takes a transaction: the inserts are sent together and run in order on its connection.
 async function insertStages(sql: Sql, runId: string, runType: string): Promise<void> {
   const { applicable, skipped } = getAllStagesForRun(runType);
 
-  for (const stage of applicable) {
-    await sql`
+  await Promise.all([...applicable.map((stage) => sql`
       INSERT INTO research_stages (
         research_run_id, stage_key, stage_order, status,
         allowed_model_tiers, max_retries, budget_limit_usd,
@@ -91,11 +91,7 @@ async function insertStages(sql: Sql, runId: string, runType: string): Promise<v
         ${sql.json({})}
       )
       ON CONFLICT (research_run_id, stage_key) DO NOTHING
-    `;
-  }
-
-  for (const stage of skipped) {
-    await sql`
+    `), ...skipped.map((stage) => sql`
       INSERT INTO research_stages (
         research_run_id, stage_key, stage_order, status,
         allowed_model_tiers, max_retries,
@@ -116,8 +112,7 @@ async function insertStages(sql: Sql, runId: string, runType: string): Promise<v
         ${stage.skipReason || `Skipped for run type: ${runType}`}
       )
       ON CONFLICT (research_run_id, stage_key) DO NOTHING
-    `;
-  }
+    `)]);
 }
 
 export async function alignStageLedger(runId: string): Promise<void> {

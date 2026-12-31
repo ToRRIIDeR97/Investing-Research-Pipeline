@@ -210,20 +210,22 @@ export async function createV3Task(
   agentName: string,
   input: Record<string, unknown> = {}
 ): Promise<{ id: string; stage_id: string }> {
-  const existing = await sql`
-    SELECT id, stage_id, status FROM research_tasks
-    WHERE research_run_id = ${runId} AND task_key = ${taskKey}
-    ORDER BY created_at DESC
-    LIMIT 1
-  `;
+  const [existing, stage] = await Promise.all([
+    sql`
+      SELECT id, stage_id, status FROM research_tasks
+      WHERE research_run_id = ${runId} AND task_key = ${taskKey}
+      ORDER BY created_at DESC
+      LIMIT 1
+    `,
+    sql`
+      SELECT id FROM research_stages
+      WHERE research_run_id = ${runId} AND stage_key = ${stageKey}
+      LIMIT 1
+    `,
+  ]);
   if (existing[0] && existing[0].status === "completed") {
     return { id: existing[0].id, stage_id: existing[0].stage_id };
   }
-  const stage = await sql`
-    SELECT id FROM research_stages
-    WHERE research_run_id = ${runId} AND stage_key = ${stageKey}
-    LIMIT 1
-  `;
   if (!stage[0]) throw new Error(`Stage not found for task: ${stageKey}`);
   const rows = await sql`
     INSERT INTO research_tasks (
@@ -345,16 +347,26 @@ export function exactJsonPrompt(params: {
 
 const PACKET_HEADING = "Task packet:\n";
 
-export function storedTaskRequest<T extends { packet: Record<string, unknown>; prompt: string }>(request: T) {
+// packetJson, where given, is JSON.stringify(request.packet): packets run to 160 KB, so callers serialize one once.
+export function storedTaskRequest<T extends { packet: Record<string, unknown>; prompt: string }>(request: T, packetJson?: string) {
   const { prompt, ...rest } = request;
   const at = prompt.lastIndexOf(PACKET_HEADING);
-  if (at < 0 || prompt.slice(at + PACKET_HEADING.length) !== JSON.stringify(runContextFirst(request.packet))) return request;
+  if (at < 0) return request;
+  const ordered = runContextFirst(request.packet);
+  const sent = ordered === request.packet && packetJson !== undefined ? packetJson : JSON.stringify(ordered);
+  if (prompt.length !== at + PACKET_HEADING.length + sent.length || !prompt.endsWith(sent)) return request;
   return { ...rest, prompt_instructions: prompt.slice(0, at), prompt_sha256: createHash("sha256").update(prompt).digest("hex"),
     prompt_bytes: Buffer.byteLength(prompt) };
 }
 
-export function researchTaskKey(taskKey: string, request: Record<string, unknown>): string {
-  return `${taskKey}:${createHash("sha256").update(JSON.stringify(request)).digest("hex").slice(0, 24)}`;
+export function researchTaskKey(taskKey: string, request: Record<string, unknown>, packetJson?: string): string {
+  const hash = createHash("sha256");
+  if (packetJson !== undefined && Object.keys(request)[0] === "packet") {
+    const { packet: _, ...rest } = request; // eslint-disable-line @typescript-eslint/no-unused-vars
+    const tail = JSON.stringify(rest).slice(1);
+    hash.update(`{"packet":${packetJson}${tail === "}" ? "" : ","}`).update(tail);
+  } else hash.update(JSON.stringify(request));
+  return `${taskKey}:${hash.digest("hex").slice(0, 24)}`;
 }
 
 export type ResearchCallParams = {
@@ -490,7 +502,8 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
     agent_prompt_version: config.promptVersion,
     validator_version: VALIDATOR_VERSION,
   };
-  const taskKey = researchTaskKey(params.taskKey, request);
+  const packetJson = JSON.stringify(params.packet);
+  const taskKey = researchTaskKey(params.taskKey, request, packetJson);
   const finish = async (output: Record<string, unknown>): Promise<T> => {
     if (!sourceRequests) return output as T;
     const { source_requests: asked, ...rest } = output;
@@ -510,7 +523,7 @@ export async function callResearchAgent<T extends Record<string, unknown>>(input
       AND status = 'completed'
   `;
   const task = await createV3Task(params.sql, params.ctx.runId, params.stageKey, taskKey, params.taskType, params.agentName,
-    storedTaskRequest(request));
+    storedTaskRequest(request, packetJson));
   await recordEffectiveTaskConfig(params.sql, params.ctx.runId, params.taskType, { ...execution, agentName: params.agentName })
     .catch((error) => console.warn(`effective_config write failed for run ${params.ctx.runId}:`, error));
 

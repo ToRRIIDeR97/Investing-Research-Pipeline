@@ -29,21 +29,22 @@ export async function GET(
       .where(eq(research_runs.asset_id, assetId))
       .orderBy(asc(research_runs.created_at));
 
-    const waiting = runs.length ? await db
+    const runIds = runs.map((run) => run.id);
+    const [waiting, decisions] = runs.length ? await Promise.all([db
       .select({ run_id: research_stages.research_run_id, stage_key: research_stages.stage_key })
       .from(research_stages)
-      .where(and(inArray(research_stages.research_run_id, runs.map((run) => run.id)), eq(research_stages.status, "waiting_for_human"))) : [];
+      .where(and(inArray(research_stages.research_run_id, runIds), eq(research_stages.status, "waiting_for_human"))),
+    db
+      .select({ run_id: review_decisions.research_run_id, status: review_decisions.status })
+      .from(review_decisions)
+      .where(inArray(review_decisions.research_run_id, runIds))
+      .orderBy(desc(review_decisions.reviewed_at), desc(review_decisions.created_at))]) : [[], []];
     const gateOf = new Map<string, string>();
     for (const row of waiting) {
       const current = gateOf.get(row.run_id);
       if (!current || (!HUMAN_GATES.has(current) && HUMAN_GATES.has(row.stage_key))) gateOf.set(row.run_id, row.stage_key);
     }
 
-    const decisions = runs.length ? await db
-      .select({ run_id: review_decisions.research_run_id, status: review_decisions.status })
-      .from(review_decisions)
-      .where(inArray(review_decisions.research_run_id, runs.map((run) => run.id)))
-      .orderBy(desc(review_decisions.reviewed_at), desc(review_decisions.created_at)) : [];
     const decisionOf = new Map<string, string>();
     for (const row of decisions) if (!decisionOf.has(row.run_id)) decisionOf.set(row.run_id, row.status);
 
