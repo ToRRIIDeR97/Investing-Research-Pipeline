@@ -1,4 +1,4 @@
-import { load } from "cheerio";
+import { loadHtml } from "@/lib/html-dom";
 import { balancedHtml, tagAttribute } from "@/lib/html-scan";
 import { decodeHtmlEntities } from "./entities";
 
@@ -87,7 +87,7 @@ function tableText(table: DomNode): string {
 }
 
 export function htmlBlocks(html: string): Block[] {
-  const $ = load(html);
+  const $ = loadHtml(html);
   const blocks: Block[] = [];
   let buffer = "";
   const flush = (type: BlockType = "paragraph") => {

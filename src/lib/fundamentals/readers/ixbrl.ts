@@ -1,5 +1,5 @@
 // Reads inline XBRL pages and plain XBRL instances. Nothing outside the file is loaded, and facts with dimensions are ignored.
-import * as cheerio from "cheerio";
+import { cheerio } from "@/lib/html-dom";
 import { ALL_CODES, CONCEPTS, POSITIVE_CODES } from "../concepts";
 import type { CanonicalCode, FundamentalsOrigin, FundamentalValue } from "../contracts";
 import { ANCHORS, ANNUAL_LIMIT, daysApart, isDay, periodsFrom, QUARTER_LIMIT, type Statements } from "../periods";
@@ -66,7 +66,7 @@ type Context = { start: string | null; end: string; dimensional: boolean };
 
 export function parseInstance(bytes: Uint8Array): Instance {
   if (bytes.byteLength > MAX_INSTANCE_BYTES) throw new Error("The XBRL file is too large.");
-  const $ = cheerio.load(decodeDocument(bytes), { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
+  const $ = cheerio().load(decodeDocument(bytes), { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
   const elements = $("*").toArray() as unknown as { name: string; attribs: Record<string, string> }[];
 
   const prefixes = new Map<string, string>();
