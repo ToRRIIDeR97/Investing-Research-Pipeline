@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { canonicalResearchKey } from "@/lib/research/v2-contracts";
-import { canonicalMetricPlan, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
+import { canonicalMetricPlan, mapWithConcurrency, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
 import { ensureDocumentIndexed, evidenceNeeds, rolePassageCounts, evidencePassageBudget, FOUNDER_NEED_KEYS, getEmbeddingProvider, indexDocumentContent, openingPassages, recordContradictions,
   retrievePassages, runDocuments, loadRunCorpus, coreDocuments, corePassageMax, passageCounts, readsCoreDocuments, selectCorePassages,
   type RetrievalNeed, type RetrievedPassage, type RunDocument } from "@/lib/research/memory";
@@ -171,6 +171,7 @@ function packetChunk(passage: RetrievedPassage, sourceType: string, need: string
 }
 
 const RECENT_MS = 2 * 365 * 86_400_000;
+const PACKET_SEARCHES = 4;
 
 export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: StoredSource[],
   options: { kpis?: string[]; questions?: PlanQuestion[]; cutoff?: Date; readCore?: boolean } = {}) {
@@ -204,16 +205,21 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
     seen.add(passage.passage_id);
     chunks.push(packetChunk(passage, typeOf.get(passage.source_id) || "", need));
   };
-  const search = async (need: RetrievalNeed, scope: RunDocument[]) => {
+  const search = async ([need, scope]: [RetrievalNeed, RunDocument[]]): Promise<[RetrievedPassage[], string]> => {
     const inScope = scope.filter((doc) => need.sourceIds ? need.sourceIds.includes(doc.id) : need.sourceRoles?.includes(doc.role || ""));
-    if (!inScope.length) return;
+    if (!inScope.length) return [[], need.key];
     const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: inScope.map((doc) => doc.id) }, embeddings, corpus });
-    for (const passage of result.passages) add(passage, need.key);
     if (!result.passages.length && !FOUNDER_NEED_KEYS.includes(need.key) && !need.key.startsWith("question:")) {
-      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: inScope.map((doc) => doc.id), perDocument: 2, corpus })) add(passage, `${need.key}:opening`);
+      return [await openingPassages(sql, { runId: ctx.runId, sourceIds: inScope.map((doc) => doc.id), perDocument: 2, corpus }), `${need.key}:opening`];
     }
+    return [result.passages, need.key];
   };
-  for (const need of needs.filter((item) => FOUNDER_NEED_KEYS.includes(item.key))) await search(need, documents);
+  // Searches run a few at a time and are added in their fixed order, so the packet is the same as reading them one by one.
+  // With embeddings on, each search calls the embedding endpoint, so those stay one at a time.
+  const addSearches = async (searches: [RetrievalNeed, RunDocument[]][]) => {
+    for (const [passages, key] of await mapWithConcurrency(searches, search, embeddings ? 1 : PACKET_SEARCHES)) for (const passage of passages) add(passage, key);
+  };
+  await addSearches(needs.filter((item) => FOUNDER_NEED_KEYS.includes(item.key)).map((need) => [need, documents]));
   const reading = core.length ? selectCorePassages(core,
     await openingPassages(sql, { runId: ctx.runId, sourceIds: core.map((item) => item.doc.id), perDocument: 100_000, corpus }), corePassageMax()) : [];
   for (const item of reading) for (const passage of item.passages) add(passage, `core:${item.kind}`);
@@ -221,8 +227,10 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
   const dateOf = (doc: RunDocument) => Date.parse(doc.periodEnd || doc.publishedAt || "");
   const newest = Math.max(...documents.map(dateOf).filter(Number.isFinite), 0);
   const recentIds = documents.filter((doc) => !Number.isFinite(dateOf(doc)) || dateOf(doc) >= newest - RECENT_MS).map((doc) => doc.id);
-  if (thorough) for (const question of options.questions || []) await search(questionNeed(question, recentIds), documents);
-  for (const need of needs.filter((item) => !FOUNDER_NEED_KEYS.includes(item.key))) await search(need, sampled);
+  await addSearches([
+    ...(thorough ? options.questions || [] : []).map((question): [RetrievalNeed, RunDocument[]] => [questionNeed(question, recentIds), documents]),
+    ...needs.filter((item) => !FOUNDER_NEED_KEYS.includes(item.key)).map((need): [RetrievalNeed, RunDocument[]] => [need, sampled]),
+  ]);
 
   const coverage = {
     documents: documents.length, documents_read: new Set(chunks.map((chunk) => chunk.source_id)).size,
