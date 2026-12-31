@@ -25,29 +25,40 @@ const iso = (value: unknown) => value instanceof Date ? value.toISOString() : St
 const textOrNull = (value: unknown) => value == null ? null : String(value);
 
 export async function listAssetOverviews(): Promise<AssetOverview[]> {
+  // Lookups that would repeat per company or run are read as one set. ctid settles exact ties by stored order, as the repeated lookups did.
   const rows = await sqlClient`
+    WITH ticker AS (
+      SELECT DISTINCT ON (i.asset_id) i.asset_id, l.symbol FROM listings l JOIN instruments i ON i.id = l.instrument_id
+      ORDER BY i.asset_id, l.is_primary DESC, l.created_at ASC, l.ctid
+    )
     SELECT a.id, a.canonical_name, a.slug, a.asset_kind, a.sector, a.status,
-      (SELECT l.symbol FROM listings l JOIN instruments i ON i.id = l.instrument_id WHERE i.asset_id = a.id
-       ORDER BY l.is_primary DESC, l.created_at ASC LIMIT 1) AS ticker,
+      ticker.symbol AS ticker,
       latest.id AS run_id, latest.status AS run_status, latest.run_type, latest.created_at AS run_created_at,
       (SELECT s.stage_key FROM research_stages s WHERE s.research_run_id = latest.id AND s.status = 'waiting_for_human'
        ORDER BY (s.stage_key IN ('research_plan', 'human_review')) DESC, s.stage_order ASC LIMIT 1) AS waiting_stage_key,
       (SELECT rd.status FROM review_decisions rd WHERE rd.research_run_id = latest.id
-       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision, latest.settlement
+       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision, latest.metadata_json->'report_settlement' AS settlement
     FROM assets a
-    LEFT JOIN LATERAL (SELECT rr.id, rr.status, rr.run_type, rr.created_at, rr.metadata_json->'report_settlement' AS settlement FROM research_runs rr WHERE rr.asset_id = a.id
+    LEFT JOIN ticker ON ticker.asset_id = a.id
+    LEFT JOIN LATERAL (SELECT rr.id, rr.status, rr.run_type, rr.created_at, rr.metadata_json FROM research_runs rr WHERE rr.asset_id = a.id
       ORDER BY rr.created_at DESC LIMIT 1) latest ON true
     WHERE a.status IS DISTINCT FROM 'reference'
     ORDER BY a.canonical_name ASC`;
   const assets = rows.filter((a) => !isTestAsset({ slug: String(a.slug), canonical_name: String(a.canonical_name), status: textOrNull(a.status) }));
   const assetIds = assets.map((a) => String(a.id));
   const valued = assetIds.length ? await sqlClient`
-    SELECT rr.id, rr.asset_id, rr.status, rr.created_at,
-      (SELECT s.stage_key FROM research_stages s WHERE s.research_run_id = rr.id AND s.status = 'waiting_for_human'
-       ORDER BY (s.stage_key IN ('research_plan', 'human_review')) DESC, s.stage_order ASC LIMIT 1) AS waiting_stage_key,
-      (SELECT rd.status FROM review_decisions rd WHERE rd.research_run_id = rr.id
-       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision, rr.metadata_json->'report_settlement' AS settlement
+    WITH waiting AS (
+      SELECT DISTINCT ON (research_run_id) research_run_id, stage_key FROM research_stages WHERE status = 'waiting_for_human'
+      ORDER BY research_run_id, (stage_key IN ('research_plan', 'human_review')) DESC, stage_order ASC
+    ), decided AS (
+      SELECT DISTINCT ON (research_run_id) research_run_id, status FROM review_decisions
+      ORDER BY research_run_id, reviewed_at DESC, created_at DESC, ctid
+    )
+    SELECT rr.id, rr.asset_id, rr.status, rr.created_at, waiting.stage_key AS waiting_stage_key,
+      decided.status AS latest_decision, rr.metadata_json->'report_settlement' AS settlement
     FROM research_runs rr
+    LEFT JOIN waiting ON waiting.research_run_id = rr.id
+    LEFT JOIN decided ON decided.research_run_id = rr.id
     WHERE rr.asset_id = ANY(${assetIds}::uuid[])
       AND EXISTS (SELECT 1 FROM research_artifacts ra WHERE ra.research_run_id = rr.id AND ra.artifact_type = 'report_facts' AND ra.status <> 'superseded')` : [];
   const candidates = new Map<string, OverviewRun[]>();
