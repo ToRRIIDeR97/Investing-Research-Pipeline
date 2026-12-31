@@ -105,6 +105,7 @@ Generated from `package.json`; paid scripts still need their flag (see [AGENTS.m
 | `npm run start` | `next start -H 127.0.0.1` |
 | `npm run storage:compact` | `tsx scripts/storage-compact.ts` |
 | `npm run storage:gc` | `tsx scripts/storage-gc.ts` |
+| `npm run storage:pack` | `tsx scripts/storage-pack.ts` |
 | `npm run store:export` | `tsx scripts/research-store.ts export` |
 | `npm run store:import` | `tsx scripts/research-store.ts import` |
 | `npm run store:sync` | `tsx scripts/research-store.ts sync` |

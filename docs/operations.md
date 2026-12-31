@@ -2,6 +2,9 @@
 covers:
   - src/lib/maintenance/**
   - scripts/storage-gc.ts
+  - scripts/storage-compact.ts
+  - scripts/storage-pack.ts
+  - src/lib/storage/**
   - scripts/research-store.ts
   - scripts/monitor-check.ts
   - src/lib/research/monitoring/**
@@ -20,7 +23,7 @@ Nothing deletes files under `storage/` during normal work. Over time three kinds
 - Copies of SEC filings stored before `storedSecFiling` reused Archives documents (audit RMEM3). SEC appends a random `<script>` tag before `</body>` on every response, so each run stored another full copy. Older copies have no tag at all.
 - `storage/parses/*.txt`: a normalized-text copy of each research-memory parse. Nothing ever read these files, and new parses no longer write them (audit M5).
 
-`scripts/storage-gc.ts` (`npm run storage:gc`) finds all three. It changes nothing unless you pass `--apply`. It reads compacted (`.gz`) sources transparently and counts a `.gz` as referenced by its plain path.
+`scripts/storage-gc.ts` (`npm run storage:gc`) finds all three. It changes nothing unless you pass `--apply`. It reads compressed (`.br`, `.gz`) sources transparently and counts them as referenced by their plain path.
 
 ```bash
 npx tsx scripts/storage-gc.ts                      # dry run: counts, bytes, 5 sample paths per category
@@ -70,18 +73,49 @@ The database also has three tables that no schema file or migration defines: `ag
 
 ## Storage compaction and cache clean-up
 
-Fetched sources are text (SEC filings as HTML, companyfacts as JSON) and compress 5–10×. `scripts/storage-compact.ts` (`npm run storage:compact`, logic in `src/lib/maintenance/storage-compact.ts`) gzips files in `storage/sources` and `storage/parses` that are text-like, at least 4 KB and older than `--min-age-days` (default 7) to `<path>.gz`. It changes nothing without `--apply`. Each gzip is written to a temporary name, read back and compared byte for byte before it replaces the original. Rows keep the plain `storage_path` and `file_hash`: every reader goes through `readStoredFile` (`src/lib/storage/stored-file.ts`), which falls back to `<path>.gz`; storage GC counts a `.gz` as referenced by its plain path, and the research-store export carries the `.gz`. Writers keep writing plain files.
+Fetched sources are text (SEC filings as HTML, companyfacts as JSON) and compress more than 10×.
+
+**New files** are compressed as they are stored. `writeStoredFile` (`src/lib/storage/stored-file.ts`) writes a text file of 4 KB or more to `<path>.br` (brotli, quality 5, over 100 MB/s) after checking that it decompresses to the same bytes. It writes to a temporary name, flushes, then renames, so a crash never leaves part of a file. PDFs, small files and text that doesn't shrink stay plain. Exports and backtest folders stay plain too, because people and the backtest sandbox open them directly.
+
+**Reading.** Rows always keep the plain `storage_path` and `file_hash`. Every reader goes through `readStoredFile`, which looks for `<path>`, then `<path>.br`, then `<path>.gz`, and refuses a file that decompresses past 256 MB. A program that opens a path itself (the Docling parser) goes through `withPlainFile`, which hands it a temporary plain copy when the stored file is compressed.
+
+**Older files.** `scripts/storage-compact.ts` (`npm run storage:compact`, logic in `src/lib/maintenance/storage-compact.ts`) rewrites plain and `.gz` text files in `storage/sources` and `storage/parses` older than `--min-age-days` (default 7) as `<path>.br` at the highest quality (about 1 MB/s per core). It changes nothing without `--apply`. Each copy is read back from disk and compared byte for byte before it replaces the original.
 
 ```bash
-npm run storage:compact                   # dry run: file count and bytes
-npm run storage:compact -- --apply        # gzip them
+npm run storage:compact                              # dry run: file count and bytes
+npm run storage:compact -- --apply                   # compress them
+npm run storage:compact -- --recompress --apply      # also redo files written at the fast setting (10-25% smaller)
+npm run storage:compact -- --expand --apply          # write every file back uncompressed
 ```
+
+To open one by hand: `node -e "process.stdout.write(require('zlib').brotliDecompressSync(require('fs').readFileSync(process.argv[1])))" <file>.br`.
+
+Code from before 2026-12-31 reads `.gz` but not `.br`. Update every machine and worktree that shares a `storage/` or a research store before running the new code on one of them. To go back to older code, run `--expand` first (with `--min-age-days 0`) and `npm run storage:pack -- --unpack --apply`.
 
 `npm run clean:next` reports the size of `.next/cache` and `.next/dev` (Turbopack's dev cache, which grows with every edit; 1.9 GB on 2026-11-28); `npm run clean:next -- --apply` deletes them. Stop `npm run dev` first; the next start rebuilds what it needs.
 
 The Quant page keeps one `quant_snapshots` row per ticker: writing a day's snapshot deletes that ticker's older days.
 
 Applied on 2026-11-28 (main checkout, backup first): storage GC repointed 150 duplicate rows and deleted 754 entries (445 MB); compaction gzipped 213 files, 242.8 MB to 17.7 MB; `clean:next` freed 1.9 GB. `storage/` went from 741 MB to 67 MB and `.next` from 1.9 GB to 54 MB; all 267 referenced sources still read (214 from `.gz`).
+
+## Packing task inputs
+
+A task's `research_tasks.input_json` holds the packet its model call was sent. The packets of one run repeat the same claims and artifacts, and Postgres compresses each row on its own, so they are the largest part of a run after its source chunks (87 MB of a 632 MB database in October 2026).
+
+`scripts/storage-pack.ts` (`npm run storage:pack`, logic in `src/lib/maintenance/task-packs.ts`) moves the inputs of completed and cancelled runs into one compressed row per run in `task_input_packs` (migration `0034`). Each task keeps its short values (provider, model, versions, prompt hash) and a `$packed` reference.
+
+```bash
+npm run storage:pack                                 # dry run: tasks, runs and bytes
+npm run storage:pack -- --apply                      # pack them
+npm run storage:pack -- --apply --vacuum             # also return freed space to the disk
+npm run storage:pack -- --unpack --apply             # put every value back
+```
+
+- **What it takes.** Tasks untouched for `--min-age-days` (default 7) with an input over 1 KB. It skips the source reader's tasks, because claim reuse queries their packets in SQL. No other application code reads the input of a finished run's task; a script that does must use `withTaskInputs`.
+- **Safety.** One transaction per run. The pack is read back, its SHA-256 is checked, and each value is compared with its row before the row changes. Any difference rolls that run back.
+- **Vacuum.** `--vacuum` runs `VACUUM FULL` on `research_tasks` and `document_chunks`, which also rebuilds their indexes. It locks both tables and needs free disk space for a second copy of each. It is worth running on its own schedule even with nothing to pack.
+- It refuses to apply while a research worker is polling. Back up the database first (`pg_dump`).
+- Packed runs sync between machines with their packs.
 
 ## Sync research between machines
 
@@ -107,11 +141,11 @@ What one sync does:
    - deleted here and unchanged in the store: it stays deleted, and store rows that point at it are left out and reported;
    - deleted on another machine (listed in the store's `tombstones/`): it is deleted here too, unless it changed here or a remaining local row still points at it. Such a row is kept and reported, so notes and saved scenarios that exist only here are never removed with their run or asset;
    - accepted on both machines for the same run and key: the later acceptance stays accepted, the other becomes `superseded`, and the clash is reported.
-   A store row whose unique key (an asset slug, a file hash, a seeded definition) matches a different local row is treated as that row, and its id is rewritten to the local id wherever it appears. Files the store has and this machine lacks are copied into `storage/`. A file that differs is kept as it is here and reported. Import skips and reports any store file outside `files/storage/<dir>/`, any symlink, and any file whose target folder resolves outside `storage/<dir>`.
-5. Exports every table except the machine-local ones (`EXCLUDED_TABLES`: `research_run_jobs`, `research_worker_heartbeats`, the `company_profiles` and `quant_snapshots` caches, `watchlist_items` and `quick_briefs`, the symbol map, statement cache, filing ledger and screener rows, and the personal portfolio, alert and saved-screen tables) to `tables/<table>/<first two id characters>.jsonl` (256 shards per table), one `to_jsonb` row per line, sorted by id. Rows stream through a cursor, so only one shard is in memory at a time. If a shard would pass 95 MB, export stops with an error before writing it, rather than letting GitHub reject the push. It mirrors every `storage/...` path a row names into `files/`. It copies only regular files whose real path stays inside their `storage/<dir>`, skips and reports symlinks and files over 95 MB (GitHub's limit), and writes `manifest.json` with each table's columns. Rows this machine pushed before and has since deleted are listed in `tombstones/<table>.txt`, one `<id> <row hash>` a line; a row that exists here again is taken off the list.
+   A store row whose unique key (an asset slug, a file hash, a seeded definition) matches a different local row is treated as that row, and its id is rewritten to the local id wherever it appears. Files the store has and this machine lacks are copied into `storage/`. A source this machine holds in another form (plain, `.br` or `.gz`) is compared by content and not copied again. A file that differs is kept as it is here and reported. Import skips and reports any store file outside `files/storage/<dir>/`, any symlink, and any file whose target folder resolves outside `storage/<dir>`.
+5. Exports every table except the machine-local ones (`EXCLUDED_TABLES`: `research_run_jobs`, `research_worker_heartbeats`, the `company_profiles` and `quant_snapshots` caches, `watchlist_items` and `quick_briefs`, the symbol map, statement cache, filing ledger and screener rows, and the personal portfolio, alert and saved-screen tables) to `tables/<table>/<first two id characters>.jsonl` (256 shards per table), one `to_jsonb` row per line, sorted by id. Rows stream through a cursor, so only one shard is in memory at a time. If a shard would pass 95 MB, export stops with an error before writing it, rather than letting GitHub reject the push. It mirrors every `storage/...` path a row names into `files/`. A compressed copy already there with the same content stays, so machines don't rewrite each other's files, and a named file this machine lacks is left in the store. It copies only regular files whose real path stays inside their `storage/<dir>`, skips and reports symlinks and files over 95 MB (GitHub's limit), and writes `manifest.json` with each table's columns. Rows this machine pushed before and has since deleted are listed in `tombstones/<table>.txt`, one `<id> <row hash>` a line; a row that exists here again is taken off the list.
 6. Commits and pushes if anything changed. The base file is written only after the push succeeds (or when the branch already holds this export), so `--no-push`, `store:export` and a failed push leave it as it was.
 
-Import refuses a store whose tables or columns differ from this database. Run `npm run db:migrate` on both machines, on the same code, before syncing.
+Import refuses a store whose tables or columns differ from this database (a store written before `task_input_packs` existed is accepted). Run `npm run db:migrate` on both machines, on the same code, before syncing.
 
 Rules and limits:
 
@@ -213,7 +247,7 @@ For markets whose sites can't be read automatically (Indonesia, Taiwan) or publi
 - **On the page.** Use "Have the annual report? Add it" under the source line, check the figures shown, then Accept.
 - **In bulk.** Put XBRL files or ZIPs in `storage/filings-inbox/<YAHOO SYMBOL>/` (or `FILINGS_INBOX_DIR`), for example `BBCA.JK/instance.zip`, and run `npm run filings:import`. Each file is reported as accepted or rejected with the reason. Files that pass are used at once.
 
-PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` to `0032`; `0032` drops the short-lived `filing_files` table, which held only downloads).
+PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` to `0034`; `0032` drops the short-lived `filing_files` table, which held only downloads).
 
 ## Stored filings
 
