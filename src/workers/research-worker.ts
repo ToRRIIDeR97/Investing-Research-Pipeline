@@ -19,6 +19,7 @@ import {
 } from "@/lib/research/run-queue";
 import type { ResearchTask } from "@/lib/workflow/task-queue";
 import { pollUntilStopped, withRetries } from "./poll-loop";
+import { releaseMemoryWhenIdle } from "@/lib/idle-memory";
 import { refreshProcessSettings } from "@/lib/settings/model-settings";
 
 function loadEnvFile(fileName: string) {
@@ -158,6 +159,7 @@ export async function runResearchWorker() {
       console.error("failed to record worker heartbeat:", error);
     });
   }, 10_000);
+  releaseMemoryWhenIdle();
 
   console.log(`research-worker ${workerId} started${once ? " in --once mode" : ""}`);
   try {
