@@ -45,6 +45,8 @@ export function exchangeSuffix(ticker: string): string | null {
   return m ? m[1] : null;
 }
 
+export const BENCHMARK_SUFFIXES: readonly string[] = Object.keys(BY_SUFFIX);
+
 export function isInternationalTicker(ticker: string): boolean {
   const suffix = exchangeSuffix(ticker);
   return !!suffix && suffix in BY_SUFFIX;

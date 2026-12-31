@@ -11,6 +11,9 @@ import { caseMeter, gradeTone } from "./tones";
 import { explainEngine, parseEngineNote } from "./engine-note";
 import { HowItWasBuilt } from "./how-built";
 import { BriefTab } from "./brief-tab";
+import { CalculatorTab } from "./calculator-tab";
+import { QualityTab } from "./quality-tab";
+import { TimingTab } from "./timing-tab";
 import { CompanyLogo } from "@/components/company/company";
 import { QuantCurrency, useMoney } from "./money";
 import { QuantExplainer } from "./quant-explainer";
@@ -18,10 +21,11 @@ import { forwardProjection, GROWTH_MAX, GROWTH_MIN, rescaleDcf, type Growth } fr
 import { WatchStar } from "@/components/watchlist/watchlist";
 import styles from "./quant.module.css";
 
-export type QuantTab = "brief" | "value" | "trend";
+const TABS = { brief: "Brief", value: "Value", trend: "Trend", quality: "Quality", timing: "Timing", calculator: "Calculator" } as const;
+export type QuantTab = keyof typeof TABS;
 export function parseQuantTab(raw: string | null | undefined): QuantTab {
   const tab = raw?.trim().toLowerCase();
-  return tab === "brief" || tab === "trend" ? tab : "value";
+  return tab && Object.hasOwn(TABS, tab) ? (tab as QuantTab) : "value";
 }
 const pct = (v: number | null | undefined, digits = 1) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(digits)}%`);
 const rate = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
@@ -431,7 +435,7 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
   const [growth, setGrowth] = useState<Growth | null>(null);
   return <QuantCurrency.Provider value={snapshot.currency ?? "USD"}>
     <div className={styles.viewBar}>
-      <Segmented label="Quant tab" options={["Brief", "Value", "Trend"] as const} value={({ brief: "Brief", value: "Value", trend: "Trend" } as const)[tab]} onChange={(o) => onTab(parseQuantTab(o))} />
+      <Segmented label="Quant tab" options={Object.values(TABS)} value={TABS[tab]} onChange={(o) => onTab(parseQuantTab(o))} />
       {search}
     </div>
     <div className={styles.layout}>
@@ -441,7 +445,8 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
         <p className={styles.unavailable}>Refresh failed ({refreshError.replace(/[.\s]+$/, "")}). The figures below are from the last snapshot.</p>
         {onDismissError && <button type="button" className={ui.secondary} onClick={onDismissError}>Dismiss</button>}
       </div>}
-      {tab === "brief" ? <BriefTab s={snapshot} deeperHref={researchHref(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} /> : <TrendTab s={snapshot} />}
+      {tab === "brief" ? <BriefTab s={snapshot} deeperHref={researchHref(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} />  : tab === "quality" ? <QualityTab s={snapshot} /> : tab === "timing" ? <TimingTab s={snapshot} />
+        : tab === "calculator" ? <CalculatorTab s={snapshot} /> : <TrendTab s={snapshot} />}
     </div>
     </div>
   </QuantCurrency.Provider>;

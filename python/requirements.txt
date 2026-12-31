@@ -3,3 +3,5 @@ numpy>=1.26
 yfinance>=0.2.40
 # Parses uploaded sources (python/parsers/docling_parser.py uses the 2.x DocumentConverter API).
 docling>=2.0,<3
+# Reads statement tables from annual report PDFs (python/parsers/statement_pdf.py).
+pdfplumber>=0.11,<0.12

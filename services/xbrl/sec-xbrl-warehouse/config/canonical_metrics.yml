@@ -161,6 +161,23 @@ metrics:
   statement: balance_sheet
   period_type: instant
   unit_family: monetary
+- code: ppe_net
+  name: Property, Plant and Equipment, Net
+  statement: balance_sheet
+  period_type: instant
+  unit_family: monetary
+- code: intangible_assets
+  name: Intangible Assets, Net
+  statement: balance_sheet
+  period_type: instant
+  unit_family: monetary
+  description: Intangible assets excluding goodwill.
+- code: retained_earnings
+  name: Retained Earnings
+  statement: balance_sheet
+  period_type: instant
+  unit_family: monetary
+  description: Retained earnings or accumulated deficit.
 - code: goodwill
   name: Goodwill
   statement: balance_sheet

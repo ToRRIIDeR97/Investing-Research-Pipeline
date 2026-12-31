@@ -97,6 +97,7 @@ Generated from `package.json`; paid scripts still need their flag (see [AGENTS.m
 | `npm run eval:judge` | `tsx scripts/judge-research.ts` |
 | `npm run eval:reader-thinking` | `tsx scripts/compare-reader-thinking.ts` |
 | `npm run eval:score` | `tsx scripts/score-research.ts` |
+| `npm run filings:import` | `tsx scripts/filings-import.ts` |
 | `npm run lint` | `eslint .` |
 | `npm run monitor:check` | `tsx scripts/monitor-check.ts` |
 | `npm run run:meli-direct` | `RESEARCH_ACCEPTANCE_PROVIDER=direct-openai-compatible tsx scripts/new-meli-run.ts` |

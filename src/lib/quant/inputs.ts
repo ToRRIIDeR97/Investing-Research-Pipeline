@@ -7,13 +7,16 @@ import {
 import { createYahooMarketDataProvider } from "@/lib/market-data/providers/yahoo";
 import { parseFredCsv } from "@/lib/research/sources/demand";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
+import { sqlLedger } from "@/lib/research/history/filing-ledger";
 import { loadCompanyFacts, type CompanyFactsOrigin } from "@/lib/research/history/xbrl-warehouse";
 import { searchListedCompanies } from "@/lib/market-data/company-search";
 import { briefFacts, type BriefFacts } from "./brief-facts";
 import { annualFundamentals, type AnnualFundamentals } from "./fundamentals";
 import { sectorFromSic, type SectorInfo } from "./sic";
 import { benchmarkFor, listingUnit, US_BENCHMARK, type Benchmark } from "./benchmarks";
-import { fetchYahooFundamentals } from "./yahoo-fundamentals";
+import { loadFundamentals } from "@/lib/fundamentals/load";
+import { FundamentalsError, type Fundamentals, type FundamentalsOrigin } from "@/lib/fundamentals/contracts";
+import { originNotes, toAnnualFundamentals } from "@/lib/fundamentals/to-annual";
 
 type Sql = ReturnType<typeof postgres>;
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -37,7 +40,7 @@ export type QuantInputs = {
   fundamentals: AnnualFundamentals | null;
   fundamentals_reason: string | null;
   company_facts_origin: CompanyFactsOrigin | null;
-  fundamentals_origin: "sec_companyfacts" | "xbrl_warehouse" | "yahoo" | null;
+  fundamentals_origin: FundamentalsOrigin | null;
   currency: string;
   benchmark_index: Benchmark;
   bars: QuantBar[];
@@ -148,7 +151,7 @@ function sqlIo(sql: Sql, fetchImpl: FetchLike | undefined, now: Date): QuantIo {
   };
 }
 
-export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fetchImpl?: FetchLike; now?: Date; io?: QuantIo } = {}): Promise<QuantInputs> {
+export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fetchImpl?: FetchLike; now?: Date; io?: QuantIo; statements?: (ticker: string) => Promise<Fundamentals> } = {}): Promise<QuantInputs> {
   const ticker = rawTicker.trim().toUpperCase();
   if (!TICKER_PATTERN.test(ticker)) throw new QuantInputError("invalid_ticker", `"${rawTicker}" is not a ticker symbol.`);
   const fetchImpl = options.fetchImpl ?? fetchCapped;
@@ -161,18 +164,39 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
   const transient = [...issuer.transient];
 
   let name = ticker, sic: string | null = null, sicDescription: string | null = null;
-  let fundamentals: AnnualFundamentals | null = null, fundamentalsReason: string | null = null, origin: CompanyFactsOrigin | null = null;
+  let fundamentals = null as AnnualFundamentals | null, fundamentalsReason: string | null = null, origin: CompanyFactsOrigin | null = null;
   let fundamentalsOrigin: QuantInputs["fundamentals_origin"] = null;
   let filed: BriefFacts | null = null;
   let yahooSector: SectorInfo | null = null;
   const yahooFetch = (options.fetchImpl ?? timedFetch) as typeof fetch;
+  // Statements come from the filings spine: parsers first, Yahoo Finance only when they can't supply them.
+  const statements = options.statements ?? ((symbol: string) => loadFundamentals(symbol, { sql, fetchImpl: options.fetchImpl, now }));
+  // `secProblem` is set when SEC facts already failed: then the spine is only worth its Yahoo fallback.
+  const fromSpine = async (secProblem: string | null = null) => {
+    try {
+      const loaded = await statements(ticker);
+      const annual = toAnnualFundamentals(loaded);
+      if (!annual) { fundamentalsReason = secProblem ?? "No annual revenue or operating income was found."; return; }
+      fundamentals = annual;
+      fundamentalsReason = null;
+      fundamentalsOrigin = loaded.primary_origin;
+      if (secProblem) notes.push(secProblem);
+      notes.push(...originNotes(loaded));
+    } catch (error) {
+      if (secProblem) { fundamentalsReason = secProblem; return; }
+      const known = error instanceof FundamentalsError ? error : null;
+      const last = known?.code === "no_statements" ? known.attempts.at(-1)?.reason : null;
+      fundamentalsReason = last ?? known?.message ?? "The statements could not be read; try Refresh later.";
+      if (!known || known.code === "upstream_unavailable") transient.push("fundamentals");
+    }
+  };
   if (cik) {
     const submissions = await fetchSubmissions(cik, fetchImpl);
     name = String(submissions.name || ticker);
     sic = submissions.sic ? String(submissions.sic) : null;
     sicDescription = submissions.sicDescription ? String(submissions.sicDescription) : null;
     try {
-      const loaded = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_USER_AGENT, fetchImpl });
+      const loaded = await loadCompanyFacts({ cik, submissions, cutoffDate: now.toISOString().slice(0, 10), userAgent: SEC_USER_AGENT, fetchImpl, ledger: options.fetchImpl ? null : sqlLedger(sql) });
       origin = loaded.origin;
       fundamentalsOrigin = loaded.origin.provider;
       fundamentals = annualFundamentals(loaded.companyFacts, { years: 5 });
@@ -182,20 +206,14 @@ export async function loadQuantInputs(sql: Sql, rawTicker: string, options: { fe
       fundamentalsReason = "SEC companyfacts could not be fetched; try Refresh later.";
       transient.push("companyfacts");
     }
+    if (!fundamentals) await fromSpine(fundamentalsReason);
   } else {
     const profile = await yahooProfile(ticker, yahooFetch).catch(() => { transient.push("profile"); return null; });
     if (profile) {
       name = profile.name;
       if (profile.sector) yahooSector = { sector: profile.sector, industry: profile.industry ?? "Unknown", etf: null };
     }
-    try {
-      fundamentals = await fetchYahooFundamentals(ticker, yahooFetch, now);
-      if (fundamentals) { fundamentalsOrigin = "yahoo"; notes.push("Annual statements are from Yahoo Finance, since the company doesn't file with SEC."); }
-      else fundamentalsReason = "Yahoo Finance has no annual statements for this listing.";
-    } catch {
-      fundamentalsReason = "Yahoo Finance statements could not be fetched; try Refresh later.";
-      transient.push("fundamentals");
-    }
+    await fromSpine();
   }
 
   const io = options.io ?? sqlIo(sql, options.fetchImpl, now);

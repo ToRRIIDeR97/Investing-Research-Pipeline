@@ -1,4 +1,4 @@
-import { jsonbText } from "@/db/pipeline-sql";
+import { jsonbText, pipelineSql } from "@/db/pipeline-sql";
 import postgres from "postgres";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -13,10 +13,14 @@ import { getAgentConfig } from "@/lib/agent-harness/registry";
 import { discoverRoleSources, type SearchFailure } from "@/lib/research/sources/role-discovery";
 import { classifyFetchFailure } from "@/lib/research/sources/retrieval-log";
 import { fetchCapped } from "@/lib/net";
+import { loadFundamentals } from "@/lib/fundamentals/load";
+import { spineResearchContext } from "@/lib/research/sources/spine-context";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 export { resolveSecCik };
 import { isResultsRelease } from "@/lib/research/history/press-release";
+import { currentAccounts } from "@/lib/research/history/accounting-standard";
 import { dominantCurrency, reportingTaxonomy } from "@/lib/research/history/sec-companyfacts";
+import { sqlLedger } from "@/lib/research/history/filing-ledger";
 import { loadCompanyFacts } from "@/lib/research/history/xbrl-warehouse";
 import { fxSeriesFor } from "@/lib/research/valuation/v2";
 import { SourceRole } from "@/lib/research/sources/roles";
@@ -832,15 +836,23 @@ async function fetchSecContext(ctx: RunContext) {
     if (ctx.symbol.toUpperCase() === "EXO.AS" || ctx.assetSlug === "exor-nv") {
       return null;
     }
+    if (error instanceof Error && error.message.startsWith("SEC CIK not found")) return undefined;
     throw error;
   });
-  if (!cik) return fetchExorIssuerContext(ctx);
+  if (cik === null) return fetchExorIssuerContext(ctx);
+  if (cik === undefined) {
+    // Not an SEC filer: other countries' filings, then Yahoo Finance.
+    const statements = await loadFundamentals(ctx.symbol, { sql: pipelineSql() }).catch(() => null);
+    if (!statements) throw new Error(`No statements were found for ${ctx.symbol}: the SEC has no filer under that ticker and no other source has its statements.`);
+    return spineResearchContext(statements);
+  }
 
   const submissionsRes = await fetchCapped(`https://data.sec.gov/submissions/CIK${cik}.json`, { headers: { "User-Agent": SEC_USER_AGENT } });
   if (!submissionsRes.ok) throw new Error(`SEC submissions failed: ${submissionsRes.status}`);
   const submissions = await submissionsRes.json();
   const cutoffDate = ctx.marketDataCutoffAt?.slice(0, 10) || new Date().toISOString().slice(0, 10);
-  const { companyFacts, origin: companyFactsOrigin } = await loadCompanyFacts({ cik, submissions, cutoffDate, userAgent: SEC_USER_AGENT });
+  const { companyFacts: filedFacts, origin: companyFactsOrigin } = await loadCompanyFacts({ cik, submissions, cutoffDate, userAgent: SEC_USER_AGENT, ledger: sqlLedger(pipelineSql()) });
+  const companyFacts = currentAccounts(filedFacts, cutoffDate);
   const earliestDate = new Date(cutoffDate);
   earliestDate.setMonth(earliestDate.getMonth() - 66);
   const earliestDateText = Number.isNaN(earliestDate.getTime())
@@ -1735,11 +1747,11 @@ export async function storeSourceCorpus(sql: Sql, ctx: RunContext, secContext: u
     sourceType: "primary_source_context",
     title: `${ctx.assetName} primary source context`,
     publisher,
-    url: "https://data.sec.gov/",
+    url: context.statementsOnly ? "" : "https://data.sec.gov/",
     content: JSON.stringify(secContext),
     mimeType: "application/json",
-    qualityScore: "0.95",
-    metadata: { system_generated: true, source: publisher, ...(context.sic ? { sic: String(context.sic), sic_description: nullableText(context.sicDescription) } : {}) },
+    qualityScore: context.statementsOnly ? "0.60" : "0.95",
+    metadata: { system_generated: true, source: publisher, ...(context.statementsOnly ? { source_role: "market_data" } : {}), ...(context.sic ? { sic: String(context.sic), sic_description: nullableText(context.sicDescription) } : {}) },
     chunkTitle: "SEC API context",
   };
 

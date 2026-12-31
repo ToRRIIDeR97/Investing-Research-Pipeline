@@ -11,8 +11,9 @@
 .tag[data-tone="good"] .dot { background: var(--positive); }
 .tag[data-tone="bad"] .dot { background: var(--critical); }
 
-.segmented { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--hover); }
-.segmented :is(button, a) { height: 30px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: transparent; }
+.segmented { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: var(--hover); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.segmented::-webkit-scrollbar { display: none; }
+.segmented :is(button, a) { flex: none; white-space: nowrap; height: 30px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 600; color: var(--ink-2); background: transparent; }
 .segmented :is(button, a):hover { color: var(--ink); }
 .segmented :is(button, a):is([aria-pressed="true"], [aria-current="page"]) { background: var(--tile); color: var(--navy); box-shadow: 0 1px 3px rgb(0 0 0 / 10%); }
 

@@ -5,7 +5,7 @@ import type { SectionKey } from "./types";
 export type TabKey = "summary" | "master" | SectionKey | "ratios";
 export const TABS: { key: TabKey; label: string }[] = [
   { key: "summary", label: "Summary" }, { key: "master", label: "Master table" }, { key: "income", label: "Income" }, { key: "balance", label: "Balance sheet" },
-  { key: "cash", label: "Cash flow" }, { key: "ratios", label: "Ratios" }, { key: "segments", label: "Segments" },
+  { key: "cash", label: "Cash flow" }, { key: "ratios", label: "Ratios" }, { key: "segments", label: "Segments" }, { key: "kpis", label: "KPIs" },
 ];
 export const isTab = (value: string | null | undefined): value is TabKey => TABS.some((t) => t.key === value);
 export const SHOW = ["Amounts", "Growth", "Share of total"] as const;
@@ -18,22 +18,22 @@ const EXTRA: Record<"company" | "bank", Record<SectionKey, [string, string[]][]>
       ["Growth on last year", ["Revenue growth", "Gross profit growth", "Operating income growth", "Net income growth", "Earnings per share growth"]]],
     balance: [["Debt and cash", ["Total debt", "Cash and investments", "Net debt", "Working capital", "Debt to equity", "Current ratio"]], ["Per share", ["Book value per share", "Cash and investments per share", "Net cash per share"]]],
     cash: [["Free cash flow", ["Free cash flow", "Free cash flow after stock pay", "Free cash flow per share", "Free cash flow margin", "Free cash flow to net income", "Free cash flow growth"]], ["Returned to shareholders", ["Dividends and buybacks", "Share of free cash flow returned", "Total yield"]]],
-    segments: [],
+    segments: [], kpis: [],
   },
   bank: {
     income: [["Margins and costs", ["Net margin", "Pre-tax margin", "Efficiency ratio", "Net interest income share of revenue", "Sales and marketing share of revenue", "Technology share of revenue", "Stock pay share of revenue"]],
       ["Growth on last year", ["Revenue growth", "Net interest income growth", "Noninterest income growth", "Running costs growth", "Net income growth"]]],
     balance: [["Bank strength", ["Deposits to assets", "Equity to assets", "Tangible equity to tangible assets", "Tangible book value", "Debt to equity", "Cash and securities to deposits"]], ["Per share", ["Book value per share", "Tangible book value per share", "Deposits per share"]]],
-    cash: [], segments: [],
+    cash: [], segments: [], kpis: [],
   },
 };
 const CHARTED: Record<"company" | "bank", Record<Exclude<TabKey, "summary">, string[]>> = {
-  company: { master: ["l:rev", "l:ni"], income: ["l:rev", "l:ni", "l:eps"], balance: ["m:Cash and investments", "m:Total debt", "l:eq"], cash: ["l:ocf", "m:Free cash flow", "l:bb"], ratios: ["m:Return on invested capital", "m:Price to earnings", "m:Free cash flow margin"], segments: [] },
-  bank: { master: ["l:rev", "l:ni"], income: ["l:rev", "l:nii", "l:ni"], balance: ["l:dep", "l:lhs", "l:eq"], cash: ["l:ocf", "l:cdep", "l:capex"], ratios: ["m:Return on tangible equity", "m:Price to tangible book", "m:Efficiency ratio"], segments: [] },
+  company: { master: ["l:rev", "l:ni"], income: ["l:rev", "l:ni", "l:eps"], balance: ["m:Cash and investments", "m:Total debt", "l:eq"], cash: ["l:ocf", "m:Free cash flow", "l:bb"], ratios: ["m:Return on invested capital", "m:Price to earnings", "m:Free cash flow margin"], segments: [], kpis: [] },
+  bank: { master: ["l:rev", "l:ni"], income: ["l:rev", "l:nii", "l:ni"], balance: ["l:dep", "l:lhs", "l:eq"], cash: ["l:ocf", "l:cdep", "l:capex"], ratios: ["m:Return on tangible equity", "m:Price to tangible book", "m:Efficiency ratio"], segments: [], kpis: [] },
 };
 
 export function defaultCharts(engine: FinancialsEngine, tab: TabKey): string[] {
-  if (tab === "summary" || tab === "segments") return [];
+  if (tab === "summary" || tab === "segments" || tab === "kpis") return [];
   return CHARTED[engine.data.template][tab].filter((id) => engine.available(id));
 }
 
@@ -61,7 +61,7 @@ export function growthRow(series: DataSeries, mode: Mode) {
 }
 
 export function firstVisible(engine: FinancialsEngine, mode: Mode, tab: TabKey, years: number | null): number {
-  const total = engine.periods(mode).length, rows = tab === "segments" ? engine.sections.segments : [];
+  const total = engine.periods(mode).length, rows = tab === "segments" || tab === "kpis" ? engine.sections[tab] : [];
   const begun = rows.length ? Math.max(0, Math.min(...rows.map((r) => { const at = engine.line(mode, r.key).findIndex((v) => v !== null); return at < 0 ? total : at; }))) : 0;
   return Math.max(begun, years === null ? 0 : total - years * lagOf(mode));
 }

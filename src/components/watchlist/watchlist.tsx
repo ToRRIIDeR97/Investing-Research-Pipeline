@@ -6,6 +6,7 @@ import { Grades, quantHref } from "@/components/quant/quant-search";
 import { formatMoney, QuantCurrency } from "@/components/quant/money";
 import type { WatchlistItem } from "@/lib/api/watchlist";
 import finder from "@/components/quant/finder.module.css";
+import { AlertsCard } from "@/components/alerts/alerts-card";
 import { loadWatchlist, useWatchlist, WatchStar } from "./watch-star";
 import { InlineLoading } from "@/components/ui/loading";
 import { Card } from "@/components/ui/primitives";
@@ -46,5 +47,6 @@ export function WatchlistSection({ showEmpty = false, headingClass, headClass }:
     {items === null ? (error ? null : <Card><InlineLoading label="Loading your watchlist" /></Card>)
       : items.length ? <div className={finder.watchGrid}>{items.map((i) => <WatchCard key={i.ticker} item={i} />)}</div>
       : <p className={styles.empty}>Star a stock on its Quant or research page to follow it here.</p>}
+    {items !== null && <AlertsCard symbols={items.map((i) => i.ticker)} />}
   </section>;
 }

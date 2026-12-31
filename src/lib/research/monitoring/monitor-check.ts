@@ -3,6 +3,9 @@ import { fetchCapped, isPrivateHostname } from "@/lib/net";
 import { isResultsCover, loadSubmissionFilings, resolveSecCik, secArchiveUrl, storedSecFiling } from "../sources/corpus";
 import { extractFilingStatements, statementObservations, type FilingSource, type FilingTable } from "../history/filing-statements";
 import { refreshDecision, scoreDashboard, type MonitorFiling, type MonitorItemResult } from "./monitor-score";
+import { checkCompanyKpis } from "./company-kpis";
+import { joinKpis, kpiSourceOf, readKpiFiling, resultsReleases, yearEndOf, type KpiReading } from "@/lib/financials/kpis";
+import { heldFilings, readOnce, sqlLedger } from "../history/filing-ledger";
 import { notebookMonitorItems } from "../notebook/readings";
 
 export const EDGAR_HOSTS = ["data.sec.gov", "www.sec.gov"];
@@ -112,9 +115,22 @@ export async function checkAsset(sql: Sql, target: MonitorTarget, options: { fet
     ORDER BY position, created_at`;
   const items = [...(dashboard?.items ?? []), ...notebookMonitorItems(notebook.map(r => ({ label: String(r.label), metric_key: String(r.metric_key),
     segment: r.segment ?? null, bear_line: r.bear_line == null ? null : Number(r.bear_line), bull_line: r.bull_line == null ? null : Number(r.bull_line) })))];
-  const kpis = scoreDashboard(items, observations.filter(isNew), observations.filter(o => !isNew(o)));
+  const scored = scoreDashboard(items, observations.filter(isNew), observations.filter(o => !isNew(o)));
+  const kpis = scored.some(k => k.status === "not_checkable" && k.bear_threshold !== null)
+    ? checkCompanyKpis(items, scored, joinKpis(await newReleases(sql, cik, submissions, cutoff, today, fetchEdgar, !options.fetch)), cutoff) : scored;
   const decision = refreshDecision({ filings, kpis, nextRefreshAt: typeof schedule?.next_refresh_at === "string" ? schedule.next_refresh_at : null, now });
   return { ...base, status: decision.refresh_due ? "refresh_due" : "current", refresh_due: decision.refresh_due, reasons: decision.reasons, filings, kpis };
+}
+
+/** The figures in the earnings releases made since the report. One that can't be read is left out. */
+async function newReleases(sql: Sql, cik: string, submissions: unknown, cutoff: string, today: string, fetchEdgar: typeof fetch, keep: boolean): Promise<KpiReading[]> {
+  const releases = resultsReleases(submissions).filter(f => f.filed > cutoff && f.filed <= today).slice(0, MAX_CAPTURED);
+  const ledger = keep ? sqlLedger(sql) : null, source = kpiSourceOf(submissions), held = await heldFilings(ledger, source, cik), yearEnd = yearEndOf(submissions), readings: KpiReading[] = [];
+  for (const f of releases) {
+    const reading = await readOnce(ledger, held, { source, entityId: cik, key: f.accession, form: f.form, filed: f.filed }, () => readKpiFiling(cik, f, yearEnd, fetchEdgar as (url: string, init?: RequestInit) => Promise<Response>, SEC_USER_AGENT)).catch(() => null);
+    if (reading) readings.push(reading);
+  }
+  return readings;
 }
 
 export async function saveMonitorResult(sql: Sql, result: MonitorResult, checkedAt = new Date()) {

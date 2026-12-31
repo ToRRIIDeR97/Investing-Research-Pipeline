@@ -1,3 +1,5 @@
+import { pipelineSql } from "@/db/pipeline-sql";
+import { currentCompanyFacts, sqlLedger } from "@/lib/research/history/filing-ledger";
 import { fetchCapped } from "@/lib/net";
 
 type Row = Record<string, any>;
@@ -43,7 +45,7 @@ const BANK_REVENUE = [["InterestIncomeExpenseNet", "InterestRevenueExpense"], ["
 const OPERATING_INCOME = ["OperatingIncomeLoss", "ProfitLossFromOperatingActivities"];
 const NET_INCOME = ["NetIncomeLoss", "ProfitLoss", "ProfitLossAttributableToOwnersOfParent"];
 const OCF = ["NetCashProvidedByUsedInOperatingActivities", "CashFlowsFromUsedInOperatingActivities"];
-const CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"];
+const CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"];
 const DAY = 86_400_000;
 const STALE_DAYS = 200;
 
@@ -201,9 +203,8 @@ export async function buildPeerBenchmark(requests: PeerRequest[], cutoff: string
     try {
       const key = `${peer.cik}:${cutoff}`;
       if (!rowCache.has(key)) {
-        const response = await fetchImpl(`https://data.sec.gov/api/xbrl/companyfacts/CIK${peer.cik}.json`, { headers: { "User-Agent": SEC_USER_AGENT } });
-        if (!response.ok) throw new Error(`companyfacts ${response.status}`);
-        rowCache.set(key, peerBenchmarkRow(peer, await response.json(), cutoff));
+        const ledger = fetchImpl === fetchCapped && process.env.DATABASE_URL ? sqlLedger(pipelineSql()) : null;
+        rowCache.set(key, peerBenchmarkRow(peer, await currentCompanyFacts({ cik: peer.cik, userAgent: SEC_USER_AGENT, fetchImpl, ledger }), cutoff));
         if (rowCache.size > MAX_CACHED_ROWS) rowCache.delete(rowCache.keys().next().value!);
       }
       const row = rowCache.get(key)!;

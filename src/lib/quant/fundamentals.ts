@@ -1,3 +1,4 @@
+import { accountsCurrency, oneStandard } from "@/lib/research/history/accounting-standard";
 type Row = Record<string, any>;
 type Fact = { start?: string; end?: string; val?: number; accn?: string; fy?: number; fp?: string; form?: string; filed?: string };
 
@@ -48,15 +49,15 @@ const CONCEPTS: Record<"us-gaap" | "ifrs-full", ConceptMap> = {
   },
   "ifrs-full": {
     flow: {
-      revenue: ["Revenue", "RevenueFromContractsWithCustomers"],
+      revenue: ["Revenue", "RevenueFromContractsWithCustomers", "RevenueAndOperatingIncome"],
       gross_profit: ["GrossProfit"],
       ebit: ["ProfitLossFromOperatingActivities"],
-      net_income: ["ProfitLoss", "ProfitLossAttributableToOwnersOfParent"],
+      net_income: ["ProfitLoss", "ProfitLossAttributableToOwnersOfParent", "ProfitLossFromContinuingOperations"],
       da: ["DepreciationAndAmortisationExpense", "DepreciationAmortisationAndImpairmentLossReversalOfImpairmentLossRecognisedInProfitOrLoss"],
       rnd: ["ResearchAndDevelopmentExpense"],
       interest_expense: ["FinanceCosts", "InterestExpense"],
       ocf: ["CashFlowsFromUsedInOperatingActivities"],
-      capex: ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "PurchaseOfPropertyPlantAndEquipment"],
+      capex: ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities", "PurchaseOfPropertyPlantAndEquipment", "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"],
       dividends: ["DividendsPaidClassifiedAsFinancingActivities", "DividendsPaid"],
       diluted_shares: ["AdjustedWeightedAverageShares", "WeightedAverageShares"],
     },
@@ -148,22 +149,11 @@ function annualInstants(facts: Row, taxonomy: string, concept: string, unit: str
   return new Map([...best].map(([end, f]) => [end, f.val!]));
 }
 
-function dominantCurrency(facts: Row, taxonomy: string): string {
-  const counts = new Map<string, number>();
-  for (const concept of ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "OperatingIncomeLoss", "NetIncomeLoss", "Revenue", "ProfitLoss"]) {
-    for (const unit of Object.keys(facts?.[taxonomy]?.[concept]?.units ?? {})) {
-      if (/^[A-Z]{3}$/.test(unit)) counts.set(unit, (counts.get(unit) ?? 0) + 1);
-    }
-  }
-  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
-}
-
 export function annualFundamentals(companyFacts: unknown, options: { years?: number; cutoff?: string | null } = {}): AnnualFundamentals {
-  const facts = (companyFacts as Row)?.facts ?? {};
-  const taxonomy: "us-gaap" | "ifrs-full" = facts["us-gaap"] ? "us-gaap" : "ifrs-full";
-  const C = CONCEPTS[taxonomy];
-  const currency = dominantCurrency(facts, taxonomy);
   const cutoff = options.cutoff ?? null;
+  const { facts, standard: taxonomy } = oneStandard((companyFacts as Row)?.facts ?? {}, cutoff);
+  const C = CONCEPTS[taxonomy];
+  const currency = accountsCurrency(facts, cutoff);
   const unitFor = (field: Field) => (field === "diluted_shares" ? "shares" : currency);
 
   const ends = new Set<string>();

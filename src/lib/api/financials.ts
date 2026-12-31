@@ -1,6 +1,10 @@
 import { pipelineSql } from "@/db/pipeline-sql";
 import { ApiError } from "@/lib/api/errors";
-import { FinancialsUnavailable, loadFinancials, loadSegments } from "@/lib/financials/load";
+import { FinancialsUnavailable, loadFinancials, loadKpis, loadSegments } from "@/lib/financials/load";
+import { unreadMarketLimits } from "@/lib/financials/kpi-limits";
+import type { SegmentsData } from "@/lib/financials/types";
+import { loadFundamentals } from "@/lib/fundamentals/load";
+import { fetchCapped } from "@/lib/net";
 import { TICKER_PATTERN } from "@/lib/quant/ticker";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,5 +35,19 @@ async function answered<T>(load: Promise<T>): Promise<T> {
   }
 }
 
-export async function assetFinancials(id: string) { const { ticker, name } = await listedCompany(id); return answered(loadFinancials(ticker, name)); }
-export async function assetSegments(id: string) { const { ticker, name } = await listedCompany(id); return answered(loadSegments(ticker, name)); }
+export async function assetFinancials(id: string) {
+  const { ticker, name } = await listedCompany(id);
+  return answered(loadFinancials(ticker, name, fetchCapped, (symbol) => loadFundamentals(symbol, { sql: pipelineSql() })));
+}
+
+async function secOnly(id: string, load: (ticker: string, name: string) => Promise<SegmentsData>, note: string, limits?: (ticker: string) => string[]): Promise<SegmentsData> {
+  const { ticker, name } = await listedCompany(id);
+  try { return await answered(load(ticker, name)); }
+  catch (error) {
+    if (!(error instanceof ApiError) || error.code !== "NOT_SEC_FILER") throw error;
+    return { rows: [], a: {}, q: {}, note, ...(limits ? { limits: limits(ticker) } : {}) };
+  }
+}
+
+export const assetSegments = (id: string) => secOnly(id, loadSegments, "Business segments are only read from SEC filings, and this company doesn’t file there.");
+export const assetKpis = (id: string) => secOnly(id, (ticker, name) => loadKpis(ticker, name, fetchCapped, (symbol) => loadFundamentals(symbol, { sql: pipelineSql() })), "No KPIs could be read for this company.", unreadMarketLimits);

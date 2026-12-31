@@ -15,6 +15,7 @@
     "eval:judge": "tsx scripts/judge-research.ts",
     "eval:reader-thinking": "tsx scripts/compare-reader-thinking.ts",
     "monitor:check": "tsx scripts/monitor-check.ts",
+    "filings:import": "tsx scripts/filings-import.ts",
     "storage:compact": "tsx scripts/storage-compact.ts",
     "storage:gc": "tsx scripts/storage-gc.ts",
     "clean:next": "node scripts/clean-next-cache.cjs",

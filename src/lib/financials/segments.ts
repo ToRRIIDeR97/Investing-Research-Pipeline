@@ -72,34 +72,46 @@ function partsOf(keys: string[], values: Record<string, Record<string, number>>,
 }
 
 type Measure = "rev" | "profit";
+/** What one filing states about segments, without the rest of the file. */
+export type SegmentFacts = { filed: string; form: string; facts: { measure: Measure; axis: string; member: string; start: string; end: string; value: number }[]; labels: Record<string, string> };
 const PROFIT = /^(?:us-gaap:(?:OperatingIncomeLoss|SegmentReportingInformationOperatingIncomeLoss)|[a-z0-9]+:[A-Za-z]*ContributionProfit(?:Loss)?)$/;
 
-export function readSegments(documents: XbrlDocument[], calendar: Calendar): SegmentsData {
+export function segmentFacts(doc: XbrlDocument): SegmentFacts {
+  const ctx = contexts(doc.instance), names = memberLabels(doc.labels);
+  const facts: SegmentFacts["facts"] = [], labels: Record<string, string> = {};
+  for (const m of doc.instance.matchAll(/<([A-Za-z0-9-]+):([A-Za-z0-9]+)\s([^>]*?)>\s*(-?[\d.]+)\s*<\//g)) {
+    const concept = `${m[1]}:${m[2]}`, rank = m[1] === "us-gaap" ? REVENUE.indexOf(m[2]) : concept === "ifrs-full:Revenue" ? 0 : -1;
+    const measure: Measure | null = rank >= 0 ? "rev" : PROFIT.test(concept) ? "profit" : null;
+    if (!measure) continue;
+    const c = ctx.get(/contextRef="([^"]+)"/.exec(m[3])?.[1] ?? "");
+    if (!c || (measure === "profit" && c.axis !== "segment" && c.axis !== "total")) continue;
+    facts.push({ measure, ...c, value: Number(m[4]) });
+    const label = names.get(c.member.replace(":", "_"));
+    if (label) labels[c.member] = label;
+  }
+  return { filed: doc.filed, form: doc.form, facts, labels };
+}
+
+export function readSegments(documents: (XbrlDocument | SegmentFacts)[], calendar: Calendar): SegmentsData {
   const a: SegmentsData["a"] = {}, q: SegmentsData["q"] = {}, running: SegmentsData["q"] = {};
   const names = new Map<string, string>(), order = new Map<string, number>(), meta = new Map<string, { axis: string; member: string; measure: Measure }>();
   const ordered = [...documents].sort((x, y) => y.filed.localeCompare(x.filed));
   for (const doc of ordered) {
-    const ctx = contexts(doc.instance), labels = memberLabels(doc.labels), seen = new Map<string, number>();
-    for (const m of doc.instance.matchAll(/<([A-Za-z0-9-]+):([A-Za-z0-9]+)\s([^>]*?)>\s*(-?[\d.]+)\s*<\//g)) {
-      const concept = `${m[1]}:${m[2]}`, rank = m[1] === "us-gaap" ? REVENUE.indexOf(m[2]) : concept === "ifrs-full:Revenue" ? 0 : -1;
-      const measure: Measure | null = rank >= 0 ? "rev" : PROFIT.test(concept) ? "profit" : null;
-      if (!measure) continue;
-      const c = ctx.get(/contextRef="([^"]+)"/.exec(m[3])?.[1] ?? "");
-      if (!c || (measure === "profit" && c.axis !== "segment" && c.axis !== "total")) continue;
+    const { facts, labels } = "facts" in doc ? doc : segmentFacts(doc), seen = new Map<string, number>();
+    for (const { measure, value, ...c } of facts) {
       const slot = calendar.place(c.end), span = daysBetween(c.start, c.end);
       if (!slot) continue;
       const key = `${measure}|${c.axis}|${c.member}`;
       const store = span >= 78 && span <= 100 ? q : span >= 345 && span <= 380 && slot.quarter === 4 ? a : Math.abs(span - slot.quarter * 91.3125) < 14 ? running : null;
       if (!store) continue;
       const period = store === a ? String(slot.year) : `${slot.year}-${slot.quarter}`, id = `${key}|${period}|${store === a ? "a" : store === q ? "q" : "r"}`;
-      const value = Number(m[4]);
       if (store[key]?.[period] !== undefined && !(seen.has(id) && Math.abs(value) > Math.abs(seen.get(id)!))) continue;
       (store[key] ??= {})[period] = value;
       seen.set(id, value);
       if (c.axis === "total") continue;
       if (!order.has(key)) order.set(key, order.size);
       meta.set(key, { axis: c.axis, member: c.member, measure });
-      if (!names.has(c.member)) { const label = labels.get(c.member.replace(":", "_")); if (label) names.set(c.member, label); }
+      if (!names.has(c.member)) { const label = labels[c.member]; if (label) names.set(c.member, label); }
     }
   }
   for (const [key, years] of Object.entries(a)) for (const [year, total] of Object.entries(years)) {

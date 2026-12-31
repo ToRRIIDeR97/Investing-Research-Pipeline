@@ -5,6 +5,7 @@ covers:
   - scripts/research-store.ts
   - scripts/monitor-check.ts
   - src/lib/research/monitoring/**
+  - src/lib/financials/kpi-limits.ts
 ---
 
 # Operations
@@ -107,7 +108,7 @@ What one sync does:
    - deleted on another machine (listed in the store's `tombstones/`): it is deleted here too, unless it changed here or a remaining local row still points at it. Such a row is kept and reported, so notes and saved scenarios that exist only here are never removed with their run or asset;
    - accepted on both machines for the same run and key: the later acceptance stays accepted, the other becomes `superseded`, and the clash is reported.
    A store row whose unique key (an asset slug, a file hash, a seeded definition) matches a different local row is treated as that row, and its id is rewritten to the local id wherever it appears. Files the store has and this machine lacks are copied into `storage/`. A file that differs is kept as it is here and reported. Import skips and reports any store file outside `files/storage/<dir>/`, any symlink, and any file whose target folder resolves outside `storage/<dir>`.
-5. Exports every table except the machine-local ones (`EXCLUDED_TABLES`: `research_run_jobs`, `research_worker_heartbeats`, the `company_profiles` and `quant_snapshots` caches, `watchlist_items` and `quick_briefs`) to `tables/<table>/<first two id characters>.jsonl` (256 shards per table), one `to_jsonb` row per line, sorted by id. Rows stream through a cursor, so only one shard is in memory at a time. If a shard would pass 95 MB, export stops with an error before writing it, rather than letting GitHub reject the push. It mirrors every `storage/...` path a row names into `files/`. It copies only regular files whose real path stays inside their `storage/<dir>`, skips and reports symlinks and files over 95 MB (GitHub's limit), and writes `manifest.json` with each table's columns. Rows this machine pushed before and has since deleted are listed in `tombstones/<table>.txt`, one `<id> <row hash>` a line; a row that exists here again is taken off the list.
+5. Exports every table except the machine-local ones (`EXCLUDED_TABLES`: `research_run_jobs`, `research_worker_heartbeats`, the `company_profiles` and `quant_snapshots` caches, `watchlist_items` and `quick_briefs`, the symbol map, statement cache, filing ledger and screener rows, and the personal portfolio, alert and saved-screen tables) to `tables/<table>/<first two id characters>.jsonl` (256 shards per table), one `to_jsonb` row per line, sorted by id. Rows stream through a cursor, so only one shard is in memory at a time. If a shard would pass 95 MB, export stops with an error before writing it, rather than letting GitHub reject the push. It mirrors every `storage/...` path a row names into `files/`. It copies only regular files whose real path stays inside their `storage/<dir>`, skips and reports symlinks and files over 95 MB (GitHub's limit), and writes `manifest.json` with each table's columns. Rows this machine pushed before and has since deleted are listed in `tombstones/<table>.txt`, one `<id> <row hash>` a line; a row that exists here again is taken off the list.
 6. Commits and pushes if anything changed. The base file is written only after the push succeeds (or when the branch already holds this export), so `--no-push`, `store:export` and a failed push leave it as it was.
 
 Import refuses a store whose tables or columns differ from this database. Run `npm run db:migrate` on both machines, on the same code, before syncing.
@@ -138,12 +139,32 @@ For each asset's latest `completed` pipeline-v3 run, it:
 1. Takes the SEC CIK from the run's stored EDGAR filing URLs, or looks up the listing symbol in SEC's ticker map.
 2. Reads `https://data.sec.gov/submissions/CIK<cik>.json` and lists the 10-Q, 10-K, 20-F and 40-F filings (amendments included) filed after the run's source cutoff. For foreign issuers it also reads the newest 12 6-K covers and lists those that name a results release. Only `data.sec.gov` and `www.sec.gov` are fetched, over HTTPS and without redirects.
 3. Parses the newest four periodic reports with the deterministic filing parser, reusing a stored copy of the filing when one exists. A 6-K is listed but not parsed, because its statements sit in an exhibit.
-4. Scores the run's monitoring dashboard on the new quarter. An item with no reading in the new filings is `not_checkable`.
+4. Scores the run's monitoring dashboard on the new quarter. An item the statements can't answer is looked up in the operating figures of the earnings releases made since the run (SEC filers, up to four releases). An item with no reading in either is `not_checkable`.
 5. Stores the result: `refresh_due` or `current`, `skipped` (no CIK) or `failed` (the error is kept in the reasons). One asset's failure doesn't stop the others.
 
 A refresh is due when a new filing from step 2 exists, a KPI is past its danger line, or the run's `refresh_schedule.next_refresh_at` has passed. To act on it, start a new run of the asset from the UI or with `POST /api/assets/<id>/research-runs`. The new run links to the last completed run by default, and queuing it is a separate, explicit step. To schedule the check, run the command from cron or launchd. It needs only `DATABASE_URL`, which it reads from `.env.local` when the variable isn't set. Rows accumulate, and nothing prunes them. They are deleted with their asset.
 
 Recovery: a `failed` row usually means the SEC was unreachable or rate-limited it. Run the command again later. SEC asks for a descriptive User-Agent, and the script sends the same placeholder as the pipeline (AR-SEC-6).
+
+## KPI limits and how to handle them
+
+The KPIs tab lists the limits that apply to the company on screen (`src/lib/financials/kpi-limits.ts`). Change that file and this table together.
+
+| What you see | Why | What to do |
+|---|---|---|
+| "No company KPIs to show" for a US company | The figures are only in slides, images or loose text | Take them from the investor presentation |
+| A US figure looks wrong | General rules read it; a unit or a segment can be misread | Compare it with the release. If it is wrong, fix the rule in `kpi-tables.ts`, add a test and raise `KPI_SOURCE` |
+| "This company’s KPIs haven’t been checked yet" | Rules alone got 9 of 79 figures of foreign SEC filers wrong, mostly by not naming the subsidiary or segment | Check each row's newest and oldest figure and its owner against the filing, add it to `kpi-foreign-checked.ts`, raise `FOREIGN_KPI_SOURCE` |
+| A checked row stops at an older quarter | The company renamed the line, or its newest release has no readable table | Look for the new name in the newest 6-K; check and add it as above |
+| Vale, Petrobras, Itaú have few or no KPIs | Their quarterly releases give no tables that can be read | Use their production or results report; adding them to the list won't help |
+| "… filings couldn’t be downloaded or read" | The SEC was busy or a document failed | It is tried again after six hours or a restart; filings already stored aren't asked for again |
+| No KPIs for a Japanese or South Korean company | EDINET and DART need a free key, which isn't set up | Get the key, then a reader can be built. Companies that file with the SEC work already |
+| No KPIs for a Brazilian, Indian or UK company | The official sites refuse or exclude automated downloads | Take them from the results release. Don't work around the block |
+| A Hong Kong company's KPIs "haven’t been checked yet" | Only 39 companies are on the checked list | Check its rows as for a foreign SEC filer, add them to `kpi-readers/hkex-checked.ts`, raise the number in `hkexKpis.source` |
+| A trend jumps (China Shenhua, CNBM) | The company restated earlier figures, and older periods stay on the old basis | Compare only periods from the same report |
+| A company's statements stop at an old year | The SEC's data file lacks the report, and the filing couldn't be read | It is tried again after six hours. If it stays, open the filing: some tag only the cover page, and then there is nothing to read |
+| Taiwan, Indonesia | Their sites don't allow automated reading | Take them from the results release |
+| Chinese quarterly gaps | Half-year and nine-month totals are left out rather than shown as quarters | Use the yearly figures |
 
 ## Company profiles (logos and leadership)
 
@@ -184,6 +205,19 @@ The warehouse in `services/xbrl/` is optional. Without `XBRL_WAREHOUSE_URL`, run
    - A run then reads the warehouse when it holds the issuer's newest periodic filing by the cutoff.
    - Check which source a run used in its primary source context: `companyFactsOrigin.provider`, and `reason` when it fell back to SEC.
 4. **Turn it off.** Unset `XBRL_WAREHOUSE_URL`. Stored runs keep the companyfacts they were built from.
+
+## Adding filings by hand
+
+For markets whose sites can't be read automatically (Indonesia, Taiwan) or publish only PDFs.
+
+- **On the page.** Use "Have the annual report? Add it" under the source line, check the figures shown, then Accept.
+- **In bulk.** Put XBRL files or ZIPs in `storage/filings-inbox/<YAHOO SYMBOL>/` (or `FILINGS_INBOX_DIR`), for example `BBCA.JK/instance.zip`, and run `npm run filings:import`. Each file is reported as accepted or rejected with the reason. Files that pass are used at once.
+
+PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` to `0032`; `0032` drops the short-lived `filing_files` table, which held only downloads).
+
+## Stored filings
+
+The figures of each filing are kept in Postgres and the filing is not downloaded again ([system](system.md#company-statements-filings-first-then-yahoo-finance)). To read one company again from scratch: `DELETE FROM fundamental_snapshots WHERE symbol = 'WALMEX.MX';` rebuilds the answer from the ledger; delete its rows in `filing_ledger` too (by `source` and `entity_id`) to read its filings again. A container or machine without a persistent Postgres volume loses them.
 
 ## Quant page
 

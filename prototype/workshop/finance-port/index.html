@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finance port: UI template</title>
+<!-- Loads the app's own CSS so the template can't drift from it. Figures are made up. -->
+<link rel="stylesheet" href="../../../src/app/globals.css"><link rel="stylesheet" href="../../../src/components/research-ui.module.css">
+<link rel="stylesheet" href="../../../src/components/ui/primitives.module.css"><link rel="stylesheet" href="../../../src/components/ui/fold.module.css">
+<link rel="stylesheet" href="../../../src/components/kit/kit.module.css">
+<style>
+*{box-sizing:border-box}body,h1,h2,p,dl,dd,ul{margin:0}button{border:0;background:none;font:inherit;color:inherit}ul{padding:0}a{color:inherit;text-decoration:none}
+body{background-color:var(--page);background-image:linear-gradient(45deg,rgb(26 42 58/4%) 1px,transparent 1px),linear-gradient(-45deg,rgb(26 42 58/4%) 1px,transparent 1px);background-size:44px 44px;color:var(--ink);font:13px/1.5 "Inter",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.nav{position:sticky;top:0;z-index:9;display:flex;gap:4px;padding:10px 24px;overflow-x:auto;background:var(--tile);border-bottom:1px solid var(--line-soft)}
+.nav button{height:32px;padding:0 14px;border-radius:999px;font-weight:600;color:var(--ink-2);white-space:nowrap}.nav button[aria-pressed=true]{background:var(--navy-soft);color:var(--navy)}
+section.screen{display:none}section.screen.on{display:block}.pad{padding:14px 22px 20px}
+</style></head><body>
+<nav class="nav" aria-label="Screens"></nav>
+
+<section class="screen page" id="Screener">
+ <header class="head"><div class="headText"><h1>Screener</h1><p>Find companies by what they earn, owe and cost. Statements come from filings first, then Yahoo Finance.</p></div>
+  <div class="headSide"><div class="segmented"><button aria-pressed="true">Screen</button><button aria-pressed="false">Compare</button></div></div></header>
+ <div class="stack">
+  <div class="card"><div class="head" style="margin-bottom:12px"><h2>What to look for</h2></div>
+   <div class="chips" style="margin-bottom:16px"><button aria-pressed="true">Quality compounders</button><button>Value picks</button><button>Growth leaders</button><button>Dividend champions</button><button>Low debt and profitable</button><button>Turnarounds</button></div>
+   <div class="rules"><div class="rule"><select><option>Return on equity</option></select><select><option>at least</option></select><input value="15%"><button aria-label="Remove rule">×</button></div>
+   <div class="rule"><select><option>Net margin</option></select><select><option>at least</option></select><input value="10%"><button aria-label="Remove rule">×</button></div>
+   <div class="rule"><select><option>Debt to equity</option></select><select><option>at most</option></select><input value="1.0"><button aria-label="Remove rule">×</button></div></div>
+   <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;align-items:center"><button class="primary">Show matches</button><button class="secondary">Add a rule</button><button class="textLink">Save this screen</button></div></div>
+  <div class="card" data-flush><div class="head"><h2>14 of 62 companies match</h2><div class="action"><button class="textLink">Download CSV</button></div></div>
+   <div class="tableBox"><table class="table"><thead><tr><th>Company</th><th><button>Score ↓</button></th><th>Price</th><th>P/E</th><th>ROE</th><th>Net margin</th><th>Debt to equity</th><th data-align="left">Statements</th></tr></thead><tbody>
+   <tr><th><div class="who"><span><b>Example Software</b><small>EXSW · Technology</small></span></div></th><td>4.3</td><td>$212.40</td><td>28.1</td><td>34.0%</td><td>27.5%</td><td>0.41</td><td data-align="left"><p class="source"><i></i>SEC filings</p></td></tr>
+   <tr><th><div class="who"><span><b>Sample Motor</b><small>7999.T · Consumer</small></span></div></th><td>3.9</td><td>¥2,840</td><td>10.4</td><td>15.8%</td><td>10.7%</td><td>0.88</td><td data-align="left"><p class="source"><i></i>EDINET filings</p></td></tr>
+   <tr><th><div class="who"><span><b>Specimen Holdings</b><small>9998.HK · Industrials</small></span></div></th><td>3.7</td><td>HK$41.20</td><td>12.9</td><td>16.1%</td><td>12.2%</td><td>—</td><td data-align="left"><p class="source" data-origin="yahoo"><i></i>Yahoo Finance</p></td></tr></tbody></table></div>
+   <div class="foot"><span>62 companies checked, newest 27 Dec 2026. 3 couldn’t be read.</span><button class="textLink">Add companies</button></div></div>
+ </div></section>
+
+<section class="screen page" id="Compare">
+ <header class="head"><div class="headText"><h1>Screener</h1><p>Put up to five companies side by side. The stronger figure in each row is in navy.</p></div><div class="headSide"><div class="segmented"><button aria-pressed="false">Screen</button><button aria-pressed="true">Compare</button></div></div></header>
+ <div class="card" data-flush><div class="head"><h2>Two companies</h2><div class="action"><button class="textLink">Add a company</button></div></div><div class="tableBox"><table class="table"><thead><tr><th>Measure</th><th>EXSW</th><th>7999.T</th></tr></thead><tbody><tr><th>P/E</th><td>28.1</td><td style="color:var(--navy);font-weight:700">10.4</td></tr><tr><th>Return on equity</th><td style="color:var(--navy);font-weight:700">34.0%</td><td>15.8%</td></tr><tr><th>Statements</th><td>SEC filings</td><td>EDINET filings</td></tr></tbody></table></div></div></section>
+
+<section class="screen page" id="Stock: Quality"><div class="stack">
+ <div class="card"><div class="answer"><div class="score"><div class="scoreLine"><strong>34</strong><span>out of 100</span></div><div class="track"><i style="width:34%"></i></div><div class="scoreFoot"><span>Clean</span><span>Many red flags</span></div></div>
+  <div class="answerText"><h2>Profits are mostly backed by cash, but customers are paying more slowly.</h2><p>Receivables grew 18 points faster than sales last year. That can mean sales were booked early.</p></div></div>
+  <p class="source" style="margin-top:16px"><i></i><span>From <b>SEC filings</b>, year to 2025-12-31.</span></p></div>
+ <div class="card" data-flush><div class="head"><h2>Checks for every company</h2></div><ul class="checks">
+  <li><span class="checkName">Cash behind profit</span><span class="checkValue">1.12</span><span class="checkVerdict" data-tone="good"><i></i>Fine</span><span class="checkWhy">Operating cash flow divided by net income. Below 0.8 deserves a look.</span></li>
+  <li><span class="checkName">Receivables against sales</span><span class="checkValue">+18 pts</span><span class="checkVerdict" data-tone="bad"><i></i>High risk</span><span class="checkWhy">Receivables grew 24%, sales grew 6%.</span></li>
+  <li><span class="checkName">Stock against sales</span><span class="checkValue">—</span><span class="checkVerdict" data-tone="none"><i></i>Not checked</span><span class="checkWhy">The company doesn’t report inventory, so this is left out of the score.</span></li></ul></div>
+ <div class="card" data-flush><div class="head"><h2>Checks for software companies</h2></div><ul class="checks"><li><span class="checkName">Share pay against cash flow</span><span class="checkValue">22%</span><span class="checkVerdict" data-tone="caution"><i></i>Watch</span><span class="checkWhy">Above 20% of operating cash flow is a mild flag.</span></li></ul></div>
+</div></section>
+
+<section class="screen page" id="Stock: Timing"><div class="stack">
+ <div class="card"><div class="answer"><div class="score"><div class="scoreLine"><strong>62</strong><span>out of 100</span></div><div class="track"><i style="width:62%"></i></div><div class="scoreFoot"><span>Not a low</span><span>Deep low</span></div></div><div class="answerText"><h2>Down 19% from its high, about two thirds of its usual fall.</h2><p>Past falls of 10% or more averaged 31%. This describes history; it doesn’t predict a low.</p></div></div></div>
+ <div class="card"><div class="head" style="margin-bottom:12px"><h2>Price and averages</h2><div class="segmented"><button aria-pressed="false">3M</button><button aria-pressed="true">1Y</button><button aria-pressed="false">5Y</button></div></div>
+  <svg class="chart" viewBox="0 0 900 220" role="img" aria-label="Example price line"><path d="M50 60L160 40L270 72L380 120L490 160L600 150L710 128L890 118" fill="none" stroke="#0A2642" stroke-width="2"/><path d="M50 90L300 80L600 120L890 130" fill="none" stroke="#3D5A78" stroke-width="2"/></svg>
+  <div class="legend"><span><i style="background:#0A2642"></i>Price</span><span><i style="background:#3D5A78"></i>200-day average</span></div></div>
+ <div class="pair"><div class="card"><div class="head"><h2>Momentum</h2></div><dl class="stats"><div><dt>RSI, 14 days</dt><dd>38<small>30 or less is oversold</small></dd></div><div><dt>MACD</dt><dd>−1.2<small>Above its signal line</small></dd></div></dl></div>
+ <div class="card"><div class="head"><h2>Patterns</h2></div><p class="empty" style="padding:0">No double bottom, breakout or tight range right now.</p></div></div>
+</div></section>
+
+<section class="screen page" id="Stock: Calculator"><div class="split">
+ <div class="stack"><div class="card"><div class="answer"><div class="big"><span class="bigLabel">Worth a share</span><strong class="bigValue">$184</strong></div><div class="answerText"><h2>13% above today’s price of $163.</h2><p>To justify today’s price, free cash flow has to grow 6.1% a year for ten years.</p></div></div></div>
+ <div class="card" data-flush><div class="head"><h2>If you’re wrong about the rates</h2></div><div class="tableBox"><table class="table"><thead><tr><th>Discount rate</th><th>2.0% after</th><th>2.5% after</th><th>3.0% after</th></tr></thead><tbody><tr><th>9%</th><td>$199</td><td>$208</td><td>$219</td></tr><tr><th>10%</th><td>$177</td><td>$184</td><td>$192</td></tr></tbody></table></div></div>
+ <div class="card"><div class="head"><h2>Priced on its own history</h2></div><dl class="stats"><div><dt>Low multiple</dt><dd>$141</dd></div><div><dt>Usual multiple</dt><dd>$176</dd></div><div><dt>High multiple</dt><dd>$212</dd></div></dl></div></div>
+ <div class="card"><div class="head"><h2>Your assumptions</h2></div><div class="stack">
+  <label class="slider"><span>Growth a year</span><output>8.0%</output><input type="range" value="40"></label><label class="slider"><span>Discount rate</span><output>10.0%</output><input type="range" value="50"></label>
+  <label class="slider"><span>Growth after that</span><output>2.5%</output><input type="range" value="50"></label><label class="slider"><span>Years</span><output>10</output><input type="range" value="60"></label><div><button class="secondary">Back to defaults</button></div></div></div>
+</div></section>
+
+<section class="screen page" id="Markets">
+ <header class="head"><div class="headText"><h1>Markets</h1><p>How the main indices and sectors are doing, and whether the market looks cheap or fearful.</p></div><div class="headSide"><div class="segmented"><button aria-pressed="true">Overview</button><button aria-pressed="false">Compare</button><button aria-pressed="false">News</button></div></div></header>
+ <div class="stack"><div class="split"><div class="card"><div class="answer"><div class="score"><div class="scoreLine"><strong>38</strong><span>out of 100</span></div><div class="track"><i style="width:38%"></i></div><div class="scoreFoot"><span>Expensive, calm</span><span>Cheap, fearful</span></div></div><div class="answerText"><h2>The US market is in an uptrend and shows little fear.</h2><p>Built from 2 of 4 readings. Put/call ratio and price to book aren’t available.</p></div></div></div>
+ <div class="card"><div class="head"><h2>Trend</h2></div><dl class="stats"><div><dt>S&amp;P 500</dt><dd>Rising<small>since 14 Oct 2026</small></dd></div><div><dt>VIX</dt><dd>16.2</dd></div></dl></div></div>
+ <div class="card" data-flush><div class="head"><h2>Indices</h2></div><div class="tableBox"><table class="table"><thead><tr><th>Index</th><th>Last</th><th>Day</th><th>3 months</th><th>1 year</th><th>From 52-week high</th></tr></thead><tbody><tr><th>S&amp;P 500</th><td>6,120</td><td class="good">+0.4%</td><td class="good">+3.1%</td><td class="good">+12.0%</td><td>−1.2%</td></tr><tr><th>Nikkei 225</th><td>41,300</td><td class="bad">−0.8%</td><td class="good">+2.2%</td><td class="good">+9.4%</td><td>−4.0%</td></tr></tbody></table></div></div>
+ <div class="card"><div class="head"><h2>US sectors, last 3 months</h2></div><div class="heat"><div>Technology<strong class="good">+6.2%</strong></div><div>Energy<strong class="bad">−3.1%</strong></div><div>Health care<strong class="good">+1.0%</strong></div><div>Utilities<strong class="good">+0.4%</strong></div><div>Financials<strong class="good">+4.4%</strong></div></div></div></div></section>
+
+<section class="screen page" id="Portfolio">
+ <header class="head"><div class="headText"><h1>Portfolio</h1></div><div class="headSide"><div class="segmented"><button aria-pressed="true">Holdings</button><button aria-pressed="false">Allocation</button><button aria-pressed="false">Strategy tests</button><button aria-pressed="false">Activity</button></div></div></header>
+ <div class="stack"><div class="split"><div class="card"><div class="answer"><div class="big"><span class="bigLabel">Worth today</span><strong class="bigValue">S$84,210</strong></div><div class="answerText"><h2><span class="good">+S$6,120</span> on what you paid, or 7.8%.</h2><p>Uses today’s exchange rates for cost, so currency moves aren’t split out.</p></div></div></div>
+ <div class="card"><div class="head"><h2>What you own</h2></div><ul class="bars"><li><span>Shares</span><span>62.0%</span><div class="track"><i style="width:62%"></i></div></li><li><span>Funds</span><span>28.0%</span><div class="track"><i style="width:28%"></i></div></li><li><span>Crypto</span><span>10.0%</span><div class="track"><i style="width:10%"></i></div></li></ul></div></div>
+ <div class="card" data-flush><div class="head"><h2>Holdings</h2><div class="action"><button class="textLink">Import CSV</button><button class="primary">Add holding</button></div></div><div class="tableBox"><table class="table"><thead><tr><th>Holding</th><th>Quantity</th><th>Price</th><th>Worth</th><th>Gain</th><th>Share</th></tr></thead><tbody><tr><th><div class="who"><span><b>Example Software</b><small>EXSW · Broker A</small></span></div></th><td>40</td><td>$212.40</td><td>S$11,460</td><td class="good">+14.2%</td><td>13.6%</td></tr></tbody></table></div></div></div></section>
+
+<section class="screen page" id="Portfolio: Allocation">
+ <header class="head"><div class="headText"><h1>Portfolio</h1></div><div class="headSide"><div class="segmented"><button aria-pressed="false">Holdings</button><button aria-pressed="true">Allocation</button><button aria-pressed="false">Strategy tests</button><button aria-pressed="false">Activity</button></div></div></header>
+ <div class="split"><div class="stack"><div class="card"><div class="answer"><div class="answerText"><h2>Shifting with the market trailed simply holding the mix.</h2><p>In years the settings never saw, it grew 8.1% a year against 9.0%, with a smaller worst fall.</p></div></div></div>
+ <div class="card" data-flush><div class="head"><h2>Results</h2></div><div class="tableBox"><table class="table"><thead><tr><th>Measure</th><th>Shifting mix</th><th>Fixed mix</th><th>S&amp;P 500</th></tr></thead><tbody><tr><th>Growth a year</th><td>8.1%</td><td>9.0%</td><td>10.2%</td></tr><tr><th>Worst fall</th><td>−14%</td><td>−21%</td><td>−25%</td></tr><tr><th>Sharpe ratio</th><td>0.71</td><td>0.66</td><td>0.64</td></tr></tbody></table></div></div></div>
+ <div class="card"><div class="head"><h2>Your mix</h2></div><div class="stack"><label class="slider"><span>Shares (VOO)</span><output>60%</output><input type="range" value="60"></label><label class="slider"><span>Dividend shares (SCHD)</span><output>30%</output><input type="range" value="30"></label><label class="slider"><span>Cash</span><output>10%</output><input type="range" value="10"></label><button class="primary">Run test</button></div></div></div></section>
+<script>
+const nav=document.querySelector('.nav'),screens=[...document.querySelectorAll('.screen')];
+const show=id=>{screens.forEach(s=>s.classList.toggle('on',s.id===id));[...nav.children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===id));scrollTo(0,0)};
+screens.forEach(s=>{const b=document.createElement('button');b.textContent=s.id;b.onclick=()=>{location.hash=encodeURIComponent(s.id)};nav.append(b)});
+const sync=()=>show(decodeURIComponent(location.hash.slice(1))||screens[0].id);addEventListener('hashchange',sync);sync();
+</script></body></html>

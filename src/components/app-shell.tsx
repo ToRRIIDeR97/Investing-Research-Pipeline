@@ -78,7 +78,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SlideLayers />
             <Link href="/" aria-current={current("/")}>Home</Link>
             <Link href="/quant" aria-current={current("/quant")}>Quant</Link>
+            <Link href="/screener" aria-current={current("/screener")}>Screener</Link>
             <Link href="/assets" aria-current={current("/assets")}>Research</Link>
+            <Link href="/markets" aria-current={current("/markets")}>Markets</Link>
+            <Link href="/portfolio" aria-current={current("/portfolio")}>Portfolio</Link>
             <Link href="/themes" aria-current={current("/themes")}>Themes</Link>
             <Link href="/review" aria-current={current("/review")}>Reviews{pendingReviews ? <span className={styles.count}>{pendingReviews}</span> : null}</Link>
             <Link href="/settings" aria-current={current("/settings")}>Settings</Link>

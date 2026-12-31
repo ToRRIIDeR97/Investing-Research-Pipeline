@@ -229,6 +229,16 @@ export const CATALOGUE: Record<FinancialsData["template"], MetricGroup[]> = {
 };
 
 export const lagOf = (mode: Mode) => (mode === "a" ? 1 : 4);
+/** The statements with room for a quarter the company has released figures for but not yet filed a report on. */
+export function withNewerQuarters(data: FinancialsData, kpis: SegmentsData): FinancialsData {
+  const last = data.quarters.at(-1), order = (p: string) => { const [y, q] = p.split("-"); return Number(y) * 4 + Number(q); };
+  if (!last) return data;
+  const newer = [...new Set(Object.values(kpis.q).flatMap((q) => Object.keys(q)))].filter((p) => order(p) > order(last) && order(p) <= order(last) + 2).sort((a, b) => order(a) - order(b));
+  if (!newer.length) return data;
+  const longer = (s: Series): Series => [...s, ...newer.map(() => null)];
+  return { ...data, quarters: [...data.quarters, ...newer], quarterEnds: [...data.quarterEnds, ...newer.map(() => "")], priceQ: longer(data.priceQ), q: Object.fromEntries(Object.entries(data.q).map(([k, s]) => [k, longer(s)])) };
+}
+
 export const isRatio = (unit: MetricUnit) => ["pct", "times", "times2", "days", "score"].includes(unit);
 const FULL_YEAR = "; the last quarter of a year is the full year less the first three";
 
@@ -243,13 +253,13 @@ export class FinancialsEngine {
   private readonly cache = new Map<string, DataSeries | null>();
   private readonly known = new Map<string, boolean>();
 
-  constructor(data: FinancialsData, segments: SegmentsData | null = null) {
+  constructor(data: FinancialsData, segments: SegmentsData | null = null, kpis: SegmentsData | null = null) {
     this.data = data;
     this.groups = CATALOGUE[data.template];
-    this.sections = { ...data.sections, segments: segments?.rows ?? [] };
+    this.sections = { ...data.sections, segments: segments?.rows ?? [], kpis: kpis?.rows ?? [] };
     const align = (source: Record<string, Record<string, number>> | undefined, periods: string[]) =>
       Object.fromEntries(Object.entries(source ?? {}).map(([key, byPeriod]) => [key, periods.map((p) => byPeriod[p] ?? null)]));
-    this.values = { a: { ...data.a, ...align(segments?.a, data.annual) }, q: { ...data.q, ...align(segments?.q, data.quarters) } };
+    this.values = { a: { ...data.a, ...align(segments?.a, data.annual), ...align(kpis?.a, data.annual) }, q: { ...data.q, ...align(segments?.q, data.quarters), ...align(kpis?.q, data.quarters) } };
     for (const rows of Object.values(this.sections)) for (const row of rows) this.rows.set(row.key, row);
     for (const group of this.groups) for (const metric of group.metrics) this.metrics.set(metric.name, metric);
   }
@@ -297,7 +307,7 @@ export class FinancialsEngine {
     let out: DataSeries | null = null;
     if (id.startsWith("l:")) {
       const row = this.rows.get(id.slice(2));
-      const how = `As filed by the company${mode === "q" ? FULL_YEAR : mode === "l" ? "; the last four quarters added together" : ""}`;
+      const how = row?.key.startsWith("kpi:") ? "As given by the company in its results releases and reports" : `As filed by the company${mode === "q" ? FULL_YEAR : mode === "l" ? "; the last four quarters added together" : ""}`;
       if (row) out = { id, label: row.label, unit: row.unit, values: this.line(mode, row.key), better: 0, how, filed: true, total: row.total };
     } else {
       const metric = this.metrics.get(id.slice(2));

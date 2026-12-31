@@ -1,3 +1,4 @@
+import { accountsCurrency, oneStandard } from "../history/accounting-standard";
 import { valuationFinancialInputs, type ValuationFinancialInputs } from "../valuation/financial-inputs";
 import { buildScenarioStatements, historyRatios, equityBridge, SCENARIOS, type Scenario, type StatementYear } from "../valuation/engine";
 import { bankCapitalBase, buildBankValuation, currentCet1Ratio, defaultBankAssumptions, isDepositFundedBank, reportedToBook } from "../valuation/bank";
@@ -25,11 +26,10 @@ const before = (date: string, years: number) => `${Number(date.slice(0, 4)) - ye
 export function extractFiledFacts(companyFacts: Row, input: { case: string; cik: string; cutoff: string }, more: { flows: readonly string[]; balances: readonly string[] } = { flows: [], balances: [] }): FiledFacts {
   const balances = [...BALANCES, ...more.balances];
   const { cutoff } = input, facts: Record<string, Cell[]> = {};
-  const units = (name: string): Record<string, Row[]> => { const [taxonomy, concept] = name.split(":"); return companyFacts.facts?.[taxonomy]?.[concept]?.units ?? {}; };
+  const own = oneStandard(companyFacts.facts ?? {}, cutoff).facts as Row;
+  const units = (name: string): Record<string, Row[]> => { const [taxonomy, concept] = name.split(":"); return own?.[taxonomy]?.[concept]?.units ?? {}; };
   const usable = (rows: Row[] | undefined) => (rows ?? []).filter((row) => row.filed <= cutoff && row.end <= cutoff && FORMS.has(String(row.form).replace("/A", "")) && Number.isFinite(row.val));
-  const counts = new Map<string, number>();
-  for (const name of FLOWS) for (const [unit, rows] of Object.entries(units(name))) if (/^[A-Z]{3}$/.test(unit)) counts.set(unit, (counts.get(unit) ?? 0) + usable(rows).length);
-  const currency = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
+  const currency = accountsCurrency(companyFacts.facts ?? {}, cutoff);
   for (const name of [...FLOWS, ...more.flows, SHARES, ...balances]) {
     const latest = new Map<string, Cell>();
     for (const row of usable(units(name)[name === SHARES ? "shares" : currency])) {

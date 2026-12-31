@@ -13,7 +13,7 @@ covers:
 
 # Pragma Research — master architecture views
 
-This document holds the master UML 2.5.1 views of the **current** system, traced from source on 2026-10-05 (pipeline version 3, 24 stages); research across runs added 2026-10-22; the report split into `report_draft` and `ai_reviewer` in architecture-9; the business and financials tracks, company signals and automatic settling (24 stages) on 2026-12-26.
+This document holds the master UML 2.5.1 views of the **current** system, traced from source on 2026-10-05 (pipeline version 3, 24 stages); research across runs added 2026-10-22; the report split into `report_draft` and `ai_reviewer` in architecture-9; the business and financials tracks, company signals and automatic settling (24 stages) on 2026-12-26; the shared statements loader, country filing readers and portfolio tools added 2026-12-27.
 
 - [system.md](system.md) owns component responsibilities, the specialist team and the research-memory narrative.
 - [security.md](security.md) owns trust boundaries.
@@ -96,10 +96,14 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 <summary>Routes and methods</summary>
 
 <!-- BEGIN GENERATED: run routes -->
-81 route files, 99 handlers.
+111 route files, 138 handlers.
 
 | Route | Methods |
 | --- | --- |
+| `/api/alerts` | GET, POST |
+| `/api/alerts/[id]` | DELETE, PATCH |
+| `/api/alerts/check` | POST |
+| `/api/allocation` | POST |
 | `/api/assets` | GET, POST |
 | `/api/assets/[id]` | GET |
 | `/api/assets/[id]/checklist-evaluations` | GET, POST |
@@ -107,6 +111,7 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/assets/[id]/filings/[docId]` | GET |
 | `/api/assets/[id]/filings/[docId]/text` | GET |
 | `/api/assets/[id]/financials` | GET |
+| `/api/assets/[id]/financials/kpis` | GET |
 | `/api/assets/[id]/financials/segments` | GET |
 | `/api/assets/[id]/metrics` | GET |
 | `/api/assets/[id]/monitor` | GET |
@@ -125,7 +130,22 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/checklists/[id]` | DELETE, GET, PATCH |
 | `/api/company-profiles` | POST |
 | `/api/evidence/[id]/review` | PATCH |
+| `/api/fundamentals/[symbol]` | GET |
+| `/api/fundamentals/[symbol]/documents` | DELETE, GET, POST |
+| `/api/fundamentals/[symbol]/market` | GET |
 | `/api/market-search` | GET |
+| `/api/markets/compare` | GET |
+| `/api/markets/overview` | GET |
+| `/api/news` | GET |
+| `/api/portfolio` | GET |
+| `/api/portfolio/activity` | GET |
+| `/api/portfolio/export` | GET |
+| `/api/portfolio/holdings` | POST |
+| `/api/portfolio/holdings/[id]` | DELETE, PUT |
+| `/api/portfolio/import` | POST |
+| `/api/portfolio/restore` | POST |
+| `/api/portfolio/undo` | POST |
+| `/api/quality/[symbol]` | GET |
 | `/api/quant-finder` | GET |
 | `/api/quant/[ticker]` | GET |
 | `/api/quick-brief/[ticker]` | GET, POST |
@@ -171,14 +191,24 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/review/queue` | GET |
 | `/api/saved-charts` | GET, POST |
 | `/api/saved-charts/[id]` | DELETE, PATCH |
+| `/api/screener` | GET |
+| `/api/screener/compare` | GET |
+| `/api/screener/export` | GET |
+| `/api/screener/refresh` | POST |
+| `/api/screener/symbols` | DELETE, POST |
+| `/api/screens` | GET, POST |
+| `/api/screens/[id]` | DELETE, PATCH |
 | `/api/search` | GET |
+| `/api/securities/[symbol]` | GET, POST |
 | `/api/session` | DELETE, POST |
 | `/api/settings/models` | GET, PUT |
 | `/api/sources/[id]` | GET |
 | `/api/staging/[id]/accept` | POST |
+| `/api/strategies` | POST |
 | `/api/themes` | GET, POST |
 | `/api/themes/[id]` | GET |
 | `/api/themes/[id]/run` | POST |
+| `/api/timing/[symbol]` | GET |
 | `/api/watchlist` | GET, POST |
 | `/api/watchlist/[ticker]` | DELETE |
 <!-- END GENERATED -->
@@ -291,7 +321,9 @@ Report requests (one round per run, before drafting; none after the review) are 
 | Price chart read API and interactive kit | Component | `src/app/api/assets/[id]/prices/route.ts` (`GET`, reads `market_price_bars` via `price-history.ts:loadStoredPriceHistory`, `closeOnSplitBasis`), `src/lib/market-data/price-series.ts` (`RANGES`, `pricePoints`, `seriesChange`), `src/lib/ui/chart-math.ts`, `src/components/interactive/**` (`PriceChart`, `ValueMeter`, `ScenarioPicker`, `BlendSlider`, `FindingsDonut`, `RunsBars`) ([system](system.md#price-history-and-market-data)) |
 | Key numbers and the asset overview | Component | `src/lib/research/asset-snapshot.ts` (`assetSnapshot`, `formatKpi`), `src/lib/research/asset-overview.ts` (`listAssetOverviews`), `src/app/api/assets/overview/route.ts` |
 | Research memo (one reading view per run) | Component, Sequence | `src/lib/research/reporting/research-memo.ts` (`buildResearchMemo`, `memoStatus`, `SNAPSHOT_METRIC_KEYS`), built in `src/lib/research/artifacts/read-model.ts:getResearchRunReport` (returned as `memo` from `GET /api/research-runs/:id/report`); older-report `{ columns, rows }` tables in `src/lib/research/reporting/grid-table.ts:columnTable`; company page `src/components/memo/**` (`research-article.tsx`, `valuation-page.tsx`, `sources-page.tsx`, `source-drawer.tsx`, `decide-dialog.tsx` posting to `POST /api/research-runs/:id/review`) with `src/components/company/company-header.tsx`; display wording `src/lib/research/reporting/display.ts`; reader formats `src/lib/research/reporting/audit-format.ts`; four-tab grouping `src/lib/research/report-tabs.ts` (`REPORT_TABS`, `viewFromQuery`, `tabOf`); plan in `Implementations/research-memo/implementation.md` |
-| Company financials (statements, ratios, segments, master table) | Component, Trust | `src/lib/financials/**` (`load.ts:loadFinancials`, `loadSegments`, `dataset.ts:buildFinancials`, `segments.ts:readSegments`, `template.ts`, `metrics.ts`), `src/lib/api/financials.ts`, `src/app/api/assets/[id]/financials/route.ts`, `financials/segments/route.ts`, `src/components/company-financials/**`; in-memory cache only ([system](system.md#company-financials)) |
+| Company statements and country filing readers | Component, Trust | `src/lib/fundamentals/**` (`load.ts:loadFundamentals`, `identity.ts:resolveIdentity`, `exchanges.ts`, `readers/registry.ts:READERS`), `python/parsers/statement_pdf.py`, tables `security_identities`, `fundamental_snapshots`, `statement_documents`, `filed_statements`, `filing_ledger` |
+| Quality, Timing, Calculator, Screener, Markets, Portfolio, Alerts | Component | `src/lib/{quality,timing,indicators,calculator,screener,markets,portfolio,allocation,strategies,alerts}/**`, `src/db/schema/finance-port.ts` |
+| Company financials (statements, ratios, segments, company KPIs, master table) | Component, Trust | `src/lib/financials/**` (`load.ts:loadFinancials`, `loadSegments`, `loadKpis`, `kpis.ts:joinKpis`, `dataset.ts:buildFinancials`, `segments.ts:readSegments`, `template.ts`, `metrics.ts`), `src/lib/api/financials.ts`, `src/app/api/assets/[id]/financials/route.ts`, `financials/segments/route.ts`, `financials/kpis/route.ts`, `src/lib/research/history/kpi-tables.ts:kpiFacts`, `kpi-terms.ts`, `kpi-sentences.ts`, `src/lib/financials/kpi-readers/**` and `kpi-pdf.ts` with `python/parsers/kpi_pdf.py` (China, Mexico), `src/components/company-financials/**`; in-memory cache, with each filing's figures in `filing_ledger` ([system](system.md#company-financials)) |
 | Company profiles (logos, leadership) | Component, Deployment, Trust | `src/lib/company-profiles/resolve.ts` (`resolveCompanyProfile`, `parseInfoboxPeople`, `commonsFileUrl`, `safeImageUrl`, `wikimediaFetchJson`, `wikimediaIdentified`, `wikimediaSpacingMs`, `createUnidentifiedNotice`, `RateLimitedError`), `cache.ts` (`getCompanyProfiles`, `getCompanyProfilesWithin`, `lookupThrottled`, `PROFILE_TTL_MS`), `store.ts` (`lookupCompanyProfiles`, `assetSubjects`), `src/app/api/company-profiles/route.ts`, `src/app/api/assets/[id]/profile/route.ts`, table `company_profiles` (`drizzle/0024_company_profiles.sql`) |
 | API routes | Component, Sequence, Trust | `src/app/api/**/route.ts`, `src/lib/api/*`, `src/proxy.ts` (Host and Origin guard, optional operator token), `src/lib/api/auth.ts`, `src/app/api/session/route.ts`, `src/app/login/page.tsx`, `next.config.ts` (no framing) |
 | Run service and queue | Component, Activity, State, Sequence | `run-service.ts:createResearchRunWithStages`, `run-queue.ts` |

@@ -11,7 +11,7 @@ s = Svg(1100, 700, "Pragma Research — UML component view (current)",
         "a separate worker claims jobs and runs the 24-stage pipeline, which calls the agent harness, "
         "source discovery and ingestion, backtesting (Python), and export; all state lives in Postgres and ./storage.")
 s.box(30, 60, 220, 70, "Analyst browser", ["src/app/** client pages"], "ui", stereo="actor/UI")
-s.box(310, 50, 260, 90, "Next.js API routes", ["src/app/api/** (81 route files)", "optional token · Host/Origin middleware", "quant: code only; quick brief: model calls"], "api", stereo="component")
+s.box(310, 50, 260, 90, "Next.js API routes", ["src/app/api/** (110 route files)", "optional token · Host/Origin middleware", "quant: code only; quick brief: model calls"], "api", stereo="component")
 s.box(640, 50, 200, 90, "Run queue", ["src/lib/research/run-queue.ts", "enqueue / claim / lease"], "lib", stereo="component")
 s.box(880, 170, 200, 110, "Research worker", ["src/workers/research-worker.ts", "poll 5s · heartbeat 10s", "lease 5 min, renewed 10s · run lock"], "worker", stereo="process")
 s.box(310, 200, 260, 110, "Workflow orchestrator", ["src/lib/workflow/orchestrator.ts", "advanceStage · gates · resume", "stages.ts · team-plan.ts (DAG)"], "lib", stereo="component")
@@ -20,9 +20,9 @@ s.box(30, 370, 230, 100, "Agent harness", ["src/lib/agent-harness/**", "runner �
 s.box(290, 370, 230, 100, "Sources & memory", ["sources/** (discovery, collector)", "memory/** (passages, embeddings,", "graph) · ingestion/** · market-data/**"], "lib", stereo="component")
 s.box(550, 370, 230, 100, "Backtesting & repair", ["backtesting/** (executor, on request)", "research/repair/** (statement", "repair, node sandbox)"], "lib", stereo="component")
 s.box(810, 370, 260, 100, "Reporting & export", ["research/reporting/** (adaptive)", "src/lib/export/** · valuation/**", "lineage/** · monitoring/** · staging"], "lib", stereo="component")
-s.box(260, 560, 300, 100, "PostgreSQL 16 + pgvector", ["src/db/schema/** · drizzle 0000–0006, 0009–0016", "runs, stages, tasks, jobs, artifacts,", "evidence graph, embeddings, price bars"], "store", stereo="datastore")
+s.box(260, 560, 300, 100, "PostgreSQL 16 + pgvector", ["src/db/schema/** · drizzle 0000–0006, 0009–0030", "runs, stages, tasks, jobs, artifacts,", "evidence graph, price bars, portfolio"], "store", stereo="datastore")
 s.box(600, 560, 220, 100, "./storage", ["sources/<sha256>.<ext>", "backtests/<run>/ · exports/"], "store", stereo="filesystem")
-s.box(860, 540, 220, 140, "External services", ["LLM + embedding endpoints", "(OpenAI/Anthropic-compatible)", "search endpoint · DuckDuckGo · Bing", "SEC · FRED · Yahoo · Stooq · World Bank", "EIA · FDIC · Coinbase · Wikimedia · …"], "ext", stereo="external")
+s.box(860, 540, 220, 140, "External services", ["LLM + embedding endpoints", "(OpenAI/Anthropic-compatible)", "search endpoint · DuckDuckGo · Bing", "SEC · FRED · Yahoo · Stooq · World Bank", "EIA · FDIC · Wikimedia · …", "CVM · BIVA · CNINFO · HKEX"], "ext", stereo="external")
 s.box(30, 560, 190, 100, "Child processes", ["run_backtest.py (sandboxed)", "python3 docling_parser.py", "node --permission (repair)"], "worker", stereo="process")
 s.line([(250, 95), (310, 95)], "fetch JSON")
 s.line([(570, 95), (640, 95)], "enqueue")
@@ -469,7 +469,7 @@ s.save(P("dev-workflow.svg"))
 s = Svg(1100, 560, "Research across runs: lineage, change log and monitoring",
         "A new run links to the asset's latest completed or approved run (prior_run_id) and saves a code-built prior_research block that "
         "analysis and report packets carry (report packets with its ids as id<n> tokens). Before the report, code diffs the run against the prior into "
-        "version_change_log. Separately, npm run monitor:check reads new 10-Q/10-K filings from EDGAR, scores the dashboard and notebook KPIs and stores "
+        "version_change_log. Separately, npm run monitor:check reads new 10-Q/10-K filings and earnings releases from EDGAR, scores the dashboard and notebook KPIs and stores "
         "whether a refresh is due; the asset page shows it and a person decides. No model call, and no run starts on its own.")
 s.box(30, 70, 230, 100, "Run A (completed or approved)", ["documents · question_register", "team_requests · decision_record", "valuation_scenario_set"], "store", stereo="prior run")
 s.box(330, 70, 260, 100, "Run creation", ["run-service.ts · lineage/runs.ts", "prior_run_id: default, explicit or null", "same asset · pipeline v3"], "api", stereo="transaction")
@@ -477,8 +477,8 @@ s.box(660, 70, 400, 100, "prior_research artifact (≤ 10 KB)", ["lineage/prior-
 s.box(330, 230, 260, 110, "Analysis + report calls (Run B)", ["analysis: prepareResearchCall adds it", "report: reportComposition, as id<n> tokens","absent → packet byte-identical"], "worker", stereo="model packets")
 s.box(660, 230, 400, 110, "version_change_log artifact", ["lineage/change-log.ts (pure, no model): Run B vs Run A", "valuation per case + weighted, drivers, decision,", "thesis; new documents vs method/model change"], "lib", stereo="report_draft start")
 s.box(660, 400, 400, 80, "Report", ["\"Changes since the prior run\" section + UI table"], "ui", stereo="report_document")
-s.box(30, 400, 280, 110, "npm run monitor:check", ["scripts/monitor-check.ts", "monitoring/monitor-check.ts", "monitoring/monitor-score.ts (pure)"], "worker", stereo="script")
-s.box(30, 230, 230, 110, "SEC EDGAR", ["data.sec.gov · www.sec.gov only", "10-Q / 10-K after the cutoff", "untrusted filing HTML"], "ext", stereo="external")
+s.box(30, 400, 280, 110, "npm run monitor:check", ["scripts/monitor-check.ts", "monitoring/monitor-check.ts", "monitor-score.ts · company-kpis.ts (pure)"], "worker", stereo="script")
+s.box(30, 230, 230, 110, "SEC EDGAR", ["data.sec.gov · www.sec.gov only", "10-Q / 10-K and results releases", "after the cutoff, untrusted HTML"], "ext", stereo="external")
 s.box(350, 420, 260, 90, "asset_monitor_checks", ["refresh_due · reasons · KPI scores", "→ asset page \"Refresh due\""], "store", stereo="table")
 s.line([(260, 120), (330, 120)], "latest run")
 s.line([(590, 120), (660, 120)], "save once")

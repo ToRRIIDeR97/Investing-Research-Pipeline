@@ -147,6 +147,10 @@ fast loads don't flash; `InlineLoading` is a few skeleton lines inside a card; s
 result arrives. Each is a `role="status"` region with a plain sentence for screen readers; the shimmer is the one
 looping animation and stops under reduced motion. Never a bare "Loading…" line.
 
+### Kit (`src/components/kit/kit.tsx`)
+
+Shared by Quality, Timing, Calculator, Screener, Markets and Portfolio: `PageHead`, `Answer` (the verdict in one sentence), `Score`, `Stats`, `Checks`, `SourceNote` (where the numbers came from, and why not a filing), `DataTable`, `Slider`, `ShareBars` and `LineChart`. `Segmented` scrolls sideways when its options don't fit. The template is `prototype/workshop/finance-port/index.html`.
+
 ## Financials
 
 Workshop `prototype/workshop/financials-charts.html`: chart builder C2, table T3.

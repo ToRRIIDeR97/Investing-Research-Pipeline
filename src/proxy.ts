@@ -6,6 +6,9 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const SESSION_PATH = "/api/session";
 export const MAX_API_BODY_BYTES = 1024 * 1024;
 const UPLOAD_PATH = /^\/api\/research-runs\/[^/]+\/sources\/ingest$/;
+/** An annual report added by the user: a larger body than other routes take, on this path only. */
+const REPORT_PATH = /^\/api\/fundamentals\/[^/]+\/documents$/;
+const MAX_REPORT_BODY_BYTES = 41 * 1024 * 1024;
 
 function hostAllowed(host: string): boolean {
   let hostname: string;
@@ -38,7 +41,7 @@ export function proxy(request: NextRequest) {
       if (declared === null && request.headers.has("transfer-encoding")) {
         return NextResponse.json({ error: "Request body needs a Content-Length", code: "LENGTH_REQUIRED" }, { status: 411 });
       }
-      if (Number(declared || 0) > MAX_API_BODY_BYTES) {
+      if (Number(declared || 0) > (REPORT_PATH.test(pathname) ? MAX_REPORT_BODY_BYTES : MAX_API_BODY_BYTES)) {
         return NextResponse.json({ error: "Request body is too large", code: "BODY_TOO_LARGE" }, { status: 413 });
       }
     }

@@ -1,5 +1,7 @@
-export type SectionKey = "income" | "balance" | "cash" | "segments";
-export type RowUnit = "money" | "perShare" | "shares" | "count";
+import type { FilingSource, FundamentalsOrigin, SourceAttempt } from "@/lib/fundamentals/contracts";
+
+export type SectionKey = "income" | "balance" | "cash" | "segments" | "kpis";
+export type RowUnit = "money" | "perShare" | "shares" | "count" | "number" | "pct";
 export type Series = (number | null)[];
 
 export type StatementRow = {
@@ -29,6 +31,8 @@ export type FinancialsData = {
   priceNote: string | null;
   notes: string[];
   filingsUrl: string | null;
+  /** Which source the statements came from, for the source note. */
+  source?: { origin: FundamentalsOrigin; filingSource: FilingSource | null; asOf: string | null; attempts: SourceAttempt[] };
 };
 
 export type SegmentsData = {
@@ -36,4 +40,6 @@ export type SegmentsData = {
   a: Record<string, Record<string, number>>;
   q: Record<string, Record<string, number>>;
   note: string | null;
+  /** What couldn’t be read and what to do about it. */
+  limits?: string[];
 };
