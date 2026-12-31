@@ -22,22 +22,14 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const kind = searchParams.get("kind");
 
-    let results;
-    if (kind) {
-      results = await db
+    const [results, symbols] = await Promise.all([
+      db
         .select()
         .from(assets)
-        .where(and(eq(assets.asset_kind, kind), ne(assets.status, "reference")))
-        .orderBy(asc(assets.canonical_name));
-    } else {
-      results = await db
-        .select()
-        .from(assets)
-        .where(ne(assets.status, "reference"))
-        .orderBy(asc(assets.canonical_name));
-    }
-
-    const symbols = await symbolsByAsset();
+        .where(kind ? and(eq(assets.asset_kind, kind), ne(assets.status, "reference")) : ne(assets.status, "reference"))
+        .orderBy(asc(assets.canonical_name)),
+      symbolsByAsset(),
+    ]);
     return successResponse(results.filter((asset) => !isTestAsset(asset)).map((asset) => ({ ...asset, symbols: symbols.get(asset.id) ?? [] })));
   } catch (error) {
     return handleApiError(error);

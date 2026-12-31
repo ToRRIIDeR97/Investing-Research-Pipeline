@@ -22,16 +22,18 @@ export const modelVisibleArtifacts = <T extends { artifact_type: string }>(artif
 const products = ["agent_brief", "team_requests", "source_requests", "source_review", "research_chat", "financial_statement_set", "market_price_history", "report_outline", "report_section", "report_document", "report_review", "question_register", "synthetic_report", "refresh_schedule", "prior_research", "review_summary", "findings", "quality_score", "recommendations", "review_verdict", "depth_checks"];
 export async function loadReportInputs(sql: Sql, runId: string, cutoff: string,
   options: { types?: string[]; fingerprint?: boolean; evidence?: boolean } = {}) {
-  const rows = options.types && !options.types.length ? [] : await sql`
+  const loadRows = async () => options.types && !options.types.length ? [] : await sql`
     SELECT DISTINCT ON (artifact_type, scope_key) id, artifact_type, scope_key, artifact_version, content_json
     FROM research_artifacts WHERE research_run_id = ${runId} AND status IN ('validated', 'accepted')
       AND artifact_type != ALL(${products}::text[])
       ${options.types ? sql`AND artifact_type = ANY(${options.types}::text[])` : sql``}
     ORDER BY artifact_type, scope_key, artifact_version DESC, created_at DESC
   `;
-  const [run] = options.evidence === false ? [] : await sql`SELECT run_type, source_cutoff_at, created_at FROM research_runs WHERE id = ${runId}`;
-  const keepUndated = !isPointInTimeRun(run);
-  const claims = options.evidence === false ? [] : await sql`
+  const loadClaims = async () => {
+    if (options.evidence === false) return [];
+    const [run] = await sql`SELECT run_type, source_cutoff_at, created_at FROM research_runs WHERE id = ${runId}`;
+    const keepUndated = !isPointInTimeRun(run);
+    return sql`
     SELECT DISTINCT ON (ec.id) ec.id, ec.claim_text, sd.title AS source_title, sd.url,
       ${sql.unsafe(effectivePublicationDateSql("sd"))} AS published_at, el.quoted_text AS quote,
       concat('Source ', sd.id::text, ', page ', COALESCE(sl.page_start::text, 'n/a'), ', chars ',
@@ -45,6 +47,8 @@ export async function loadReportInputs(sql: Sql, runId: string, cutoff: string,
       AND length(trim(COALESCE(el.quoted_text, ''))) > 0
     ORDER BY ec.id, el.confidence DESC NULLS LAST, el.id
   `;
+  };
+  const [rows, claims] = await Promise.all([loadRows(), loadClaims()]);
   const artifacts = rows.map(r => ({ ...r, id: String(r.id), artifact_version: Number(r.artifact_version) })) as ReportArtifact[];
   const evidence = claims.map(r => ({ ...r, id: String(r.id), published_at: r.published_at ? new Date(r.published_at).toISOString() : null })) as ReportEvidence[];
   return { artifacts, evidence, input_hash: options.fingerprint === false ? "" : inputFingerprint(artifacts, evidence) };
@@ -86,12 +90,14 @@ export async function acceptCurrentArtifacts(sql: Sql, runId: string, types: str
 }
 
 export async function getReportState(sql: Sql, runId: string) {
-  const [run] = await sql`SELECT metadata_json, source_cutoff_at FROM research_runs WHERE id = ${runId}`;
-  const [plan] = await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
-    AND artifact_type = 'research_plan' ORDER BY artifact_version DESC, created_at DESC LIMIT 1`;
-  const [report] = await sql`SELECT id, content_json FROM research_artifacts WHERE research_run_id = ${runId}
-    AND artifact_type = 'report_document' AND status IN ('validated', 'accepted')
-    ORDER BY artifact_version DESC, created_at DESC LIMIT 1`;
+  const [[run], [plan], [report]] = await Promise.all([
+    sql`SELECT metadata_json, source_cutoff_at FROM research_runs WHERE id = ${runId}`,
+    sql`SELECT content_json->'report_standard' AS report_standard FROM research_artifacts WHERE research_run_id = ${runId}
+      AND artifact_type = 'research_plan' ORDER BY artifact_version DESC, created_at DESC LIMIT 1`,
+    sql`SELECT id, content_json FROM research_artifacts WHERE research_run_id = ${runId}
+      AND artifact_type = 'report_document' AND status IN ('validated', 'accepted')
+      ORDER BY artifact_version DESC, created_at DESC LIMIT 1`,
+  ]);
   if (report) {
     const reconstructed = createReport(report.content_json as ReportDocument);
     if (reconstructed.content_hash !== report.content_json.content_hash || reconstructed.markdown !== report.content_json.markdown || reconstructed.input_hash !== report.content_json.input_hash) {
@@ -101,7 +107,7 @@ export async function getReportState(sql: Sql, runId: string) {
   const [review] = report ? await sql`SELECT content_json FROM research_artifacts WHERE research_run_id = ${runId}
     AND artifact_type = 'report_review' AND content_json->>'report_hash' = ${report.content_json.content_hash}
     ORDER BY created_at DESC LIMIT 1` : [];
-  return { required: Boolean(plan?.content_json?.report_standard),
+  return { required: Boolean(plan?.report_standard),
     document: (report?.content_json || null) as ReportDocument | null,
     approval: run?.metadata_json?.report_approval || null,
     settlement: run?.metadata_json?.report_settlement || null,
