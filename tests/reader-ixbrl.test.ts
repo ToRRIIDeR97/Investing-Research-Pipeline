@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeDocument, factNumber, parseInstance, statementsFromInstances } from "../src/lib/fundamentals/readers/ixbrl";
+import { FileError, readSupplied } from "../src/lib/fundamentals/readers/inbox";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const context = (id: string, period: string, extra = "") =>
@@ -56,4 +57,22 @@ test("a plain XBRL instance and a big5 declaration are read; external entities a
   // "營業" in big5, after a meta tag that says so.
   const big5 = new Uint8Array([...bytes('<meta charset="big5">'), 0xc0, 0xe7, 0xb7, 0x7e]);
   assert.ok(decodeDocument(big5).endsWith("營業"));
+});
+
+test("a small file of nested tags is refused in seconds instead of holding the server for hours", async () => {
+  const hostile = {
+    contexts: '<context id="a"><entity>'.repeat(20_000),
+    deep: '<context id="a"><entity>'.repeat(500_000),
+    strayClosers: "<b>".repeat(50_000) + "</a>".repeat(1_000_000),
+    unclosed: "<BR>".repeat(2_000_000),
+  };
+  for (const [name, body] of Object.entries(hostile)) {
+    const started = performance.now();
+    assert.throws(() => parseInstance(bytes(`<x>${body}`)), /nested too deeply/, name);
+    assert.ok(performance.now() - started < 30_000, name);
+    await assert.rejects(readSupplied("BBCA.JK", Buffer.from(`<x>${body}`)), FileError, name);
+  }
+  // Wide is fine: a real report has many siblings and little nesting.
+  const wide = parseInstance(bytes(page(Array.from({ length: 50_000 }, (_, i) => `<div><p>${fact(`i:F${i}`, "D", "1")}<br></div>`).join(""))));
+  assert.equal(wide.facts.length, 50_000);
 });
