@@ -4,6 +4,7 @@ import { currentCompanyFacts, heldFilings, readOnce, sqlLedger, type FilingLedge
 import { fetchCapped } from "@/lib/net";
 import { resolveSecCik } from "@/lib/research/sources/sec-cik";
 import { findCrossListing } from "@/lib/fundamentals/readers/sec-cross-listing";
+import { holdFacts } from "./held-facts";
 import { buildFinancials, reportingCalendar, type MonthClose, type Split } from "./dataset";
 import { readSegments, segmentFacts, type SegmentFacts, type XbrlDocument } from "./segments";
 import { calendarOf, financialsFromSpine } from "./spine";
@@ -16,6 +17,7 @@ import type { Fundamentals } from "@/lib/fundamentals/contracts";
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 type Facts = Record<string, any>;
+type CompanyFacts = { cik: string; facts: () => Promise<Facts> };
 
 const SEC_AGENT = "ResearchOS/0.1 research-pipeline-test@example.com";
 const HOUR = 3_600_000;
@@ -36,6 +38,7 @@ function remembered<T>(load: (key: string, name: string, fetchImpl: FetchLike) =
     const hit = entries.get(key);
     if (hit && Date.now() - hit.at < FRESH_MS) return hit.value;
     const value = load(key, name, fetchImpl);
+    for (const [other, entry] of entries) if (Date.now() - entry.at >= FRESH_MS) entries.delete(other);
     entries.delete(key);
     entries.set(key, { at: Date.now(), value });
     value.catch(() => { if (entries.get(key)?.value === value) entries.delete(key); });
@@ -54,7 +57,7 @@ async function secFetch(fetchImpl: FetchLike, url: string): Promise<Response> {
   return response;
 }
 
-async function companyFacts(ticker: string, fetchImpl: FetchLike): Promise<{ cik: string; facts: Facts }> {
+async function companyFacts(ticker: string, fetchImpl: FetchLike): Promise<CompanyFacts> {
   let cik: string;
   try { cik = await resolveSecCik(ticker, fetchImpl); }
   catch (error) {
@@ -65,11 +68,11 @@ async function companyFacts(ticker: string, fetchImpl: FetchLike): Promise<{ cik
 }
 
 /** Kept by CIK, so every symbol of one company shares it. */
-const factsByCik = remembered(async (cik, ticker, fetchImpl): Promise<{ cik: string; facts: Facts }> => {
+const factsByCik = remembered(async (cik, ticker, fetchImpl): Promise<CompanyFacts> => {
   const earlier = PREDECESSORS[cik];
   const [facts, before] = await Promise.all([factsOf(cik, fetchImpl), earlier ? factsOf(earlier, fetchImpl) : null]);
   if (!facts && !before) throw new FinancialsUnavailable("no_statements", `${ticker} has no statements on file with the SEC.`);
-  return { cik, facts: joinFacts(facts ?? {}, before ?? {}, earlier) };
+  return { cik, facts: holdFacts(joinFacts(facts ?? {}, before ?? {}, earlier)) };
 });
 
 async function factsOf(cik: string, fetchImpl: FetchLike): Promise<Facts | null> {
@@ -113,9 +116,10 @@ export async function monthlyPrices(ticker: string, fetchImpl: FetchLike) {
 const factsFor = remembered((ticker, _name, fetchImpl) => companyFacts(ticker, fetchImpl));
 
 async function secFinancials(ticker: string, name: string, fetchImpl: FetchLike): Promise<FinancialsData> {
-  const [{ cik, facts }, prices] = await Promise.all([factsFor(ticker, name, fetchImpl), monthlyPrices(ticker, fetchImpl)]);
+  const [held, prices] = await Promise.all([factsFor(ticker, name, fetchImpl), monthlyPrices(ticker, fetchImpl)]);
+  const { cik } = held;
   const data = buildFinancials({
-    facts, ticker, name, closes: prices.closes, splits: prices.splits, price: prices.price, priceCurrency: prices.currency,
+    facts: await held.facts(), ticker, name, closes: prices.closes, splits: prices.splits, price: prices.price, priceCurrency: prices.currency,
     filingsUrl: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=10-&dateb=&owner=include&count=40`,
   });
   if (!data) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
@@ -180,7 +184,7 @@ async function filingDocument(cik: string, filing: PeriodicFiling, fetchImpl: Fe
 }
 
 const segmentsFor = remembered(async (ticker, name, fetchImpl): Promise<SegmentsData> => {
-  const { cik, facts } = await factsFor(ticker, name, fetchImpl);
+  const company = await factsFor(ticker, name, fetchImpl), { cik } = company, facts = await company.facts();
   const calendar = reportingCalendar(facts);
   if (!calendar) throw new FinancialsUnavailable("no_statements", `${ticker} has no full-year statements on file with the SEC yet.`);
   const queue = filingsWithSegments(facts), documents: SegmentFacts[] = [], wanted = queue.length;
@@ -208,7 +212,7 @@ function plainCalendar(yearEnd: string) {
 }
 
 const kpisByCik = remembered(async (cik, ticker, fetchImpl): Promise<SegmentsData> => {
-  const facts = await factsByCik(cik, ticker, fetchImpl).then((found) => found.facts, (error) => {
+  const facts = await factsByCik(cik, ticker, fetchImpl).then((found) => found.facts(), (error) => {
     if (error instanceof FinancialsUnavailable && error.code === "no_statements") return null;
     throw error;
   });

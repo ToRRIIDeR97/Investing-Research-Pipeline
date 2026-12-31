@@ -119,6 +119,8 @@ export const loadDailySeries: SeriesLoader = async (rawSymbol, options = {}) => 
   const key = `${symbol}|${years}`, hit = cache.get(key);
   if (hit && now.getTime() - hit.at < CACHE_MS) return hit.series;
   const series = request(symbol, years, timedFetch, now);
+  // A series is some 300 KB, so one that is too old to be used is not left waiting for 200 others to push it out.
+  for (const [other, entry] of cache) if (now.getTime() - entry.at >= CACHE_MS) cache.delete(other);
   cache.delete(key);
   cache.set(key, { at: now.getTime(), series });
   while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!);
