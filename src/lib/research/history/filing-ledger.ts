@@ -175,8 +175,12 @@ export async function companyFactsJson(input: {
     // What SEC's file lacks: read just now, or held from before.
     const readNow = new Set(direct.map((d) => d.at.key));
     const own = [...held.filter((e) => withFigures(e) && !inFile.has(e.key) && !readNow.has(e.key)), ...direct.map((d) => d.entry)], replaced = new Set(own.map((e) => e.key));
-    const all = joinFilings(cik, [...entries.filter((e) => !replaced.has(e.key)), ...own].map((e) => ({ checkedAt: "", ...e })));
-    const answer = own.length ? { ...all, entityName: served.entityName ?? all.entityName } : served;
+    // Joining builds a second copy of every figure, so it is done only when there is something to add.
+    let answer = served;
+    if (own.length) {
+      const all = joinFilings(cik, [...entries.filter((e) => !replaced.has(e.key)), ...own].map((e) => ({ checkedAt: "", ...e })));
+      answer = { ...all, entityName: served.entityName ?? all.entityName };
+    }
     if (!ledger) return answer;
     const adds = (f: NewEntry) => { const before = known.get(f.key); return !replaced.has(f.key) && (!before?.values || (!hasAccounts(before) && hasAccounts(f))); };
     const fresh = [...entries.filter(adds), ...direct.map((d) => d.entry)], found = new Set(fresh.map((f) => f.key));

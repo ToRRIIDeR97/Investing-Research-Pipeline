@@ -5,7 +5,8 @@ import {
 } from "../history/filing-statements";
 import { runSandboxedModule, type SandboxResult } from "./sandbox";
 
-export type RepairFiling = { source: FilingSource; html: string };
+/** The page, or how to read it: a run's reports together are too large to hold at once. */
+export type RepairFiling = { source: FilingSource; html: string | (() => Promise<string>) };
 export type RepairFilingEntry = { source_document_id: string; form: string; period_end: string; missing: string[]; candidates: StatementCandidate[] };
 export type ModulePacket = { contract: string; filings: RepairFilingEntry[]; previous_attempts: { attempt: number; errors: string[] }[] };
 export type ModuleWriter = (packet: ModulePacket) => Promise<{ module_source: string; rationale: string }>;
@@ -58,18 +59,23 @@ function validateLocations(output: unknown, entries: RepairFilingEntry[], headin
 export async function repairStatements(params: { filings: RepairFiling[]; writeModule: ModuleWriter; maxAttempts?: number; timeoutMs?: number }): Promise<RepairResult> {
   const { filings, writeModule, maxAttempts = 3, timeoutMs = 5000 } = params;
   const sources = filings.map(f => f.source);
-  const extract = (overrides = new Map<string, Record<number, StatementKind>>()) =>
-    filings.flatMap(f => extractFilingStatements(f.html, f.source, overrides.get(f.source.id)));
-  const tables = extract();
+  const pageOf = async (filing: RepairFiling) => typeof filing.html === "string" ? filing.html : filing.html();
+  const extract = async (overrides = new Map<string, Record<number, StatementKind>>()) => {
+    const found: FilingTable[] = [];
+    for (const f of filings) found.push(...extractFilingStatements(await pageOf(f), f.source, overrides.get(f.source.id)));
+    return found;
+  };
+  const tables = await extract();
   const coverage = filingCoverage(tables, sources), reconciliation = reconcileFiledBalances(tables);
   const base = { tables, coverage, reconciliation, repaired_document_ids: [] as string[] };
   if (!needsStatementRepair({ failures: [], coverage })) return { status: "not_needed", attempts: [], ...base };
 
   const incomplete = new Set(coverage.filter(c => c.status === "incomplete").map(c => c.source_document_id));
-  const entries: RepairFilingEntry[] = filings.filter(f => incomplete.has(f.source.id)).map(f => ({
+  const entries: RepairFilingEntry[] = [];
+  for (const f of filings.filter(f => incomplete.has(f.source.id))) entries.push({
     source_document_id: f.source.id, form: String(f.source.metadata_json.form || ""), period_end: f.source.period_end,
     missing: coverage.find(c => c.source_document_id === f.source.id)!.missing,
-    candidates: statementCandidates(f.html, tables.filter(t => t.source_document_id === f.source.id)) }));
+    candidates: statementCandidates(await pageOf(f), tables.filter(t => t.source_document_id === f.source.id)) });
   const headingTables = new Set(tables.filter(t => t.identified_by === "heading").map(t => `${t.source_document_id}:${t.table_index}`));
   const attempts: RepairAttempt[] = [];
   for (let n = 1; n <= maxAttempts; n++) {
@@ -83,7 +89,7 @@ export async function repairStatements(params: { filings: RepairFiling[]; writeM
     if (!run.ok) { attempt.errors.push(`Module failed: ${run.error}`); continue; }
     const { overrides, errors } = validateLocations(run.output, entries, headingTables);
     if (errors.length) { attempt.errors.push(...errors); continue; }
-    const repaired = extract(overrides);
+    const repaired = await extract(overrides);
     const repairedCoverage = filingCoverage(repaired, sources), repairedReconciliation = reconcileFiledBalances(repaired);
     attempt.errors.push(
       ...repairedCoverage.filter(c => c.status === "incomplete").map(c =>
