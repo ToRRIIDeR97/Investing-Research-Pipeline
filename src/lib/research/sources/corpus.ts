@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { canonicalResearchKey } from "@/lib/research/v2-contracts";
 import { canonicalMetricPlan, normalizeSourceGap, positiveFiniteNumber, selectLatestFact } from "@/lib/research/pipeline-helpers";
 import { ensureDocumentIndexed, evidenceNeeds, rolePassageCounts, evidencePassageBudget, FOUNDER_NEED_KEYS, getEmbeddingProvider, indexDocumentContent, openingPassages, recordContradictions,
-  retrievePassages, runDocuments, coreDocuments, corePassageMax, passageCounts, readsCoreDocuments, selectCorePassages,
+  retrievePassages, runDocuments, loadRunCorpus, coreDocuments, corePassageMax, passageCounts, readsCoreDocuments, selectCorePassages,
   type RetrievalNeed, type RetrievedPassage, type RunDocument } from "@/lib/research/memory";
+import { isUuid } from "@/lib/research/memory/graph";
 import { questionNeed, type CoreCoverage, type PlanQuestion } from "@/lib/research/sources/reading-coverage";
 import { getAgentConfig } from "@/lib/agent-harness/registry";
 import { discoverRoleSources, type SearchFailure } from "@/lib/research/sources/role-discovery";
@@ -184,6 +185,8 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
     if (typeOf.has(sourceId)) await ensureDocumentIndexed(sql, { sourceId, runId: ctx.runId, embeddings });
   }
   const stored = await passageCounts(sql, ctx.runId, documents);
+  // The run's documents and their current parses don't change while this packet is built, so every search below shares one read of them.
+  const corpus = await loadRunCorpus(sql, ctx.runId, documents);
   const thorough = Boolean(options.readCore) && readsCoreDocuments(ctx.runType);
   const core = thorough ? coreDocuments(documents, options.cutoff?.toISOString().slice(0, 10)) : [];
   const fullIds = new Set(core.filter((item) => item.mode === "full").map((item) => item.doc.id));
@@ -204,15 +207,15 @@ export async function buildSourcePacket(sql: Sql, ctx: RunContext, sources: Stor
   const search = async (need: RetrievalNeed, scope: RunDocument[]) => {
     const inScope = scope.filter((doc) => need.sourceIds ? need.sourceIds.includes(doc.id) : need.sourceRoles?.includes(doc.role || ""));
     if (!inScope.length) return;
-    const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: inScope.map((doc) => doc.id) }, embeddings });
+    const result = await retrievePassages(sql, { runId: ctx.runId, need: { ...need, sourceIds: inScope.map((doc) => doc.id) }, embeddings, corpus });
     for (const passage of result.passages) add(passage, need.key);
     if (!result.passages.length && !FOUNDER_NEED_KEYS.includes(need.key) && !need.key.startsWith("question:")) {
-      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: inScope.map((doc) => doc.id), perDocument: 2 })) add(passage, `${need.key}:opening`);
+      for (const passage of await openingPassages(sql, { runId: ctx.runId, sourceIds: inScope.map((doc) => doc.id), perDocument: 2, corpus })) add(passage, `${need.key}:opening`);
     }
   };
   for (const need of needs.filter((item) => FOUNDER_NEED_KEYS.includes(item.key))) await search(need, documents);
   const reading = core.length ? selectCorePassages(core,
-    await openingPassages(sql, { runId: ctx.runId, sourceIds: core.map((item) => item.doc.id), perDocument: 100_000 }), corePassageMax()) : [];
+    await openingPassages(sql, { runId: ctx.runId, sourceIds: core.map((item) => item.doc.id), perDocument: 100_000, corpus }), corePassageMax()) : [];
   for (const item of reading) for (const passage of item.passages) add(passage, `core:${item.kind}`);
 
   const dateOf = (doc: RunDocument) => Date.parse(doc.periodEnd || doc.publishedAt || "");
@@ -1836,30 +1839,40 @@ export async function persistEvidence(
 ) {
   const evidenceCap = Math.max(25, minCap, Number(process.env.RESEARCH_PIPELINE_EVIDENCE_CAP || 40));
   const claims = usableEvidenceClaims(output).slice(0, evidenceCap);
+  const textOf = (claim: Record<string, unknown>) => textValue(claim.claim_text || claim.text || claim.claim, "");
+  const chunkOf = (claim: Record<string, unknown>) => textValue(claim.document_chunk_id || claim.chunk_id, "");
   return sql.begin(async (tx) => {
+    const texts = [...new Set(claims.map(textOf).filter(Boolean))];
+    const chunkIds = [...new Set(claims.map(chunkOf).filter(isUuid).map((id) => id.toLowerCase()))];
+    const [storedTexts, storedChunks] = await Promise.all([
+      texts.length ? tx`SELECT DISTINCT claim_text FROM evidence_claims
+        WHERE research_run_id = ${ctx.runId} AND claim_text = ANY(${texts}::text[])` : [],
+      chunkIds.length ? tx`SELECT id, source_document_id, document_parse_id, char_start, char_end FROM document_chunks
+        WHERE id = ANY(${chunkIds}::uuid[])` : [],
+    ]);
+    const taken = new Set(storedTexts.map((row) => String(row.claim_text)));
+    const chunkById = new Map(storedChunks.map((row) => [String(row.id), row]));
+    const writes: PromiseLike<unknown>[] = [];
     let persisted = 0;
     for (const claim of claims) {
-    const claimText = textValue(claim.claim_text || claim.text || claim.claim, "");
+    const claimText = textOf(claim);
     if (!claimText) continue;
-    const duplicate = await tx`
-      SELECT id FROM evidence_claims
-      WHERE research_run_id = ${ctx.runId} AND claim_text = ${claimText}
-      LIMIT 1
-    `;
-    if (duplicate.length) continue;
+    const storedText = Buffer.from(claimText).toString();
+    if (taken.has(storedText)) continue;
     const requestedSourceId = textValue(claim.source_id || claim.source_document_id, "");
     const source = sources.find((item) => item.sourceId === requestedSourceId);
     if (!source || source.sourceId.startsWith("candidate-")) continue;
-    const requestedChunkId = textValue(claim.document_chunk_id || claim.chunk_id, "");
+    const requestedChunkId = chunkOf(claim);
     if (!requestedChunkId) continue;
-    const sourceChunk = await tx`
-      SELECT id, document_parse_id, char_start, char_end FROM document_chunks
-      WHERE id = ${requestedChunkId} AND source_document_id = ${source.sourceId} LIMIT 1
-    `;
-    const locatedChunk = sourceChunk[0];
-    if (!locatedChunk) continue;
-    const rows = await tx`
-      INSERT INTO evidence_claims (
+    // Anything but a plain UUID still goes to PostgreSQL, which accepts other spellings and rejects the rest.
+    const located = isUuid(requestedChunkId) ? chunkById.get(requestedChunkId.toLowerCase()) : (await tx`
+      SELECT id, source_document_id, document_parse_id, char_start, char_end FROM document_chunks WHERE id = ${requestedChunkId}
+    `)[0];
+    if (String(located?.source_document_id) !== String(source.sourceId).toLowerCase()) continue;
+    const locatedChunk = located!;
+    taken.add(storedText);
+    writes.push(tx`
+      WITH claim AS (INSERT INTO evidence_claims (
         asset_id, research_run_id, claim_text, claim_type, claim_category,
         polarity, as_of_date, confidence, generated_by, review_status,
         no_source_reason, metadata_json
@@ -1874,9 +1887,7 @@ export async function persistEvidence(
         ${tx.json({ system_generated: true, agent_output: claim } as any)}
       )
       RETURNING id
-    `;
-    const locationRows = await tx`
-      INSERT INTO source_locations (
+    ), location AS (INSERT INTO source_locations (
         source_document_id, document_parse_id, document_chunk_id,
         char_start, char_end, locator_json
       ) VALUES (
@@ -1891,17 +1902,16 @@ export async function persistEvidence(
         })}
       )
       RETURNING id
-    `;
-    await tx`
+    )
       INSERT INTO evidence_links (
         evidence_claim_id, source_location_id, support_type, quoted_text, confidence
-      ) VALUES (
-        ${rows[0].id}, ${locationRows[0].id}, ${textValue(claim.support_type, "supports")},
-        ${textValue(claim.quoted_text || claim.quote, claimText).slice(0, 1000)}, ${numberValue(claim.confidence, 0.75).toString()}
-      )
-    `;
+      ) SELECT claim.id, location.id, ${textValue(claim.support_type, "supports")}::text,
+        ${textValue(claim.quoted_text || claim.quote, claimText).slice(0, 1000)}::text, ${numberValue(claim.confidence, 0.75).toString()}::numeric
+      FROM claim, location
+    `.execute());
       persisted += 1;
     }
+    await Promise.all(writes);
     await recordContradictions(tx, {
       runId: ctx.runId,
       claimTexts: claims.map((claim) => textValue(claim.claim_text || claim.text || claim.claim, "")).filter(Boolean),

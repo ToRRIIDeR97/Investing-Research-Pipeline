@@ -745,7 +745,7 @@ The run page (`src/app/assets/[id]/run/page.tsx`), the valuation workbench (`src
 - Execution goes only through `research_run_jobs`, which are owner-guarded by `lease_owner`, and through the per-run advisory lock in `runResearchPipeline`. The API never runs the pipeline in-process.
 - `cancelled` and `completed` runs are terminal: enqueue refuses them and `failRun` never overwrites a cancellation.
 - The 24 stages, their retries (0–3), budgets and `failureState` come from `STAGE_CONFIGS`. Dependencies come from `STAGE_DEPENDENCIES`. The one human gate is stage 4 (research plan).
-- Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`.
+- Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`. The reservation and the ledger write each send their statements together, so parallel stages hold the run-row lock for as few round trips as possible.
 - A model task's `input_json` holds its packet once. A prompt that ends with exactly that packet is stored as `prompt_instructions` plus `prompt_sha256` and `prompt_bytes`; jsonb reorders keys, so the hash identifies the bytes sent. Other prompts are stored whole.
 
 ## Known gaps

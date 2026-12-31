@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import postgres from "postgres";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { coversPeriod, htmlToStructuredText, parseDocument, periodHints, retrievePassages, runDocuments } from "../src/lib/research/memory";
+import { coversPeriod, htmlToStructuredText, parseDocument, loadRunCorpus, openingPassages, periodHints, retrievePassages, runDocuments } from "../src/lib/research/memory";
 import { storeDiscoveredSources } from "../src/lib/research/sources/corpus";
 
 const skip = process.env.RUN_DB_INTEGRATION !== "1";
@@ -123,6 +123,15 @@ test("retrieval reads the period a question names first, gives ties to the newes
 
     const third = await retrievePassages(sql, { runId: run.runId, need: { key: "q3", query: "Q3 2025 lease agreements", sourceRoles: ["regulatory_filing"] } });
     assert.equal(third.passages[0].source_id, q3, "the copy from the period asked for wins over the newest");
+
+    const corpus = await loadRunCorpus(sql, run.runId, await runDocuments(sql, run.runId));
+    const need = { key: "leases", query: "operating lease agreements colocations", sourceRoles: ["regulatory_filing"] };
+    assert.deepEqual(await retrievePassages(sql, { runId: run.runId, need, corpus }), leases, "a shared read of the documents finds the same passages");
+    const opening = { runId: run.runId, sourceIds: [old, latest], perDocument: 2 };
+    const openings = await openingPassages(sql, opening);
+    assert.deepEqual(await openingPassages(sql, { ...opening, corpus }), openings);
+    assert.deepEqual(openings.map(p => [p.source_id, p.chunk_index]), [old, latest].sort().flatMap(id => openings.filter(p => p.source_id === id).map((_, i) => [id, i])));
+    assert.ok(openings.length > 1);
 
     const missing = await retrievePassages(sql, { runId: run.runId, need: { key: "missing", query: "Q4 2023 lease agreements", sourceRoles: ["regulatory_filing"] } });
     assert.ok(missing.passages.length > 0, "other periods still answer");

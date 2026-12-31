@@ -97,9 +97,10 @@ export async function loadFilingPassages(sql: postgres.Sql, runId: string,
   options: { cutoff?: Date; claimIds?: string[]; maxBytes?: number } = {}): Promise<FilingPassage[]> {
   const maxBytes = options.maxBytes ?? filingPassageBudget();
   if (maxBytes <= 0) return [];
-  const documents = latestFilings(await runDocuments(sql, runId), options.cutoff?.toISOString().slice(0, 10));
+  const all = await runDocuments(sql, runId);
+  const documents = latestFilings(all, options.cutoff?.toISOString().slice(0, 10));
   const rank = new Map(documents.map((doc, index) => [doc.id, index]));
-  const found = await openingPassages(sql, { runId, sourceIds: documents.map(doc => doc.id), perDocument: 100_000 });
+  const found = await openingPassages(sql, { runId, sourceIds: documents.map(doc => doc.id), perDocument: 100_000, documents: all });
   if (!found.length) return [];
   const allowed = options.claimIds ? new Set(options.claimIds) : null;
   const claims = new Map<string, string[]>();
