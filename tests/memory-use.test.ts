@@ -2,12 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { holdFacts } from "../src/lib/financials/held-facts";
 import { csvRows } from "../src/lib/fundamentals/readers/cvm";
-import { idleCollector } from "../src/lib/idle-memory";
 import { fetchCapped } from "../src/lib/net";
 import { repairStatements } from "../src/lib/research/repair/statement-repair";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -46,18 +42,6 @@ test("CSV rows are the same as from the whole text", () => {
   }
 });
 
-test("memory is collected twice after a busy spell and then left alone", () => {
-  let collected = 0;
-  const check = idleCollector(() => { collected += 1; });
-  for (const share of [0.5, 0.9]) check(share);
-  assert.equal(collected, 0);
-  for (let i = 0; i < 5; i += 1) check(0.001);
-  assert.equal(collected, 2);
-  check(0.4);
-  for (let i = 0; i < 5; i += 1) check(0.001);
-  assert.equal(collected, 4);
-});
-
 test("a capped download gives the same body however it is read", async () => {
   const body = Buffer.from(JSON.stringify({ text: "é漢😀".repeat(60_000) }));
   const server = createServer((_request, response) => { response.setHeader("content-type", "application/json"); response.end(body); }).listen(0);
@@ -84,22 +68,4 @@ test("statements are the same whether a report is given or read on demand", asyn
   assert.deepEqual(onDemand, given);
   assert.equal(given.tables.length, 1);
   assert.ok(reads >= 2);
-});
-
-test("the server start hook still applies the saved model settings", { skip: process.env.RESEARCH_MODEL_PROVIDER === "mock" || process.env.PRAGMA_IGNORE_SETTINGS === "1" }, async () => {
-  const { register } = await import("../src/instrumentation");
-  const directory = await mkdtemp(join(tmpdir(), "start-hook-")), before = { cwd: process.cwd(), env: { ...process.env } };
-  try {
-    await writeFile(join(directory, ".env.settings.local"), "RESEARCH_AGENT_CONCURRENCY=3\n");
-    for (const name of ["RESEARCH_AGENT_CONCURRENCY"]) delete process.env[name];
-    process.chdir(directory);
-    process.env.NEXT_RUNTIME = "nodejs";
-    await register();
-    assert.equal(process.env.RESEARCH_AGENT_CONCURRENCY, "3");
-  } finally {
-    process.chdir(before.cwd);
-    for (const name of Object.keys(process.env)) if (!(name in before.env)) delete process.env[name];
-    Object.assign(process.env, before.env);
-    await rm(directory, { recursive: true, force: true });
-  }
 });

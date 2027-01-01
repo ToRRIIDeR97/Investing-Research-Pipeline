@@ -1,5 +1,5 @@
-// One company's SEC figures are some 20 to 80 MB as objects, and the financials pages keep 24 companies for hours. They
-// stay as objects while a page is being put together, then are packed, which takes about a fiftieth of the room.
+// One company's SEC figures are some 15 to 70 MB as objects, and the financials pages keep 24 companies for hours. They
+// stay as objects while a page is being put together, then are packed, which takes about a tenth of the room.
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 
