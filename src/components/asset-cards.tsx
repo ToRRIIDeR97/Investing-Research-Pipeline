@@ -5,6 +5,7 @@ import { CompanyLogo } from "@/components/company/company";
 import { MiniRuler, money } from "@/components/visuals/valuation-visuals";
 import { formatGap } from "@/lib/ui/chart-math";
 import { Tag } from "@/components/ui/primitives";
+import { useGradualList } from "@/components/ui/use-gradual-list";
 import { stageOf } from "@/lib/research/run-status";
 
 export { stageOf, STAGE_KEY } from "@/lib/research/run-status";
@@ -59,4 +60,12 @@ export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; hre
     <Tag tone={stage.tone}>{stage.label}</Tag>
     <span className={styles.rowValue}>{s?.values.base != null ? <><span><small>Worth </small>{money(s.values.base, s.currency)}</span><em data-tone={s.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}>{formatGap(s.gap.base)}</em></> : "—"}</span>
   </Link>;
+}
+
+export function AssetCards({ assets, reviewing }: { assets: readonly AssetOverview[]; reviewing?: ReadonlySet<string> }) {
+  return <div className={styles.cards}>{useGradualList(assets).map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>;
+}
+
+export function AssetRows({ assets, reviewing }: { assets: readonly AssetOverview[]; reviewing?: ReadonlySet<string> }) {
+  return <div className={styles.list}>{useGradualList(assets).map((asset) => <AssetRow key={asset.id} asset={asset} reviewing={reviewing} />)}</div>;
 }

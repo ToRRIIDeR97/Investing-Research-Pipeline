@@ -5,11 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
-import cards from "@/components/asset-cards.module.css";
 import styles from "./assets.module.css";
-import { AssetCard, AssetRow, stageOf, type AssetOverview } from "@/components/asset-cards";
+import { AssetCards, AssetRows, stageOf, type AssetOverview } from "@/components/asset-cards";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { Card, Segmented } from "@/components/ui/primitives";
+import { readApi } from "@/lib/ui/api-read";
+import { HOME_READS } from "@/lib/ui/page-data";
+import { preloadReads } from "@/lib/ui/preload-reads";
 import { PageLoading } from "@/components/ui/loading";
 
 const kinds = [["", "All"], ["equity", "Equity"], ["crypto_asset", "Crypto"], ["commodity", "Commodity"]];
@@ -17,6 +19,7 @@ const kindLabelOf = (value: string) => kinds.find(([v]) => v === value)?.[1] ?? 
 const stages = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Finished"], ["idea", "Not started"], ["stopped", "Stopped"]] as const;
 
 export default function AssetsPage() {
+  preloadReads(HOME_READS);
   return <Suspense fallback={<div className={ui.page}><PageLoading shape="list" label="Loading your companies" /></div>}><Assets /></Suspense>;
 }
 
@@ -47,11 +50,11 @@ function Assets() {
     setLoading(true);
     setError("");
     try {
-      const [res, queueRes] = await Promise.all([fetch("/api/assets/overview"), fetch("/api/review/queue?summary=0")]);
+      const [res, queueRes] = await Promise.all(HOME_READS.map(readApi));
       if (!res.ok) throw new Error();
-      const data = await res.json();
+      const data = res.body;
       setAssets(Array.isArray(data) ? data : []);
-      const queue = queueRes.ok ? await queueRes.json() : [];
+      const queue = queueRes.ok ? queueRes.body : [];
       setReviewing(new Set((Array.isArray(queue) ? currentReviews(queue as { asset_id: string; replaced_by?: string | null }[]) : []).map((item) => item.asset_id)));
     } catch { setError("Your companies couldn’t be loaded."); }
     finally { setLoading(false); }
@@ -63,8 +66,8 @@ function Assets() {
   const shownKinds = kinds.filter(([value]) => !value || value === kind || assets.some((asset) => asset.asset_kind === value)).map(([, label]) => label);
   const plain = !kind && !stage && !needle, waiting = plain ? visible.filter((asset) => ["review", "plan"].includes(stageOf(asset, reviewing).key)) : [];
   const rest = visible.filter((asset) => !waiting.includes(asset));
-  const show = (list: AssetOverview[]) => layout === "cards" ? <div className={cards.cards}>{list.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
-    : <Card><div className={cards.list}>{list.map((asset) => <AssetRow key={asset.id} asset={asset} reviewing={reviewing} />)}</div></Card>;
+  const show = (list: AssetOverview[]) => layout === "cards" ? <AssetCards assets={list} reviewing={reviewing} />
+    : <Card><AssetRows assets={list} reviewing={reviewing} /></Card>;
   const counts = Object.fromEntries(stages.map(([key]) => [key, assets.filter((a) => stageOf(a, reviewing).key === key).length]));
 
   return <div className={ui.page}>

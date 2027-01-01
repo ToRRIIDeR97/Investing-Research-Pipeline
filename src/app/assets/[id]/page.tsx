@@ -10,6 +10,9 @@ import { AssetHero, Leadership } from "@/components/company/company";
 import { kindLabel } from "@/components/asset-cards";
 import { Fold } from "@/components/ui/fold";
 import { Card, Tag } from "@/components/ui/primitives";
+import { readApi } from "@/lib/ui/api-read";
+import { detailReads } from "@/lib/ui/page-data";
+import { preloadReads } from "@/lib/ui/preload-reads";
 import { PageLoading } from "@/components/ui/loading";
 import { RUN_DEPTHS } from "@/lib/research/run-flow";
 import type { RunOutcome } from "@/lib/research/reporting/outcome";
@@ -32,8 +35,8 @@ const percent = (value: unknown) => typeof value === "number" && Number.isFinite
 const decimal = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : NONE;
 const cleanTicker = (symbol: string | undefined) => symbol?.replace(/_TEST.*$/, "") ?? null;
 const getJson = async <T,>(url: string, fallback: T): Promise<T> => {
-  const res = await fetch(url).catch(() => null);
-  return res?.ok ? res.json() as Promise<T> : fallback;
+  const reply = await readApi(url).catch(() => null);
+  return reply?.ok ? reply.body as T : fallback;
 };
 
 function MonitorStatus({ monitor, assetId }: { monitor: MonitorCheck; assetId: string }) {
@@ -47,6 +50,7 @@ function MonitorStatus({ monitor, assetId }: { monitor: MonitorCheck; assetId: s
 
 export default function AssetDetailPage() {
   const assetId = useParams().id as string;
+  preloadReads(detailReads(assetId));
   const [asset, setAsset] = useState<AssetDetail | null>(null);
   const [runs, setRuns] = useState<ResearchRun[]>([]);
   const [spent, setSpent] = useState<number | null>(null);
@@ -59,8 +63,8 @@ export default function AssetDetailPage() {
 
   useEffect(() => {
     let live = true;
-    const base = `/api/assets/${assetId}`;
-    void Promise.all([getJson<AssetDetail | null>(base, null), getJson<ResearchRun[] | null>(`${base}/research-runs`, null), getJson<CostSlice[]>(`${base}/research-cost`, []), getJson<MonitorCheck | null>(`${base}/monitor`, null)])
+    const [detailUrl, runsUrl, costUrl, monitorUrl] = detailReads(assetId);
+    void Promise.all([getJson<AssetDetail | null>(detailUrl, null), getJson<ResearchRun[] | null>(runsUrl, null), getJson<CostSlice[]>(costUrl, []), getJson<MonitorCheck | null>(monitorUrl, null)])
       .then(async ([detail, found, costs, check]) => {
         const sorted = [...(Array.isArray(found) ? found : [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
         if (!live) return;

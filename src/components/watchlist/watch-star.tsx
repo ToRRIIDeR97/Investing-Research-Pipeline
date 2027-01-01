@@ -21,9 +21,12 @@ export function loadWatchlist(force = false): Promise<void> {
   return loading;
 }
 
+/** Asks once per visit, so a page can start this before the part that shows it mounts. */
+export const askForWatchlist = () => { if (state.items === null) void loadWatchlist(); };
+
 export function useWatchlist(): State & { has: (ticker: string) => boolean } {
   const snap = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => state, () => state);
-  useEffect(() => { if (state.items === null) void loadWatchlist(); }, []);
+  useEffect(askForWatchlist, []);
   return { ...snap, has: (t) => !!snap.items?.some((i) => i.ticker === t.toUpperCase()) };
 }
 
