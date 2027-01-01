@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { parserEnv } from "@/lib/parser-env";
 import type { ReadDocument } from "@/lib/research/history/kpi-tables";
 
 const MAX_BYTES = 40 * 1024 * 1024, TIMEOUT_MS = 140_000;
@@ -24,7 +25,7 @@ export async function layOutPdf(bytes: Uint8Array, pages?: string): Promise<Read
     const file = join(folder, "report.pdf");
     await writeFile(file, bytes);
     const script = join(process.cwd(), "python", "parsers", "kpi_pdf.py");
-    const { stdout } = await promisify(execFile)("python3", [script, file, ...(pages ? [pages] : [])], { timeout: TIMEOUT_MS, maxBuffer: 60_000_000, encoding: "utf-8", killSignal: "SIGKILL" });
+    const { stdout } = await promisify(execFile)("python3", [script, file, ...(pages ? [pages] : [])], { env: parserEnv(), timeout: TIMEOUT_MS, maxBuffer: 60_000_000, encoding: "utf-8", killSignal: "SIGKILL" });
     const read = output.parse(JSON.parse(stdout));
     if ("error" in read) throw new Error(read.error);
     return { tables: read.tables.map(({ before, rows }) => ({ before, rows })), text: read.text };

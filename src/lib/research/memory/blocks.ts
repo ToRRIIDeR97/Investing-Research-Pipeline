@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import { balancedHtml, tagAttribute } from "@/lib/html-scan";
+import { balancedHtml, nestedTooDeeply, tagAttribute } from "@/lib/html-scan";
 import { decodeHtmlEntities } from "./entities";
 
 export type BlockType = "heading" | "paragraph" | "table" | "list";
@@ -194,9 +194,18 @@ export function jsonBlocks(content: string): Block[] | null {
   }
 }
 
+/** A stored page too nested for the DOM parser or this walk is read from its rebuild, which keeps 64 levels. */
+function storedHtmlBlocks(html: string): Block[] {
+  if (!nestedTooDeeply(html)) {
+    try { return htmlBlocks(html); }
+    catch (error) { if (!(error instanceof RangeError)) throw error; }
+  }
+  return htmlBlocks(rebuildHtml(html));
+}
+
 export function contentBlocks(content: string, mimeType: string): Block[] {
   if (!content.trim()) return [];
-  if (/html|xml/i.test(mimeType)) return htmlBlocks(content);
+  if (/html|xml/i.test(mimeType)) return storedHtmlBlocks(content);
   if (/json/i.test(mimeType)) return jsonBlocks(content) ?? textBlocks(content);
   return textBlocks(content);
 }

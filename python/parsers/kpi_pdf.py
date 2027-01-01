@@ -12,6 +12,8 @@ import re
 import sys
 import time
 
+from limits import cap_memory
+
 MAX_BYTES = 40 * 1024 * 1024
 MAX_PAGES = 700
 MAX_LAID_OUT = 120
@@ -209,6 +211,7 @@ def read(path, pattern=None):
 
 
 if __name__ == "__main__":
+    cap_memory()
     try:
         result = read(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
     except Rejected as reason:

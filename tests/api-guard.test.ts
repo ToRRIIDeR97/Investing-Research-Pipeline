@@ -125,7 +125,9 @@ test("no page can be framed (S1)", async () => {
   const rules = await nextConfig.headers!();
   const headers = Object.fromEntries(rules.find((rule) => rule.source === "/:path*")!.headers.map((header) => [header.key, header.value]));
   assert.equal(headers["X-Frame-Options"], "DENY");
-  assert.equal(headers["Content-Security-Policy"], "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
+  const policy = headers["Content-Security-Policy"].split("; ");
+  for (const rule of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+    "default-src 'self'", "script-src 'self' 'unsafe-inline'", "connect-src 'self'"]) assert.ok(policy.includes(rule), rule);
 });
 
 test("the dev and start servers bind to loopback (#8)", () => {

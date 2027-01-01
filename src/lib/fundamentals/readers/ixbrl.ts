@@ -1,5 +1,6 @@
 // Reads inline XBRL pages and plain XBRL instances. Nothing outside the file is loaded, and facts with dimensions are ignored.
 import * as cheerio from "cheerio";
+import { nestedTooDeeply } from "@/lib/html-scan";
 import { ALL_CODES, CONCEPTS, POSITIVE_CODES } from "../concepts";
 import type { CanonicalCode, FundamentalsOrigin, FundamentalValue } from "../contracts";
 import { ANCHORS, ANNUAL_LIMIT, daysApart, isDay, periodsFrom, QUARTER_LIMIT, type Statements } from "../periods";
@@ -7,6 +8,10 @@ import type { BalanceTotals } from "./checks";
 
 export const MAX_INSTANCE_BYTES = 40_000_000;
 const MAX_FACTS = 200_000;
+/** Nodes read in one file. A real filing's contexts and tags barely nest, so it reads each node a few times at most. */
+const MAX_NODE_READS = 60_000_000;
+
+export class InstanceError extends Error {}
 
 export type Fact = { concept: string; value: number; start: string | null; end: string; unit: string };
 export type Instance = {
@@ -62,12 +67,35 @@ export function factNumber(text: string, format: string | undefined, scale: stri
   return Number.isFinite(n) ? (sign === "-" ? -n : n) : null;
 }
 
+type Node = { type: string; name: string; data?: string; attribs: Record<string, string>; children?: Node[] };
+
+/** Everything under a node, in document order. The parser's own search takes time cubic in the depth, and its text recurses. */
+function reader() {
+  let reads = 0;
+  return function* walk(from: Node): Generator<Node> {
+    const stack = [...(from.children ?? [])].reverse();
+    for (let node = stack.pop(); node; node = stack.pop()) {
+      if (++reads > MAX_NODE_READS) throw new InstanceError("The XBRL file is nested too deeply to read.");
+      yield node;
+      for (let i = (node.children?.length ?? 0) - 1; i >= 0; i--) stack.push(node.children![i]);
+    }
+  };
+}
+
 type Context = { start: string | null; end: string; dimensional: boolean };
 
 export function parseInstance(bytes: Uint8Array): Instance {
-  if (bytes.byteLength > MAX_INSTANCE_BYTES) throw new Error("The XBRL file is too large.");
-  const $ = cheerio.load(decodeDocument(bytes), { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
-  const elements = $("*").toArray() as unknown as { name: string; attribs: Record<string, string> }[];
+  if (bytes.byteLength > MAX_INSTANCE_BYTES) throw new InstanceError("The XBRL file is too large.");
+  const source = decodeDocument(bytes);
+  if (nestedTooDeeply(source, true)) throw new InstanceError("The XBRL file is nested too deeply to read.");
+  const $ = cheerio.load(source, { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
+  const walk = reader();
+  const elementsUnder = (from: Node | undefined) => {
+    const out: Node[] = [];
+    if (from) for (const node of walk(from)) if (node.type === "tag" || node.type === "script" || node.type === "style") out.push(node);
+    return out;
+  };
+  const elements = elementsUnder($.root()[0] as unknown as Node);
 
   const prefixes = new Map<string, string>();
   for (const el of elements) {
@@ -83,16 +111,20 @@ export function parseInstance(bytes: Uint8Array): Instance {
     const prefix = raw.slice(0, at);
     return `${prefixes.get(prefix) ?? prefix}:${raw.slice(at + 1)}`;
   };
-  const text = (el: unknown) => $(el as never).text().trim();
+  const text = (el: Node | undefined) => {
+    let out = "";
+    if (el) for (const node of walk(el)) if (node.type === "text") out += node.data;
+    return out.trim();
+  };
   const named = elements.map((el) => [qname(el.name), el] as const);
 
   const contexts = new Map<string, Context>(), units = new Map<string, string>(), entities = new Map<string, Instance["entities"][number]>();
   for (const [name, el] of named) {
     if (name !== "xbrli:context" && name !== "context" && name !== "xbrli:unit" && name !== "unit") continue;
-    const inside = $(el as never).find("*").toArray() as unknown as typeof elements;
+    const inside = elementsUnder(el);
     const find = (local: string) => inside.find((c) => c.name === local || c.name.endsWith(`:${local}`));
     if (name.endsWith("unit")) {
-      const measures = (from: unknown) => ($(from as never).find("*").toArray() as unknown as typeof elements)
+      const measures = (from: Node | undefined) => elementsUnder(from)
         .filter((c) => c.name === "measure" || c.name.endsWith(":measure")).map((c) => qname(text(c)).replace(/^(iso4217|xbrli):/, ""));
       const divide = find("divide");
       if (divide) units.set(el.attribs.id, `${measures(find("unitNumerator")).join("*")}/${measures(find("unitDenominator")).join("*")}`);
@@ -105,7 +137,7 @@ export function parseInstance(bytes: Uint8Array): Instance {
       entities.set(`${entity.scheme}|${entity.id}`, entity);
     }
     const instant = find("instant"), start = find("startDate"), end = find("endDate");
-    const last = text(instant ?? end ?? "").slice(0, 10), first = start ? text(start).slice(0, 10) : null;
+    const last = text(instant ?? end).slice(0, 10), first = start ? text(start).slice(0, 10) : null;
     if (!isDay(last) || (first !== null && !isDay(first))) continue;
     contexts.set(el.attribs.id, { start: first, end: last, dimensional: Boolean(find("explicitMember") || find("typedMember")) });
   }
@@ -119,12 +151,12 @@ export function parseInstance(bytes: Uint8Array): Instance {
     // The same fact stated two different ways is unreliable, so neither is used.
     else if (before && Math.abs(before.value - value) > Math.max(1, Math.abs(value) * 0.0001)) found.set(key, null);
   };
-  const continued = new Map<string, (typeof elements)[number]>();
+  const continued = new Map<string, Node>();
   for (const [name, el] of named) if (name === "ix:continuation" && el.attribs.id) continued.set(el.attribs.id, el);
-  const fullText = (el: (typeof elements)[number]) => {
+  const fullText = (el: Node) => {
     let out = "";
     const seen = new Set<unknown>();
-    for (let at: (typeof elements)[number] | undefined = el; at && !seen.has(at) && out.length < 2000; at = continued.get(at.attribs.continuedAt)) {
+    for (let at: Node | undefined = el; at && !seen.has(at) && out.length < 2000; at = continued.get(at.attribs.continuedAt)) {
       seen.add(at);
       out += text(at);
     }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { parserEnv } from "@/lib/parser-env";
 import { CANONICAL_CODES, type CanonicalCode, type FundamentalValue } from "../contracts";
 import { ANNUAL_LIMIT, periodsFrom, type Statements } from "../periods";
 import type { BalanceTotals } from "./checks";
@@ -49,7 +50,7 @@ export async function readPdf(bytes: Uint8Array, accession: string | null = null
     const file = join(folder, "report.pdf");
     await writeFile(file, bytes);
     const script = join(process.cwd(), "python", "parsers", "statement_pdf.py");
-    const { stdout } = await promisify(execFile)("python3", [script, file], { timeout: TIMEOUT_MS, maxBuffer: 5_000_000, encoding: "utf-8", killSignal: "SIGKILL" });
+    const { stdout } = await promisify(execFile)("python3", [script, file], { env: parserEnv(), timeout: TIMEOUT_MS, maxBuffer: 5_000_000, encoding: "utf-8", killSignal: "SIGKILL" });
     return pdfStatements(JSON.parse(stdout), accession);
   } catch (error) {
     return { rejected: (error as { killed?: boolean }).killed ? "Reading the PDF took too long." : "The PDF reader couldn’t run. It needs Python with pdfplumber installed." };

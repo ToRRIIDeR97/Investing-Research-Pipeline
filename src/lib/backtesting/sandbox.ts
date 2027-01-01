@@ -61,9 +61,13 @@ export function macProfile(policy: SandboxPolicy) {
   ].join("\n");
 }
 
+// A network namespace doesn't cover Unix sockets reached by path, and a read-only mount still lets them be connected to.
+// /run holds Docker's, the user session bus's and PostgreSQL's, each a way out of the sandbox. NixOS keeps programs there.
+const LINUX_RUN = ["--tmpfs", "/run", "--ro-bind-try", "/run/current-system", "/run/current-system"];
+
 export function bwrapArgs(policy: SandboxPolicy) {
   return [
-    "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/var/tmp",
+    "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--tmpfs", "/var/tmp", ...LINUX_RUN,
     ...policy.hiddenDirs.flatMap((dir) => ["--tmpfs", real(dir)]),
     ...policy.readDirs.flatMap((dir) => ["--ro-bind-try", real(dir), real(dir)]),
     "--bind", real(policy.writeDir), real(policy.writeDir),

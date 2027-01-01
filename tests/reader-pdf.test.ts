@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { pdfStatements, readPdf } from "../src/lib/fundamentals/readers/pdf";
 import { checkStatements } from "../src/lib/fundamentals/readers/checks";
 import { makePdf, sampleReport } from "./helpers/pdf";
@@ -48,4 +48,16 @@ test("a misread balance sheet fails the checks, and an unstated currency rejects
 
 test("parser errors are passed on as the reason", () => {
   assert.deepEqual(pdfStatements({ error: "No consolidated statements were found by their headings." }, null), { rejected: "No consolidated statements were found by their headings." });
+});
+
+test("the PDF parsers cap their own memory, so a small file can't unpack until the machine runs out", { skip: process.platform !== "linux" }, () => {
+  const probe = ["import sys", "sys.path.insert(0, 'python/parsers')", "from limits import cap_memory", "cap_memory(512 * 1024 * 1024)",
+    "try:", "    bytearray(1024 * 1024 * 1024); print('allocated')", "except MemoryError:", "    print('refused')"].join("\n");
+  assert.equal(spawnSync("python3", ["-c", probe], { encoding: "utf8" }).stdout.trim(), "refused");
+  for (const script of ["statement_pdf.py", "kpi_pdf.py"]) {
+    const main = ["import resource, runpy, sys", `sys.argv = ['${script}', '/nonexistent.pdf']`, "sys.path.insert(0, 'python/parsers')",
+      "try:", `    runpy.run_path('python/parsers/${script}', run_name='__main__')`, "except SystemExit:", "    pass",
+      "print('\\nlimit', resource.getrlimit(resource.RLIMIT_AS)[0])"].join("\n");
+    assert.match(spawnSync("python3", ["-c", main], { encoding: "utf8" }).stdout, /limit 4294967296$/m, script);
+  }
 });
