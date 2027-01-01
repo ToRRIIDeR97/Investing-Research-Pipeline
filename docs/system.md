@@ -33,7 +33,7 @@ Pragma Research creates evidence-backed investment research for an asset. Postgr
 | Filings library | The asset's stored primary filings from the last two years, as compressed outlines, section text and plain-text downloads, in the notebook panel ([Filings library](#filings-library)) | `src/lib/research/filings/library.ts`, `src/lib/api/filings.ts`, `src/app/api/assets/[id]/filings/**`, `src/components/notebook/filings-panel.tsx` |
 | Valuation workbench | Recomputes a run's stored v2 FCFF valuation in code under typed changes, keeps named scenarios per run, applies the chat's scenario proposals ([Valuation workbench](#valuation-workbench)) | `src/lib/research/valuation/whatif.ts`, `whatif-data.ts`, `workbench-draft.ts`, `src/lib/api/workbench.ts`, `src/app/api/research-runs/[id]/workbench/**`, `src/components/workbench/**` |
 | Statements, screener, markets and portfolio | One statements loader with filing readers by country, and the code-only tools built on it ([Company statements](#company-statements-filings-first-then-yahoo-finance)) | `src/lib/{fundamentals,quality,timing,calculator,screener,markets,portfolio,allocation,strategies,alerts}/**` |
-| Database | 22 schema modules, registered once in `src/db/schemas.ts` for the app client and the migrator; migrations `0000`–`0006` and `0009`–`0030` | `src/db/schema/**`, `src/db/schemas.ts`, `drizzle/` |
+| Database | 22 schema modules, registered once in `src/db/schemas.ts` for the app client and the migrator; migrations `0000`–`0006` and `0009`–`0033` | `src/db/schema/**`, `src/db/schemas.ts`, `drizzle/` |
 
 Deeper views are in [architecture.md](architecture.md): deployment, class, the run activity, the state machines and the sequence.
 
