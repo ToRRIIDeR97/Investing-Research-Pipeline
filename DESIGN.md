@@ -100,6 +100,9 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 
 Figures are tabular everywhere (`tnum`). Don't introduce another face or a weight under 400.
 
+The font files live in `src/app/fonts/` (the subsets Google Fonts serves, SIL Open Font License), so no page waits for another host.
+The layout preloads the two Latin files.
+
 ## Shape, depth and space
 
 - Radii: cards `--radius-card` (24px; 18 to 22px for small cards and popovers), controls `--radius-control` (12px),
@@ -193,6 +196,19 @@ colour), `--dur-base` (200ms, lift and press), `--dur-slide` (380ms, sliding sel
   `globals.css` collapses durations under `reduce`. Movement then becomes an instant jump; nothing is lost.
 - Don't animate layout properties on large areas, chain more than one movement per interaction, or loop anything
   except a loading skeleton.
+
+## Speed
+
+A page should answer a click before the reader notices waiting. Four shared pieces do that; reach for them first.
+
+- **Links load ahead** (`src/components/ui/link-intent.ts`). Resting on or pressing a link loads the page's code and starts
+  its first database reads. The reads are listed in `src/lib/ui/page-data.ts`; never list one that asks a provider, a
+  market-data source or a model, writes anything, or belongs to a page with a gate (run and review).
+- **Reads are shared** (`readApi` in `src/lib/ui/api-read.ts`): the same address asked twice within a second is one
+  request. Any write drops what was shared. Polls that follow a run, and what an action reloads on the run page, use `fetch`.
+- **Full loads start their reads from the HTML** (`preloadReads`), while the page's code is still arriving.
+- **Heavy panels load apart** (`lazyPanel`): charts, the full report and the notebook aren't part of the company page's
+  first load. Preload a panel on idle or as soon as its view is known. Long lists use `useGradualList`.
 
 ## The company page
 
