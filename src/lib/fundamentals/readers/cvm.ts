@@ -37,14 +37,26 @@ async function download(url: string, deps: ReaderDeps, since?: string): Promise<
   return next;
 }
 
-/** Rows of one CSV entry, keeping only the lines that hold `needle` so other companies are never parsed. */
+/**
+ * Rows of one CSV entry, keeping only the lines that hold `needle` so other companies are never parsed. Lines are found
+ * in the bytes and decoded one by one: a file is up to 300 MB, and a row cut from its text would keep all of it in memory.
+ */
 export function csvRows(file: Buffer, needle: string | null): Row[] {
-  const lines = new TextDecoder("windows-1252").decode(file).split(/\r?\n/);
-  const head = lines[0].split(";");
+  const decoder = new TextDecoder("windows-1252"), feed = 0x0a, ascii = needle && !/[^\x20-\x7e]/.test(needle) ? Buffer.from(needle, "latin1") : null;
+  const lineEnd = (from: number) => { const at = file.indexOf(feed, from); return at < 0 ? file.length : at; };
+  const line = (from: number, to: number) => decoder.decode(file.subarray(from, to < file.length && to > from && file[to - 1] === 0x0d ? to - 1 : to));
+  const first = lineEnd(0), head = line(0, first).split(";");
   const out: Row[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    if (!lines[i] || (needle && !lines[i].includes(needle))) continue;
-    const cells = lines[i].split(";");
+  for (let start = first + 1; start < file.length;) {
+    if (ascii) {
+      const hit = file.indexOf(ascii, start);
+      if (hit < 0) break;
+      start = Math.max(start, file.lastIndexOf(feed, hit) + 1);
+    }
+    const end = lineEnd(start), text = line(start, end);
+    start = end + 1;
+    if (!text || (needle && !text.includes(needle))) continue;
+    const cells = text.split(";");
     out.push(Object.fromEntries(head.map((name, n) => [name, cells[n] ?? ""])));
   }
   return out;

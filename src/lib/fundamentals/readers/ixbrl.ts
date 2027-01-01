@@ -1,5 +1,5 @@
 // Reads inline XBRL pages and plain XBRL instances. Nothing outside the file is loaded, and facts with dimensions are ignored.
-import * as cheerio from "cheerio";
+import { cheerio } from "@/lib/html-dom";
 import { nestedTooDeeply } from "@/lib/html-scan";
 import { ALL_CODES, CONCEPTS, POSITIVE_CODES } from "../concepts";
 import type { CanonicalCode, FundamentalsOrigin, FundamentalValue } from "../contracts";
@@ -88,7 +88,7 @@ export function parseInstance(bytes: Uint8Array): Instance {
   if (bytes.byteLength > MAX_INSTANCE_BYTES) throw new InstanceError("The XBRL file is too large.");
   const source = decodeDocument(bytes);
   if (nestedTooDeeply(source, true)) throw new InstanceError("The XBRL file is nested too deeply to read.");
-  const $ = cheerio.load(source, { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
+  const $ = cheerio().load(source, { xml: { xmlMode: false, recognizeSelfClosing: true, lowerCaseTags: false, lowerCaseAttributeNames: false, decodeEntities: true } });
   const walk = reader();
   const elementsUnder = (from: Node | undefined) => {
     const out: Node[] = [];

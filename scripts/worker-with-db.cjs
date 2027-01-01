@@ -1,5 +1,5 @@
 const { existsSync, readFileSync } = require('fs');
-const { spawn } = require('child_process');
+const { resolve } = require('path');
 
 if (!process.env.DATABASE_URL) {
   let admin = process.env.WINDOWS_DATABASE_ADMIN_URL;
@@ -16,5 +16,8 @@ if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = url.toString();
 }
 
-const child = spawn('npx', ['tsx', 'src/workers/research-worker.ts', ...process.argv.slice(2)], { stdio: 'inherit', shell: true, env: process.env });
-child.on('exit', (code) => process.exit(code ?? 0));
+// The worker runs in this process: a shell, npx and the tsx command around it would each hold memory for as long as it runs.
+import('tsx').then(() => {
+  process.argv[1] = resolve(__dirname, '..', 'src', 'workers', 'research-worker.ts');
+  require('module').runMain();
+});

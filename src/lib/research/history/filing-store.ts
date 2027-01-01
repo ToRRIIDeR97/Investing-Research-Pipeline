@@ -4,17 +4,21 @@ import {saveReportArtifact} from '../reporting/store';
 import {extractFilingStatements,filingCoverage,statementObservations,reconcileFiledBalances,type FilingSource,type FilingTable} from './filing-statements';
 import {HistoricalObservation} from './contracts';
 import {needsStatementRepair,repairStatements,type ModuleWriter,type RepairFiling} from '../repair/statement-repair';
-import {extractHeadcount,filingPlainText,headcountObservations,type FiscalPeriod,type HeadcountSource} from './headcount';
+import {extractHeadcount,filingPlainText,headcountObservations,type FiscalPeriod,type HeadcountFinding,type HeadcountSource} from './headcount';
 import {extractReleaseStatements,depositaryRatioFromText} from './press-release';
 import { readStoredText } from "@/lib/storage/stored-file";
+
+type StoredFiling=RepairFiling&{html:()=>Promise<string>};
 
 export async function captureFilingStatements(sql:Sql,ctx:Pick<ResearchRunContext,'runId'|'assetId'|'assetSlug'|'cutoffAt'>,options:{writeModule?:ModuleWriter}={}) {
   const rows=await sql`SELECT d.id,d.url,d.published_at,d.period_end::text AS period_end,d.storage_path,d.metadata_json FROM source_documents d JOIN research_run_sources r ON r.source_document_id=d.id WHERE r.research_run_id=${ctx.runId} AND d.metadata_json->>'form' IN ('10-Q','10-K','10-Q/A','10-K/A','20-F','20-F/A','40-F','40-F/A') AND d.published_at<=${ctx.cutoffAt.toISOString()} ORDER BY d.published_at DESC`;
   const sources=rows.map(r=>({...r,published_at:new Date(r.published_at).toISOString(),period_end:String(r.period_end??'')})) as unknown as (FilingSource&{storage_path:string})[];
-  const filings:RepairFiling[]=[];const failures:string[]=[];
+  // A run holds up to 25 reports of several MB each, so each one is read, used and let go rather than kept.
+  const filings:StoredFiling[]=[];const failures:string[]=[];let tables:FilingTable[]=[];
   const root=resolve(process.cwd(),'storage','sources');
-  for(const source of sources){try{const path=resolve(process.cwd(),source.storage_path);if(!path.startsWith(root+sep))throw new Error('Source path outside stored corpus');filings.push({source,html:await readStoredText(path)});}catch{failures.push(source.id);}}
-  let tables:FilingTable[]=filings.flatMap(f=>extractFilingStatements(f.html,f.source));
+  for(const source of sources){let html:string;
+    try{const path=resolve(process.cwd(),source.storage_path);if(!path.startsWith(root+sep))throw new Error('Source path outside stored corpus');html=await readStoredText(path);filings.push({source,html:()=>readStoredText(path)});}catch{failures.push(source.id);continue;}
+    tables.push(...extractFilingStatements(html,source));}
   const releases=await captureReleaseStatements(sql,ctx,sources);
   let repair:{status:string;attempts:number;last_errors:string[]}|undefined;
   if(options.writeModule&&needsStatementRepair({failures,coverage:filingCoverage(tables,sources)})){
@@ -30,7 +34,7 @@ export async function captureFilingStatements(sql:Sql,ctx:Pick<ResearchRunContex
   const reconciliation=[...reconcileFiledBalances(tables),...reconcileFiledBalances(releases.tables).map(r=>r.status==='mismatch'?{...r,status:'unconfirmed' as const,note:'Earnings release table, not a filed statement'}:r)];
   const foreign=sources.some(s=>/^(20|40)-F/.test(String(s.metadata_json.form)))||releases.documents.length>0;
   const annualFiling=filings.find(f=>/^(20|40)-F/.test(String(f.source.metadata_json.form)));
-  const annualRatio=!releases.depositary&&annualFiling?depositaryRatioFromText(annualFiling.html):null;
+  const annualRatio=!releases.depositary&&annualFiling?depositaryRatioFromText(await annualFiling.html()):null;
   const depositary=releases.depositary??(annualRatio&&annualFiling?{value:annualRatio,source_document_id:annualFiling.source.id,source_url:annualFiling.source.url}:null);
   const content={artifact_type:'financial_statement_set',tables:allTables,observations,headcount_unplaced:headcount.unplaced,
     coverage:[...filingCoverage(tables,sources),...releases.coverage],reconciliation,failures,source_cutoff:ctx.cutoffAt.toISOString(),
@@ -68,13 +72,16 @@ async function captureReleaseStatements(sql:Sql,ctx:Pick<ResearchRunContext,'run
   return {tables,coverage,documents,depositary};
 }
 
-async function captureHeadcount(sql:Sql,ctx:Pick<ResearchRunContext,'runId'|'cutoffAt'>,periodic:RepairFiling[],tables:FilingTable[]) {
+async function captureHeadcount(sql:Sql,ctx:Pick<ResearchRunContext,'runId'|'cutoffAt'>,periodic:StoredFiling[],tables:FilingTable[]) {
   const rows=await sql`SELECT d.id,d.url,d.published_at,d.storage_path,d.metadata_json->>'form' AS form FROM source_documents d JOIN research_run_sources r ON r.source_document_id=d.id WHERE r.research_run_id=${ctx.runId} AND d.metadata_json->>'form' IN ('8-K','8-K/A') AND d.published_at<=${ctx.cutoffAt.toISOString()} ORDER BY d.published_at DESC`;
   const root=resolve(process.cwd(),'storage','sources');
-  const documents:{source:HeadcountSource;html:string}[]=periodic.map(f=>({source:{id:f.source.id,url:f.source.url,published_at:f.source.published_at,form:f.source.metadata_json.form||''},html:f.html}));
-  for(const r of rows){try{const path=resolve(process.cwd(),String(r.storage_path));if(!path.startsWith(root+sep))continue;documents.push({source:{id:String(r.id),url:String(r.url??''),published_at:new Date(r.published_at).toISOString(),form:String(r.form)},html:await readStoredText(path)});}catch{/* skip unreadable release */}}
+  const documents:{source:HeadcountSource;findings:HeadcountFinding[]}[]=[];
+  for(const f of periodic)documents.push({source:{id:f.source.id,url:f.source.url,published_at:f.source.published_at,form:f.source.metadata_json.form||''},findings:extractHeadcount(filingPlainText(await f.html()))});
+  for(const r of rows){let html:string,source:HeadcountSource;
+    try{const path=resolve(process.cwd(),String(r.storage_path));if(!path.startsWith(root+sep))continue;source={id:String(r.id),url:String(r.url??''),published_at:new Date(r.published_at).toISOString(),form:String(r.form)};html=await readStoredText(path);}catch{/* skip unreadable release */continue;}
+    documents.push({source,findings:extractHeadcount(filingPlainText(html))});}
   const periods=new Map<string,FiscalPeriod>();
   for(const t of tables)for(const row of t.rows)for(const cell of row.cells)for(const f of cell.facts)
     if(f.end&&f.fiscal_year!==null&&f.fiscal_quarter!==null&&!periods.has(f.end))periods.set(f.end,{end:f.end,fiscal_year:f.fiscal_year,fiscal_quarter:f.fiscal_quarter});
-  return headcountObservations(documents.map(d=>({source:d.source,findings:extractHeadcount(filingPlainText(d.html))})),[...periods.values()]);
+  return headcountObservations(documents,[...periods.values()]);
 }

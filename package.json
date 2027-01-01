@@ -29,7 +29,7 @@
     "test:sofi-v3": "node scripts/test-db.cjs tests/sofi-research-e2e.test.ts",
     "run:research:resume": "tsx scripts/resume-research-run.ts",
     "run:meli-direct": "RESEARCH_ACCEPTANCE_PROVIDER=direct-openai-compatible tsx scripts/new-meli-run.ts",
-    "worker:research": "tsx src/workers/research-worker.ts",
+    "worker:research": "node --import tsx src/workers/research-worker.ts",
     "worker:dev": "node scripts/worker-with-db.cjs",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",

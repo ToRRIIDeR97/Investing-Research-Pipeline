@@ -1,4 +1,5 @@
-import { load } from 'cheerio';
+import type { CheerioAPI } from 'cheerio';
+import { loadHtml } from '@/lib/html-dom';
 import { METRICS } from './sec-companyfacts';
 
 export type FilingSource = { id:string; url:string; published_at:string; period_end:string; metadata_json:Record<string,any> };
@@ -22,7 +23,7 @@ const NUMBER_WORDS:Record<string,number>=Object.fromEntries([['no',0],['none',0]
 const SEGMENT_CONCEPTS=new Set([...METRICS.filter(m=>m.key==='revenue'||m.key==='net_revenue').flatMap(m=>m.concepts),'OperatingIncomeLoss'].map(c=>`us-gaap:${c}`));
 type Contexts=Map<string,{start:string|null;end:string;dimensions:string;segmentMember:string|null;operatingSegments:boolean}>;
 function parseFiling(html:string){
-  const $=load(html); const contexts:Contexts=new Map();
+  const $=loadHtml(html); const contexts:Contexts=new Map();
   $('xbrli\\:context').each((_,el)=>{const c=$(el);const members=c.find('xbrldi\\:explicitmember, xbrldi\\:typedmember').toArray();
     const isOperatingSegments=(m:typeof members[number])=>$(m).attr('dimension')==='srt:ConsolidationItemsAxis'&&clean($(m).text())==='us-gaap:OperatingSegmentsMember';
     const operatingSegments=members.length===2&&members.some(isOperatingSegments);
@@ -32,7 +33,7 @@ function parseFiling(html:string){
   return {$,contexts,tables:$('table').toArray()};
 }
 
-function precedingText($:ReturnType<typeof load>, el:any):string[] {
+function precedingText($:CheerioAPI, el:any):string[] {
   const texts:string[]=[];let node=$(el);
   for(let depth=0;depth<3;depth++,node=node.parent()) {
     let seen=0;
@@ -43,13 +44,13 @@ function precedingText($:ReturnType<typeof load>, el:any):string[] {
   return texts.reverse();
 }
 
-function headingFor($:ReturnType<typeof load>, el:any):string {
+function headingFor($:CheerioAPI, el:any):string {
   const caption=$(el).find('caption').text();if(caption)return caption;
   const texts=precedingText($,el);const start=texts.findIndex(t=>STATEMENT_HEADING.test(t));
   return start<0?'':texts.slice(start).join(' ');
 }
 
-function fingerprint($:ReturnType<typeof load>, el:any, contexts:Contexts):'balance'|'income'|'cashflow'|null {
+function fingerprint($:CheerioAPI, el:any, contexts:Contexts):'balance'|'income'|'cashflow'|null {
   const names=new Set($(el).find('ix\\:nonfraction').toArray().filter(f=>{const c=contexts.get($(f).attr('contextref')||'');return c&&!c.dimensions;})
     .map(f=>String($(f).attr('name')||'')).filter(n=>n.startsWith('us-gaap:')).map(n=>n.slice(8)));
   return (Object.keys(FINGERPRINTS) as ('balance'|'income'|'cashflow')[]).find(k=>FINGERPRINTS[k].every(group=>group.some(n=>names.has(n))))||null;
