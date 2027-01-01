@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
@@ -21,6 +21,9 @@ import { runStatusWord, stateTone, statusTone } from "@/lib/research/run-status"
 import { flowStep, formatEstimate, phaseProgress, runFeed, runNow, type RunEstimate } from "@/lib/research/run-flow";
 import { DepthPicker, FlowStepper, PhaseTrack, RunFeed } from "@/components/run-flow";
 import { PageLoading } from "@/components/ui/loading";
+import { readApi, warmApi, type ApiReply } from "@/lib/ui/api-read";
+import { assetReads } from "@/lib/ui/page-data";
+import { preloadReads } from "@/lib/ui/preload-reads";
 
 interface Message {
   role: "user" | "assistant" | "system";
@@ -158,6 +161,17 @@ interface TimelineEvent {
 }
 
 const THEATER_ROW_LIMIT = 200;
+
+const progressReads = (id: string) => {
+  const run = `/api/research-runs/${encodeURIComponent(id)}`;
+  return [run, `${run}/sources?summary=1`, `${run}/agent-traces?summary=1&limit=${THEATER_ROW_LIMIT}`, `${run}/model-calls?summary=1&limit=${THEATER_ROW_LIMIT}`, `${run}/backtests?summary=1`];
+};
+const qualityRead = (id: string) => `/api/research-runs/${encodeURIComponent(id)}/quality`;
+/** Always asks the server: what a poll or an action shows is never an answer from before it. */
+const askNow = async (url: string): Promise<ApiReply> => {
+  const res = await fetch(url);
+  return { ok: res.ok, status: res.status, body: res.ok ? await res.json() : null };
+};
 
 function humanize(value: string | null | undefined) {
   return value ? plainLabel(value) : "Not known";
@@ -382,6 +396,8 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
 export default function RunResearchPage() {
   const params = useParams();
   const assetId = params.id as string;
+  const query = useSearchParams(), namedRun = query.has("new") ? null : query.get("run");
+  preloadReads([...assetReads(assetId), ...(namedRun ? [...progressReads(namedRun), qualityRead(namedRun)] : [])]);
 
   const [phase, setPhase] = useState<"intake" | "plan" | "pipeline">("intake");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -434,18 +450,19 @@ export default function RunResearchPage() {
   useEffect(() => {
     async function loadAssetContext() {
       setLoadError("");
+      const named = new URLSearchParams(window.location.search);
+      // The address names the run, so its progress needn't wait for the list that confirms it.
+      const opening = named.has("new") ? null : named.get("run");
+      if (opening) warmApi([...progressReads(opening), qualityRead(opening)]);
       try {
-        const [assetRes, runsRes] = await Promise.all([
-          fetch(`/api/assets/${assetId}`),
-          fetch(`/api/assets/${assetId}/research-runs`),
-        ]);
+        const [assetRes, runsRes] = await Promise.all(assetReads(assetId).map(readApi));
         if (!assetRes.ok || !runsRes.ok) throw new Error("Unable to load research.");
         if (assetRes.ok) {
-          const data = await assetRes.json();
+          const data = assetRes.body;
           setAssetName(data.canonical_name);
         }
         if (runsRes.ok) {
-          const runs = await runsRes.json();
+          const runs = runsRes.body;
           const requestedRunId = new URLSearchParams(window.location.search).get("run");
           const latestRun = !new URLSearchParams(window.location.search).has("new") && Array.isArray(runs)
             ? requestedRunId
@@ -461,7 +478,7 @@ export default function RunResearchPage() {
             activeRunRef.current = latestRun.id;
             setRunId(latestRun.id);
             setPhase("pipeline");
-            await fetchProgress(latestRun.id);
+            await fetchProgress(latestRun.id, opening === latestRun.id);
           }
         }
       } catch (error) {
@@ -654,33 +671,29 @@ export default function RunResearchPage() {
     }
   }
 
-  async function fetchProgress(id: string) {
+  async function fetchProgress(id: string, opening = false) {
     const request = ++progressRequest.current;
     const current = () => activeRunRef.current === id && progressRequest.current === request;
     try {
-      const [runRes, sourcesRes, tracesRes, modelCallsRes, backtestsRes] =
-        await Promise.all([
-          fetch(`/api/research-runs/${id}`),
-          fetch(`/api/research-runs/${id}/sources?summary=1`),
-          fetch(`/api/research-runs/${id}/agent-traces?summary=1&limit=${THEATER_ROW_LIMIT}`),
-          fetch(`/api/research-runs/${id}/model-calls?summary=1&limit=${THEATER_ROW_LIMIT}`),
-          fetch(`/api/research-runs/${id}/backtests?summary=1`),
-        ]);
+      const ask = opening ? readApi : askNow;
+      const [runRes, sourcesRes, tracesRes, modelCallsRes, backtestsRes] = await Promise.all(progressReads(id).map(ask));
 
       if (!runRes.ok) throw new Error("Unable to refresh this run.");
-      const data = await runRes.json();
-      const sourceRows = listRows<SourceDocument>(sourcesRes.ok ? await sourcesRes.json() : []);
-      const traceRows = listRows<AgentTrace>(tracesRes.ok ? await tracesRes.json() : []);
-      const modelCallRows = listRows<ModelCall>(modelCallsRes.ok ? await modelCallsRes.json() : []);
-      const backtestRows = listRows<BacktestRun>(backtestsRes.ok ? await backtestsRes.json() : []);
+      const data = runRes.body;
+      const sourceRows = listRows<SourceDocument>(sourcesRes.ok ? sourcesRes.body : []);
+      const traceRows = listRows<AgentTrace>(tracesRes.ok ? tracesRes.body : []);
+      const modelCallRows = listRows<ModelCall>(modelCallsRes.ok ? modelCallsRes.body : []);
+      const backtestRows = listRows<BacktestRun>(backtestsRes.ok ? backtestsRes.body : []);
       const qualityKey = qualityRefreshKey(data, { sources: sourceRows.length,
         modelCalls: modelCallRows.length, backtests: backtestRows.length });
       const lastQuality = qualityShown.current?.runId === id ? qualityShown.current : null;
-      const qualityRes = qualityNeedsRefresh(lastQuality, qualityKey) ? await fetch(`/api/research-runs/${id}/quality`) : null;
-      const qualityData = qualityRes?.ok ? await qualityRes.json() : undefined;
       const planWaiting = data.stages?.some((stage: any) => stage.stage_key === "research_plan" && stage.status === "waiting_for_human");
-      const planRes = planWaiting ? await fetch(`/api/research-runs/${id}/artifacts?type=research_plan`) : null;
-      const artifactsData = planRes?.ok ? await planRes.json() : { artifacts: [] };
+      const [qualityRes, planRes] = await Promise.all([
+        qualityNeedsRefresh(lastQuality, qualityKey) ? ask(qualityRead(id)) : null,
+        planWaiting ? askNow(`/api/research-runs/${id}/artifacts?type=research_plan`) : null,
+      ]);
+      const qualityData = qualityRes?.ok ? qualityRes.body : undefined;
+      const artifactsData = planRes?.ok ? planRes.body : { artifacts: [] };
       if (planRes) setPlanFailed(!planRes.ok);
       if (!current()) return;
       const planArtifact = (artifactsData.artifacts || []).find((artifact: any) => artifact.type === "research_plan");

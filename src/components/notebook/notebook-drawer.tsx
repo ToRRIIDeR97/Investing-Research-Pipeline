@@ -10,8 +10,11 @@ import type { ReportDocument } from "@/lib/research/reporting/report";
 import { kpiSnapshot, placeAnnotations } from "@/lib/research/notebook/readings";
 import type { NotebookApi } from "./use-notebook";
 import { askResearchChat } from "@/components/research-chat";
-import { FilingsPanel } from "./filings-panel";
-import { ChecklistPanel } from "./checklist-panel";
+import { InlineLoading } from "@/components/ui/loading";
+import { lazyPanel } from "@/components/ui/lazy-panel";
+
+const FilingsPanel = lazyPanel(() => import("./filings-panel").then((m) => m.FilingsPanel), <InlineLoading label="Loading filings" lines={4} />);
+const ChecklistPanel = lazyPanel(() => import("./checklist-panel").then((m) => m.ChecklistPanel), <InlineLoading label="Loading checklists" lines={3} />);
 
 type Row = Record<string, any>;
 export type Highlight = { text: string; sectionId: string; paragraphIndex: number | null; exhibitKey: string | null;
@@ -74,6 +77,7 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
   useEffect(() => {
     const dialog = panel.current;
     if (!open || !dialog) return;
+    FilingsPanel.preload(); ChecklistPanel.preload();
     const opener = window.document.activeElement as HTMLElement | null;
     if (window.matchMedia("(max-width: 620px)").matches) dialog.showModal(); else dialog.show();
     return () => { dialog.close(); if (opener?.isConnected) opener.focus(); };

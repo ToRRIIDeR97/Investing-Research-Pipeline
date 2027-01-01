@@ -9,9 +9,9 @@ import { CompanyLogo } from "./company";
 import { MoreMenu, type MenuItem } from "./more-menu";
 import styles from "./header.module.css";
 
-type Quote = { currency: string; last: number; change: number | null };
+export type Quote = { currency: string; last: number; change: number | null };
 
-function useQuote(assetId: string): Quote | null {
+export function useQuote(assetId: string): Quote | null {
   const [quote, setQuote] = useState<{ id: string; value: Quote } | null>(null);
   useEffect(() => {
     let live = true;
@@ -24,8 +24,8 @@ function useQuote(assetId: string): Quote | null {
   return quote?.id === assetId ? quote.value : null;
 }
 
-export function CompanyHeader({ assetId, name, ticker, industry, status, menu, children }: { assetId: string; name: string; ticker: string | null; industry: string | null; status?: ReactNode; menu: MenuItem[]; children?: ReactNode }) {
-  const quote = useQuote(assetId), change = quote?.change ?? null;
+export function CompanyHeader({ assetId, name, ticker, industry, quote, status, menu, children }: { assetId: string; name: string; ticker: string | null; industry: string | null; quote: Quote | null; status?: ReactNode; menu: MenuItem[]; children?: ReactNode }) {
+  const change = quote?.change ?? null;
   return <header className={styles.header}>
     <CompanyLogo subject={{ asset_id: assetId }} name={name} ticker={ticker} size={52} />
     <div className={styles.text}>
@@ -38,5 +38,5 @@ export function CompanyHeader({ assetId, name, ticker, industry, status, menu, c
 
 export function PageTabs({ label, tabs }: { label: string; tabs: { key: string; label: string; href: string; current: boolean }[] }) {
   const bar = useSlidingIndicator<HTMLElement>({ dragTouch: false });
-  return <nav ref={bar} aria-label={label} className={`${primitives.segmented} ${styles.tabs}`}><SlideLayers />{tabs.map((tab) => <Link key={tab.key} href={tab.href} aria-current={tab.current ? "page" : undefined}>{tab.label}</Link>)}</nav>;
+  return <nav ref={bar} aria-label={label} className={`${primitives.segmented} ${styles.tabs}`}><SlideLayers />{tabs.map((tab) => <Link key={tab.key} href={tab.href} prefetch aria-current={tab.current ? "page" : undefined}>{tab.label}</Link>)}</nav>;
 }
