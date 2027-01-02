@@ -22,8 +22,9 @@ export function shortName(name: string): string {
 
 export type View = { label: string; tone: "good" | "bad" | "neutral" };
 
-export function viewOf(memo: ResearchMemo): View {
-  const { valuationComplete, values, price } = memo.verdict;
+/** The view the report reached, or the same rule applied to another price (today's). */
+export function viewOf(memo: ResearchMemo, at: number | null = memo.verdict.price): View {
+  const { valuationComplete, values } = memo.verdict, price = at;
   if (!valuationComplete || values.base === null) return { label: "Not valued yet", tone: "neutral" };
   if (price === null) return { label: "No price to compare", tone: "neutral" };
   const gap = values.base / price - 1;

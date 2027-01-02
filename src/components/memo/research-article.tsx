@@ -1,4 +1,6 @@
 "use client";
+import { axisDay } from "@/lib/ui/chart-math";
+import type { PriceNow } from "@/lib/research/price-now";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Segmented } from "@/components/ui/primitives";
@@ -55,8 +57,8 @@ function useCurrentSection(ids: string[]) {
   return current;
 }
 
-export function ResearchArticle({ memo, name, runDate, decision, note, missing, links }: {
-  memo: ResearchMemo; name: string; runDate: unknown; decision: string | null; note: string | null; missing: string[]; links: ArticleLinks;
+export function ResearchArticle({ memo, now, name, runDate, decision, note, missing, links }: {
+  memo: ResearchMemo; now: PriceNow | null; name: string; runDate: unknown; decision: string | null; note: string | null; missing: string[]; links: ArticleLinks;
 }) {
   const [depth, setDepth] = useState<Depth>("1 minute"), [target, setTarget] = useState<string | null>(null), [sources, setSources] = useState<{ ids: string[]; active: string } | null>(null);
   const openSource = (ids: string[], active: string) => setSources({ ids, active }), closeSource = useCallback(() => setSources(null), []);
@@ -80,7 +82,11 @@ export function ResearchArticle({ memo, name, runDate, decision, note, missing, 
   return <div className={styles.layout}>
     <aside className={styles.rail}>
       <section className={styles.card}>
-        <span className={styles.quiet}>Our view</span><p className={styles.view}>{view.label}</p>
+        <span className={styles.quiet}>{now && v.priceDate ? `Our view on ${axisDay(v.priceDate)}` : "Our view"}</span><p className={styles.view}>{view.label}</p>
+        {now && v.gap !== null && v.values.base !== null ? <div className={styles.nowView}>
+          <span className={styles.quiet}>At the latest price</span><p className={styles.view}>{viewOf(memo, now.price).label}</p>
+          <p className={styles.quiet}><b data-tone={v.values.base < now.price ? "bad" : "good"}>{gapText(v.values.base / now.price - 1)}</b> against {sharePrice(now.price, now.currency)}, {axisDay(now.day)} close</p>
+        </div> : null}
         <dl className={styles.facts}>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </section>
       {short ? null : <nav className={styles.contents} aria-label="In this report">{contents.map(([id, label]) => <button type="button" key={id} aria-current={current === id ? "true" : undefined} onClick={() => setTarget(id)}>{label}</button>)}</nav>}
@@ -89,11 +95,13 @@ export function ResearchArticle({ memo, name, runDate, decision, note, missing, 
     <section className={`${styles.card} ${styles.paper}`} id="top">
       <div className={styles.depth}><Segmented label="How much to read" options={DEPTHS} value={depth} onChange={setDepth} /><span className={styles.quiet}>{dayText(runDate)}</span></div>
       <article className={styles.article}>
+        {now && v.priceDate ? <p className={styles.quiet}>At the report’s price on {axisDay(v.priceDate)}</p> : null}
         <h2 className={styles.headline}>{headline(memo, name)}</h2>
         {lead ? <p className={styles.lead}>{lead}</p> : null}
+        {now && v.values.base !== null ? <p className={styles.nowLine}>At the latest price, {sharePrice(now.price, now.currency)} on {axisDay(now.day)}: <b>{viewOf(memo, now.price).label.toLowerCase()}</b> ({gapText(v.values.base / now.price - 1)}).</p> : null}
         <dl className={styles.trio}>
           <div><dt>Worth today</dt><dd>{v.valuationComplete ? sharePrice(v.values.base, c) : NONE}</dd><span>base case</span></div>
-          <div><dt>Price</dt><dd>{sharePrice(v.price, c)}</dd><span>{v.price === null ? "not captured" : v.priceDate ? `${dayText(v.priceDate, false)} close` : v.priceVerified ? "checked" : "not double-checked"}</span></div>
+          <div><dt>Price</dt><dd>{sharePrice(v.price, c)}</dd><span>{v.price === null ? "not captured" : v.priceDate ? `${axisDay(v.priceDate)} close` : v.priceVerified ? "checked" : "not double-checked"}</span></div>
           <div><dt>Gap</dt><dd data-tone={v.gap === null ? undefined : v.gap < 0 ? "bad" : "good"}>{gapText(v.gap)}</dd><span>against the price</span></div>
         </dl>
         {!v.valuationComplete && v.withheldReason ? <p className={styles.notice}>{plainProse(v.withheldReason)}</p> : null}
@@ -121,7 +129,7 @@ export function ResearchArticle({ memo, name, runDate, decision, note, missing, 
             {memo.risks.length ? <Fold open={all} title="What could go wrong">
               {memo.risks.map((r) => <div key={r.name} className={styles.risk}><div><b>{plainProse(r.name)}</b><span>{[r.probability === null ? null : `${Math.round(r.probability * 100)}% likely`, r.severity === null ? null : `impact ${r.severity} of 5`].filter(Boolean).join(", ")}</span></div>{r.watch ? <p>Warning sign: {plainProse(r.watch)}</p> : null}</div>)}
             </Fold> : null}
-            {memo.valuation && v.valuationComplete ? <Fold open={all} title="How we value it"><CaseTable memo={memo} /><Link className={ui.textLink} href={links.valuation}>Try your own odds</Link></Fold> : null}
+            {memo.valuation && v.valuationComplete ? <Fold open={all} title="How we value it"><CaseTable memo={memo} now={now} /><Link className={ui.textLink} href={links.valuation}>Try your own odds</Link></Fold> : null}
             {memo.snapshot ? <Fold open={all} title="How the business is doing" hint={`${memo.snapshot.period} against ${memo.snapshot.prior}`}>
               <div className={styles.scroll}><table className={styles.table}><thead><tr><th><span className="sr-only">Measure</span></th><th>{memo.snapshot.prior}</th><th>{memo.snapshot.period}</th><th>Change</th></tr></thead>
                 <tbody>{memo.snapshot.rows.map((r) => <tr key={r.label}><td>{plainProse(r.label)}</td><td>{r.priorDisplay}</td><td>{r.latestDisplay}</td><td data-tone={r.better === null ? undefined : r.better ? "good" : "bad"}>{r.change === null ? r.better === null ? NONE : r.better ? "Better" : "Worse" : `${r.change > 0 ? "+" : ""}${percent(r.change, 0)}`}</td></tr>)}</tbody></table></div>

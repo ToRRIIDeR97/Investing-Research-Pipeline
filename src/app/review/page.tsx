@@ -16,6 +16,7 @@ import { plainProse } from "@/lib/research/reporting/display";
 import { verdictLine, type ResearchMemo } from "@/lib/research/reporting/research-memo";
 import type { ReportDocument } from "@/lib/research/reporting/report";
 import cards from "@/components/asset-cards.module.css";
+import { loadWatchlist } from "@/components/watchlist/watch-star";
 import { AssetRow, stageOf, type AssetOverview } from "@/components/asset-cards";
 import { waitingOnYou } from "@/lib/research/run-flow";
 import { currentReviews } from "@/lib/review/queue-rules";
@@ -92,7 +93,7 @@ function Reviews() {
             <CompanyLogo subject={{ asset_id: item.asset_id }} name={item.asset_name} size={44} />
             <div><h2>{item.asset_name}</h2>{(ticker(item) || older > 0) && <span>{[ticker(item), older ? `replaces ${older} older ${older === 1 ? "report" : "reports"}` : null].filter(Boolean).join(" · ")}</span>}</div>
           </div>
-          <div className={styles.stat}><strong data-tone={s?.gap == null ? undefined : s.gap < 0 ? "bad" : "good"}>{formatGap(s?.gap ?? null)}</strong><span>against the price</span></div>
+          <div className={styles.stat}><strong data-tone={s?.gap == null ? undefined : s.gap < 0 ? "bad" : "good"}>{formatGap(s?.gap ?? null)}</strong><span>against the report’s price</span></div>
           <div className={styles.outcome}><Tag tone={tone}>{outcome}</Tag></div>
           <Link href={`/review?run=${item.run_id}`} className={ui.primary} aria-label={`Open ${item.asset_name} review`}>Open</Link>
         </section>;
@@ -176,6 +177,7 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
         setSubmitError(refusalWords(body?.code, body?.error, { reportUnchecked: Boolean(report?.unchecked) }));
         return;
       }
+      if (choice === "watch") void loadWatchlist(true);
       onDecided(choice === "back" ? `${item.asset_name} is sent back for more work.` : `Decision recorded for ${item.asset_name}.`);
     } catch { setSubmitError(refusalWords(null)); }
     finally { setSubmitting(false); }

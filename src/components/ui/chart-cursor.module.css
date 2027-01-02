@@ -1,0 +1,8 @@
+.tip { position: absolute; z-index: 5; top: 0; display: grid; gap: 2px; width: max-content; max-width: min(340px, 80%); padding: 8px 12px; border-radius: var(--radius-control); background: var(--navy); color: var(--tile); box-shadow: var(--shadow-pop); pointer-events: none; font-size: 13px; }
+.tip > span { color: var(--navy-2); }
+.tip b { display: flex; min-width: 0; align-items: center; gap: 8px; font-weight: 500; }
+.tip i { flex: none; width: 4px; height: 13px; border-radius: var(--radius-control); box-shadow: 0 0 0 1px rgb(255 255 255 / 45%); }
+.tip em { font-style: normal; font-weight: 700; margin-left: auto; padding-left: 12px; }
+.tip em:first-child { margin-left: 0; padding-left: 0; }
+.plot { touch-action: pan-y; }
+.plot:focus-visible { outline: 2px solid var(--navy); outline-offset: 4px; border-radius: 4px; }

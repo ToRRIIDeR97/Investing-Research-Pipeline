@@ -2,6 +2,15 @@
 .rail { position: sticky; top: 84px; display: grid; gap: 18px; min-width: 0; }
 .card { min-width: 0; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); }
 .quiet { font-size: 13px; color: var(--ink-3); }
+/* Beside the article the left box shows this; stacked, it sits below the article, so the line repeats it near the top. */
+.nowLine { display: none; margin-top: 16px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.nowLine b { color: var(--ink); }
+@media (max-width: 960px) { .nowLine { display: block; } }
+.nowView { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.nowView .view { margin-bottom: 2px; }
+.nowView + .facts, .nowView > :last-child { margin-bottom: 14px; }
+.nowView b[data-tone="bad"] { color: var(--critical); }
+.nowView b[data-tone="good"] { color: var(--positive); }
 .view { margin: 4px 0 14px; font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
 .facts { margin: 0; font-size: 14px; }
 .facts > div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line-soft); }

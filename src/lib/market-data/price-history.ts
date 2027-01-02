@@ -393,6 +393,19 @@ export async function loadStoredPriceHistory(sql: Sql, assetId: string, symbol: 
   return { bars, splits };
 }
 
+/** Each asset's latest stored close with the splits on record, in one read. */
+export async function latestCloses(sql: Sql, assetIds: string[]) {
+  const rows = assetIds.length ? await sql`
+    SELECT DISTINCT ON (i.asset_id) i.asset_id, b.instrument_id, b.trading_date, b.close, b.currency
+    FROM market_price_bars b JOIN instruments i ON i.id = b.instrument_id
+    WHERE i.asset_id = ANY(${assetIds}::uuid[]) AND b.provider = ${PRIMARY_PRICE_PROVIDER} AND b.available_at <= NOW()
+    ORDER BY i.asset_id, b.trading_date DESC, b.retrieved_at DESC` : [];
+  return new Map(await Promise.all(rows.map(async (row) => [String(row.asset_id), {
+    close: { price: Number(row.close), day: isoDay(new Date(row.trading_date)), currency: String(row.currency) },
+    splits: await loadSplits(sql, String(row.instrument_id)),
+  }] as const)));
+}
+
 async function ensureBenchmarkAsset(sql: Sql): Promise<string> {
   await sql`
     INSERT INTO assets (canonical_name, slug, asset_kind, base_currency, status, description)

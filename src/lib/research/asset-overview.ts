@@ -1,6 +1,8 @@
 import { outcomeOf, type RunOutcome } from "./reporting/outcome";
 import { sqlClient } from "@/db";
 import { assetSnapshot, type AssetSnapshot } from "./asset-snapshot";
+import { priceSince, type PriceNow } from "./price-now";
+import { latestCloses } from "@/lib/market-data/price-history";
 import { primaryRunChoice } from "./primary-run";
 import { isTestAsset } from "./test-assets";
 
@@ -19,6 +21,8 @@ export interface AssetOverview {
   latest_run: (OverviewRun & { run_type: string }) | null;
   snapshot: AssetSnapshot | null;
   snapshot_run: OverviewRun | null;
+  /** The latest stored close, when it is newer than the report's price and comparable with its values. */
+  price_now: PriceNow | null;
 }
 
 const iso = (value: unknown) => value instanceof Date ? value.toISOString() : String(value);
@@ -64,7 +68,8 @@ export async function listAssetOverviews(): Promise<AssetOverview[]> {
     SELECT DISTINCT ON (research_run_id, artifact_type) research_run_id, artifact_type,
       CASE WHEN artifact_type = 'valuation_scenario_set'
         THEN jsonb_build_object('current_market_price', content_json->'current_market_price',
-          'current_market_price_source', jsonb_build_object('verified', content_json->'current_market_price_source'->'verified'))
+          'current_market_price_source', jsonb_build_object('verified', content_json->'current_market_price_source'->'verified',
+            'trading_date', content_json->'current_market_price_source'->'trading_date'))
         ELSE content_json END AS content_json
     FROM research_artifacts
     WHERE research_run_id = ANY(${runIds}::uuid[]) AND status <> 'superseded'
@@ -76,16 +81,19 @@ export async function listAssetOverviews(): Promise<AssetOverview[]> {
     list.push({ type: String(row.artifact_type), content_json: row.content_json });
     byRun.set(String(row.research_run_id), list);
   }
+  const closes = await latestCloses(sqlClient, [...shown.keys()]);
   return assets.map((a) => {
-    const snapshotRun = shown.get(String(a.id)) ?? null;
+    const snapshotRun = shown.get(String(a.id)) ?? null, latest = closes.get(String(a.id));
+    const snapshot = snapshotRun ? assetSnapshot(byRun.get(snapshotRun.id) ?? []) : null;
     return {
       id: String(a.id), canonical_name: String(a.canonical_name), slug: String(a.slug), asset_kind: String(a.asset_kind),
       sector: (a.sector as string | null) ?? null, status: (a.status as string | null) ?? null,
       ticker: a.asset_kind === "equity" && a.ticker ? String(a.ticker) : null,
       latest_run: a.run_id ? { id: String(a.run_id), status: String(a.run_status), run_type: String(a.run_type), created_at: iso(a.run_created_at),
         waiting_stage_key: textOrNull(a.waiting_stage_key), latest_decision: textOrNull(a.latest_decision), outcome: outcomeOf({ report_settlement: a.settlement }) } : null,
-      snapshot: snapshotRun ? assetSnapshot(byRun.get(snapshotRun.id) ?? []) : null,
+      snapshot,
       snapshot_run: snapshotRun,
+      price_now: snapshot && latest ? priceSince(latest.close, { day: snapshot.price_date, currency: snapshot.currency }, latest.splits) : null,
     };
   });
 }

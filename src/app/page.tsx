@@ -8,7 +8,8 @@ import { AssetLine, AssetLines, stageOf, type AssetOverview } from "@/components
 import { CompanyLogo } from "@/components/company/company";
 import { money } from "@/components/visuals/valuation-visuals";
 import { BigNumber, Card, Tag } from "@/components/ui/primitives";
-import { formatGap } from "@/lib/ui/chart-math";
+import { comparedPrice } from "@/lib/research/price-now";
+import { axisDay, formatGap } from "@/lib/ui/chart-math";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { waitingOnYou } from "@/lib/research/run-flow";
 import { PageLoading } from "@/components/ui/loading";
@@ -20,12 +21,12 @@ interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run
 
 const STAGES = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Finished"], ["stopped", "Stopped"], ["idea", "Not started"]] as const;
 
-function homeVerdict(s: NonNullable<AssetOverview["snapshot"]>): string {
-  const { base, bull } = s.values, unsure = s.price_verified ? "" : " Price not double-checked.";
-  if (base == null || s.price == null) return "Not enough yet to compare value with price.";
-  if (bull != null && bull < s.price) return `Even our best case, ${money(bull, s.currency)} a share, is below the price.${unsure}`;
+function homeVerdict(s: NonNullable<AssetOverview["snapshot"]>, price: number | null, newer: boolean): string {
+  const { base, bull } = s.values, unsure = newer || s.price_verified ? "" : " Price not double-checked.";
+  if (base == null || price == null) return "Not enough yet to compare value with price.";
+  if (bull != null && bull < price) return `Even our best case, ${money(bull, s.currency)} a share, is below the price.${unsure}`;
   const best = bull != null ? ` Our best case is ${money(bull, s.currency)}.` : "";
-  return `Our middle case is ${base < s.price ? "below" : "above"} the price.${best}${unsure}`;
+  return `Our middle case is ${base < price ? "below" : "above"} the price.${best}${unsure}`;
 }
 
 const greeting = (hour: number) => hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
@@ -55,7 +56,7 @@ export default function HomePage() {
 
   const featured = [...assets].filter((a) => a.snapshot?.values.base != null)
     .sort((a, b) => String(b.snapshot_run?.created_at).localeCompare(String(a.snapshot_run?.created_at)))[0] ?? null;
-  const fs = featured?.snapshot ?? null;
+  const fs = featured?.snapshot ?? null, at = fs ? comparedPrice(fs, featured?.price_now) : null;
   const featuredReview = featured ? queue.find((item) => item.asset_id === featured.id) : undefined;
   const waiting = waitingOnYou(queue, assets);
   const decisions = waiting.length;
@@ -81,10 +82,10 @@ export default function HomePage() {
         </div>
         <div className={styles.featuredNumbers}>
           <BigNumber label="Worth today" value={money(fs.values.base, fs.currency)} />
-          <BigNumber label="Price" value={money(fs.price, fs.currency)} />
-          <div className={styles.gap}><span>Against the price</span><strong data-tone={fs.gap.base == null ? undefined : fs.gap.base < 0 ? "bad" : "good"}>{formatGap(fs.gap.base)}</strong></div>
+          <BigNumber label={at?.day ? `Price, ${axisDay(at.day)}` : "Price"} value={money(at?.price, fs.currency)} />
+          <div className={styles.gap}><span>Against the price</span><strong data-tone={at?.gap == null ? undefined : at.gap < 0 ? "bad" : "good"}>{formatGap(at?.gap)}</strong></div>
         </div>
-        <p className={styles.verdict}>{homeVerdict(fs)}</p>
+        <p className={styles.verdict}>{homeVerdict(fs, at?.price ?? null, Boolean(at?.newer))}{at?.newer && fs.price != null && fs.price_date ? ` The report compared it with ${money(fs.price, fs.currency)} on ${axisDay(fs.price_date)} (${formatGap(fs.gap.base)}).` : ""}</p>
         <div className={styles.featuredActions}>
           <Link className={ui.primary} href={`/assets/${featured.id}/view?view=memo&run=${featured.snapshot_run?.id}`}>Read the research</Link>
           {featuredReview ? <Link className={ui.secondary} href={`/review?run=${featuredReview.run_id}`}>Review the report</Link>

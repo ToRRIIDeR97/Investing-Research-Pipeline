@@ -34,6 +34,13 @@ export function researchHref(s: QuantSnapshot): string {
   return s.research ? `/assets/${s.research.asset_id}/view` : `/research/new?ticker=${encodeURIComponent(s.ticker)}&name=${encodeURIComponent(s.name)}`;
 }
 
+/** The daily and weekly stage are separate readings. Weeks count only while the weekly one agrees; otherwise name it. */
+function stageNote(t: QuantSnapshot["trend"]): string {
+  if (!t.stage) return "needs 200 days";
+  const weekly = t.stage_history[t.stage_history.length - 1]?.stage_number;
+  return weekly && weekly !== t.stage.stage_number ? `weekly: stage ${weekly}` : weeks(t.stage.weeks_in_stage);
+}
+
 const STAGE_NAME: Record<number, string> = { 1: "Basing", 2: "Advancing", 3: "Topping", 4: "Declining" };
 
 function trendTone(passed: number, evaluated: number): "good" | "caution" | "bad" | undefined {
@@ -65,7 +72,13 @@ function Rail({ s }: { s: QuantSnapshot }) {
   const rs = t.rs.combined;
   const industry = s.industry !== "Unknown" ? s.industry : s.sic_description;
   const status = s.research?.status ? s.research.status.replace(/_/g, " ") : null;
-  return <aside className={styles.rail} aria-label={`${s.name} summary`}>
+  const box = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const ro = new ResizeObserver(() => el.style.setProperty("--rail-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <aside ref={box} className={styles.rail} aria-label={`${s.name} summary`}>
     <div className={styles.rHead}>
       <CompanyLogo subject={s.research ? { asset_id: s.research.asset_id } : { name: s.name, ticker: s.ticker, kind: "equity" }} name={s.name} ticker={s.ticker} size={44} maxWidth={96} />
       <div className={styles.rWho}>
@@ -102,7 +115,7 @@ function Rail({ s }: { s: QuantSnapshot }) {
 
     <dl className={styles.rStats}>
       <div><dt>Trend</dt><dd data-tone={tone === "caution" ? undefined : tone}>{t.conditions.passed}/{t.conditions.evaluated}</dd><span className={styles.srOnly}>{t.conditions.score_label}</span><small aria-hidden="true">conditions met</small></div>
-      <div><dt>Stage</dt><dd data-tone={st?.stage_number === 2 ? "good" : st?.stage_number === 4 ? "bad" : undefined}>{st ? st.stage_number : "—"}</dd><small>{st ? weeks(st.weeks_in_stage) : "needs 200 days"}</small></div>
+      <div><dt>Stage, daily</dt><dd data-tone={st?.stage_number === 2 ? "good" : st?.stage_number === 4 ? "bad" : undefined}>{st ? st.stage_number : "—"}</dd><small>{stageNote(t)}</small></div>
       <div><dt>RS rating</dt><dd data-tone={rs === null ? undefined : rs > 70 ? "good" : rs < 50 ? "bad" : undefined}>{rs ?? "—"}</dd><small>of 99</small></div>
       <div><dt>Confidence</dt><dd>{v ? v.confidence : "—"}</dd><small>of 100</small></div>
     </dl>
@@ -133,10 +146,11 @@ function ExitMultiples({ s }: { s: QuantSnapshot }) {
   const exits = (["bear", "base", "bull"] as const).map((k) => ({ k, x: d[`exit_multiple_${k}`] }));
   const max = Math.max(...exits.map((e) => e.x || 0));
   const raw = d.exit_metric && d.exit_metric !== "N/A" ? d.exit_metric : h.metric;
-  const blend = /^Median of \d+ metrics \((.+)\)$/.exec(raw)?.[1].split(/,\s*/);
-  const metric = blend ? `the median of its ${blend.slice(0, -1).join(", ")} and ${blend[blend.length - 1]}` : raw;
+  const blend = /^Median of \d+ metrics \((.+)\)$/.exec(raw)?.[1];
+  // A blended estimate takes its exit multiples from the one metric whose value sits closest to the median.
+  const metric = blend ? /\(ladder: (.+)\)$/.exec(d.dcf_base_cf_label)?.[1] ?? null : raw;
   const hasHistory = h.points.filter((p) => Number.isFinite(p.multiple)).length >= 2;
-  return <Card title={blend ? "Exit multiples" : `Exit multiples on ${metric}`}>
+  return <Card title={metric ? `Exit multiples on ${metric}` : "Exit multiples"}>
     {max > 0 ? <div className={styles.exits}>
       {exits.map((e) => <div key={e.k} data-case={e.k}>
         <span className={styles.exitName}>{e.k[0].toUpperCase() + e.k.slice(1)}</span>
@@ -238,7 +252,7 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
       <Card className={styles.fillCard} title={v.charts.value_build ? `From cash flows to ${money(v.charts.value_build.per_share)} a share` : "Value build"}>
         {v.charts.value_build ? <>
           <Fill className={styles.fillChart}>{(w, h) => <ValueBuild build={v.charts.value_build!} width={w} height={h} />}</Fill>
-          <p className={styles.caption}>Base case on {v.charts.value_build.metric}{adjusted ? " at the model's growth" : ""}; terminal value is {(v.charts.value_build.terminal_share * 100).toFixed(0)}% of the total.</p>
+          <p className={styles.caption}>Base case on {v.charts.value_build.metric}{/^EV\//.test(v.charts.value_build.metric) || v.charts.value_build.net_debt_per_share !== 0 ? "" : ", which doesn’t deduct debt"}{adjusted ? ", at the model's growth" : ""}; terminal value is {(v.charts.value_build.terminal_share * 100).toFixed(0)}% of the total.</p>
         </> : <p className={styles.unavailable}>{d.dcf_skipped ? d.dcf_skip_reason : "No metric-level DCF to break down."}</p>}
       </Card>
       <ExitMultiples s={s} />
@@ -303,11 +317,11 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
         side={<>conditions<small>met</small></>} meter={<Segments count={Math.max(1, t.conditions.evaluated)} on={t.conditions.passed} />} scale={["None", "All"]}
         door={[{ k: "Mansfield RS", v: mansfield ? `${mansfield.value > 0 ? "+" : ""}${mansfield.value}` : "—" }, { k: "Signal", v: mansfield ? mansfield.signal.toLowerCase() : "—" }]}
         label={`Trend template: ${t.conditions.score_label}${mansfield ? `; Mansfield RS ${mansfield.value} (${mansfield.signal.toLowerCase()})` : ""}`} />
-      <SignalTile name="Weinstein stage" color={stageColor} value={st ? `Stage ${st.stage_number}` : "—"} tone={st?.stage_number === 2 ? "good" : st?.stage_number === 4 ? "bad" : undefined}
-        side={<>{st ? STAGE_NAME[st.stage_number] ?? "" : ""}<small>{st ? weeks(st.weeks_in_stage) : "needs 200 days"}</small></>}
+      <SignalTile name="Weinstein stage, daily" color={stageColor} value={st ? `Stage ${st.stage_number}` : "—"} tone={st?.stage_number === 2 ? "good" : st?.stage_number === 4 ? "bad" : undefined}
+        side={<>{st ? STAGE_NAME[st.stage_number] ?? "" : ""}<small>{stageNote(t)}</small></>}
         meter={<Segments count={4} on={0} only={st ? st.stage_number - 1 : -1} />} scale={["1 basing", "4 declining"]}
         door={st ? [{ k: "30-week average", v: st.sma_30w_slope_pct > 0 ? `rising ${st.sma_30w_slope_pct}%` : st.sma_30w_slope_pct < 0 ? `falling ${Math.abs(st.sma_30w_slope_pct)}%` : "flat" }, { k: "Price vs it", v: signedPct(st.price_vs_sma_30w_pct) }] : [{ k: "Stage", v: "needs 200 trading days" }]}
-        label={st ? `Weinstein stage ${st.stage_number}, ${st.label}, for ${weeks(st.weeks_in_stage)}` : "Weinstein stage needs 200 trading days of prices"} />
+        label={st ? `Weinstein stage on daily prices: ${st.label}, ${stageNote(t)}` : "Weinstein stage needs 200 trading days of prices"} />
       <SignalTile name="RS rating" color={rsColor} value={rs === null ? "—" : String(rs)} tone={rs === null ? undefined : rs > 70 ? "good" : rs < 50 ? "bad" : undefined}
         side={<>of 99<small>{rs !== null && rs > 70 ? "above 70" : "70 to pass"}</small></>}
         meter={<span className={styles.caseMeter}><span style={{ left: 0, width: `${rs === null ? 0 : Math.min(100, (rs / 99) * 100)}%` }} /><i style={{ left: `${(70 / 99) * 100}%` }} /></span>}
@@ -330,7 +344,7 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
       <Card title="Rebased to 100 a year ago">
         <RebasedChart stock={t.charts.rebased.stock} spx={t.charts.rebased.spx} sector={t.charts.rebased.sector} sectorSymbol={t.rs.sector_symbol} benchmarkName={bench} />
       </Card>
-      <Card title="Weinstein stage, last 52 weeks">
+      <Card title="Weinstein stage, weekly, last 52 weeks">
         <StageStrip weeks={t.stage_history} />
         {!st && <p className={styles.caption}>Needs 200 trading days.</p>}
       </Card>
@@ -374,11 +388,14 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
   refreshError?: string; onDismissError?: () => void;
   search?: ReactNode;
 }) {
-  const [pick, setPick] = useState<Case>("base");
+  const bar = useRef<HTMLDivElement>(null), [pick, setPick] = useState<Case>("base");
   const [growth, setGrowth] = useState<Growth | null>(null);
   return <QuantCurrency.Provider value={snapshot.currency ?? "USD"}>
-    <div className={styles.viewBar}>
-      <Segmented label="Quant tab" options={Object.values(TABS)} value={TABS[tab]} onChange={(o) => onTab(parseQuantTab(o))} />
+    <div className={styles.viewBar} ref={bar}>
+      <Segmented label="Quant tab" options={Object.values(TABS)} value={TABS[tab]} onChange={(o) => {
+        onTab(parseQuantTab(o));
+        if (bar.current && bar.current.getBoundingClientRect().top < 0) bar.current.scrollIntoView({ block: "start" });
+      }} />
       {search}
     </div>
     <div className={styles.layout}>

@@ -1,5 +1,5 @@
 "use client";
-import { niceTicks } from "@/lib/ui/chart-math";
+import { axisDay, niceTicks } from "@/lib/ui/chart-math";
 import { useEffect, useRef, useState } from "react";
 import type { AssetSnapshot } from "@/lib/research/asset-snapshot";
 import { C } from "@/components/ui/palette";
@@ -31,9 +31,8 @@ export function signedPercent(value: number | null | undefined): string {
   return `${pct > 0 ? "+" : pct < 0 ? "−" : ""}${Math.abs(pct)}%`;
 }
 
-export function MiniRuler({ snapshot }: { snapshot: AssetSnapshot }) {
+export function MiniRuler({ snapshot, price = snapshot.price }: { snapshot: AssetSnapshot; price?: number | null }) {
   const { bear, base, bull } = snapshot.values;
-  const price = snapshot.price;
   const points = [bear, base, bull, price].filter((v): v is number => v != null && Number.isFinite(v));
   if (points.length < 2 || base == null) return null;
   const lo = Math.min(...points), hi = Math.max(...points), span = hi - lo || 1;
@@ -90,7 +89,7 @@ export function PriceFan({ snapshot }: { snapshot: AssetSnapshot }) {
       {path("bull") && <span><i className={styles.swatch} style={{ background: C.bull }} />Best case</span>}
       {path("bear") && <span><i className={styles.swatch} style={{ background: C.bear }} />Worst case</span>}
       <span><i className={styles.swatch} style={{ background: C.navy2 }} />Worst to best range</span>
-      <span><i className={styles.swatch} style={{ background: C.ink, height: 2 }} />Today&apos;s price</span>
+      <span><i className={styles.swatch} style={{ background: C.ink, height: 2 }} />{snapshot.price_date ? `Price on ${axisDay(snapshot.price_date)}` : "Price in the report"}</span>
     </div>
   </div>;
 }

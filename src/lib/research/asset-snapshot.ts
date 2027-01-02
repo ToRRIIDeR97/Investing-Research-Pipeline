@@ -13,6 +13,7 @@ export interface SnapshotKpi {
 export interface AssetSnapshot {
   currency: string;
   price: number | null;
+  price_date: string | null;
   price_verified: boolean;
   values: Record<CaseType, number | null>;
   weighted: number | null;
@@ -122,6 +123,7 @@ export function assetSnapshot(artifacts: Row[]): AssetSnapshot | null {
   return {
     currency: String(facts?.currency ?? path?.currency ?? "USD"),
     price,
+    price_date: /^\d{4}-\d{2}-\d{2}/.exec(String(valuation?.current_market_price_source?.trading_date ?? ""))?.[0] ?? null,
     price_verified: valuation?.current_market_price_source?.verified === true,
     values, weighted, gap, probabilities,
     targets: [...byYear.values()].sort((a, b) => a.year - b.year),

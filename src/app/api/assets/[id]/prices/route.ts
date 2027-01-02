@@ -21,7 +21,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       WHERE i.asset_id = ${id} AND b.provider = ${PRIMARY_PRICE_PROVIDER}
       ORDER BY b.trading_date DESC LIMIT 1`;
     const fallbackCurrency = asset.base_currency ? String(asset.base_currency) : "USD";
-    if (!latest) return successResponse({ currency: fallbackCurrency, range, points: [], last: null });
+    if (!latest) return successResponse({ currency: fallbackCurrency, range, points: [], last: null, splits: [] });
 
     const { bars, splits } = await loadStoredPriceHistory(sql, id, String(latest.provider_symbol), new Date());
     const lastDay = bars.length ? bars[bars.length - 1].day : null;
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .map((bar) => ({ day: bar.day, close: Math.round(closeOnSplitBasis(bar.close, bar.day, bar.retrieved_day, lastDay, splits) * 10_000) / 10_000 }));
     const points = pricePoints(closes, range);
     const currency = bars.length ? bars[bars.length - 1].currency : fallbackCurrency;
-    return successResponse({ currency, range, points, last: points.length ? points[points.length - 1] : null });
+    return successResponse({ currency, range, points, last: points.length ? points[points.length - 1] : null, splits: splits.map(({ ex_day, ratio }) => ({ ex_day, ratio })) });
   } catch (error) {
     return handleApiError(error);
   }

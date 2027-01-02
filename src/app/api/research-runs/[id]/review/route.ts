@@ -7,9 +7,20 @@ import { reviewDecisionSchema } from "@/lib/api/validation";
 import { CURRENT_PIPELINE_VERSION } from "@/lib/research/version";
 import { getReportState, loadReportInputs } from "@/lib/research/reporting/store";
 import type { Sql } from "@/lib/research/run-context";
+import { addToWatchlist, normalizeWatchTicker } from "@/lib/api/watchlist";
 import { settlementOf } from "@/lib/research/reporting/settlement";
 import { reviewGate } from "@/lib/research/reporting/depth";
 import { parseRubricRatings } from "@/lib/research/scoring/rubric";
+
+/** "Keep on the watchlist" puts the stock on the Watchlist too. Assets without a ticker have nothing to follow. */
+async function watchCompany(tx: Sql, assetId: string) {
+  const [asset] = await tx`
+    SELECT a.canonical_name, (SELECT l.symbol FROM listings l JOIN instruments i ON i.id = l.instrument_id WHERE i.asset_id = a.id
+      ORDER BY l.is_primary DESC, l.created_at ASC LIMIT 1) AS symbol
+    FROM assets a WHERE a.id = ${assetId} AND a.asset_kind = 'equity'`;
+  const ticker = normalizeWatchTicker(String(asset?.symbol ?? "").replace(/_TEST.*$/, ""));
+  if (ticker) await addToWatchlist(tx, { ticker, name: asset.canonical_name, asset_id: assetId });
+}
 
 const UNAUTHENTICATED_REVIEWER = "api:unauthenticated";
 
@@ -89,6 +100,7 @@ export async function POST(
         priorRevision?.notes === (parsed.open_questions || parsed.watchlist_reason || "Address unresolved review findings") &&
         stages[0].status !== "waiting_for_human";
       if (existing[0] && (!report.required || runs[0].metadata_json?.report_approval?.report_hash === body.reportHash || sameRevisionRequest)) {
+        if (status === "watchlist") await watchCompany(tx as unknown as Sql, String(runs[0].asset_id));
         return { decision: existing[0], inserted: false, settled, stageStatus: String(stages[0].status), runStatus: String(runs[0].status) };
       }
       if (stages[0].status !== "waiting_for_human" && !settled) {
@@ -113,6 +125,7 @@ export async function POST(
         RETURNING *
       `;
       if (!rows[0]) throw new ApiError("Unable to persist human review", 500, "REVIEW_NOT_SAVED");
+      if (status === "watchlist") await watchCompany(tx as unknown as Sql, String(runs[0].asset_id));
       if (rubric) await tx`UPDATE research_runs SET metadata_json = (CASE WHEN jsonb_typeof(metadata_json) = 'object' THEN metadata_json ELSE '{}'::jsonb END)
         || ${tx.json({ review_rubric: { ratings: rubric, report_hash: report.document?.content_hash ?? null, decision_id: rows[0].id,
           rated_by: parsed.reviewed_by, rated_at: new Date().toISOString() } })} WHERE id = ${runId}`;

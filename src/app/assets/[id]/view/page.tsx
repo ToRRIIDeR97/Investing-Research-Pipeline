@@ -7,7 +7,7 @@ import Link from "next/link";
 
 import styles from "./page.module.css";
 import ui from "@/components/research-ui.module.css";
-import { CompanyHeader, PageTabs } from "@/components/company/company-header";
+import { CompanyHeader, PageTabs, useQuote } from "@/components/company/company-header";
 import type { MenuItem } from "@/components/company/more-menu";
 import { CompanyFinancials } from "@/components/company-financials/company-financials";
 import { FinancialStatements } from "@/components/financial-statements";
@@ -26,6 +26,7 @@ import { PageLoading } from "@/components/ui/loading";
 import { Tag } from "@/components/ui/primitives";
 import { isTab, type TabKey } from "@/lib/financials/view";
 import { assetSnapshot } from "@/lib/research/asset-snapshot";
+import { priceSince } from "@/lib/research/price-now";
 import { isStoppedRun, primaryRunChoice, type PrimaryRunInput } from "@/lib/research/primary-run";
 import { REPORT_TABS, VIEW_LABELS, tabOf, viewFromQuery, viewQuery, type ReportView } from "@/lib/research/report-tabs";
 import { artifactContent, pickShownRun, researchObservations, runIsTerminal } from "@/lib/research/reporting/data-views";
@@ -208,6 +209,7 @@ function ViewResearch() {
   }, [needsFullReport, loading, error, loadResearch]);
 
   const snapshot = useMemo(() => assetSnapshot(data.artifacts), [data.artifacts]);
+  const quote = useQuote(assetId);
 
   function sectionHref(section: TabId, runId?: string) {
     const query = new URLSearchParams(searchParams.toString());
@@ -222,7 +224,9 @@ function ViewResearch() {
 
   const asset = data.asset, run = data.activeRun, name = asset.canonical_name, who = shortName(name);
   const listing = (asset.listings?.find((item) => item.is_primary) ?? asset.listings?.[0])?.symbol ?? null, ticker = asset.asset_kind === "equity" ? listing?.replace(/_TEST.*$/, "") ?? null : null;
-  const memo = (data.report?.memo ?? null) as ResearchMemo | null, reportDocument = data.report?.report_document ?? null;
+  const memo = (data.report?.memo ?? null) as ResearchMemo | null;
+  const now = memo && quote ? priceSince({ price: quote.last, day: quote.day, currency: quote.currency }, { day: memo.verdict.priceDate, currency: memo.currency }, quote.splits) : null;
+  const reportDocument = data.report?.report_document ?? null;
   const reportHash = typeof reportDocument?.content_hash === "string" ? reportDocument.content_hash : null;
   const word: StatusWord = runStatusWord(run?.status, run?.waiting_stage_key, run?.latest_decision, run?.outcome), runLink = `/assets/${assetId}/run${run ? `?run=${encodeURIComponent(String(run.id))}` : ""}`, newRun = `/assets/${assetId}/run?new=1`;
   const viewArtifacts = [...data.artifacts, ...(reportDocument?.artifacts ?? []).filter((a: ResearchRecord) => !data.artifacts.some((b) => b.id === a.id))];
@@ -243,7 +247,7 @@ function ViewResearch() {
   ];
 
   const view = (body: React.ReactNode) => <div className={ui.page}>
-    <CompanyHeader assetId={assetId} name={name} ticker={ticker} industry={asset.industry ?? asset.sector} menu={menu}
+    <CompanyHeader quote={quote} assetId={assetId} name={name} ticker={ticker} industry={asset.industry ?? asset.sector} menu={menu}
       status={word === "Not started" ? null : <Tag tone={statusTone(word)}>{word}</Tag>}>
       {run ? <ResearchChat key={run.id} runId={run.id} evidence={reportDocument?.evidence ?? []} workbenchHref={(proposal) => `${sectionHref("workbench")}&proposal=${encodeURIComponent(proposal)}`} /> : null}
       {primary}
@@ -278,7 +282,7 @@ function ViewResearch() {
     return view(<CompanyFinancials assetId={assetId} tab={isTab(section) ? section : "summary"} onTab={openStatements} extra={measures} fallback={measures} />);
   }
 
-  if (current?.key === "valuation") return view(<ValuationPage key={run?.id ?? assetId} assetId={assetId} name={name} ticker={ticker} memo={memo} snapshot={snapshot} runId={run ? String(run.id) : null}
+  if (current?.key === "valuation") return view(<ValuationPage key={run?.id ?? assetId} assetId={assetId} name={name} ticker={ticker} memo={memo} now={now} snapshot={snapshot} runId={run ? String(run.id) : null}
     signals={data.signals} focus={activeTab === "workbench"} proposalRef={searchParams.get("proposal")} />);
 
   if (current?.key === "sources") return view(!run ? blank("No research sources yet", null, toFinancials)
@@ -292,7 +296,7 @@ function ViewResearch() {
   if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Nothing runs until you approve it.", toFinancials)
     : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, null, toFinancials)
     : blank("The last research stopped before it reached a view", "Financials and valuation still work.", <>{toFinancials}<Link className={ui.secondary} href={runLink}>See where it stopped</Link></>));
-  return view(<ResearchArticle key={run.id} memo={memo} name={name} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
+  return view(<ResearchArticle key={run.id} memo={memo} now={now} name={name} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
     note={isStoppedRun({ status: String(run.status), latest_decision: run.latest_decision ?? null }) ? "Draft: stopped before its final review." : null}
     missing={data.report?.incomplete ? (data.report.missing_sections ?? []).map((item: ResearchRecord) => String(item.label)) : []}
     links={{ report: sectionHref("thesis"), financials: sectionHref("financials"), valuation: sectionHref("valuation") }} />);

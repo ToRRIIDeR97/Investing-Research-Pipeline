@@ -1,5 +1,6 @@
 "use client";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { Tip } from "@/components/ui/chart-cursor";
 import { useWidth } from "@/components/ui/use-width";
 import { STACK } from "@/components/ui/palette";
 import { formatAxis, formatValue } from "@/lib/financials/format";
@@ -7,7 +8,6 @@ import { isRatio, type DataSeries, type MetricUnit } from "@/lib/financials/metr
 import type { Series } from "@/lib/financials/types";
 import styles from "./financials.module.css";
 
-export type TipLine = { label?: string; value: string; color?: string };
 function useCursor(count: number) {
   const [index, setIndex] = useState<number | null>(null);
   const onKeyDown = (e: KeyboardEvent) => {
@@ -17,13 +17,6 @@ function useCursor(count: number) {
     setIndex((i) => Math.max(0, Math.min(count - 1, (i ?? count) + (e.key === "ArrowLeft" ? -1 : 1))));
   };
   return { index: index !== null && index < count ? index : null, setIndex, onKeyDown };
-}
-
-function Tip({ x, width, title, lines }: { x: number; width: number; title: string; lines: TipLine[] }) {
-  return <div className={styles.tip} role="status" style={x > width / 2 ? { right: width - x + 12 } : { left: x + 12 }}>
-    <span>{title}</span>
-    {lines.map((l) => <b key={l.label ?? l.value}>{l.color ? <i style={{ background: l.color }} /> : null}{l.label ? <span>{l.label}</span> : null}<em>{l.value}</em></b>)}
-  </div>;
 }
 
 export function PeriodChart({ series, labels, currency, height = 150, average = false }: { series: DataSeries; labels: string[]; currency: string; height?: number; average?: boolean }) {

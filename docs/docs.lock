@@ -16,6 +16,10 @@ DESIGN.md	src/app/globals.css	2140ac8eedad
 
 DESIGN.md	src/components/research-ui.module.css	c4aa3bc11b04
 
+DESIGN.md	src/components/ui/chart-cursor.module.css	e7cc45efa466
+
+DESIGN.md	src/components/ui/chart-cursor.tsx	3737ea21da16
+
 DESIGN.md	src/components/ui/fold.module.css	da8904c18dd8
 
 DESIGN.md	src/components/ui/fold.tsx	2686e95e547c
@@ -310,11 +314,11 @@ docs/system.md	src/lib/fundamentals/yahoo-profile.ts	466334e5cfb0
 
 docs/system.md	src/lib/fundamentals/yahoo.ts	6d8135ef2da2
 
-docs/system.md	src/lib/research/asset-overview.ts	035656161e77
+docs/system.md	src/lib/research/asset-overview.ts	a447bbdff534
 
 docs/system.md	src/lib/research/asset-profile.ts	913a8e7e0b11
 
-docs/system.md	src/lib/research/asset-snapshot.ts	69e594f4b110
+docs/system.md	src/lib/research/asset-snapshot.ts	433a720ed00f
 
 docs/system.md	src/lib/research/brief-presentation.ts	c4f6795bde91
 
@@ -335,6 +339,8 @@ docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
 docs/system.md	src/lib/research/pipeline-helpers.ts	5705a6bee1c8
 
 docs/system.md	src/lib/research/pipeline-runner.ts	1616c328d5e3
+
+docs/system.md	src/lib/research/price-now.ts	22b8f1338475
 
 docs/system.md	src/lib/research/primary-run.ts	ef2fa7ebcf95
 

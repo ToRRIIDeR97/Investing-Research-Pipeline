@@ -17,6 +17,8 @@ import type { AssetSnapshot } from "@/lib/research/asset-snapshot";
 import { gapText, moveOdds, NONE, oddsOf, plainProse, sharePrice, shortName, weighted, worthToday, type Assumptions } from "@/lib/research/reporting/display";
 import { percent, plainLabel } from "@/lib/research/reporting/plain-english";
 import type { PricePoint } from "@/lib/market-data/price-series";
+import { axisDay } from "@/lib/ui/chart-math";
+import type { PriceNow } from "@/lib/research/price-now";
 import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
 import ui from "@/components/research-ui.module.css";
 import { CaseTable } from "./case-table";
@@ -30,17 +32,20 @@ function Slider({ label, value, min, max, unit = "", onChange }: { label: string
   return <label className={styles.slider}><span>{label}</span><b>{value < 0 ? `−${Math.abs(value)}` : value}{unit}</b><input type="range" min={min} max={max} value={value} aria-valuetext={`${value}${unit}`} onChange={(e) => onChange(Number(e.target.value))} /></label>;
 }
 
-function OddsCard({ memo }: { memo: ResearchMemo }) {
+const against = (worth: number, price: number) => { const gap = worth / price - 1; return `${gapText(Math.abs(gap)).replace("+", "")} ${gap < 0 ? "below" : "above"}`; };
+
+function OddsCard({ memo, now }: { memo: ResearchMemo; now: PriceNow | null }) {
   const report = useMemo(() => oddsOf(memo), [memo]), [odds, setOdds] = useState(report);
-  const { values, price } = memo.verdict, worth = weighted(values, odds), changed = odds.bear !== report.bear || odds.bull !== report.bull;
+  const { values, price, priceDate } = memo.verdict, worth = weighted(values, odds), changed = odds.bear !== report.bear || odds.bull !== report.bull;
   if (worth === null) return null;
-  const gap = price ? worth / price - 1 : null;
   return <section className={`${styles.card} ${styles.two}`}>
     <div>
       <h2 className={styles.label}>Worth today, {changed ? "with your odds" : "with the report’s odds"}</h2>
       <p className={styles.huge}>{sharePrice(worth, memo.currency)}</p>
-      <p className={styles.sub}>{worth <= 0 ? "Nothing left for shareholders." : gap === null ? "No price was captured to compare it with." : `${gapText(Math.abs(gap)).replace("+", "")} ${gap < 0 ? "below" : "above"} the ${sharePrice(price, memo.currency)} price in the report.`}</p>
-      <Ruler values={values} price={price} currency={memo.currency} />
+      <p className={styles.sub}>{worth <= 0 ? "Nothing left for shareholders." : !price ? "No price was captured to compare it with."
+        : now ? <><b data-tone={worth < now.price ? "bad" : "good"}>{against(worth, now.price)}</b> the latest price, {sharePrice(now.price, memo.currency)} ({axisDay(now.day)}). In the report: {against(worth, price)} {sharePrice(price, memo.currency)}{priceDate ? ` (${axisDay(priceDate)})` : ""}.</>
+        : `${against(worth, price)} the ${sharePrice(price, memo.currency)} price in the report${priceDate ? ` (${axisDay(priceDate)})` : ""}.`}</p>
+      <Ruler values={values} price={now?.price ?? price} currency={memo.currency} />
     </div>
     <div className={styles.controls}>
       <Slider label="Chance of the worst case" value={odds.bear} min={0} max={100} unit="%" onChange={(v) => setOdds(moveOdds(odds, "bear", v))} />
@@ -51,12 +56,12 @@ function OddsCard({ memo }: { memo: ResearchMemo }) {
   </section>;
 }
 
-function ModelCard({ memo, snapshot, signals, runId, focus, proposalRef }: { memo: ResearchMemo; snapshot: AssetSnapshot | null; signals: Row[]; runId: string; focus: boolean; proposalRef: string | null }) {
+function ModelCard({ memo, now, snapshot, signals, runId, focus, proposalRef }: { memo: ResearchMemo; now: PriceNow | null; snapshot: AssetSnapshot | null; signals: Row[]; runId: string; focus: boolean; proposalRef: string | null }) {
   const val = memo.valuation, c = memo.currency, bridge = val?.bridge, discount = val?.discount;
   const checks = signals.filter((s) => s.signal_name || s.signal_key), targets = snapshot?.targets.filter((t) => t.base !== null) ?? [];
   useEffect(() => { if (focus) document.getElementById("model-workbench")?.scrollIntoView({ block: "start" }); }, [focus]);
   return <section className={`${styles.card} ${styles.folds}`}>
-    {val ? <Fold open title="The three cases"><CaseTable memo={memo} /></Fold> : null}
+    {val ? <Fold open title="The three cases"><CaseTable memo={memo} now={now} /></Fold> : null}
     {bridge ? <Fold title={bridge.explicit < 0 ? "Why it’s worth less today than later" : "Where today’s value comes from"}>
       <p>{bridge.explicit < 0
         ? `${sharePrice(bridge.terminal, c)} from later years, less ${sharePrice(-bridge.explicit, c)} of cash held back until ${bridge.terminalYear ?? "the end of the forecast"}.`
@@ -142,15 +147,16 @@ function Calculator({ engine }: { engine: FinancialsEngine }) {
   </section>;
 }
 
-export function ValuationPage({ assetId, name, ticker, memo, snapshot, runId, signals, focus, proposalRef }: {
+export function ValuationPage({ assetId, name, ticker, memo, now, snapshot, runId, signals, focus, proposalRef }: {
+  now: PriceNow | null;
   assetId: string; name: string; ticker: string | null; memo: ResearchMemo | null; snapshot: AssetSnapshot | null; runId: string | null; signals: Row[]; focus: boolean; proposalRef: string | null;
 }) {
   const [statements, retryStatements] = useJson<FinancialsData>(`/api/assets/${assetId}/financials`);
   const engine = useMemo(() => (statements.status === "ready" ? new FinancialsEngine(statements.data) : null), [statements]);
   const valued = memo?.verdict.valuationComplete && memo.verdict.values.base !== null;
   return <div className={styles.stack}>
-    {memo && valued ? <OddsCard memo={memo} /> : memo?.verdict.withheldReason ? <section className={styles.card}><h2>The report didn’t reach a value</h2><p className={styles.sub}>{plainProse(memo.verdict.withheldReason)}</p></section> : null}
-    {memo && runId && valued ? <ModelCard memo={memo} snapshot={snapshot} signals={signals} runId={runId} focus={focus} proposalRef={proposalRef} /> : null}
+    {memo && valued ? <OddsCard memo={memo} now={now} /> : memo?.verdict.withheldReason ? <section className={styles.card}><h2>The report didn’t reach a value</h2><p className={styles.sub}>{plainProse(memo.verdict.withheldReason)}</p></section> : null}
+    {memo && runId && valued ? <ModelCard memo={memo} now={now} snapshot={snapshot} signals={signals} runId={runId} focus={focus} proposalRef={proposalRef} /> : null}
     <PriceCard assetId={assetId} memo={memo} />
     {engine ? <><Multiples engine={engine} name={name} /><Calculator engine={engine} /></>
       : statements.status === "loading" ? <section className={styles.card}><InlineLoading label="Reading the company’s filings and prices" lines={4} /></section>

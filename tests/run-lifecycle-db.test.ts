@@ -338,6 +338,22 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     assert.equal((await jobs(runId)).filter((job) => job.status === "queued").length, 1);
   });
 
+  test("keeping a company on the watchlist puts its stock on the Watchlist; rejecting it doesn't", async () => {
+    const ticker = `LIFE${assetId.slice(0, 4).toUpperCase()}`;
+    const decide = async (status: string) => {
+      const runId = await newRun("waiting_for_human");
+      await sql`UPDATE research_stages SET status = 'waiting_for_human' WHERE research_run_id = ${runId} AND stage_key = 'human_review'`;
+      const response = await reviewRoute(new NextRequest("http://localhost/api/test", { method: "POST", body: JSON.stringify({ status }) }), { params: Promise.resolve({ id: runId }) });
+      assert.equal(response.status, 201, JSON.stringify(await response.clone().json()));
+      return sql`SELECT ticker, asset_id FROM watchlist_items WHERE ticker = ${ticker}`;
+    };
+    try {
+      assert.equal((await decide("reject")).length, 0);
+      assert.deepEqual((await decide("watchlist")).map((row) => String(row.asset_id)), [assetId]);
+      assert.equal((await decide("watchlist")).length, 1);
+    } finally { await sql`DELETE FROM watchlist_items WHERE ticker = ${ticker}`; }
+  });
+
   test("G8: a claim limited to one run never takes another run's older job", async () => {
     const other = await newRun("running");
     const mine = await newRun("running");

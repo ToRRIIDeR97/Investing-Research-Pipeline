@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { loadWatchlist } from "@/components/watchlist/watch-star";
 import ui from "@/components/research-ui.module.css";
 import styles from "./article.module.css";
 
@@ -30,6 +31,7 @@ export function DecideDialog({ open, onClose, name, runId, assetId, reportHash, 
         const body = await response.json().catch(() => ({}));
         throw new Error(typeof body.error === "string" ? body.error : typeof body.error?.message === "string" ? body.error.message : "The decision couldn’t be saved.");
       }
+      if (choice === "watchlist") void loadWatchlist(true);
       onClose(); onDecided();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The decision couldn’t be saved."); }
     finally { setSaving(false); }

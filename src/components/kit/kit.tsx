@@ -1,6 +1,7 @@
 "use client";
-import { useMemo, useState, type ReactNode } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import { C, LINES } from "@/components/ui/palette";
+import { CURSOR_HINT, CursorLine, Tip, useChartCursor } from "@/components/ui/chart-cursor";
 import { useWidth } from "@/components/ui/use-width";
 import { axisDay, niceTicks } from "@/lib/ui/chart-math";
 import { originLabel, type FilingSource, type FundamentalsOrigin, type SourceAttempt } from "@/lib/fundamentals/contracts";
@@ -83,8 +84,9 @@ export function DataTable<T>({ label, columns, rows, rowKey, sort, onSort, initi
 }
 
 export function Slider({ label, value, min, max, step, format, onChange }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void }) {
-  return <label className={styles.slider}><span>{label}</span><output>{format(value)}</output>
-    <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={format(value)} onChange={(e) => onChange(Number(e.target.value))} /></label>;
+  const id = useId();
+  return <label className={styles.slider} htmlFor={id}><span>{label}</span><output>{format(value)}</output>
+    <input id={id} type="range" aria-label={label} min={min} max={max} step={step} value={value} aria-valuetext={format(value)} onChange={(e) => onChange(Number(e.target.value))} /></label>;
 }
 
 export function ShareBars({ items }: { items: { label: string; share: number; note?: string }[] }) {
@@ -98,7 +100,7 @@ const ms = (day: string) => Date.parse(`${day}T00:00:00Z`);
 export function LineChart({ series, label, format = (v) => v.toFixed(0), height = 220, guides = [] }: {
   series: LineSeries[]; label: string; format?: (v: number) => string; height?: number; guides?: { value: number; label: string }[];
 }) {
-  const [box, width] = useWidth(640);
+  const [box, width] = useWidth(640), cursor = useChartCursor();
   const all = series.flatMap((s) => s.points.filter((p) => finite(p.value) && finite(ms(p.day))) as { day: string; value: number }[]);
   if (all.length < 2) return <p className={styles.note}>There isn’t enough history to draw this chart.</p>;
   const days = all.map((p) => ms(p.day)), values = all.map((p) => p.value).concat(guides.map((g) => g.value));
@@ -111,13 +113,17 @@ export function LineChart({ series, label, format = (v) => v.toFixed(0), height 
   const path = (s: LineSeries) => { let open = false; return s.points.map((p) => { if (!finite(p.value)) { open = false; return ""; } const c = `${open ? "L" : "M"}${x(p.day).toFixed(1)} ${y(p.value).toFixed(1)}`; open = true; return c; }).join(""); };
   const color = (s: LineSeries, i: number) => s.color ?? LINES[i % LINES.length];
   const date = (t: number) => axisDay(new Date(t).toISOString(), t1 - t0 < 730 * 86_400_000);
-  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
-    <svg className={styles.chart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+  const stops = [...new Set(all.map((p) => p.day))].sort(), xs = stops.map(x), on = cursor.at(stops.length), plot = cursor.bind(xs, width);
+  const read = on === null ? [] : series.flatMap((s, i) => { const v = s.points.find((p) => p.day === stops[on])?.value; return finite(v) ? [{ name: s.name, value: v, color: color(s, i) }] : []; });
+  return <figure ref={box} style={{ margin: 0, minWidth: 0, position: "relative" }}>
+    <svg {...plot} className={`${styles.chart} ${plot.className}`} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}. ${CURSOR_HINT}`}>
       {ticks.map((t, i) => <g key={t}><line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke={C.lineSoft} /><text x={left - 8} y={y(t) + 4} fontSize="11" textAnchor="end" fill={C.ink3}>{i && format(ticks[i - 1]) === format(t) ? "" : format(t)}</text></g>)}
       {guides.map((g) => <g key={g.label}><line x1={left} x2={right} y1={y(g.value)} y2={y(g.value)} stroke={C.ink4} strokeDasharray="4 4" /><text x={right} y={y(g.value) - 5} fontSize="11" textAnchor="end" fill={C.ink3}>{g.label}</text></g>)}
       {series.map((s, i) => <path key={s.name} d={path(s)} fill="none" stroke={color(s, i)} strokeWidth="2" strokeLinejoin="round" strokeDasharray={s.dashed ? "5 4" : undefined} />)}
       <text x={left} y={height - 6} fontSize="11" fill={C.ink3}>{date(t0)}</text><text x={right} y={height - 6} fontSize="11" textAnchor="end" fill={C.ink3}>{date(t1)}</text>
+      {on !== null ? <CursorLine x={xs[on]} top={top} bottom={bottom} dots={read.map((r) => ({ y: y(r.value), color: r.color }))} /> : null}
     </svg>
+    {on !== null ? <Tip x={xs[on]} width={width} title={axisDay(stops[on])} lines={read.map((r) => ({ label: r.name, value: format(r.value), color: r.color }))} /> : null}
     {series.length > 1 ? <div className={styles.legend}>{series.map((s, i) => <span key={s.name}><i style={{ background: color(s, i) }} />{s.name}</span>)}</div> : null}
   </figure>;
 }

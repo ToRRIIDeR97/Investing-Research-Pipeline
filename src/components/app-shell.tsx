@@ -7,10 +7,13 @@ import { Search } from "lucide-react";
 import { SlideLayers, useSlidingIndicator } from "@/components/ui/sliding";
 import { PragmaMark } from "@/components/brand/logo";
 import { CompanyLogo } from "@/components/company/company";
+import { TICKER_PATTERN } from "@/lib/quant/ticker";
 import { reviewCount } from "@/lib/review/queue-rules";
 import styles from "./app-shell.module.css";
 import { InlineLoading } from "@/components/ui/loading";
 import { assetSearchLabel, isSearchShortcut, matchAssets, type SearchableAsset as Asset } from "@/lib/ui/asset-search";
+
+type Stock = { ticker: string; name: string };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +22,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const input = useRef<HTMLInputElement>(null);
   const nav = useSlidingIndicator<HTMLElement>({ dragTouch: false });
   const [assets, setAssets] = useState<Asset[] | null>(null);
+  const [found, setFound] = useState<{ q: string; items: Stock[] } | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -66,6 +70,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const matches = matchAssets(assets ?? [], query);
+  // Nothing researched matches, so offer any listed stock in Quant.
+  const needle = query.trim(), wanted = open && assets && needle && !matches.length ? needle : "";
+  const stocks = found?.q === needle ? found : null;
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    const settle = (items: Stock[]) => {
+      const typed = wanted.toUpperCase();
+      if (live) setFound({ q: wanted, items: items.length || !TICKER_PATTERN.test(typed) ? items : [{ ticker: typed, name: `Open ${typed}` }] });
+    };
+    const timer = setTimeout(() => {
+      fetch(`/api/quant-finder?q=${encodeURIComponent(wanted)}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null))
+        .then((d) => settle(Array.isArray(d?.results) ? d.results.slice(0, 8) : [])).catch(() => settle([]));
+    }, 160);
+    return () => { live = false; clearTimeout(timer); };
+  }, [wanted]);
+  const openStock = (ticker: string) => { setOpen(false); router.push(`/quant/${encodeURIComponent(ticker)}`); };
   const go = (asset: Asset) => { setOpen(false); router.push(`/assets/${asset.id}/view`); };
   const current = (prefix: string) => (prefix === "/" ? pathname === "/" : pathname.startsWith(prefix)) ? "page" as const : undefined;
 
@@ -93,7 +114,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Search size={14} aria-hidden="true" />
               <input ref={input} type="search" role="combobox" aria-expanded={open} aria-controls="asset-search-results" aria-label="Search companies" placeholder="Search"
                 aria-autocomplete="list" aria-keyshortcuts="/ Control+K Meta+K"
-                aria-activedescendant={open && matches[active] ? `asset-search-${matches[active].id}` : undefined}
+                aria-activedescendant={open && matches[active] ? `asset-search-${matches[active].id}` : open && stocks?.items[active] ? `asset-search-${stocks.items[active].ticker}` : undefined}
                 value={query}
                 onFocus={() => { void loadAssets(); setOpen(true); }}
                 onClick={() => setOpen(true)}
@@ -101,14 +122,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onKeyDown={(event) => {
                   if (event.key === "Escape") return;
                   if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setOpen(true); return; }
-                  if (event.key === "ArrowDown") { event.preventDefault(); setActive((i) => Math.min(i + 1, Math.max(matches.length - 1, 0))); }
+                  if (event.key === "ArrowDown") { event.preventDefault(); setActive((i) => Math.min(i + 1, Math.max((matches.length || stocks?.items.length || 0) - 1, 0))); }
                   if (event.key === "ArrowUp") { event.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
                   if (event.key === "Enter" && open && matches[active]) { event.preventDefault(); go(matches[active]); }
+                  else if (event.key === "Enter" && open && stocks?.items[active]) { event.preventDefault(); openStock(stocks.items[active].ticker); }
                 }} />
               {open && <div id="asset-search-results" role="listbox" aria-label="Assets" className={styles.results}>
                 {searchError ? <p role="alert">Search is unavailable. <button type="button" onClick={() => void loadAssets()}>Try again</button></p>
                   : !assets ? <InlineLoading label="Loading assets" />
-                  : !matches.length ? <p>No assets found.</p>
+                  : !matches.length ? !stocks ? <InlineLoading label="Looking up stocks" />
+                    : !stocks.items.length ? <p>No company or stock found.</p>
+                    : stocks.items.map((stock, index) => <button type="button" role="option" id={`asset-search-${stock.ticker}`} aria-selected={index === active} key={stock.ticker} onMouseEnter={() => setActive(index)} onClick={() => openStock(stock.ticker)}>
+                      <CompanyLogo subject={null} name={stock.name} ticker={stock.ticker} size={26} /><span className={styles.resultName}>{stock.name}</span><span className={styles.ticker}>{stock.ticker} · Quant</span>
+                    </button>)
                   : matches.map((asset, index) => <button type="button" role="option" id={`asset-search-${asset.id}`} aria-selected={index === active} key={asset.id} onMouseEnter={() => setActive(index)} onClick={() => go(asset)}>
                     <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} size={26} /><span className={styles.resultName}>{asset.canonical_name}</span><span className={styles.ticker}>{assetSearchLabel(asset)}</span>
                   </button>)}

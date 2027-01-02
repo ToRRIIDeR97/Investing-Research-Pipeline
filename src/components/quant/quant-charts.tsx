@@ -1,5 +1,6 @@
 "use client";
 import { C } from "@/components/ui/palette";
+import { CURSOR_HINT, CursorLine, Tip, useChartCursor } from "@/components/ui/chart-cursor";
 import { useWidth } from "@/components/ui/use-width";
 import { formatMoney, useMoney } from "./money";
 import { axisDay } from "@/lib/ui/chart-math";
@@ -52,7 +53,7 @@ export function ValuePathChart({ history, projection, selected, current }: {
   selected: Case; current: number;
 }) {
   const money = useMoney(true);
-  const [box, width] = useWidth(880);
+  const [box, width] = useWidth(880), cursor = useChartCursor();
   const W = width, H = 270, left = 52, right = W - (W < 520 ? 56 : 74), split = Math.round(left + (right - left) * 0.65), top = 16, bottom = 236;
   const proj = projection.filter((p) => finite(p.bear) && finite(p.base) && finite(p.bull));
   const values = [...history.map((h) => h.close), ...proj.flatMap((p) => [p.bear, p.base, p.bull])].filter(finite);
@@ -70,8 +71,10 @@ export function ValuePathChart({ history, projection, selected, current }: {
   const others = (["bear", "base", "bull"] as const).filter((k) => k !== selected);
   const caseName = (k: Case) => k[0].toUpperCase() + k.slice(1);
   const label = `Price over the last five years, weekly from ${history[0].day} (${money(history[0].close)}) to ${money(current)} today; forward value in year ${years}: bear ${money(end?.bear)}, base ${money(end?.base)}, bull ${money(end?.bull)}.`;
-  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
-    <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={label}>
+  const ahead = proj.filter((p) => p.year > 0), xs = [...hist.map((h) => h.x), ...ahead.map((p) => xp(p.year))], on = cursor.at(xs.length), plot = cursor.bind(xs, W);
+  const past = on !== null && on < history.length ? history[on] : null, next = on !== null && !past ? ahead[on - history.length] : null;
+  return <figure ref={box} style={{ margin: 0, minWidth: 0, position: "relative" }}>
+    <svg {...plot} viewBox={`0 0 ${W} ${H}`} className={`${styles.chart} ${plot.className}`} role="img" aria-label={`${label} ${CURSOR_HINT}`}>
       <Extent lo={Math.min(...values)} hi={Math.max(...values)} y={y} x1={left} x2={right} format={money} />
       {proj.length > 1 && <path d={`${path(band)} Z`} fill={C.navySoft} />}
       {proj.length > 1 && others.map((k) => <path key={k} d={path(at(k))} fill="none" stroke={CASE_COLOR[k]} strokeWidth="1.5" strokeDasharray="5 4" opacity="0.7" />)}
@@ -84,7 +87,10 @@ export function ValuePathChart({ history, projection, selected, current }: {
       <text x={left} y={H - 8} fontSize="11" fill={C.ink3}>{axisDay(history[0].day, false)}</text>
       <text x={split} y={H - 8} fontSize="11" fill={C.ink3} textAnchor="middle">now</text>
       <text x={right} y={H - 8} fontSize="11" fill={C.ink3} textAnchor="end">year {years}</text>
+      {on !== null && <CursorLine x={xs[on]} top={top} bottom={bottom} dots={past ? [{ y: y(past.close), color: C.navy }] : next ? (["bear", "base", "bull"] as const).map((k) => ({ y: y(next[k]), color: CASE_COLOR[k] })) : []} />}
     </svg>
+    {on !== null && <Tip x={xs[on]} width={W} title={past ? axisDay(past.day) : `Year ${next?.year}`}
+      lines={past ? [{ label: "Close", value: money(past.close) }] : next ? (["bull", "base", "bear"] as const).map((k) => ({ label: caseName(k), value: money(next[k]), color: CASE_COLOR[k] })) : []} />}
     <div className={styles.legend}>
       <span><i style={{ background: C.navy }} />Weekly close</span>
       <span><i style={{ background: caseColor }} />{caseName(selected)} forward value</span>
@@ -101,15 +107,16 @@ export function ValueBuild({ build, width = 420, height = 210 }: { build: { pv_c
   const a = build.pv_cash_flows, b = a + build.pv_terminal, c = b - build.net_debt_per_share;
   const [lo, hi] = padded([0, a, b, c, build.per_share]);
   const y = scale(lo, hi, bottom, top);
-  const debtLabel = build.net_debt_per_share === 0 ? "No net debt" : build.net_debt_per_share > 0 ? "Net debt" : "Net cash";
+  const undeducted = build.net_debt_per_share === 0 && !/^EV\//.test(build.metric);
+  const debtLabel = undeducted ? "Debt" : build.net_debt_per_share === 0 ? "No net debt" : build.net_debt_per_share > 0 ? "Net debt" : "Net cash";
   const steps = [
     { label: "Cash flows", from: 0, to: a, fill: C.navy3, text: money(build.pv_cash_flows) },
     { label: "Terminal", from: a, to: b, fill: C.navy2, text: `${build.pv_terminal < 0 ? "" : "+"}${money(build.pv_terminal)}` },
     { label: debtLabel, from: b, to: c, fill: C.ink4,
-      text: build.net_debt_per_share === 0 ? money(0) : `${build.net_debt_per_share > 0 ? "−" : "+"}${money(Math.abs(build.net_debt_per_share))}` },
+      text: undeducted ? "Not deducted" : build.net_debt_per_share === 0 ? money(0) : `${build.net_debt_per_share > 0 ? "−" : "+"}${money(Math.abs(build.net_debt_per_share))}` },
     { label: "Per share", from: 0, to: build.per_share, fill: C.navy, text: money(build.per_share) },
   ];
-  const aria = `${build.metric} DCF: ${money(build.pv_cash_flows)} of discounted cash flows, ${money(build.pv_terminal)} terminal value, ${build.net_debt_per_share >= 0 ? "less" : "plus"} ${money(Math.abs(build.net_debt_per_share))} net ${build.net_debt_per_share >= 0 ? "debt" : "cash"}, gives ${money(build.per_share)} a share (floored at zero).`;
+  const aria = `${build.metric} DCF: ${money(build.pv_cash_flows)} of discounted cash flows, ${money(build.pv_terminal)} terminal value, ${undeducted ? "debt not deducted" : `${build.net_debt_per_share >= 0 ? "less" : "plus"} ${money(Math.abs(build.net_debt_per_share))} net ${build.net_debt_per_share >= 0 ? "debt" : "cash"}`}, gives ${money(build.per_share)} a share (floored at zero).`;
   return <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
     <line x1="0" y1={y(0)} x2={W} y2={y(0)} stroke={C.lineStrong} />
     {steps.map((s, i) => {
@@ -126,7 +133,7 @@ export function ValueBuild({ build, width = 420, height = 210 }: { build: { pv_c
 export function MultipleBand({ points, metric, p25, p75, current, percentile }: {
   points: { period: string; multiple: number }[]; metric: string; p25: number | null; p75: number | null; current: number | null; percentile: number | null;
 }) {
-  const [box, width] = useWidth(420);
+  const [box, width] = useWidth(420), cursor = useChartCursor();
   const pts0 = points.filter((p) => finite(p.multiple));
   if (pts0.length < 2) return <p className={styles.unavailable}>Fewer than two fiscal years of {metric} history, so there is no band to draw.</p>;
   const W = width, H = 200, left = 40, right = W - 16, top = 16, bottom = 172;
@@ -138,7 +145,8 @@ export function MultipleBand({ points, metric, p25, p75, current, percentile }: 
   const labelY = clamp(prevPt.y > lastPt.y ? lastPt.y - 12 : lastPt.y + 20, top + 10, bottom - 4);
   const aria = `${metric} at each fiscal year end from ${pts0[0].period.slice(0, 4)} to ${pts0[pts0.length - 1].period.slice(0, 4)}: ${pts0.map((p) => `${p.multiple.toFixed(1)}x`).join(", ")}${percentile !== null ? `; the latest is at the ${ordinal(percentile)} percentile of its own history` : ""}.`;
   const bandTop = finite(p75) ? clamp(y(p75), top, bottom) : null, bandBottom = finite(p25) ? clamp(y(p25), top, bottom) : null;
-  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}><svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
+  const xs = pts.map((p) => p.x), on = cursor.at(xs.length), plot = cursor.bind(xs, W);
+  return <figure ref={box} style={{ margin: 0, minWidth: 0, position: "relative" }}><svg {...plot} viewBox={`0 0 ${W} ${H}`} className={`${styles.chart} ${plot.className}`} role="img" aria-label={`${aria} ${CURSOR_HINT}`}>
     {bandTop !== null && bandBottom !== null && <rect x={left} y={bandTop} width={right - left} height={Math.max(2, bandBottom - bandTop)} fill={C.soft} />}
     <Extent lo={Math.min(...pts0.map((p) => p.multiple))} hi={Math.max(...pts0.map((p) => p.multiple))} y={y} x1={left} x2={right} format={(v) => `${v.toFixed(1)}x`} />
     {lo < 0 && hi > 0 && <line x1={left} y1={y(0)} x2={right} y2={y(0)} stroke={C.lineStrong} strokeDasharray="3 3" />}
@@ -146,7 +154,10 @@ export function MultipleBand({ points, metric, p25, p75, current, percentile }: 
     {pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={i === pts.length - 1 ? 5 : 3} fill={C.navy} />)}
     {current !== null && <text x={clamp(lastPt.x - 10, left + 110, right)} y={labelY} fontSize="12" fill={C.ink} textAnchor="end">{current.toFixed(1)}x{percentile !== null ? ` · ${ordinal(percentile)} percentile` : ""}</text>}
     {pts0.map((p, i) => <text key={p.period} x={x(i)} y={H - 6} fontSize="11" fill={C.ink3} textAnchor={i === 0 ? "start" : i === pts0.length - 1 ? "end" : "middle"}>{p.period.slice(0, 4)}</text>)}
-  </svg></figure>;
+    {on !== null && <CursorLine x={xs[on]} top={top} bottom={bottom} dots={[{ y: pts[on].y, color: C.navy }]} />}
+  </svg>
+    {on !== null && <Tip x={xs[on]} width={W} title={axisDay(pts0[on].period)} lines={[{ label: metric, value: `${pts0[on].multiple.toFixed(1)}x` }]} />}
+  </figure>;
 }
 
 export function PriceVolumeChart({ series, pivots }: {
@@ -154,7 +165,7 @@ export function PriceVolumeChart({ series, pivots }: {
   pivots: string[];
 }) {
   const money = useMoney(true);
-  const [box, width] = useWidth(880);
+  const [box, width] = useWidth(880), cursor = useChartCursor();
   const rows = series.filter((s) => finite(s.close));
   if (rows.length < 2) return <p className={styles.unavailable}>Not enough stored prices to draw the chart.</p>;
   const W = width, H = 316, left = 52, right = W - 8, top = 12, priceBottom = 222, volTop = 236, volBottom = 290;
@@ -168,8 +179,11 @@ export function PriceVolumeChart({ series, pivots }: {
   const last = rows[rows.length - 1];
   const aria = `One year of daily closes from ${money(rows[0].close)} to ${money(last.close)}; 50-day ${money(last.sma50)}, 150-day ${money(last.sma150)}, 200-day ${money(last.sma200)}; ${pivots.length} pocket pivot${pivots.length === 1 ? "" : "s"} marked.${maxVol > 0 ? "" : " No volume is stored."}`;
   const barW = Math.max(1, (right - left) / rows.length - 0.5);
-  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
-    <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
+  const xs = rows.map((_, i) => x(i)), on = cursor.at(xs.length), plot = cursor.bind(xs, W);
+  const read = on === null ? [] : ([["Price", rows[on].close, C.navy], ["50-day", rows[on].sma50, C.ink4], ["150-day", rows[on].sma150, C.navy3], ["200-day", rows[on].sma200, C.navy2]] as const)
+    .flatMap(([name, v, color]) => (finite(v) ? [{ name, v, color }] : []));
+  return <figure ref={box} style={{ margin: 0, minWidth: 0, position: "relative" }}>
+    <svg {...plot} viewBox={`0 0 ${W} ${H}`} className={`${styles.chart} ${plot.className}`} role="img" aria-label={`${aria} ${CURSOR_HINT}`}>
       <Extent lo={Math.min(...priceVals)} hi={Math.max(...priceVals)} y={y} x1={left} x2={right} format={money} />
       <text x={0} y={volBottom} fontSize="11" fill={C.ink3}>Volume</text>
       <path d={line("sma200")} fill="none" stroke={C.navy2} strokeWidth="2" />
@@ -180,7 +194,11 @@ export function PriceVolumeChart({ series, pivots }: {
       {maxVol > 0 && rows.map((s, i) => s.volume ? <rect key={`v${i}`} x={x(i) - barW / 2} y={volBottom - ((s.volume / maxVol) * (volBottom - volTop))} width={barW} height={(s.volume / maxVol) * (volBottom - volTop)} fill={pivotSet.has(s.day) ? C.positive : C.ink3} opacity={pivotSet.has(s.day) ? 1 : 0.55} /> : null)}
       <text x={left} y={H - 6} fontSize="11" fill={C.ink3}>{axisDay(rows[0].day)}</text>
       <text x={right} y={H - 6} fontSize="11" fill={C.ink3} textAnchor="end">{axisDay(last.day)}</text>
+      {on !== null && <CursorLine x={xs[on]} top={top} bottom={volBottom} dots={read.map((r) => ({ y: y(r.v), color: r.color }))} />}
     </svg>
+    {on !== null && <Tip x={xs[on]} width={W} title={axisDay(rows[on].day)} lines={[...read.map((r) => ({ label: r.name, value: money(r.v), color: r.color })),
+      ...(rows[on].volume ? [{ label: "Volume", value: rows[on].volume!.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 }) }] : []),
+      ...(pivotSet.has(rows[on].day) ? [{ value: "Pocket pivot", color: C.positive }] : [])]} />}
     <div className={styles.legend}>
       <span><i style={{ background: C.navy }} />Price</span><span><i style={{ background: C.ink4 }} />50-day</span>
       <span><i style={{ background: C.navy3 }} />150-day</span><span><i style={{ background: C.navy2 }} />200-day</span>
@@ -192,7 +210,7 @@ export function PriceVolumeChart({ series, pivots }: {
 export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName = "S&P 500" }: {
   stock: { day: string; value: number }[]; spx: { day: string; value: number }[]; sector: { day: string; value: number }[]; sectorSymbol: string | null; benchmarkName?: string;
 }) {
-  const [box, width] = useWidth(420);
+  const [box, width] = useWidth(420), cursor = useChartCursor();
   const clean = (s: { day: string; value: number }[]) => s.filter((p) => finite(p.value) && finite(dayMs(p.day)));
   const st = clean(stock), sp = clean(spx), se = clean(sector);
   if (st.length < 2) return <p className={styles.unavailable}>Not enough stored prices to compare.</p>;
@@ -213,7 +231,9 @@ export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName =
   ].filter((r) => r.show);
   const labelY = spreadLabels(series.map((r) => y(last(r.s) ?? 100) + 4), 14, top + 8, bottom);
   const aria = `Rebased to 100 a year ago (${st[0].day}): stock ${fmt(last(st))}, ${benchmarkName} ${fmt(last(spW))}${sectorSymbol ? `, ${sectorSymbol} ${fmt(last(seW))}` : ""} on ${st[st.length - 1].day}.`;
-  return <figure ref={box} style={{ margin: 0, minWidth: 0 }}><svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
+  const xs = st.map((p) => x(dayMs(p.day))), on = cursor.at(xs.length), plot = cursor.bind(xs, W);
+  const read = on === null ? [] : series.flatMap((r) => { const v = r.s.find((p) => p.day === st[on].day)?.value; return finite(v) ? [{ name: r.name, v, color: r.color }] : []; });
+  return <figure ref={box} style={{ margin: 0, minWidth: 0, position: "relative" }}><svg {...plot} viewBox={`0 0 ${W} ${H}`} className={`${styles.chart} ${plot.className}`} role="img" aria-label={`${aria} ${CURSOR_HINT}`}>
     <text x={0} y={y(100) + 4} fontSize="11" fill={C.ink3}>100</text>
     <line x1={left} y1={y(100)} x2={plotRight} y2={y(100)} stroke={C.lineStrong} />
     {spW.length > 1 && <path d={line(spW)} fill="none" stroke={C.ink3} strokeWidth="2" />}
@@ -222,7 +242,10 @@ export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName =
     {series.map((r, i) => <text key={r.name} x={plotRight + 8} y={labelY[i]} fontSize="12" fill={r.color}>{r.name} {fmt(last(r.s))}</text>)}
     <text x={left} y={H - 6} fontSize="11" fill={C.ink3}>{axisDay(st[0].day)}</text>
     <text x={plotRight} y={H - 6} fontSize="11" fill={C.ink3} textAnchor="end">{axisDay(st[st.length - 1].day)}</text>
-  </svg></figure>;
+    {on !== null && <CursorLine x={xs[on]} top={top} bottom={bottom} dots={read.map((r) => ({ y: y(r.v), color: r.color }))} />}
+  </svg>
+    {on !== null && <Tip x={xs[on]} width={W} title={axisDay(st[on].day)} lines={read.map((r) => ({ label: r.name, value: r.v.toFixed(1), color: r.color }))} />}
+  </figure>;
 }
 
 export const STAGE_FILL: Record<number, string> = { 1: C.ink3, 2: C.navy, 3: C.caution, 4: C.critical, 0: C.lineStrong };
