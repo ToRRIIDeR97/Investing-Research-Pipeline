@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChartNoAxesCombined, ChartPie, FileText, Globe, House, Inbox, Layers, ListFilter, Search, Settings, type LucideIcon } from "lucide-react";
+import { Search } from "lucide-react";
 import { SlideLayers, useSlidingIndicator } from "@/components/ui/sliding";
 import { PragmaMark } from "@/components/brand/logo";
 import { CompanyLogo } from "@/components/company/company";
@@ -11,15 +11,6 @@ import { reviewCount } from "@/lib/review/queue-rules";
 import styles from "./app-shell.module.css";
 import { InlineLoading } from "@/components/ui/loading";
 import { assetSearchLabel, isSearchShortcut, matchAssets, type SearchableAsset as Asset } from "@/lib/ui/asset-search";
-
-type NavLink = { href: string; label: string; icon: LucideIcon };
-/** The desktop sidebar groups these; the tablet and phone strip lists them in the same order. */
-const NAV: { title?: string; links: NavLink[] }[] = [
-  { links: [{ href: "/", label: "Home", icon: House }, { href: "/review", label: "Reviews", icon: Inbox }] },
-  { title: "Find ideas", links: [{ href: "/quant", label: "Quant", icon: ChartNoAxesCombined }, { href: "/screener", label: "Screener", icon: ListFilter }, { href: "/markets", label: "Markets", icon: Globe }, { href: "/themes", label: "Themes", icon: Layers }] },
-  { title: "Your work", links: [{ href: "/assets", label: "Research", icon: FileText }, { href: "/portfolio", label: "Portfolio", icon: ChartPie }] },
-  { links: [{ href: "/settings", label: "Settings", icon: Settings }] },
-];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -80,21 +71,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={styles.shell}>
-      <aside className={styles.sidebar}>
-        <Link href="/" className={styles.brand} aria-label="Pragma Research home"><PragmaMark size={26} /><span>Pragma Research</span></Link>
-        <nav aria-label="Main menu">{NAV.map((group, index) => <div key={index} className={styles.group}>
-          {group.title ? <p>{group.title}</p> : null}
-          {group.links.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={current(href)}>
-            <Icon size={17} strokeWidth={1.8} aria-hidden="true" />{label}{href === "/review" && pendingReviews ? <span className={styles.count}>{pendingReviews}</span> : null}
-          </Link>)}
-        </div>)}</nav>
-      </aside>
       <header className={styles.header}>
         <div className={styles.bar}>
           <Link href="/" className={styles.brand} aria-label="Pragma Research home"><PragmaMark size={26} /><span>Pragma Research</span></Link>
           <nav ref={nav} className={styles.nav} aria-label="Main">
             <SlideLayers />
-            {NAV.flatMap((group) => group.links).map(({ href, label }) => <Link key={href} href={href} aria-current={current(href)}>{label}{href === "/review" && pendingReviews ? <span className={styles.count}>{pendingReviews}</span> : null}</Link>)}
+            <Link href="/" aria-current={current("/")}>Home</Link>
+            <Link href="/quant" aria-current={current("/quant")}>Quant</Link>
+            <Link href="/screener" aria-current={current("/screener")}>Screener</Link>
+            <Link href="/assets" aria-current={current("/assets")}>Research</Link>
+            <Link href="/markets" aria-current={current("/markets")}>Markets</Link>
+            <Link href="/portfolio" aria-current={current("/portfolio")}>Portfolio</Link>
+            <Link href="/themes" aria-current={current("/themes")}>Themes</Link>
+            <Link href="/review" aria-current={current("/review")}>Reviews{pendingReviews ? <span className={styles.count}>{pendingReviews}</span> : null}</Link>
+            <Link href="/settings" aria-current={current("/settings")}>Settings</Link>
           </nav>
           <div className={styles.tools}>
             <div className={styles.search} ref={box}

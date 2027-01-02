@@ -54,7 +54,7 @@ const longDay = (d: string) => {
   return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : d;
 };
 
-function Summary({ s }: { s: QuantSnapshot }) {
+function Rail({ s }: { s: QuantSnapshot }) {
   const money = useMoney();
   const v = s.value, t = s.trend;
   const pulse = v?.pulse_score ?? null;
@@ -65,50 +65,53 @@ function Summary({ s }: { s: QuantSnapshot }) {
   const rs = t.rs.combined;
   const industry = s.industry !== "Unknown" ? s.industry : s.sic_description;
   const status = s.research?.status ? s.research.status.replace(/_/g, " ") : null;
-  return <section className={styles.summary} aria-label={`${s.name} summary`}>
-    <div className={styles.sTop}>
-      <div className={styles.sWho}>
-        <CompanyLogo subject={s.research ? { asset_id: s.research.asset_id } : { name: s.name, ticker: s.ticker, kind: "equity" }} name={s.name} ticker={s.ticker} size={44} maxWidth={96} />
-        <div>
-          <h1>{s.name}</h1>
-          <span>{[s.ticker, industry].filter(Boolean).join(" · ")}</span>
-        </div>
-        <WatchStar ticker={s.ticker} name={s.name} assetId={s.research?.asset_id ?? null} />
+  return <aside className={styles.rail} aria-label={`${s.name} summary`}>
+    <div className={styles.rHead}>
+      <CompanyLogo subject={s.research ? { asset_id: s.research.asset_id } : { name: s.name, ticker: s.ticker, kind: "equity" }} name={s.name} ticker={s.ticker} size={44} maxWidth={96} />
+      <div className={styles.rWho}>
+        <h1>{s.name}</h1>
+        <span>{[s.ticker, industry].filter(Boolean).join(" · ")}</span>
       </div>
-      <div className={styles.sPrice}>
-        <div>
-          <p><span className={styles.price}>{money(s.price)}</span>{move !== null && <span className={styles.rMove} data-tone={move >= 0 ? "good" : "bad"}>{pct(move)} 3m</span>}</p>
-          <span className={styles.sub}>Close {longDay(s.as_of)}</span>
-        </div>
-        <div className={styles.sSpark}><Sparkline points={spark} /></div>
-      </div>
-      <div className={styles.sResearch}>
-        <Link className={ui.primary} href={researchHref(s)}>{s.research ? "Open research" : "Deep research"}</Link>
-        <span className={styles.sub}>Research {s.research ? (status ?? "started").toLowerCase() : "not started"}</span>
-      </div>
+      <WatchStar ticker={s.ticker} name={s.name} assetId={s.research?.asset_id ?? null} className={styles.rStar} />
     </div>
-    <div className={styles.sStats}>
-      {v ? <>
-        <div className={styles.sGrade} data-grade={gradeTone(v.pq_grade.grade)}>
-          <h2>PQ Grade</h2>
-          <p><b>{v.pq_grade.grade}</b><span>{v.pq_grade.label}</span></p>
-        </div>
-        <div className={styles.sPulse}>
-          <h2>PulseScore</h2>
-          <p><b data-tone={pulse === null ? undefined : pulse > 0.25 ? "good" : pulse < -0.25 ? "bad" : undefined}>{pulse === null ? "Unavailable" : `${pulse > 0 ? "+" : pulse < 0 ? "−" : ""}${Math.abs(pulse).toFixed(2)}`}</b>
-            <span className={styles.gaugeBox}><span className={styles.gauge} role="img" aria-label={pulse === null ? "PulseScore unavailable" : `PulseScore ${pulse.toFixed(2)} on a scale from −3 (overvalued) to +3 (undervalued)`}>
-              <span className={styles.gaugeMid} />{pulse !== null && <span className={styles.gaugePin} style={{ left: `${((Math.max(-3, Math.min(3, pulse)) + 3) / 6) * 100}%` }} />}
-            </span><span className={styles.gaugeScale}><span>Overvalued</span><span>Undervalued</span></span></span></p>
-        </div>
-      </> : <p className={styles.sMissing}>PragValue unavailable: {s.value_reason}</p>}
-      <dl>
-        <div><dt>Trend</dt><dd data-tone={tone === "caution" ? undefined : tone}>{t.conditions.passed}/{t.conditions.evaluated}<small>conditions met</small></dd></div>
-        <div><dt>Stage</dt><dd data-tone={st?.stage_number === 2 ? "good" : st?.stage_number === 4 ? "bad" : undefined}>{st ? st.stage_number : "—"}<small>{st ? `${(STAGE_NAME[st.stage_number] ?? "").toLowerCase()}, ${weeks(st.weeks_in_stage)}` : "needs 200 days"}</small></dd></div>
-        <div><dt>RS rating</dt><dd data-tone={rs === null ? undefined : rs > 70 ? "good" : rs < 50 ? "bad" : undefined}>{rs ?? "—"}<small>of 99</small></dd></div>
-        <div><dt>Confidence</dt><dd>{v ? v.confidence : "—"}<small>of 100</small></dd></div>
-      </dl>
+
+    <div className={styles.rPrice}>
+      <div className={styles.rPriceRow}>
+        <span className={styles.price}>{money(s.price)}</span>
+        {move !== null && <span className={styles.rMove} data-tone={move >= 0 ? "good" : "bad"}>{pct(move)} 3m</span>}
+      </div>
+      <span className={styles.sub}>Close {longDay(s.as_of)}</span>
     </div>
-  </section>;
+    <Sparkline points={spark} />
+
+    {v ? <div className={styles.verdict} data-grade={gradeTone(v.pq_grade.grade)}>
+      <h2 className={styles.verdictHead}>PQ Grade</h2>
+      <div className={styles.verdictTop}>
+        <b className={styles.verdictLetter}>{v.pq_grade.grade}</b>
+        <div className={styles.verdictText}><strong>{v.pq_grade.label}</strong></div>
+      </div>
+      <div className={styles.verdictScore}>
+        <span>PulseScore</span>
+        <b className={styles.pulse} data-tone={pulse === null ? undefined : pulse > 0.25 ? "good" : pulse < -0.25 ? "bad" : undefined}>{pulse === null ? "unavailable" : `${pulse > 0 ? "+" : pulse < 0 ? "−" : ""}${Math.abs(pulse).toFixed(2)}`}</b>
+      </div>
+      <div className={styles.gauge} role="img" aria-label={pulse === null ? "PulseScore unavailable" : `PulseScore ${pulse.toFixed(2)} on a scale from −3 (overvalued) to +3 (undervalued)`}>
+        <span className={styles.gaugeMid} />{pulse !== null && <span className={styles.gaugePin} style={{ left: `${((Math.max(-3, Math.min(3, pulse)) + 3) / 6) * 100}%` }} />}
+      </div>
+      <div className={styles.gaugeScale}><span>Overvalued</span><span>Undervalued</span></div>
+    </div> : <p className={styles.unavailable}>PragValue unavailable: {s.value_reason}</p>}
+
+    <dl className={styles.rStats}>
+      <div><dt>Trend</dt><dd data-tone={tone === "caution" ? undefined : tone}>{t.conditions.passed}/{t.conditions.evaluated}</dd><span className={styles.srOnly}>{t.conditions.score_label}</span><small aria-hidden="true">conditions met</small></div>
+      <div><dt>Stage</dt><dd data-tone={st?.stage_number === 2 ? "good" : st?.stage_number === 4 ? "bad" : undefined}>{st ? st.stage_number : "—"}</dd><small>{st ? weeks(st.weeks_in_stage) : "needs 200 days"}</small></div>
+      <div><dt>RS rating</dt><dd data-tone={rs === null ? undefined : rs > 70 ? "good" : rs < 50 ? "bad" : undefined}>{rs ?? "—"}</dd><small>of 99</small></div>
+      <div><dt>Confidence</dt><dd>{v ? v.confidence : "—"}</dd><small>of 100</small></div>
+    </dl>
+
+    <div className={styles.rResearch}>
+      <div className={styles.rResearchRow}><span>Research</span><b>{s.research ? (status ? status[0].toUpperCase() + status.slice(1) : "Started") : "Not started"}</b></div>
+      <Link className={ui.primary} href={researchHref(s)}>{s.research ? "Open research" : "Deep research"}</Link>
+    </div>
+  </aside>;
 }
 
 function Fill({ className, children }: { className?: string; children: (width: number, height: number) => ReactNode }) {
@@ -374,11 +377,12 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
   const [pick, setPick] = useState<Case>("base");
   const [growth, setGrowth] = useState<Growth | null>(null);
   return <QuantCurrency.Provider value={snapshot.currency ?? "USD"}>
-    <Summary s={snapshot} />
     <div className={styles.viewBar}>
       <Segmented label="Quant tab" options={Object.values(TABS)} value={TABS[tab]} onChange={(o) => onTab(parseQuantTab(o))} />
       {search}
     </div>
+    <div className={styles.layout}>
+    <Rail s={snapshot} />
     <div className={styles.main}>
       {refreshError && <div className={styles.alertRow} role="alert">
         <p className={styles.unavailable}>Refresh failed ({refreshError.replace(/[.\s]+$/, "")}). The figures below are from the last snapshot.</p>
@@ -386,6 +390,7 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
       </div>}
       {tab === "brief" ? <BriefTab s={snapshot} deeperHref={researchHref(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} />  : tab === "quality" ? <QualityTab s={snapshot} /> : tab === "timing" ? <TimingTab s={snapshot} />
         : tab === "calculator" ? <CalculatorTab s={snapshot} /> : <TrendTab s={snapshot} />}
+    </div>
     </div>
   </QuantCurrency.Provider>;
 }

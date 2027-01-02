@@ -14,7 +14,7 @@ shared pieces in [`src/components/ui/`](src/components/ui/) and page classes in
 use them. If the two disagree, fix whichever is wrong in the same change.
 
 The look is the "consumer remaster" (chosen November 2026, PR 147): friendly but professional, numbers first. In January 2027 the
-desktop layout moved to a grouped sidebar with fewer boxes, one type scale and flat cards.
+design moved to fewer boxes, one type scale and flat cards.
 
 ## The feel
 
@@ -61,16 +61,17 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 
 - **Grades:** five tones by letter, A green, B lime, C amber, D orange-red, F red (`gradeTone` in
   `src/components/quant/tones.ts`). Set `data-grade` on an element and use `var(--g-bg)` and `var(--g-ink)`: a tint
-  behind, the strong colour on the letter. Used for the summary's grade chip and the finder's grade pills. The page shows one grade, PQ-Grade.
+  behind, the strong colour on the letter. Used for the rail's grade block and the finder's grade pills. The page shows one grade, PQ-Grade.
 - **Scenarios:** bear red (`--case-bear`), base slate navy (`--case-base`), bull green (`--case-bull`), everywhere a
   case appears: the scenario tiles, the chart's path and band edges, and the table's row dots. Set `data-case` to get
   `--case-color` and `--case-tint`.
 - **Scenario tiles:** the three cases share one card with hairlines between them. Each shows the value a share, the gap to
   today's price and a meter from today's price to the case value. Growth and exit multiple sit in the Scenarios table and
   the Exit multiples card. The picked case has a soft fill and a case-coloured edge. "Adjust growth" is the card's last row.
-- **Summary:** one full-width card above the tabs on every tab: logo, name, ticker and industry; price, three-month move
-  and sparkline; the research button and status. Under a hairline, the grade, the PulseScore gauge and four plain stats
-  (trend, stage, RS rating, confidence), with no tiles.
+- **Summary rail:** a 300px card on the left of every Quant tab, full width on small screens. Logo, name with ticker and
+  industry; price with its three-month move; sparkline; one verdict block (PQ Grade letter and label, then the PulseScore
+  gauge) tinted by grade; trend, stage, RS rating and confidence as a 2×2 stat grid; research status and the button under a
+  rule. This is the one place that keeps filled boxes inside a card, because it's the at-a-glance summary.
 - **Context line:** each tab's source (how the company is valued, or the price data) is one plain line, not a card.
 - **How it was built:** workshop variant H3 (`prototype/workshop/how-it-was-built.html`). The metric weights lead as
   one navy-step bar with a key, then Inputs, Assumptions and Caveats are drawers with counts (Inputs open by default).
@@ -83,7 +84,7 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 - **Trend tab:** the same system as Value. Three signal tiles (trend template, Weinstein stage, RS rating) share one card:
   coloured name, big figure, meter, then the detail in plain view. Nothing is shown only on hover. Conditions are a plain
   list in up to three columns with a ✓ or × mark; the 52-week position is a range bar with today's price as a dot.
-- **Signals:** the PulseScore gauge is a plain track from overvalued to undervalued;
+- **Signals:** the PulseScore gauge runs red (overvalued) to green (undervalued);
   unmet trend conditions are red, met ones green; returns and "vs price" figures are green or red.
 
 ## Type
@@ -114,10 +115,8 @@ Sizes come from one scale: 10 (chart marks only), 11, 12, 13, 14, 15, 16, 18, 20
   sections. Everything inside a card starts at its title's left edge (22px, 16px on phones), and
   section headings start at the cards' edge. Tables line up on the same edges: names left, figures right. Phones: 16px padding,
   stacked columns, no horizontal page scroll.
-- **Shell.** From 1200px wide a 224px sidebar holds the navigation in groups (Home and Reviews; Find ideas; Your work;
-  Settings at the bottom), each link with a 17px `lucide-react` icon; the current page has a `--navy-soft` fill. Search and
-  "Start research" stay in the top bar. Below 1200px the same links are the sliding pill strip. Both render from `NAV` in
-  `src/components/app-shell.tsx`.
+- **Shell.** One top bar: logo, the sliding pill nav, search and "Start research". The nav moves to its own row below
+  1080px and scrolls sideways on phones.
 
 ## Components
 
@@ -189,7 +188,7 @@ colour), `--dur-base` (200ms, lift and press), `--dur-slide` (380ms, sliding sel
   `--press-scale` while pressed (80ms in, spring back). Pills and result rows squeeze the same way.
 - **Cards that are links** lift 3px on hover with `--shadow-pop` and press to .98 to .985.
 - **Popovers** enter with a short scale-and-fade (`finder-pop`: 6px down, .98 to 1).
-- **Sliding selector.** Pill bars (the main nav below 1200px, `Segmented`, the financials toggles) use one white pill that glides to the
+- **Sliding selector.** Pill bars (the main nav, `Segmented`, the financials toggles) use one white pill that glides to the
   selected item on the spring. On phones the main nav scrolls so the current page is in view. A faint ghost pill follows the pointer across the other items. Press and drag moves the
   pill with the pointer; releasing selects the item under it, as on iOS. Escape cancels a drag. Wire a bar with
   `useSlidingIndicator` and `<SlideLayers />`, or `<SlideGroup>` for plain markup

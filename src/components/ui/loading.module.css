@@ -17,7 +17,7 @@
 .detail { display: grid; gap: 16px; align-content: start; min-width: 0; }
 .cols { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.quant { display: grid; gap: 16px; }
+.quant { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
 .inline { display: grid; gap: 8px; padding: 4px 0; }
 
 .float { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); width: min(380px, calc(100% - 32px)); z-index: 1; }
