@@ -33,6 +33,6 @@
 .details > summary::-webkit-details-marker { display: none; }
 .details[data-chevron] > summary::after { margin-left: auto; }
 .details[open] > summary { margin-bottom: 16px; }
-@media (max-width: 700px) { .facts { grid-template-columns: 1fr; } .bigCount strong { font-size: 32px; } }
+@media (max-width: 700px) { .facts { grid-template-columns: repeat(3, auto); } .bigCount strong { font-size: 32px; } }
 /* Phones: bodies line up with the card title. */
 @media (max-width: 600px) { .inset, .stages, .progress, .fold > summary { padding-inline: 16px; } }

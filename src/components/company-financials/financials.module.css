@@ -187,17 +187,19 @@
 @media (max-width: 1080px) { .keys { grid-template-columns: repeat(4, 1fr); } .tray { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 620px) {
-  .keys { grid-template-columns: 1fr 1fr; }
+  .card { padding: 16px; }
+  .keys { grid-template-columns: 1fr 1fr; padding: 4px; }
   .tray { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -16px; padding: 2px 16px 14px; scrollbar-width: none; }
   .small { flex: 0 0 86%; scroll-snap-align: center; }
-  .answers > button { grid-template-columns: 1fr auto; gap: 12px; }
+  .answers { padding-block: 4px; }
+  .answers > button { grid-template-columns: 1fr auto; gap: 12px; padding-inline: 0; }
   .answers svg, .answers i { display: none; }
   .table [data-trend] { display: none; }
   .table tbody tr:not(.group, .section) th, .table thead th:first-child { width: 156px; min-width: 156px; max-width: 156px; padding-left: 12px; white-space: normal; font-size: 13px; line-height: 1.25; }
   .master tbody tr:not(.group, .section) th, .master thead th:first-child { width: 156px; min-width: 156px; max-width: 156px; }
   .rowHead { gap: 5px; }
   .chartIt { width: 24px; }
-  .masterCard { padding: 14px; }
+  .masterCard { padding: 16px; }
   .masterBar { padding: 10px 12px; }
   .range { gap: 10px; }
   .range b { padding: 5px 8px; }

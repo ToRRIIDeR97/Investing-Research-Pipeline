@@ -13,7 +13,7 @@
 .gap { display: flex; flex-direction: column; gap: 4px; }
 .gap span { font-size: 13px; font-weight: 600; color: var(--ink); }
 .gap strong { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); line-height: 44px; }
-@media (max-width: 600px) { .gap strong { line-height: 34px; } }
+@media (max-width: 600px) { .featuredNumbers { display: grid; grid-template-columns: repeat(3, auto); align-items: end; gap: 12px; } .featuredNumbers strong { font-size: 24px; line-height: 32px; } }
 .gap strong[data-tone="bad"] { color: var(--critical); }
 .gap strong[data-tone="good"] { color: var(--positive); }
 .verdict { font-size: 15px; line-height: 1.6; color: var(--ink-2); max-width: 680px; }

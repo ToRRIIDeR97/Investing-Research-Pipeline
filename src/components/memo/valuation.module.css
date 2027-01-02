@@ -22,5 +22,6 @@
 .controls button { justify-self: start; }
 .controls button:disabled { visibility: hidden; }
 @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 520px) { .card { padding: 20px 18px; } .folds { padding-block: 6px; } .huge { font-size: 32px; } }
+@media (max-width: 600px) { .card { padding: 16px; } }
+@media (max-width: 520px) { .folds { padding-block: 6px; } .huge { font-size: 32px; } }
 .card .sub [data-tone] { margin: 0; }

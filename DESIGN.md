@@ -218,6 +218,8 @@ Research reads like an article (approved prototype: `prototype/workshop/research
 - **Statement tables** open on the newest period, keep the line names fixed while the years scroll, indent parts under
   their total, and put growth in the last columns. The master table holds every line under fold-out groups. Comparing rows
   uses `COMPARE` and stacks use `STACK` from `palette.ts`, never a status colour.
+- **Phones use the desktop look:** same colours, type, cards and order, stacked in one column with 16px inside every card. No
+  separate phone theme. A tab strip or table that scrolls sideways fades on the side with more to see (`globals.css`).
 - **Chart readout:** every dated line chart uses `useChartCursor`, `CursorLine` and `Tip` (`src/components/ui/chart-cursor.tsx`):
   point, touch or press the arrow keys for a navy box with the date and each line's value; Escape closes it.
 - **Report price and latest price:** a comparison with the price always says which one, with the year ("31 Dec 2025").

@@ -116,7 +116,8 @@
 .dialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 @media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 16px; } .paper { order: -1; } .rail { position: static; } .contents { display: none; } }
-@media (max-width: 520px) { .paper { padding: 18px 18px 26px; } .depth { margin-bottom: 20px; } .lead { font-size: 16px; } .trio dd { font-size: 20px; } .trio > div { padding-right: 4px; } .trio > div + div { padding-left: 10px; } .questions li { grid-template-columns: minmax(0, 1fr); gap: 4px; } .table :is(th, td) { padding-inline: 5px; } }
+@media (max-width: 600px) { .card { padding: 16px; } }
+@media (max-width: 520px) { .paper { padding: 16px 16px 24px; } .depth { margin-bottom: 20px; } .lead { font-size: 16px; } .trio dd { font-size: 20px; } .trio > div { padding-right: 4px; } .trio > div + div { padding-left: 10px; } .questions li { grid-template-columns: minmax(0, 1fr); gap: 4px; } .table :is(th, td) { padding-inline: 5px; } }
 @media (prefers-reduced-motion: no-preference) { .choices label { transition: background var(--dur-fast), border-color var(--dur-fast); } .cite { transition: background var(--dur-fast); } .gauge b { transition: left var(--dur-slide) var(--ease-spring); } }
 .cite::before { content: ""; position: absolute; inset: -6px -3px; }
 .why button { position: relative; padding-right: 24px; }

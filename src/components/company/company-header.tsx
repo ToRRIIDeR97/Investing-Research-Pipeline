@@ -30,7 +30,7 @@ export function CompanyHeader({ assetId, name, ticker, industry, quote, status, 
     <CompanyLogo subject={{ asset_id: assetId }} name={name} ticker={ticker} size={52} />
     <div className={styles.text}>
       <h1>{name}</h1>
-      <p>{[ticker, industry].filter(Boolean).join(" · ")}{quote ? <>{ticker || industry ? " · " : ""}<b>{sharePrice(quote.last, quote.currency)}</b>{change === null ? null : <> <em data-tone={change < 0 ? "bad" : "good"}>{change < 0 ? "−" : "+"}{Math.abs(change * 100).toFixed(1)}%</em> in 3 months</>}</> : null}{status}</p>
+      <p><span>{[ticker, industry].filter(Boolean).join(" · ")}{quote ? <>{ticker || industry ? " · " : ""}<b>{sharePrice(quote.last, quote.currency)}</b>{change === null ? null : <> <em data-tone={change < 0 ? "bad" : "good"}>{change < 0 ? "−" : "+"}{Math.abs(change * 100).toFixed(1)}%</em> in 3 months</>}</> : null}</span>{status}</p>
     </div>
     <div className={styles.actions}>{ticker ? <WatchStar ticker={ticker} name={name} assetId={assetId} /> : null}<MoreMenu items={menu} />{children}</div>
   </header>;
