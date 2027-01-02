@@ -55,3 +55,19 @@ export function donutSegments(counts: readonly number[], gap: number): { start: 
     return segment;
   });
 }
+
+/** Round axis values (1, 2, 2.5 or 5 times a power of ten) covering lo to hi. */
+export function niceTicks(lo: number, hi: number, count = 4): number[] {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi < lo) return [];
+  if (lo === hi) { const d = Math.abs(lo) || 1; lo -= d / 2; hi += d / 2; }
+  const raw = (hi - lo) / Math.max(1, count), power = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * power >= raw * 0.999) ?? 10) * power;
+  const first = Math.floor(lo / step + 1e-9), last = Math.ceil(hi / step - 1e-9);
+  return Array.from({ length: last - first + 1 }, (_, i) => Number(((first + i) * step).toPrecision(12)));
+}
+
+/** An axis date: "Sep 2017" across years, "31 Dec 2025" within one. */
+export function axisDay(day: string, withDay = true): string {
+  const t = Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { ...(withDay ? { day: "numeric" as const } : {}), month: "short", year: "numeric", timeZone: "UTC" }) : day;
+}

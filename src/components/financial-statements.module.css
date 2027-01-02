@@ -6,8 +6,8 @@
 .tabs { display: flex; gap: 30px; flex-wrap: wrap; flex: 1; }
 .tabs a { padding: 14px 0 17px; font-size: 15px; color: var(--ink-2); border-bottom: 2px solid transparent; }
 .tabs a[aria-current] { color: var(--ink); border-color: var(--ink); }
-.frequency { display: flex; gap: 3px; background: var(--soft); padding: 3px; border-radius: 24px; font-size: 14px; }
-.frequency :is(a,button) { padding: 7px 17px; border-radius: 20px; }
+.frequency { display: flex; gap: 3px; background: var(--soft); padding: 3px; border-radius: var(--radius-card); font-size: 14px; }
+.frequency :is(a,button) { padding: 7px 17px; border-radius: var(--radius-card); }
 .frequency a[aria-current] { background: var(--tile); }
 .financials button:disabled { color: var(--ink-3); cursor: not-allowed; }
 .periodTools { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding: 5px 0; }
@@ -66,7 +66,7 @@
 .dialog section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 .dialog h3, .dialog h4 { font-weight: 500; margin-bottom: 10px; }
 .dialog p, .dialog blockquote { font-size: 14px; line-height: 1.6; margin-bottom: 12px; overflow-wrap: anywhere; }
-.dialog .exact { font-size: 23px; font-variant-numeric: tabular-nums; }
+.dialog .exact { font-size: 24px; font-variant-numeric: tabular-nums; }
 .dialog a { text-decoration: underline; text-underline-offset: 4px; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .embedded { min-width:0; margin:24px 0; }.embedded h2 { font:600 17px/1.35 var(--font-sans); }.embedded .heading > div > p { font:14px/1.5 inherit; }
@@ -89,7 +89,7 @@
   .statement { grid-template-columns: minmax(0,1fr); gap: 16px; }
   .trend { width: 240px; } .detailChart { margin-top: 10px; }
 }
-@media (max-width: 450px) { .financials { padding: 24px 20px 40px; } .tabs { column-gap: 23px; row-gap: 0; } .tabs a { padding-top: 10px; } .heading h1 { font-size: 38px; } .barChart { height: 250px; } }
+@media (max-width: 450px) { .financials { padding: 24px 20px 40px; } .tabs { column-gap: 23px; row-gap: 0; } .tabs a { padding-top: 10px; } .heading h1 { font-size: 40px; } .barChart { height: 250px; } }
 .filedTables table { min-width:740px; table-layout:auto; }
 .filedTables table td { min-width:0;padding:6px 2px; }
 .filedTables table td:empty { padding:0;width:0; }

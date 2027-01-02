@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { BigNumber, Segmented } from "@/components/ui/primitives";
 import { C } from "@/components/ui/palette";
-import { cursorStep, formatGap, nearestIndex } from "@/lib/ui/chart-math";
+import { cursorStep, formatGap, nearestIndex, niceTicks } from "@/lib/ui/chart-math";
 import { seriesChange, type PricePoint } from "@/lib/market-data/price-series";
 import { fullDay, money, shortDay } from "./format";
 import styles from "./interactive.module.css";
@@ -69,7 +69,7 @@ export function PriceChart<R extends string = string>({ points, currency, valueL
   const y = (v: number) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
   const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join(" ");
   const area = `M${x(0).toFixed(1)},${bottom} L${line.split(" ").join(" L")} L${x(n - 1).toFixed(1)},${bottom} Z`;
-  const ticks = flat ? [lo + pad] : [lo + pad, (lo + hi) / 2, hi - pad];
+  const ticks = flat ? [lo + pad] : niceTicks(lo, hi, 3).filter((t) => t >= lo && t <= hi);
   const first = points[0], last = points[n - 1];
 
   const move = (event: PointerEvent<SVGSVGElement>) => {

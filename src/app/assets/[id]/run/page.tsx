@@ -903,7 +903,7 @@ export default function RunResearchPage() {
       meta={[phase === "intake" ? "New research" : progress?.createdAt ? `Started ${new Date(progress.createdAt).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" })}` : null]}
       status={phase !== "intake" && progress ? <RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} outcome={progress.outcome} /> : undefined}
       actions={runId && progress && phase === "pipeline" ? <>
-        <Link href={`/assets/${assetId}/view?view=memo&run=${runId}`} className={ui.secondary}>Read research</Link>
+        {!decided && !finalReviewWaiting && <Link href={`/assets/${assetId}/view?view=memo&run=${runId}`} className={ui.secondary}>Read research</Link>}
         {!stopped && !decided && <button className={ui.secondary} onClick={handleCancelRun} disabled={isProcessing}>Stop research</button>}
         {(stopped || decided) && <button type="button" className={stopped ? ui.primary : ui.secondary} onClick={startNew}>Refresh research</button>}
       </> : undefined} />
@@ -972,10 +972,9 @@ export default function RunResearchPage() {
           <button className={ui.primary} onClick={() => handleRequestReset("rerun")} disabled={isProcessing}>{isProcessing ? "Saving…" : "Redo those steps"}</button>
         </div>
       </Card>}
-      <Card flush title="Progress">
+      <Card flush className={styles.progressCard} title="Progress">
         <div className={styles.progress}>
           <div className={styles.bigCount}><strong>{stagesDone}</strong><span>of {progress.stages.length} steps</span></div>
-          <progress className={ui.progress} max={progress.stages.length || 1} value={stagesDone} aria-label="Research progress" />
           {stopped ? <p className={ui.error} role="alert">{stopReason(progress.latestJob?.failure_reason || progress.stages.find((s) => s.status === "failed")?.failure_reason)} The full message is under Behind the scenes.</p>
             : now ? <p className={ui.lead}>Now: {now.charAt(0).toLowerCase() + now.slice(1)}.</p>
             : !progress.workerHealthy && progress.latestJob?.status === "queued" ? <p className={ui.notice}>Waiting for an available worker.</p> : null}
@@ -990,7 +989,7 @@ export default function RunResearchPage() {
           <button className={ui.secondary} onClick={() => { setDetailsOpen(true); setShowLinkInput(true); }} disabled={isUploading}>Add a source</button>
         </div>
       </Card>
-      <Card title="What's happening" action={feed.length > 8 ? <button className={ui.textLink} onClick={() => setFeedAll(!feedAll)}>{feedAll ? "Show latest" : `Show all ${feed.length}`}</button> : undefined}>
+      <Card className={styles.feedCard} title="What's happening" action={feed.length > 8 ? <button className={ui.textLink} onClick={() => setFeedAll(!feedAll)}>{feedAll ? "Show latest" : `Show all ${feed.length}`}</button> : undefined}>
         <RunFeed items={feedAll ? feed : feed.slice(0, 8)} />
       </Card>
       <details data-chevron="" className={styles.details} open={detailsOpen} onToggle={(event) => { if (event.target === event.currentTarget) setDetailsOpen(event.currentTarget.open); }}>

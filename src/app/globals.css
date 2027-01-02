@@ -53,18 +53,17 @@
   --grade-d-ink: #A1401C; --grade-d-bg: #FBE8DF;
   --grade-f-ink: #A32420; --grade-f-bg: #F9E2E1;
   --case-bear: #C9302C; --case-base: #3D5A78; --case-bull: #2D7D46;
-  --radius-card: 24px;
-  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-control: 10px;
+  --radius-small: 6px;
   --radius-pill: 999px;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 28px -12px rgb(13 27 42 / 14%);
+  --shadow-card: 0 1px 2px rgb(13 27 42 / 3%);
   --shadow-pop: 0 12px 32px -8px rgb(13 27 42 / 18%);
-  --shadow-navy: 0 6px 16px -6px rgb(10 38 66 / 50%);
-  --shadow-navy-lift: 0 10px 22px -8px rgb(10 38 66 / 55%);
   --scrim: rgb(10 38 66 / 32%);
 }
 
 @layer base {
-  body { background-color: var(--page); background-image: linear-gradient(45deg, rgb(26 42 58 / 4%) 1px, transparent 1px), linear-gradient(-45deg, rgb(26 42 58 / 4%) 1px, transparent 1px); background-size: 44px 44px; color: var(--ink); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv11" 1; -webkit-font-smoothing: antialiased; }
+  body { background-color: var(--page); color: var(--ink); font-family: var(--font-sans); font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv11" 1; -webkit-font-smoothing: antialiased; }
   h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
   html { accent-color: var(--navy); }
   button, summary, select { cursor: pointer; }

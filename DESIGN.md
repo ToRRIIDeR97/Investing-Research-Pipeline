@@ -13,12 +13,15 @@ shared pieces in [`src/components/ui/`](src/components/ui/) and page classes in
 [`src/components/research-ui.module.css`](src/components/research-ui.module.css). This document explains them and how to
 use them. If the two disagree, fix whichever is wrong in the same change.
 
-The look is the "consumer remaster" (chosen November 2026, PR 147): friendly but professional, numbers first.
+The look is the "consumer remaster" (chosen November 2026, PR 147): friendly but professional, numbers first. In January 2027 the
+desktop layout moved to a grouped sidebar with fewer boxes, one type scale and flat cards.
 
 ## The feel
 
-- **Calm paper, white cards, one accent.** A warm cream page with a faint diamond grid; content sits on white cards with
-  24px corners and a soft shadow. Navy is the only accent. Everything else is warm grey.
+- **Calm paper, white cards, one accent.** A plain warm cream page; content sits on flat white cards with 16px corners, a
+  hairline border and almost no shadow. Navy is the only accent. Everything else is warm grey.
+- **Few boxes.** One card per topic. Inside a card, separate things with space or a hairline, never with another filled or
+  bordered box. Figures that belong together share one card (the three cases, a header's stats).
 - **Numbers first.** Lead with the figure that matters (value per share, price, grade), big, in the display face, with
   the evidence below it.
 - **No explanatory captions.** No subtitle under a page title, no hint that restates a heading, no line saying how a
@@ -38,7 +41,7 @@ code that can't read variables uses `C` and `SERIES` from `palette.ts`, kept in 
 
 | Role | Token | Use |
 | --- | --- | --- |
-| Page | `--page` | The body background (with the diamond grid) |
+| Page | `--page` | The body background, plain |
 | Surface | `--tile` | Cards, popovers, the selected pill, inputs on focus |
 | Soft surface | `--soft` | Resting search fields, tags, quiet panels |
 | Hover / track | `--hover` | Row hover, the track behind pill bars |
@@ -48,7 +51,9 @@ code that can't read variables uses `C` and `SERIES` from `palette.ts`, kept in 
 | Brand | `--sage` | The logo mark only |
 | Status | `--positive`, `--critical`, `--caution` (dots, bars), `--caution-ink` (text) | Small numbers and dots only |
 
-Charts: navy first, then `navy3`, `ink3`, `navy2`, `ink4` (`SERIES`). Never a status colour for a series.
+Charts: navy first, then `navy3`, `ink3`, `navy2`, `ink4` (`SERIES`). Never a status colour for a series. Lines sharing one
+`LineChart` use `LINES` (navy, mid blue, greys), which stay apart at 2px. Axis values are round (`niceTicks`), except on the
+Quant charts, which label the data's own high and low; dates are words (`axisDay`, "31 Dec 2025"), both in `src/lib/ui/chart-math.ts`.
 
 ### Quant colour
 
@@ -56,21 +61,17 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 
 - **Grades:** five tones by letter, A green, B lime, C amber, D orange-red, F red (`gradeTone` in
   `src/components/quant/tones.ts`). Set `data-grade` on an element and use `var(--g-bg)` and `var(--g-ink)`: a tint
-  behind, the strong colour on the letter. Used for the rail's grade tile and the finder's grade pills. The page shows one grade, PQ-Grade.
+  behind, the strong colour on the letter. Used for the summary's grade chip and the finder's grade pills. The page shows one grade, PQ-Grade.
 - **Scenarios:** bear red (`--case-bear`), base slate navy (`--case-base`), bull green (`--case-bull`), everywhere a
   case appears: the scenario tiles, the chart's path and band edges, and the table's row dots. Set `data-case` to get
   `--case-color` and `--case-tint`.
-- **Scenario tiles:** upside first (workshop `prototype/workshop/scenario-tiles-v6.html`, door D3). No dots: the
-  case name carries the colour. A meter runs from today's price to the case value; growth and exit multiple sit on a
-  case-tinted pocket door that slides in from the left on hover or keyboard focus (on touch screens the picked tile
-  keeps it open). The selected tile gets a fine case-coloured outline.
-- **Summary rail:** layout R1 (`prototype/workshop/quant-rail.html`). Logo, then name with ticker and industry; price
-  with its three-month move; sparkline; one verdict block (PQ-Grade letter and label, then the PulseScore gauge) tinted
-  by grade; the trend signals as a 2×2 stat grid; research status and the button under a rule. Every group shares the
-  rail's left and right edges, 16px between groups, and label/value pairs share a baseline.
-- **Layout:** the Value/Trend tabs sit above both columns, and each tab opens with a context strip card (the
-  how the company is valued, or the price data) so the summary rail and the first card start at the same height. The rail
-  leads with the company logo.
+- **Scenario tiles:** the three cases share one card with hairlines between them. Each shows the value a share, the gap to
+  today's price and a meter from today's price to the case value. Growth and exit multiple sit in the Scenarios table and
+  the Exit multiples card. The picked case has a soft fill and a case-coloured edge. "Adjust growth" is the card's last row.
+- **Summary:** one full-width card above the tabs on every tab: logo, name, ticker and industry; price, three-month move
+  and sparkline; the research button and status. Under a hairline, the grade, the PulseScore gauge and four plain stats
+  (trend, stage, RS rating, confidence), with no tiles.
+- **Context line:** each tab's source (how the company is valued, or the price data) is one plain line, not a card.
 - **How it was built:** workshop variant H3 (`prototype/workshop/how-it-was-built.html`). The metric weights lead as
   one navy-step bar with a key, then Inputs, Assumptions and Caveats are drawers with counts (Inputs open by default).
   Missing line items are struck-through red chips; engine flags are amber callouts; notes are plain lines.
@@ -79,40 +80,44 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 - **Exit multiples:** the card always shows the three exits the scenarios use, as case-coloured columns with bars;
   the multiple's own history chart sits under them only when there are two or more years, otherwise one quiet line
   says why.
-- **Engine strip:** a navy badge, the engine's name and method, and its figures. It has no explainer.
-- **Trend tab:** the same system as Value. Three signal tiles (trend template, Weinstein stage, RS rating) reuse the
-  scenario tile: coloured name, big figure, meter (segments or a 0 to 99 bar with the 70 pass mark), and a pocket
-  door with the detail. Chart cards end in a footer with small stats; conditions are green or red tinted rows under a
-  segment meter; the 52-week position is a range bar with today's price as a dot.
-- **Signals:** the PulseScore gauge runs red (overvalued) to green (undervalued); trend and stage facts carry a dot;
+- **Trend tab:** the same system as Value. Three signal tiles (trend template, Weinstein stage, RS rating) share one card:
+  coloured name, big figure, meter, then the detail in plain view. Nothing is shown only on hover. Conditions are a plain
+  list in up to three columns with a ✓ or × mark; the 52-week position is a range bar with today's price as a dot.
+- **Signals:** the PulseScore gauge is a plain track from overvalued to undervalued;
   unmet trend conditions are red, met ones green; returns and "vs price" figures are green or red.
 
 ## Type
 
 | Use | Face | Size and weight |
 | --- | --- | --- |
-| Page title (`ui.heading h1`, Home greeting) | Plus Jakarta Sans (`--font-display`) | 28 to 34px, 700, letter-spacing −0.03em |
+| Page title (`ui.heading h1`, Home greeting) | Plus Jakarta Sans (`--font-display`) | 28px (32px in a hero), 700, letter-spacing −0.03em |
 | Section title ("Your research") | Plus Jakarta Sans | 20px, 700 |
 | Card title (`Card` `h2`) | Inter | 14px, 600 |
-| Big number (`BigNumber`) | Plus Jakarta Sans | 44px (34px on phones), 700, −0.03em |
+| Big number (`BigNumber`) | Plus Jakarta Sans | 40px (32px on phones), 700, −0.03em |
 | Body | Inter (`--font-sans`) | 13px base, 14 to 15px for lead text, line-height 1.5 to 1.65 |
 | Meta, captions | Inter | 12 to 13px, `--ink-3` or `--ink-2` |
 
 Figures are tabular everywhere (`tnum`). Don't introduce another face or a weight under 400.
+Sizes come from one scale: 10 (chart marks only), 11, 12, 13, 14, 15, 16, 18, 20, 24, 28, 32 and 40px. No half pixels.
 
 ## Shape, depth and space
 
-- Radii: cards `--radius-card` (24px; 18 to 22px for small cards and popovers), controls `--radius-control` (12px),
-  pills and buttons `--radius-pill`.
-- Shadows: `--shadow-card` for resting cards, `--shadow-pop` for popovers and lifted cards, `--shadow-navy` under navy
-  buttons (`--shadow-navy-lift` on hover). Cards also carry a 1px `rgb(0 0 0 / 3.5%)` border.
+- Radii: cards `--radius-card` (16px), controls and logo tiles `--radius-control` (10px), small marks `--radius-small`
+  (6px), pills and buttons `--radius-pill`. No other value for a box.
+- Shadows: `--shadow-card` (barely visible) for resting cards, `--shadow-pop` for popovers and lifted cards. Buttons have
+  none. Cards carry a 1px `--line` border.
 - **Columns open the same way.** In a multi-column layout every column starts with the same kind of element: a
   section heading (20px display, 28px row, optional text link on the right) outside the cards, then the cards. Never
   start one column with a bare heading and the next with a card; their tops won't line up (Home's "Your research" and
   "Waiting on you").
-- Page: `ui.page`, 1360px wide with 24px gutters. Card padding 22 to 24px; gaps 16 to 20px between cards, 28px between
+- Page: `ui.page`, 1360px wide with 24px gutters. Card padding 22px; 16px between cards, 20 to 28px between
   sections. Everything inside a card starts at its title's left edge (22px, 16px on phones), and
-  section headings start at the cards' edge. Phones: 16px padding, stacked columns, no horizontal page scroll.
+  section headings start at the cards' edge. Tables line up on the same edges: names left, figures right. Phones: 16px padding,
+  stacked columns, no horizontal page scroll.
+- **Shell.** From 1200px wide a 224px sidebar holds the navigation in groups (Home and Reviews; Find ideas; Your work;
+  Settings at the bottom), each link with a 17px `lucide-react` icon; the current page has a `--navy-soft` fill. Search and
+  "Start research" stay in the top bar. Below 1200px the same links are the sliding pill strip. Both render from `NAV` in
+  `src/components/app-shell.tsx`.
 
 ## Components
 
@@ -129,7 +134,8 @@ Reach for these before writing new CSS.
 | A list inside a card | `ui.row`, `ui.rowTitle`, `ui.rowMeta` |
 | Company identity | `CompanyLogo`: a real logo stands alone, with no tile or border, sized by its shape so every logo covers the same area (a square mark gets 70% of the box, a wordmark runs wider and shorter; `logo-box.ts`) in a 48px box on cards, 64px in a hero; without one, a ticker or initials monogram on a soft navy tile |
 | Price against value | `MiniRuler`: one even 8px track, the price-to-value gap green or red, price as a dark tick, worth as a navy dot, worst and best case at the ends |
-| An asset without a valuation | `AssetCard` shows "Open page" and, unless a run is under way, "Start research" or "Refresh research", never a dead-end sentence. An asset can come from a search or a Quant look-up, not only from a run |
+| A list of companies | `AssetLines` with `AssetLine` (Home): one aligned row each on desktop, stacked on phones |
+| An asset without a valuation | `AssetLine` and `AssetCard` show "Open page" and, unless a run is under way, "Start research" or "Refresh research", never a dead-end sentence. An asset can come from a search or a Quant look-up, not only from a run |
 | Something most readers can skip | `Fold` (title only; a `hint` is for a count or a period) |
 | A plain collapsible (`<details>`) | `data-chevron` on it: the one shared arrow, in `globals.css`; never the browser's triangle or Show/Hide words |
 | A side drawer or dialog | 18px display title; 34px round close button with an 18px `X`; `--radius-card` on the inner corners, square on phones |
@@ -179,11 +185,11 @@ Workshop `prototype/workshop/financials-charts.html`: chart builder C2, table T3
 Tokens (in `:root`): `--ease-spring` for anything that moves, `--ease-out` for fades and colour, `--dur-fast` (120ms,
 colour), `--dur-base` (200ms, lift and press), `--dur-slide` (380ms, sliding selector), `--press-scale` (.96).
 
-- **Buttons.** Primary buttons lift 1px on hover with a deeper navy shadow; primary and secondary buttons scale to
+- **Buttons.** Primary buttons lift 1px on hover; primary and secondary buttons scale to
   `--press-scale` while pressed (80ms in, spring back). Pills and result rows squeeze the same way.
 - **Cards that are links** lift 3px on hover with `--shadow-pop` and press to .98 to .985.
 - **Popovers** enter with a short scale-and-fade (`finder-pop`: 6px down, .98 to 1).
-- **Sliding selector.** Pill bars (main nav, `Segmented`, the financials toggles) use one white pill that glides to the
+- **Sliding selector.** Pill bars (the main nav below 1200px, `Segmented`, the financials toggles) use one white pill that glides to the
   selected item on the spring. On phones the main nav scrolls so the current page is in view. A faint ghost pill follows the pointer across the other items. Press and drag moves the
   pill with the pointer; releasing selects the item under it, as on iOS. Escape cancels a drag. Wire a bar with
   `useSlidingIndicator` and `<SlideLayers />`, or `<SlideGroup>` for plain markup
@@ -235,5 +241,3 @@ Research reads like an article (approved prototype: `prototype/workshop/research
 ## Known gaps
 
 - The financials module keeps its own `--fin-*` aliases and a few raw `rgba()` shadows; they map to the tokens above.
-- The Quant ticker page (`quant.module.css`) predates this document: its rail uses 14px grade boxes rather than the
-  grade pill.

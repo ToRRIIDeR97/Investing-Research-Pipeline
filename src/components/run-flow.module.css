@@ -1,4 +1,4 @@
-.stepper { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 4px; margin: 0 0 22px; padding: 0; list-style: none; }
+.stepper { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; margin: 0 0 22px; padding: 0; list-style: none; }
 .stepper li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-3); }
 .stepper li + li::before { content: ""; width: 32px; height: 2px; border-radius: 1px; background: var(--line); margin-right: 4px; }
 .stepDot { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--hover); font-size: 12px; }
@@ -9,7 +9,7 @@
 
 .track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
 .track li { display: grid; gap: 6px; align-content: start; min-width: 0; }
-.phaseHead { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.phaseHead { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
 .phaseHead span { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .track li[data-state="active"] .phaseHead strong, .track li[data-state="waiting"] .phaseHead strong { color: var(--navy); }
 .phaseBar { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
@@ -30,14 +30,14 @@
 .empty { color: var(--ink-3); font-size: 13px; }
 
 .depths { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.depths legend { padding: 0; margin-bottom: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
-.depth { position: relative; display: grid; gap: 3px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--tile); cursor: pointer;
+.depths legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.depth { position: relative; display: grid; gap: 3px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--tile); cursor: pointer;
   transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .depth:hover { border-color: var(--line-strong); }
 .depth input { position: absolute; opacity: 0; pointer-events: none; }
 .depth strong { font-size: 14px; }
 .depth span { color: var(--ink-3); font-size: 12px; line-height: 1.4; }
-.depth em { font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--ink); margin-top: 2px; }
+.depth em { font-style: normal; font-weight: 600; font-size: 13px; color: var(--ink); margin-top: 2px; }
 .depth[data-on] { border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-soft); }
 .depth:has(input:focus-visible) { outline: 2px solid var(--navy); outline-offset: 2px; }
 .depths:disabled .depth { cursor: default; opacity: .6; }

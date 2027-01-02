@@ -5,7 +5,7 @@
 .fold[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
 .fold > summary:hover { color: var(--navy); }
 .fold small { margin-left: 8px; font-size: 13px; font-weight: 400; color: var(--ink-3); }
-.body { padding-bottom: 20px; color: var(--ink-2); font-size: 14.5px; line-height: 1.65; }
+.body { padding-bottom: 20px; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
 .body > p + p { margin-top: 10px; }
 .body .fold > summary { font-size: 14px; padding: 12px 0; }
 .body .fold:first-child { border-top: 0; }

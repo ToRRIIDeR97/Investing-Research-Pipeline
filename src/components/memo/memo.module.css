@@ -14,7 +14,7 @@
 .drawer dt { color: var(--ink-3); }
 .drawer dd { margin: 0; overflow-wrap: anywhere; }
 .sourceList { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
-.sourceList button { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--tile); text-align: left; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+.sourceList button { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--tile); text-align: left; font-size: 13px; color: var(--ink-2); cursor: pointer; }
 .sourceList button[aria-current] { border-color: var(--navy-2); background: var(--navy-soft); color: var(--navy); }
 
 .close:hover { background: var(--hover); color: var(--ink); }

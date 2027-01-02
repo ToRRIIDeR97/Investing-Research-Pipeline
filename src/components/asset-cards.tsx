@@ -50,6 +50,31 @@ export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewin
   </article>;
 }
 
+/** Home's list: every company with its price, worth and next action on one line; stacks on phones. */
+export function AssetLine({ asset, reviewing }: { asset: AssetOverview; reviewing?: ReadonlySet<string> }) {
+  const stage = stageOf(asset, reviewing), s = asset.snapshot, page = `/assets/${asset.id}/view`;
+  const valued = s?.values.base != null, canRun = stage.key === "idea" || stage.key === "stopped" || (stage.key === "done" && !valued);
+  const range = s && s.values.bear != null && s.values.bull != null ? `${money(s.values.bear, s.currency)} to ${money(s.values.bull, s.currency)}` : "—";
+  return <li className={styles.line} data-valued={valued ? "" : undefined}>
+    <span className={styles.lineWho}>
+      <CompanyLogo subject={{ asset_id: asset.id }} name={asset.canonical_name} ticker={asset.ticker} size={36} />
+      <span className={styles.rowName}><Link href={page} className={styles.stretch}><strong>{asset.canonical_name}</strong></Link><span>{[asset.ticker, kindLabel(asset.asset_kind), asset.sector].filter(Boolean).join(" · ")}</span></span>
+    </span>
+    <span className={styles.lineStatus}><Tag tone={stage.tone}>{stage.label}</Tag></span>
+    {([["Price", s && valued ? money(s.price, s.currency) : "—"], ["Worth", s && valued ? money(s.values.base, s.currency) : "—"], ["Worst to best", range]] as const).map(([label, value]) =>
+      <span key={label} className={styles.lineNum}><small>{label}</small>{value}</span>)}
+    <span className={styles.lineNum} data-tone={s?.gap.base == null ? undefined : s.gap.base < 0 ? "bad" : "good"}><small>Against price</small>{s && valued ? formatGap(s.gap.base) : "—"}</span>
+    <span className={styles.lineAction}>{canRun ? <Link href={researchHrefFor(asset)} className={ui.textLink}>{stage.key === "idea" ? "Start research" : "Refresh research"}</Link> : <Link href={page} className={ui.textLink}>Open page</Link>}</span>
+  </li>;
+}
+
+export function AssetLines({ children }: { children: React.ReactNode }) {
+  return <div className={styles.lines}>
+    <div className={styles.lineHead} aria-hidden="true"><span>Company</span><span>Status</span><span>Price</span><span>Worth</span><span>Worst to best</span><span>Against price</span><span /></div>
+    <ul>{children}</ul>
+  </div>;
+}
+
 export function AssetRow({ asset, href, reviewing }: { asset: AssetOverview; href?: string; reviewing?: ReadonlySet<string> }) {
   const stage = stageOf(asset, reviewing);
   const s = asset.snapshot;

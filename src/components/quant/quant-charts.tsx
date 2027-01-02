@@ -2,6 +2,7 @@
 import { C } from "@/components/ui/palette";
 import { useWidth } from "@/components/ui/use-width";
 import { formatMoney, useMoney } from "./money";
+import { axisDay } from "@/lib/ui/chart-math";
 import styles from "./quant.module.css";
 
 type Pt = { x: number; y: number };
@@ -35,6 +36,11 @@ export function spreadLabels(ys: number[], gap: number, top: number, bottom: num
   const over = Math.max(...out) - bottom;
   return over > 0 ? out.map((v) => Math.max(top, v - over)) : out;
 }
+/** Hairlines and labels at the data's own high and low; one label when they would overlap. */
+function Extent({ lo, hi, y, x1, x2, format }: { lo: number; hi: number; y: (v: number) => number; x1: number; x2: number; format: (v: number) => string }) {
+  const marks = Math.abs(y(lo) - y(hi)) >= 12 ? [hi, lo] : [hi];
+  return <>{marks.map((v) => <g key={v}><line x1={x1} x2={x2} y1={y(v)} y2={y(v)} stroke={C.lineSoft} /><text x={0} y={y(v) + 4} fontSize="11" fill={C.ink3}>{format(v)}</text></g>)}</>;
+}
 const dayMs = (d: string) => Date.parse(`${d}T00:00:00Z`);
 
 export type Case = "bear" | "base" | "bull";
@@ -52,7 +58,6 @@ export function ValuePathChart({ history, projection, selected, current }: {
   const values = [...history.map((h) => h.close), ...proj.flatMap((p) => [p.bear, p.base, p.bull])].filter(finite);
   if (history.length < 2 || !values.length) return <p className={styles.unavailable}>Not enough stored price history to draw the value path.</p>;
   const [lo, hi] = padded(values);
-  const dataLo = Math.min(...values), dataHi = Math.max(...values);
   const y = scale(lo, hi, bottom, top);
   const xh = scale(0, history.length - 1, left, split);
   const years = Math.max(1, proj[proj.length - 1]?.year ?? 5);
@@ -67,8 +72,7 @@ export function ValuePathChart({ history, projection, selected, current }: {
   const label = `Price over the last five years, weekly from ${history[0].day} (${money(history[0].close)}) to ${money(current)} today; forward value in year ${years}: bear ${money(end?.bear)}, base ${money(end?.base)}, bull ${money(end?.bull)}.`;
   return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
     <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={label}>
-      <text x={0} y={y(dataHi) + 4} fontSize="11" fill={C.ink3}>{money(dataHi)}</text>
-      {Math.abs(y(dataLo) - y(dataHi)) >= 12 && <text x={0} y={y(dataLo) + 4} fontSize="11" fill={C.ink3}>{money(dataLo)}</text>}
+      <Extent lo={Math.min(...values)} hi={Math.max(...values)} y={y} x1={left} x2={right} format={money} />
       {proj.length > 1 && <path d={`${path(band)} Z`} fill={C.navySoft} />}
       {proj.length > 1 && others.map((k) => <path key={k} d={path(at(k))} fill="none" stroke={CASE_COLOR[k]} strokeWidth="1.5" strokeDasharray="5 4" opacity="0.7" />)}
       <line x1={split} y1={top} x2={split} y2={bottom} stroke={C.lineStrong} strokeDasharray="4 4" />
@@ -77,7 +81,7 @@ export function ValuePathChart({ history, projection, selected, current }: {
       {proj.length > 1 && <path d={path(at(selected))} fill="none" stroke={caseColor} strokeWidth="3" />}
       {proj.length > 1 && end && <circle cx={xp(end.year)} cy={y(end[selected])} r="5" fill={caseColor} stroke={C.tile} strokeWidth="2" />}
       {end && <text x={right + 10} y={clamp(y(end[selected]) + 4, top + 8, bottom)} fontSize="13" fontWeight="700" fill={caseColor}>{money(end[selected])}</text>}
-      <text x={left} y={H - 8} fontSize="11" fill={C.ink3}>{history[0].day.slice(0, 7)}</text>
+      <text x={left} y={H - 8} fontSize="11" fill={C.ink3}>{axisDay(history[0].day, false)}</text>
       <text x={split} y={H - 8} fontSize="11" fill={C.ink3} textAnchor="middle">now</text>
       <text x={right} y={H - 8} fontSize="11" fill={C.ink3} textAnchor="end">year {years}</text>
     </svg>
@@ -131,14 +135,12 @@ export function MultipleBand({ points, metric, p25, p75, current, percentile }: 
   const x = scale(0, pts0.length - 1, left + 8, right - 8);
   const pts = pts0.map((p, i) => ({ x: x(i), y: y(p.multiple) }));
   const lastPt = pts[pts.length - 1], prevPt = pts[pts.length - 2];
-  const mLo = Math.min(...pts0.map((p) => p.multiple)), mHi = Math.max(...pts0.map((p) => p.multiple));
   const labelY = clamp(prevPt.y > lastPt.y ? lastPt.y - 12 : lastPt.y + 20, top + 10, bottom - 4);
   const aria = `${metric} at each fiscal year end from ${pts0[0].period.slice(0, 4)} to ${pts0[pts0.length - 1].period.slice(0, 4)}: ${pts0.map((p) => `${p.multiple.toFixed(1)}x`).join(", ")}${percentile !== null ? `; the latest is at the ${ordinal(percentile)} percentile of its own history` : ""}.`;
   const bandTop = finite(p75) ? clamp(y(p75), top, bottom) : null, bandBottom = finite(p25) ? clamp(y(p25), top, bottom) : null;
   return <figure ref={box} style={{ margin: 0, minWidth: 0 }}><svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
-    <text x={0} y={y(mHi) + 4} fontSize="11" fill={C.ink3}>{mHi.toFixed(1)}x</text>
-    {Math.abs(y(mLo) - y(mHi)) >= 12 && <text x={0} y={y(mLo) + 4} fontSize="11" fill={C.ink3}>{mLo.toFixed(1)}x</text>}
     {bandTop !== null && bandBottom !== null && <rect x={left} y={bandTop} width={right - left} height={Math.max(2, bandBottom - bandTop)} fill={C.soft} />}
+    <Extent lo={Math.min(...pts0.map((p) => p.multiple))} hi={Math.max(...pts0.map((p) => p.multiple))} y={y} x1={left} x2={right} format={(v) => `${v.toFixed(1)}x`} />
     {lo < 0 && hi > 0 && <line x1={left} y1={y(0)} x2={right} y2={y(0)} stroke={C.lineStrong} strokeDasharray="3 3" />}
     <path d={path(pts)} fill="none" stroke={C.navy} strokeWidth="2.5" />
     {pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={i === pts.length - 1 ? 5 : 3} fill={C.navy} />)}
@@ -158,7 +160,6 @@ export function PriceVolumeChart({ series, pivots }: {
   const W = width, H = 316, left = 52, right = W - 8, top = 12, priceBottom = 222, volTop = 236, volBottom = 290;
   const priceVals = rows.flatMap((s) => [s.close, s.sma50, s.sma150, s.sma200]).filter(finite);
   const [lo, hi] = padded(priceVals);
-  const pLo = Math.min(...priceVals), pHi = Math.max(...priceVals);
   const y = scale(lo, hi, priceBottom, top);
   const x = scale(0, rows.length - 1, left, right);
   const line = (k: "close" | "sma50" | "sma150" | "sma200") => path(rows.flatMap((s, i) => (finite(s[k]) ? [{ x: x(i), y: y(s[k]!) }] : [])));
@@ -169,8 +170,7 @@ export function PriceVolumeChart({ series, pivots }: {
   const barW = Math.max(1, (right - left) / rows.length - 0.5);
   return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
     <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} role="img" aria-label={aria}>
-      <text x={0} y={y(pHi) + 4} fontSize="11" fill={C.ink3}>{money(pHi)}</text>
-      {Math.abs(y(pLo) - y(pHi)) >= 12 && <text x={0} y={y(pLo) + 4} fontSize="11" fill={C.ink3}>{money(pLo)}</text>}
+      <Extent lo={Math.min(...priceVals)} hi={Math.max(...priceVals)} y={y} x1={left} x2={right} format={money} />
       <text x={0} y={volBottom} fontSize="11" fill={C.ink3}>Volume</text>
       <path d={line("sma200")} fill="none" stroke={C.navy2} strokeWidth="2" />
       <path d={line("sma150")} fill="none" stroke={C.navy3} strokeWidth="2" strokeDasharray="6 4" />
@@ -178,8 +178,8 @@ export function PriceVolumeChart({ series, pivots }: {
       <path d={line("close")} fill="none" stroke={C.navy} strokeWidth="2.5" />
       {rows.map((s, i) => pivotSet.has(s.day) ? <circle key={`p${i}`} cx={x(i)} cy={y(s.close)} r="6" fill="none" stroke={C.positive} strokeWidth="2" /> : null)}
       {maxVol > 0 && rows.map((s, i) => s.volume ? <rect key={`v${i}`} x={x(i) - barW / 2} y={volBottom - ((s.volume / maxVol) * (volBottom - volTop))} width={barW} height={(s.volume / maxVol) * (volBottom - volTop)} fill={pivotSet.has(s.day) ? C.positive : C.ink3} opacity={pivotSet.has(s.day) ? 1 : 0.55} /> : null)}
-      <text x={left} y={H - 6} fontSize="11" fill={C.ink3}>{rows[0].day}</text>
-      <text x={right} y={H - 6} fontSize="11" fill={C.ink3} textAnchor="end">{last.day}</text>
+      <text x={left} y={H - 6} fontSize="11" fill={C.ink3}>{axisDay(rows[0].day)}</text>
+      <text x={right} y={H - 6} fontSize="11" fill={C.ink3} textAnchor="end">{axisDay(last.day)}</text>
     </svg>
     <div className={styles.legend}>
       <span><i style={{ background: C.navy }} />Price</span><span><i style={{ background: C.ink4 }} />50-day</span>
@@ -220,8 +220,8 @@ export function RebasedChart({ stock, spx, sector, sectorSymbol, benchmarkName =
     {seW.length > 1 && <path d={line(seW)} fill="none" stroke={C.navy3} strokeWidth="2" strokeDasharray="5 4" />}
     <path d={line(st)} fill="none" stroke={C.navy} strokeWidth="3" />
     {series.map((r, i) => <text key={r.name} x={plotRight + 8} y={labelY[i]} fontSize="12" fill={r.color}>{r.name} {fmt(last(r.s))}</text>)}
-    <text x={left} y={H - 6} fontSize="11" fill={C.ink3}>{st[0].day}</text>
-    <text x={plotRight} y={H - 6} fontSize="11" fill={C.ink3} textAnchor="end">{st[st.length - 1].day}</text>
+    <text x={left} y={H - 6} fontSize="11" fill={C.ink3}>{axisDay(st[0].day)}</text>
+    <text x={plotRight} y={H - 6} fontSize="11" fill={C.ink3} textAnchor="end">{axisDay(st[st.length - 1].day)}</text>
   </svg></figure>;
 }
 
@@ -236,7 +236,7 @@ export function StageStrip({ weeks }: { weeks: { week: string; stage_number: num
         {(i === 0 || weeks[i - 1].stage_number !== w.stage_number) && w.stage_number > 0 ? <b aria-hidden="true" style={{ color: STAGE_INK[w.stage_number] }}>{w.stage_number}</b> : null}
       </span>)}
     </div>
-    <div className={styles.stripAxis} aria-hidden="true"><span>{weeks[0].week}</span><span>{weeks[weeks.length - 1].week}</span></div>
+    <div className={styles.stripAxis} aria-hidden="true"><span>{axisDay(weeks[0].week)}</span><span>{axisDay(weeks[weeks.length - 1].week)}</span></div>
     <div className={styles.legend}>
       <span><i style={{ background: STAGE_FILL[1] }} />1 basing</span><span><i style={{ background: STAGE_FILL[2] }} />2 advancing</span>
       <span><i style={{ background: STAGE_FILL[3] }} />3 topping</span><span><i style={{ background: STAGE_FILL[4] }} />4 declining</span>
@@ -257,7 +257,7 @@ export function VcpDepths({ contractions }: { contractions: { high_day: string; 
       return <g key={c.high_day}>
         <rect x={i * (bw + 10)} y={bottom - h} width={bw} height={h} rx="3" fill={C.navy3} />
         <text x={i * (bw + 10)} y={bottom - h - 4} fontSize="11" fill={C.ink}>{c.depth_pct.toFixed(1)}%</text>
-        <text x={i * (bw + 10)} y={H - 6} fontSize="11" fill={C.ink3}>{c.high_day.slice(5)}</text>
+        <text x={i * (bw + 10)} y={H - 6} fontSize="11" fill={C.ink3}>{axisDay(c.high_day).replace(/ \d{4}$/, "")}</text>
       </g>;
     })}
   </svg></figure>;

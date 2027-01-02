@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import ui from "@/components/research-ui.module.css";
-import cards from "@/components/asset-cards.module.css";
 import styles from "./home.module.css";
-import { AssetCard, stageOf, type AssetOverview } from "@/components/asset-cards";
+import { AssetLine, AssetLines, stageOf, type AssetOverview } from "@/components/asset-cards";
 import { CompanyLogo } from "@/components/company/company";
 import { money } from "@/components/visuals/valuation-visuals";
 import { BigNumber, Card, Tag } from "@/components/ui/primitives";
@@ -13,8 +12,9 @@ import { formatGap } from "@/lib/ui/chart-math";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { waitingOnYou } from "@/lib/research/run-flow";
 import { PageLoading } from "@/components/ui/loading";
-import { TriggeredAlerts } from "@/components/alerts/alerts-card";
+import { AlertsCard, TriggeredAlerts } from "@/components/alerts/alerts-card";
 import { WatchlistSection } from "@/components/watchlist/watchlist";
+import { useWatchlist } from "@/components/watchlist/watch-star";
 
 interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run_type: string; priority?: string | null; research_question?: string | null }
 
@@ -36,6 +36,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [now, setNow] = useState<Date | null>(null);
+
+  const { items: watched } = useWatchlist();
 
   async function load() {
     setLoading(true);
@@ -70,6 +72,8 @@ export default function HomePage() {
     <TriggeredAlerts />
 
     {loading ? <PageLoading shape="cards" label="Loading your research" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p> : <>
+      <div className={styles.layout}>
+        <div className={styles.main}>
       {featured && fs && <Card className={styles.featured}>
         <div className={styles.featuredHead}>
           <CompanyLogo subject={{ asset_id: featured.id }} name={featured.canonical_name} ticker={featured.ticker} size={64} />
@@ -87,19 +91,15 @@ export default function HomePage() {
             : <Link className={ui.secondary} href={`/assets/${featured.id}/view?view=valuation&run=${featured.snapshot_run?.id}`}>See the valuation</Link>}
         </div>
       </Card>}
-
-      <WatchlistSection showEmpty headClass={styles.sectionHead} />
-
-      <div className={styles.layout}>
-        <section aria-labelledby="research-title" className={styles.main}>
-          <div className={styles.sectionHead}><h2 id="research-title">Your research</h2><Link href="/assets" className={ui.textLink}>All research</Link></div>
-          {assets.length ? <div className={cards.cards}>{assets.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
+        <section aria-labelledby="research-title">
+          <div className={styles.sectionHead}><h2 id="research-title">Your research</h2>{assets.length > 0 && <p className={styles.stand}>{STAGES.map(([key, label]) => [key, label, assets.filter((a) => stageOf(a, reviewing).key === key).length] as const).filter(([, , count]) => count > 0).map(([key, label, count]) => <span key={key}><b>{count}</b> {label.toLowerCase()}</span>)}</p>}<Link href="/assets" className={ui.textLink}>All research</Link></div>
+          {assets.length ? <Card flush><AssetLines>{assets.map((asset) => <AssetLine key={asset.id} asset={asset} reviewing={reviewing} />)}</AssetLines></Card>
             : <Card><p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link></p></Card>}
         </section>
+        <WatchlistSection showEmpty alerts={false} headClass={styles.sectionHead} />
+        </div>
         <aside className={styles.side}>
-          <section aria-labelledby="waiting-title">
-          <div className={styles.sectionHead}><h2 id="waiting-title">Waiting on you</h2><Link href="/review" className={ui.textLink}>Open queue</Link></div>
-          <Card>
+          <Card title="Waiting on you" action={<Link href="/review" className={ui.textLink}>Open queue</Link>}>
             {waiting.length ? <div className={styles.queue}>{waiting.map((item) =>
               <Link key={item.run_id} href={item.href} className={styles.queueRow} aria-label={`${item.kind === "plan" ? "Approve" : "Review"} ${item.asset_name}`}>
                 <CompanyLogo subject={{ asset_id: item.asset_id }} name={item.asset_name} ticker={item.ticker} size={32} />
@@ -107,13 +107,7 @@ export default function HomePage() {
                 <Tag tone="waiting">{item.label}</Tag>
               </Link>)}</div> : <p className={ui.empty}>Nothing to approve or review.</p>}
           </Card>
-          </section>
-          <section aria-labelledby="stand-title">
-          <div className={styles.sectionHead}><h2 id="stand-title">Where things stand</h2></div>
-          <Card>
-            {assets.length ? <dl className={styles.stand}>{STAGES.map(([key, label]) => [key, label, assets.filter((a) => stageOf(a, reviewing).key === key).length] as const).filter(([, , count]) => count > 0).map(([key, label, count]) => <div key={key}><dt>{label}</dt><dd>{count}</dd></div>)}</dl> : <p className={ui.empty}>No companies yet.</p>}
-          </Card>
-          </section>
+          {watched !== null && <AlertsCard symbols={watched.map((i) => i.ticker)} />}
         </aside>
       </div>
     </>}

@@ -1,7 +1,8 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
-import { C, SERIES } from "@/components/ui/palette";
+import { C, LINES } from "@/components/ui/palette";
 import { useWidth } from "@/components/ui/use-width";
+import { axisDay, niceTicks } from "@/lib/ui/chart-math";
 import { originLabel, type FilingSource, type FundamentalsOrigin, type SourceAttempt } from "@/lib/fundamentals/contracts";
 import styles from "./kit.module.css";
 
@@ -104,18 +105,18 @@ export function LineChart({ series, label, format = (v) => v.toFixed(0), height 
   let t0 = Infinity, t1 = -Infinity, lo = Infinity, hi = -Infinity;
   for (const d of days) { if (d < t0) t0 = d; if (d > t1) t1 = d; }
   for (const v of values) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  const pad = (hi - lo || Math.abs(hi) || 1) * 0.06; lo -= pad; hi += pad;
+  const ticks = niceTicks(lo, hi); lo = ticks[0]; hi = ticks[ticks.length - 1];
   const left = 52, right = width - 8, top = 10, bottom = height - 26;
   const x = (day: string) => left + ((ms(day) - t0) / (t1 - t0 || 1)) * (right - left), y = (v: number) => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
   const path = (s: LineSeries) => { let open = false; return s.points.map((p) => { if (!finite(p.value)) { open = false; return ""; } const c = `${open ? "L" : "M"}${x(p.day).toFixed(1)} ${y(p.value).toFixed(1)}`; open = true; return c; }).join(""); };
-  const color = (s: LineSeries, i: number) => s.color ?? SERIES[i % SERIES.length];
-  const ticks = [0, 1, 2, 3].map((i) => lo + pad + ((hi - lo - 2 * pad) * i) / 3), iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const color = (s: LineSeries, i: number) => s.color ?? LINES[i % LINES.length];
+  const date = (t: number) => axisDay(new Date(t).toISOString(), t1 - t0 < 730 * 86_400_000);
   return <figure ref={box} style={{ margin: 0, minWidth: 0 }}>
     <svg className={styles.chart} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
-      {ticks.map((t) => <g key={t}><line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke={C.lineSoft} /><text x={left - 8} y={y(t) + 4} fontSize="11" textAnchor="end" fill={C.ink3}>{format(t)}</text></g>)}
+      {ticks.map((t, i) => <g key={t}><line x1={left} x2={right} y1={y(t)} y2={y(t)} stroke={C.lineSoft} /><text x={left - 8} y={y(t) + 4} fontSize="11" textAnchor="end" fill={C.ink3}>{i && format(ticks[i - 1]) === format(t) ? "" : format(t)}</text></g>)}
       {guides.map((g) => <g key={g.label}><line x1={left} x2={right} y1={y(g.value)} y2={y(g.value)} stroke={C.ink4} strokeDasharray="4 4" /><text x={right} y={y(g.value) - 5} fontSize="11" textAnchor="end" fill={C.ink3}>{g.label}</text></g>)}
       {series.map((s, i) => <path key={s.name} d={path(s)} fill="none" stroke={color(s, i)} strokeWidth="2" strokeLinejoin="round" strokeDasharray={s.dashed ? "5 4" : undefined} />)}
-      <text x={left} y={height - 6} fontSize="11" fill={C.ink3}>{iso(t0)}</text><text x={right} y={height - 6} fontSize="11" textAnchor="end" fill={C.ink3}>{iso(t1)}</text>
+      <text x={left} y={height - 6} fontSize="11" fill={C.ink3}>{date(t0)}</text><text x={right} y={height - 6} fontSize="11" textAnchor="end" fill={C.ink3}>{date(t1)}</text>
     </svg>
     {series.length > 1 ? <div className={styles.legend}>{series.map((s, i) => <span key={s.name}><i style={{ background: color(s, i) }} />{s.name}</span>)}</div> : null}
   </figure>;

@@ -1,7 +1,7 @@
 .stack { display: grid; gap: 18px; min-width: 0; }
 .stack > * { min-width: 0; }
-.card { padding: 24px 28px; border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); }
-.card h2:not(.label) { font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -0.03em; }
+.card { padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); }
+.card h2:not(.label) { font: 600 14px/1.4 var(--font-sans); letter-spacing: 0; }
 .folds { padding-block: 8px; }
 .folds > :first-child { border-top: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0; }
@@ -10,7 +10,7 @@
 .sub b { color: var(--ink); }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; align-items: center; }
 .card > h2 + .two { margin-top: 16px; }
-.huge { margin: 4px 0; font-family: var(--font-display); font-size: 44px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
+.huge { margin: 4px 0; font-family: var(--font-display); font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
 .card [data-tone="bad"] { margin-bottom: 14px; color: var(--critical); }
 .card [data-tone="good"] { margin-bottom: 14px; color: var(--positive); }
 .controls { display: grid; gap: 14px; }
@@ -22,4 +22,4 @@
 .controls button { justify-self: start; }
 .controls button:disabled { visibility: hidden; }
 @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 520px) { .card { padding: 20px 18px; } .folds { padding-block: 6px; } .huge { font-size: 34px; } }
+@media (max-width: 520px) { .card { padding: 20px 18px; } .folds { padding-block: 6px; } .huge { font-size: 32px; } }

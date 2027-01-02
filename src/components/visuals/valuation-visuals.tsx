@@ -1,4 +1,5 @@
 "use client";
+import { niceTicks } from "@/lib/ui/chart-math";
 import { useEffect, useRef, useState } from "react";
 import type { AssetSnapshot } from "@/lib/research/asset-snapshot";
 import { C } from "@/components/ui/palette";
@@ -70,7 +71,7 @@ export function PriceFan({ snapshot }: { snapshot: AssetSnapshot }) {
   const path = (key: "bear" | "base" | "bull") => rows.map((t, i) => t[key] == null ? null : `${x(i)},${y(t[key]!)}`).filter(Boolean).join(" L");
   const band = rows.every((t) => t.bear != null && t.bull != null)
     ? `M${rows.map((t, i) => `${x(i)},${y(t.bull!)}`).join(" L")} L${[...rows].reverse().map((t, i) => `${x(rows.length - 1 - i)},${y(t.bear!)}`).join(" L")} Z` : null;
-  const ticks = [lo, (lo + hi) / 2, hi];
+  const ticks = niceTicks(lo, hi, 3).filter((t) => t >= lo && t <= hi);
   const c = snapshot.currency;
   return <div className={styles.fan} ref={box}>
     <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Yearly targets from ${rows[0].year} to ${rows[rows.length - 1].year}: base ${money(rows[rows.length - 1].base, c)} by ${rows[rows.length - 1].year}`}>

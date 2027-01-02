@@ -38,7 +38,7 @@ function WatchCard({ item }: { item: WatchlistItem }) {
 
 export { WatchStar };
 
-export function WatchlistSection({ showEmpty = false, headingClass, headClass }: { showEmpty?: boolean; headingClass?: string; headClass?: string }) {
+export function WatchlistSection({ showEmpty = false, alerts = true, headingClass, headClass }: { showEmpty?: boolean; alerts?: boolean; headingClass?: string; headClass?: string }) {
   const { items, error } = useWatchlist();
   if (items === null && !error && !showEmpty) return null;
   if (items && !items.length && !showEmpty && !error) return null;
@@ -48,6 +48,6 @@ export function WatchlistSection({ showEmpty = false, headingClass, headClass }:
     {items === null ? (error ? null : <Card><InlineLoading label="Loading your watchlist" /></Card>)
       : items.length ? <div className={finder.watchGrid}>{items.map((i) => <WatchCard key={i.ticker} item={i} />)}</div>
       : <Card><p className={ui.empty}>Star a stock to follow it here.</p></Card>}
-    {items !== null && <AlertsCard symbols={items.map((i) => i.ticker)} />}
+    {alerts && items !== null && <AlertsCard symbols={items.map((i) => i.ticker)} />}
   </section>;
 }

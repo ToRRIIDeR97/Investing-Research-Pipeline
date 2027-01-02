@@ -42,6 +42,6 @@ export function QualityTab({ s }: { s: QuantSnapshot }) {
     </Card>
     <Card title="Checks for every company" flush><Checks items={items(report.universal)} /></Card>
     {report.sector ? <Card title={report.sector.label} flush><Checks items={items(report.sector.checks)} /></Card> : null}
-    {report.charts.map((chart) => <Card key={chart.title} title={chart.title}><LineChart label={chart.title} series={chart.series} format={compact(report.currency)} /></Card>)}
+    <div className={kit.charts}>{report.charts.map((chart) => <Card key={chart.title} title={chart.title}><LineChart label={chart.title} series={chart.series} format={compact(report.currency)} height={200} /></Card>)}</div>
   </div>;
 }

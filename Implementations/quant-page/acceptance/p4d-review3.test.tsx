@@ -62,7 +62,7 @@ test("AC-10: axis labels mark the data's own high and low; the stage strip has n
   const weeks = ["2025-01-03", "2025-01-10", "2025-01-17", "2025-01-24"].map((week, i) => ({ week, stage_number: i < 2 ? 1 : 2 }));
   const strip = renderToStaticMarkup(<c.StageStrip weeks={weeks} />);
   assert.equal((strip.match(/<b aria-hidden="true"[^>]*>/g) ?? []).length, 2, "a number where the stage changes");
-  assert.match(strip, /2025-01-03<\/span><span>2025-01-24/);
+  assert.match(strip, /3 Jan 2025<\/span><span>24 Jan 2025/);
 });
 
 test("AC-10 (round 4): stage numbers use the contrast ink for their fill, and a flat series shows one axis label", async () => {

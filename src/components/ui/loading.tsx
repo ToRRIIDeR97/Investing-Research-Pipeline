@@ -41,8 +41,8 @@ function Shape({ shape }: { shape: SkeletonShape }) {
       </div>;
     case "quant":
       return <div className={styles.quant}>
-        <div className={styles.cardBox}><div className={styles.head}><Skeleton w={44} h={44} r={12} /><div className={styles.lines}><Skeleton w="80%" /><Skeleton w="50%" h={10} /></div></div>
-          <Skeleton w="60%" h={28} /><Skeleton h={46} r={10} /><Skeleton h={110} r={14} /><Skeleton h={70} r={10} /></div>
+        <div className={styles.cardBox}><div className={styles.head}><Skeleton w={44} h={44} r={10} /><div className={styles.lines}><Skeleton w="30%" /><Skeleton w="20%" h={10} /></div></div>
+          <Skeleton h={44} r={10} /></div>
         <div className={styles.detail}><Skeleton h={62} r={18} /><div className={styles.tiles}>{[0, 1, 2].map((i) => <Skeleton key={i} h={104} r={16} />)}</div><Skeleton h={220} r={18} /></div>
       </div>;
     case "panel":
