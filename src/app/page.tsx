@@ -3,18 +3,21 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import ui from "@/components/research-ui.module.css";
-import cards from "@/components/asset-cards.module.css";
 import styles from "./home.module.css";
-import { AssetCard, stageOf, type AssetOverview } from "@/components/asset-cards";
+import { AssetCards, stageOf, type AssetOverview } from "@/components/asset-cards";
 import { CompanyLogo } from "@/components/company/company";
 import { money } from "@/components/visuals/valuation-visuals";
 import { BigNumber, Card, Tag } from "@/components/ui/primitives";
 import { formatGap } from "@/lib/ui/chart-math";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { waitingOnYou } from "@/lib/research/run-flow";
+import { readApi } from "@/lib/ui/api-read";
+import { HOME_READS } from "@/lib/ui/page-data";
+import { preloadReads } from "@/lib/ui/preload-reads";
 import { PageLoading } from "@/components/ui/loading";
 import { TriggeredAlerts } from "@/components/alerts/alerts-card";
 import { WatchlistSection } from "@/components/watchlist/watchlist";
+import { askForWatchlist } from "@/components/watchlist/watch-star";
 
 interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run_type: string; priority?: string | null; research_question?: string | null }
 
@@ -31,6 +34,7 @@ function homeVerdict(s: NonNullable<AssetOverview["snapshot"]>): string {
 const greeting = (hour: number) => hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
 export default function HomePage() {
+  preloadReads(HOME_READS);
   const [assets, setAssets] = useState<AssetOverview[]>([]);
   const [queue, setQueue] = useState<ReviewItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,15 +45,15 @@ export default function HomePage() {
     setLoading(true);
     setError("");
     try {
-      const [assetsRes, queueRes] = await Promise.all([fetch("/api/assets/overview"), fetch("/api/review/queue?summary=0")]);
+      const [assetsRes, queueRes] = await Promise.all(HOME_READS.map(readApi));
       if (!assetsRes.ok || !queueRes.ok) throw new Error();
-      setAssets(await assetsRes.json());
-      const queueData = await queueRes.json();
+      setAssets(assetsRes.body);
+      const queueData = queueRes.body;
       setQueue(Array.isArray(queueData) ? currentReviews(queueData as (ReviewItem & { replaced_by?: string | null })[]) : []);
     } catch { setError("Unable to load your workspace."); }
     finally { setLoading(false); }
   }
-  useEffect(() => { setNow(new Date()); void load(); }, []);
+  useEffect(() => { setNow(new Date()); askForWatchlist(); void load(); }, []);
 
   const featured = [...assets].filter((a) => a.snapshot?.values.base != null)
     .sort((a, b) => String(b.snapshot_run?.created_at).localeCompare(String(a.snapshot_run?.created_at)))[0] ?? null;
@@ -93,7 +97,7 @@ export default function HomePage() {
       <div className={styles.layout}>
         <section aria-labelledby="research-title" className={styles.main}>
           <div className={styles.sectionHead}><h2 id="research-title">Your research</h2><Link href="/assets" className={ui.textLink}>All research</Link></div>
-          {assets.length ? <div className={cards.cards}>{assets.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
+          {assets.length ? <AssetCards assets={assets} reviewing={reviewing} />
             : <Card><p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link> to add one.</p></Card>}
         </section>
         <aside className={styles.side}>

@@ -12,6 +12,28 @@ export function* scanTags(html: string): Generator<Tag> {
   }
 }
 
+const NEVER_DEEP = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+  "p", "li", "dt", "dd", "option", "tr", "td", "th"]);
+/** A DOM parser searches its open elements at every tag, so its time is the sum of the depths. This many is several seconds. */
+const MAX_DEPTH_SUM = 3_000_000_000;
+
+/** Whether a DOM parser would hang on this file. A real one stays far below: 200,000 tags at depth 50 make 10 million. */
+export function nestedTooDeeply(source: string, caseSensitive = false): boolean {
+  const open = new Map<string, number>();
+  let depth = 0, sum = 0;
+  for (const tag of scanTags(source)) {
+    const name = caseSensitive ? /^<\/?([^\s/>]+)/.exec(tag.raw)![1] : tag.name, count = open.get(name) ?? 0;
+    if (tag.closing) {
+      if (count) { open.set(name, count - 1); depth--; }
+    } else if (!tag.selfClosing && !NEVER_DEEP.has(name)) {
+      open.set(name, count + 1);
+      depth++;
+    }
+    if ((sum += depth) > MAX_DEPTH_SUM) return true;
+  }
+  return false;
+}
+
 const attributePatterns = new Map<string, RegExp>();
 
 export function tagAttribute(tag: Tag, name: string): string | undefined {

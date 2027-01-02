@@ -15,18 +15,21 @@ import { reviewGate } from "@/lib/research/reporting/depth";
 import { plainProse } from "@/lib/research/reporting/display";
 import { verdictLine, type ResearchMemo } from "@/lib/research/reporting/research-memo";
 import type { ReportDocument } from "@/lib/research/reporting/report";
-import cards from "@/components/asset-cards.module.css";
-import { AssetRow, stageOf, type AssetOverview } from "@/components/asset-cards";
+import { AssetRows, stageOf, type AssetOverview } from "@/components/asset-cards";
 import { waitingOnYou } from "@/lib/research/run-flow";
 import { currentReviews } from "@/lib/review/queue-rules";
 import type { ReviewQueueItem, ReviewSummary } from "@/lib/review/review-queue";
 import { decisionOptions, groupFindingsByChapter, refusalWords, reviewBody, reviewOutcomeLabel, withReportCheck, type ReviewChoice } from "@/lib/review/review-view";
 import { formatGap } from "@/lib/ui/chart-math";
+import { readApi, warmApi } from "@/lib/ui/api-read";
+import { HOME_READS } from "@/lib/ui/page-data";
+import { preloadReads } from "@/lib/ui/preload-reads";
 import { InlineLoading, PageLoading } from "@/components/ui/loading";
 
 type Row = Record<string, any>;
 
 export default function ReviewsPage() {
+  preloadReads(HOME_READS);
   return <Suspense fallback={<div className={ui.page}><PageLoading shape="list" label="Loading reviews" /></div>}><Reviews /></Suspense>;
 }
 
@@ -37,10 +40,11 @@ function reviewOutcome(review: ReviewSummary["review"] | null | undefined): [str
 
 const ticker = (item: { asset_kind: string; asset_slug: string }) => item.asset_kind === "equity" ? item.asset_slug.toUpperCase() : null;
 
+const reportUrl = (runId: string) => `/api/research-runs/${encodeURIComponent(runId)}/report`;
+
 async function fetchQueue(runId: string | null): Promise<ReviewQueueItem[]> {
-  const res = await fetch(`/api/review/queue${runId ? `?run=${encodeURIComponent(runId)}` : ""}`);
-  if (!res.ok) throw new Error("queue");
-  const data = await res.json();
+  const { ok, body: data } = await readApi(`/api/review/queue${runId ? `?run=${encodeURIComponent(runId)}` : ""}`);
+  if (!ok) throw new Error("queue");
   return Array.isArray(data) ? data : [];
 }
 
@@ -55,9 +59,9 @@ function Reviews() {
   const [decided, setDecided] = useState<string | null>(null);
 
   const load = useCallback(() => fetchQueue(runId).then((data) => { setError(""); setItems(data); }, () => setError("Your reviews couldn’t be loaded.")), [runId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (runId) warmApi([reportUrl(runId)]); void load(); }, [load, runId]);
 
-  useEffect(() => { fetch("/api/assets/overview").then((res) => { if (!res.ok) throw new Error(); return res.json(); }).then((data) => { setAssets(Array.isArray(data) ? data : []); setOverview("ready"); }, () => setOverview("failed")); }, [items, overviewAttempt]);
+  useEffect(() => { readApi("/api/assets/overview").then(({ ok, body: data }) => { if (!ok) throw new Error(); setAssets(Array.isArray(data) ? data : []); setOverview("ready"); }, () => setOverview("failed")); }, [items, overviewAttempt]);
 
   if (runId) {
     const item = items?.find((i) => i.run_id === runId);
@@ -99,7 +103,7 @@ function Reviews() {
         </section>;
       })}</div>}
     {overview === "failed" && <p className={ui.error} role="alert">Plans waiting for approval couldn’t be loaded.<button type="button" onClick={() => setOverviewAttempt((n) => n + 1)}>Try again</button></p>}
-    {past.length > 0 && <><h2 className={styles.past}>Finished</h2><Card><div className={cards.list}>{past.map((asset) => <AssetRow key={asset.id} asset={asset} />)}</div></Card></>}
+    {past.length > 0 && <><h2 className={styles.past}>Finished</h2><Card><AssetRows assets={past} /></Card></>}
   </div>;
 }
 
@@ -130,9 +134,8 @@ function ReviewRun({ item, onDecided }: { item: ReviewQueueItem; onDecided: (mes
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/research-runs/${item.run_id}/report`).then(async (res) => {
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+    readApi(reportUrl(item.run_id)).then(({ ok, body: data }) => {
+      if (!ok) throw new Error();
       if (cancelled) return;
       const document: ReportDocument | null = data.report_document ?? null;
       const hash = document?.content_hash;

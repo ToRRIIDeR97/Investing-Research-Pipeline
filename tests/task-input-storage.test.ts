@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import postgres from "postgres";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { createV3Task, exactJsonPrompt, runContextFirst, storedTaskRequest } from "../src/lib/research/run-context";
+import { createV3Task, exactJsonPrompt, researchTaskKey, runContextFirst, storedTaskRequest } from "../src/lib/research/run-context";
 import { assertModelBudgetAvailable, recordModelCall } from "../src/lib/agents/model-calls";
 
 const skip = process.env.RUN_DB_INTEGRATION !== "1";
@@ -35,6 +35,20 @@ test("any other prompt is stored whole", () => {
   assert.equal(storedTaskRequest(plain), plain);
 });
 
+test("a packet serialized once gives the same task key and stored request as serializing it again", () => {
+  const ordered = { asset: { name: "Fixture Co" }, note: "“quoted” \u2028 é" };
+  for (const value of [packet, ordered]) {
+    const request = { packet: value, prompt: exactJsonPrompt({ agentName: "export-writer", requiredKeys: ["section"], packet: value }), agent: "export-writer", effort: undefined };
+    const json = JSON.stringify(value);
+    const key = `task:${createHash("sha256").update(JSON.stringify(request)).digest("hex").slice(0, 24)}`;
+    assert.equal(researchTaskKey("task", request), key);
+    assert.equal(researchTaskKey("task", request, json), key);
+    assert.deepEqual(storedTaskRequest(request, json), storedTaskRequest(request));
+    assert.equal("prompt" in storedTaskRequest(request, json), false);
+  }
+  assert.equal(researchTaskKey("task", { packet: ordered }, JSON.stringify(ordered)), researchTaskKey("task", { packet: ordered }));
+});
+
 test("budget reservations use their own column and leave input_json untouched", { skip }, async () => {
   const sql = postgres(process.env.DATABASE_URL!);
   const assetId = randomUUID(), runId = randomUUID();
@@ -58,6 +72,12 @@ test("budget reservations use their own column and leave input_json untouched", 
       modelName: "test", modelTier: "cheap", costUsd: 0.01, status: "success" });
     const [released] = await sql`SELECT input_json::text AS input, budget_reservation_usd FROM research_tasks WHERE id = ${first.id}`;
     assert.equal(released.budget_reservation_usd, null);
+    const [entry] = await sql`SELECT l.research_run_id, l.stage_id, l.task_id, l.model_tier, l.cost_usd FROM model_budget_ledger l
+      JOIN model_call_logs c ON c.id = l.model_call_log_id WHERE c.research_run_id = ${runId}`;
+    assert.deepEqual({ ...entry }, { research_run_id: runId, stage_id: first.stage_id, task_id: first.id, model_tier: "cheap", cost_usd: "0.01" });
+    const held2 = await Promise.allSettled([reserve(first), reserve(second)]);
+    assert.deepEqual(held2.map(r => r.status).sort(), ["fulfilled", "rejected"], "two reservations at once can't both fit the budget");
+    await sql`UPDATE research_tasks SET budget_reservation_usd = NULL WHERE research_run_id = ${runId}`;
     assert.equal(released.input, before.input);
     await reserve(second);
   } finally {

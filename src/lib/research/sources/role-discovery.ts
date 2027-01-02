@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { htmlToStructuredText } from "@/lib/research/memory/blocks";
 import { dropElements, firstElementBody, scanTags, tagAttribute } from "@/lib/html-scan";
 import { isPrivateHostname, publicFetch, readCapped } from "@/lib/net";
+import { parserEnv } from "@/lib/parser-env";
 
 const execFileAsync = promisify(execFile);
 
@@ -526,6 +527,7 @@ async function extractPdfText(bytes: Uint8Array): Promise<string> {
   try {
     await writeFile(path, bytes);
     const { stdout } = await execFileAsync("pdftotext", ["-layout", path, "-"], {
+      env: parserEnv(),
       timeout: 20_000,
       maxBuffer: 2_000_000,
     });

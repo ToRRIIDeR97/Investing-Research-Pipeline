@@ -32,11 +32,13 @@ export const operatingScenariosHandler: StageHandler<Record<string, unknown>> = 
   async execute(ctx: ResearchRunContext): Promise<Record<string, unknown>> {
     const sql = pipelineSql();
     const taskKey = "forecast-analyst:scenarios";
+    // The packet keeps this order, so the prompt must not depend on where the rows happen to be stored.
     const upstreamRows = await sql`
       SELECT artifact_type, content_json FROM research_artifacts
       WHERE research_run_id = ${ctx.runId}
         AND artifact_type IN ('operating_model', 'driver_tree', 'top_down_bottom_up_reconciliation', 'reinvestment_model')
         AND status IN ('validated', 'accepted')
+      ORDER BY created_at
     `;
     const forecastArtifacts = Object.fromEntries(
       upstreamRows.map((row) => [String(row.artifact_type), row.content_json])

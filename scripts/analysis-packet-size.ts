@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { ANALYSIS_PACKET_STAGES, CAPPED_PACKET_RULE, fitCallPacket } from "../src/lib/research/call-packet";
+import { withTaskInputs } from "../src/lib/maintenance/task-packs";
 import { recentByMetric } from "../src/lib/research/handlers/operating-model";
 
 const runId = process.argv[2];
@@ -11,8 +12,8 @@ const PER_CALL_KEYS: Record<string, string[]> = { team_answer: ["request", "sour
 const bytes = (value: unknown) => Buffer.byteLength(typeof value === "string" ? value : JSON.stringify(value ?? null));
 
 async function main() {
-  const tasks = await sql`SELECT t.id, s.stage_key, t.task_type, t.task_key, t.input_json FROM research_tasks t
-    JOIN research_stages s ON s.id = t.stage_id WHERE t.research_run_id = ${runId} ORDER BY t.created_at`;
+  const tasks = await withTaskInputs(sql, await sql<Array<Record<string, any> & { id: string; input_json: unknown }>>`SELECT t.id, s.stage_key, t.task_type, t.task_key, t.input_json FROM research_tasks t
+    JOIN research_stages s ON s.id = t.stage_id WHERE t.research_run_id = ${runId} ORDER BY t.created_at`);
   const logs = await sql`SELECT t.task_type, m.input_tokens, (m.request_metadata_json->>'input_bytes')::float AS input_bytes
     FROM model_call_logs m JOIN research_tasks t ON t.id = m.task_id
     WHERE m.research_run_id = ${runId} AND m.input_tokens > 0 AND m.request_metadata_json ? 'input_bytes'`;

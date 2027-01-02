@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import ui from "@/components/research-ui.module.css";
 import { QuantView, parseQuantTab, type QuantTab } from "@/components/quant/quant-view";
 import { QuantSearch, quantHref } from "@/components/quant/quant-search";
@@ -47,7 +47,6 @@ function Suggestions({ query, exclude }: { query: string; exclude: string }) {
 
 function QuantTicker({ ticker }: { ticker: string }) {
   const params = useSearchParams();
-  const router = useRouter();
   const tab: QuantTab = parseQuantTab(params.get("tab"));
   const [snapshot, setSnapshot] = useState<QuantSnapshot | null>(null);
   const [error, setError] = useState("");
@@ -83,7 +82,7 @@ function QuantTicker({ ticker }: { ticker: string }) {
     finally { setRefreshing(false); }
   };
 
-  const setTab = (next: QuantTab) => router.replace(`/quant/${encodeURIComponent(ticker)}?tab=${next}`, { scroll: false });
+  const setTab = (next: QuantTab) => window.history.replaceState(null, "", `/quant/${encodeURIComponent(ticker)}?tab=${next}`);
   let label = ticker;
   try { label = decodeURIComponent(ticker).toUpperCase(); } catch { /* shown as typed */ }
 

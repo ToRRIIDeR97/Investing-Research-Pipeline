@@ -33,7 +33,7 @@ Pragma Research creates evidence-backed investment research for an asset. Postgr
 | Filings library | The asset's stored primary filings from the last two years, as compressed outlines, section text and plain-text downloads, in the notebook panel ([Filings library](#filings-library)) | `src/lib/research/filings/library.ts`, `src/lib/api/filings.ts`, `src/app/api/assets/[id]/filings/**`, `src/components/notebook/filings-panel.tsx` |
 | Valuation workbench | Recomputes a run's stored v2 FCFF valuation in code under typed changes, keeps named scenarios per run, applies the chat's scenario proposals ([Valuation workbench](#valuation-workbench)) | `src/lib/research/valuation/whatif.ts`, `whatif-data.ts`, `workbench-draft.ts`, `src/lib/api/workbench.ts`, `src/app/api/research-runs/[id]/workbench/**`, `src/components/workbench/**` |
 | Statements, screener, markets and portfolio | One statements loader with filing readers by country, and the code-only tools built on it ([Company statements](#company-statements-filings-first-then-yahoo-finance)) | `src/lib/{fundamentals,quality,timing,calculator,screener,markets,portfolio,allocation,strategies,alerts}/**` |
-| Database | 22 schema modules, registered once in `src/db/schemas.ts` for the app client and the migrator; migrations `0000`–`0006` and `0009`–`0030` | `src/db/schema/**`, `src/db/schemas.ts`, `drizzle/` |
+| Database | 22 schema modules, registered once in `src/db/schemas.ts` for the app client and the migrator; migrations `0000`–`0006` and `0009`–`0033` | `src/db/schema/**`, `src/db/schemas.ts`, `drizzle/` |
 
 Deeper views are in [architecture.md](architecture.md): deployment, class, the run activity, the state machines and the sequence.
 
@@ -164,6 +164,8 @@ Source text reaches the source reader through the research memory (`src/lib/rese
 2. The core documents (`coreDocuments` in `src/lib/research/memory/core-documents.ts`): the newest earnings release and quarterly report in full, and the newest annual report, investor material and proxy statement by section. A quarterly report older than the annual report is read by section too. `isCorePassage` drops cover, contents, signature, exhibit and forward-looking text; an annual report keeps passages `passageScore` rates above 0, and a proxy its ownership, pay, executive and voting sections. `selectCorePassages` skips passages with identical wording and stops at `RESEARCH_CORE_PASSAGES_MAX` (600; 0 turns this off), giving documents read in full first claim and letting the others take turns.
 3. One search per key question of the approved plan (`questionNeed`), over documents from the last two years, 8 passages each. It runs even when the run holds no recognised filing.
 4. The KPI, governance and role needs over the documents not read in full, on half the sampling budget.
+
+The searches share one read of the run's documents and run up to four at a time (one at a time with embeddings on); their passages are added in the order above.
 
 The reader tags claims with the plan's `question_ids`; ids the plan does not have are dropped. A question left with fewer than 3 claims gets one wider search and one more reader call on unread passages (`evidence_extraction_question`). Quick updates and documents fetched for a specialist's request only sample. The stage stores what was read in `research_runs.metadata_json.source_coverage` (`recordSourceCoverage` in `src/lib/research/sources/reading-coverage.ts`): passages stored, worth reading and read per core document, and accepted claims per question. The run page shows it as **Source coverage**.
 
@@ -739,14 +741,14 @@ The run page (`src/app/assets/[id]/run/page.tsx`), the valuation workbench (`src
 
 ## Invariants
 
-- PostgreSQL owns all research state. Files under `storage/` are referenced from database rows by path and hash. Each machine has its own database; `npm run store:sync` copies rows, deletions and files between machines through the `research-store` branch ([operations](operations.md#sync-research-between-machines)).
+- PostgreSQL owns all research state. Files under `storage/` are referenced from database rows by path and hash; text sources are on disk as `<path>.br` (or `.gz`) and are read only through `readStoredFile`. Each machine has its own database; `npm run store:sync` copies rows, deletions and files between machines through the `research-store` branch ([operations](operations.md#sync-research-between-machines)).
 - Agents propose and validators accept. Model calls have no tool execution. Output passes structured-output parsing, then stage contracts and validators, before artifacts are `validated`. A human gate moves what it approved to `accepted`: plan approval accepts `research_plan`. Settling the report at stage 22 accepts every current artifact (the report and its inputs). Artifacts saved after that (export, refresh schedule, chat) stay `validated`.
 - A run has one current artifact per type and scope. A save with changed content or status adds the next version and marks the earlier ones `superseded`, including on stage retries and re-runs; an unchanged save keeps the current row. Readers take `validated` or `accepted` and never `superseded`.
 - Execution goes only through `research_run_jobs`, which are owner-guarded by `lease_owner`, and through the per-run advisory lock in `runResearchPipeline`. The API never runs the pipeline in-process.
 - `cancelled` and `completed` runs are terminal: enqueue refuses them and `failRun` never overwrites a cancellation.
 - The 24 stages, their retries (0–3), budgets and `failureState` come from `STAGE_CONFIGS`. Dependencies come from `STAGE_DEPENDENCIES`. The one human gate is stage 4 (research plan).
-- Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`.
-- A model task's `input_json` holds its packet once. A prompt that ends with exactly that packet is stored as `prompt_instructions` plus `prompt_sha256` and `prompt_bytes`; jsonb reorders keys, so the hash identifies the bytes sent. Other prompts are stored whole.
+- Paid model calls are opt-in, and budget is reserved under a database lock before every attempt, in `research_tasks.budget_reservation_usd`. The reservation and the ledger write each send their statements together, so parallel stages hold the run-row lock for as few round trips as possible.
+- A model task's `input_json` holds its packet once. A prompt that ends with exactly that packet is stored as `prompt_instructions` plus `prompt_sha256` and `prompt_bytes`; jsonb reorders keys, so the hash identifies the bytes sent. Other prompts are stored whole. `npm run storage:pack` can move a finished run's inputs, losslessly, into `task_input_packs` ([operations](operations.md#packing-task-inputs)).
 
 ## Known gaps
 

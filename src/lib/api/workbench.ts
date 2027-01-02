@@ -69,9 +69,8 @@ export async function listScenarios(runId: string) {
 }
 
 export async function loadWorkbench(runId: string) {
-  const data = await loadRunWhatIfData(runId);
+  const [data, scenarios] = await Promise.all([loadRunWhatIfData(runId), listScenarios(runId)]);
   const availability = whatIfAvailability(data);
-  const scenarios = await listScenarios(runId);
   const source = { pinned_to_report: data.pinnedToReport === true, newer_valuation: data.newerValuation ?? null };
   if (!availability.available) return { available: false as const, reason: availability.reason, inputs: null, baseline: null, scenarios, ...source };
   try {

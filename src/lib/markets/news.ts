@@ -1,5 +1,5 @@
 // Headlines from Yahoo Finance search and RSS. Everything in them is untrusted: only text and http(s) links leave here.
-import * as cheerio from "cheerio";
+import { cheerio } from "@/lib/html-dom";
 import { readCapped } from "@/lib/net";
 import { timedFetch } from "@/lib/market-data/price-history";
 import { yahooSlot } from "@/lib/market-data/providers/yahoo-series";
@@ -39,7 +39,7 @@ export function parseSearchNews(body: unknown): RawNews[] {
 }
 
 export function parseRss(xml: string): RawNews[] {
-  const $ = cheerio.load(xml, { xml: true });
+  const $ = cheerio().load(xml, { xml: true });
   return $("item").slice(0, MAX_ITEMS).toArray().flatMap((el) => {
     const node = $(el);
     return item(node.children("title").text(), node.children("link").text(), node.children("source").text() || "Yahoo Finance", Date.parse(node.children("pubDate").text())) ?? [];

@@ -4,7 +4,7 @@ AGENTS.md	docs/generators.json	4bcbf7e48786
 
 AGENTS.md	eslint.config.mjs	199d602eb58f
 
-AGENTS.md	package.json	7798de420a64
+AGENTS.md	package.json	540d95e961a6
 
 AGENTS.md	scripts/test-db.cjs	13b7e0739bd4
 
@@ -12,13 +12,17 @@ AGENTS.md	tools/docs_sync.py	c56f957428c0
 
 AGENTS.md	tsconfig.json	e5e7b035732c
 
-DESIGN.md	src/app/globals.css	8f2b0738b83f
+DESIGN.md	src/app/globals.css	6fa8b752028e
 
 DESIGN.md	src/components/research-ui.module.css	85418e65c050
 
 DESIGN.md	src/components/ui/fold.module.css	098bc69cb2c4
 
 DESIGN.md	src/components/ui/fold.tsx	2686e95e547c
+
+DESIGN.md	src/components/ui/lazy-panel.tsx	f9cbe043f81f
+
+DESIGN.md	src/components/ui/link-intent.ts	b2d377df6b91
 
 DESIGN.md	src/components/ui/loading.module.css	58afbd356ae4
 
@@ -31,6 +35,8 @@ DESIGN.md	src/components/ui/primitives.module.css	f1f73bf1b337
 DESIGN.md	src/components/ui/primitives.tsx	1d22dbc40102
 
 DESIGN.md	src/components/ui/sliding.tsx	628ac406e08b
+
+DESIGN.md	src/components/ui/use-gradual-list.ts	b7a9f1e88727
 
 DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
@@ -100,6 +106,8 @@ docs/architecture.md	drizzle/0031_filed_statements.sql	b930819a71df
 
 docs/architecture.md	drizzle/0032_filing_ledger.sql	c5ec29f36002
 
+docs/architecture.md	drizzle/0033_storage_footprint.sql	fef49b51df50
+
 docs/architecture.md	src/db/schema/ai.ts	eafa8c6d4c83
 
 docs/architecture.md	src/db/schema/backtesting.ts	0b5297d7cc8e
@@ -110,13 +118,13 @@ docs/architecture.md	src/db/schema/company-profiles.ts	7d29f8af5ae9
 
 docs/architecture.md	src/db/schema/core.ts	e17c09b88b3f
 
-docs/architecture.md	src/db/schema/corpus.ts	7c3108c5b7bd
+docs/architecture.md	src/db/schema/corpus.ts	8649c02174d6
 
 docs/architecture.md	src/db/schema/evidence.ts	957cba34a8f1
 
 docs/architecture.md	src/db/schema/finance-port.ts	b142c63c99fe
 
-docs/architecture.md	src/db/schema/market-data.ts	a534c7adb75d
+docs/architecture.md	src/db/schema/market-data.ts	082b9423e924
 
 docs/architecture.md	src/db/schema/metrics.ts	96082e27800c
 
@@ -132,11 +140,11 @@ docs/architecture.md	src/db/schema/research-artifacts.ts	0d6645d50a7d
 
 docs/architecture.md	src/db/schema/research-run-jobs.ts	47a3f5b6aea6
 
-docs/architecture.md	src/db/schema/research-v2.ts	2501cebf1103
+docs/architecture.md	src/db/schema/research-v2.ts	af462b9e1e66
 
 docs/architecture.md	src/db/schema/saved-charts.ts	138cff05a247
 
-docs/architecture.md	src/db/schema/source-intelligence.ts	52d9b906ca95
+docs/architecture.md	src/db/schema/source-intelligence.ts	a2097ed93418
 
 docs/architecture.md	src/db/schema/themes.ts	263ac1a3f20f
 
@@ -146,13 +154,13 @@ docs/architecture.md	src/db/schema/valuation.ts	478702ac48e8
 
 docs/architecture.md	src/db/schema/workbench.ts	037184a41514
 
-docs/architecture.md	src/db/schema/workflow.ts	9cc8bdd871a3
+docs/architecture.md	src/db/schema/workflow.ts	534633e693f7
 
 docs/architecture.md	src/lib/research/run-queue.ts	8fefdf147a68
 
 docs/architecture.md	src/lib/research/team-plan.ts	da97237993c8
 
-docs/architecture.md	src/lib/workflow/orchestrator.ts	81093dfef677
+docs/architecture.md	src/lib/workflow/orchestrator.ts	1966f831d4c1
 
 docs/architecture.md	src/lib/workflow/stages.ts	92c6fd17ee98
 
@@ -182,13 +190,13 @@ docs/local-agent-harness.md	src/lib/agent-harness/registry.ts	312a2ceb75ed
 
 docs/local-development.md	docker-compose.yml	9a3084f7dd01
 
-docs/local-development.md	package.json	7798de420a64
+docs/local-development.md	package.json	540d95e961a6
 
-docs/local-development.md	scripts/dev-with-db.cjs	4d6395cd35e6
+docs/local-development.md	scripts/dev-with-db.cjs	212bd04fb1ae
 
 docs/local-development.md	scripts/test-db.cjs	13b7e0739bd4
 
-docs/local-development.md	scripts/worker-with-db.cjs	9e8cf1de89c6
+docs/local-development.md	scripts/worker-with-db.cjs	184e3948a472
 
 docs/local-development.md	src/db/migrate.ts	6d96ed068348
 
@@ -196,21 +204,29 @@ docs/operations.md	scripts/monitor-check.ts	5512c37caf50
 
 docs/operations.md	scripts/research-store.ts	607410dacc4a
 
+docs/operations.md	scripts/storage-compact.ts	36fa2ae64b52
+
 docs/operations.md	scripts/storage-gc.ts	3035e81cccc5
+
+docs/operations.md	scripts/storage-pack.ts	30f46f326c7c
 
 docs/operations.md	src/lib/financials/kpi-limits.ts	c075fb5d9271
 
-docs/operations.md	src/lib/maintenance/research-store.ts	10255d531847
+docs/operations.md	src/lib/maintenance/research-store.ts	09ca4be57c0c
 
-docs/operations.md	src/lib/maintenance/storage-compact.ts	bcfcab489ce9
+docs/operations.md	src/lib/maintenance/storage-compact.ts	f010db64cee8
 
-docs/operations.md	src/lib/maintenance/storage-gc.ts	e177c0947195
+docs/operations.md	src/lib/maintenance/storage-gc.ts	54a2e7bfb15d
+
+docs/operations.md	src/lib/maintenance/task-packs.ts	3f4ac4461186
 
 docs/operations.md	src/lib/research/monitoring/company-kpis.ts	f4236ea0cb36
 
 docs/operations.md	src/lib/research/monitoring/monitor-check.ts	cf6eecbf262d
 
 docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
+
+docs/operations.md	src/lib/storage/stored-file.ts	c60a233b0665
 
 docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	bab46a9dc87a
 
@@ -222,19 +238,19 @@ docs/security.md	.env.example	5a957991df55
 
 docs/security.md	.gitignore	8ba09d1efc94
 
-docs/security.md	next.config.ts	1186787019ce
+docs/security.md	next.config.ts	d524823b3a22
 
 docs/security.md	src/app/api/session/route.ts	c25e232e49a3
 
 docs/security.md	src/lib/api/auth.ts	8a49fccad0c8
 
-docs/security.md	src/lib/html-scan.ts	582c4615cd3c
+docs/security.md	src/lib/html-scan.ts	18a0623cdcd9
 
-docs/security.md	src/lib/maintenance/research-store.ts	10255d531847
+docs/security.md	src/lib/maintenance/research-store.ts	09ca4be57c0c
 
-docs/security.md	src/lib/net.ts	248f3994affa
+docs/security.md	src/lib/net.ts	29eaa7abcd40
 
-docs/security.md	src/lib/research/repair/sandbox.ts	7673dabef7cc
+docs/security.md	src/lib/research/repair/sandbox.ts	478a83237b6d
 
 docs/security.md	src/proxy.ts	b49bed118774
 
@@ -268,19 +284,19 @@ docs/system.md	src/lib/fundamentals/readers/checks.ts	0e59cdc02722
 
 docs/system.md	src/lib/fundamentals/readers/cninfo.ts	dc638490be3c
 
-docs/system.md	src/lib/fundamentals/readers/cvm.ts	363c1aa32b3d
+docs/system.md	src/lib/fundamentals/readers/cvm.ts	a762ba9651d4
 
 docs/system.md	src/lib/fundamentals/readers/documents.ts	caadb95ad381
 
 docs/system.md	src/lib/fundamentals/readers/hkex.ts	7701c136046c
 
-docs/system.md	src/lib/fundamentals/readers/inbox.ts	79e85a883e81
+docs/system.md	src/lib/fundamentals/readers/inbox.ts	305be2c3b4b3
 
 docs/system.md	src/lib/fundamentals/readers/index.ts	beb087c0269e
 
-docs/system.md	src/lib/fundamentals/readers/ixbrl.ts	274c06e27405
+docs/system.md	src/lib/fundamentals/readers/ixbrl.ts	a17ba2b95d07
 
-docs/system.md	src/lib/fundamentals/readers/pdf.ts	36274d3f8774
+docs/system.md	src/lib/fundamentals/readers/pdf.ts	581c01f0e032
 
 docs/system.md	src/lib/fundamentals/readers/polite.ts	efa45d62b0f3
 
@@ -310,7 +326,7 @@ docs/system.md	src/lib/fundamentals/yahoo-profile.ts	466334e5cfb0
 
 docs/system.md	src/lib/fundamentals/yahoo.ts	6d8135ef2da2
 
-docs/system.md	src/lib/research/asset-overview.ts	035656161e77
+docs/system.md	src/lib/research/asset-overview.ts	afd36eb2a7a9
 
 docs/system.md	src/lib/research/asset-profile.ts	913a8e7e0b11
 
@@ -350,7 +366,7 @@ docs/system.md	src/lib/research/report-tabs.ts	7b2d0291aa13
 
 docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
-docs/system.md	src/lib/research/run-context.ts	d7d19b83a3c2
+docs/system.md	src/lib/research/run-context.ts	78652555f713
 
 docs/system.md	src/lib/research/run-flow.ts	a19bc4498620
 
@@ -360,7 +376,7 @@ docs/system.md	src/lib/research/run-queue-error.ts	2d16949823a1
 
 docs/system.md	src/lib/research/run-queue.ts	8fefdf147a68
 
-docs/system.md	src/lib/research/run-service.ts	401d6e140fe5
+docs/system.md	src/lib/research/run-service.ts	360d281258f2
 
 docs/system.md	src/lib/research/run-status.ts	81aab65bc540
 
@@ -380,9 +396,9 @@ docs/system.md	src/lib/research/v2-contracts.ts	ba5335e734fd
 
 docs/system.md	src/lib/research/version.ts	e118cfb628e4
 
-docs/system.md	src/lib/workflow/orchestrator.ts	81093dfef677
+docs/system.md	src/lib/workflow/orchestrator.ts	1966f831d4c1
 
-docs/system.md	src/lib/workflow/quality-gates.ts	c1ac1140836a
+docs/system.md	src/lib/workflow/quality-gates.ts	d39920d03d89
 
 docs/system.md	src/lib/workflow/stages.ts	92c6fd17ee98
 

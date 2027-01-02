@@ -72,6 +72,15 @@ On this Windows checkout, PostgreSQL 18 is available as the `postgresql-x64-18` 
 
 On this checkout, start the worker with `npm run worker:dev` (`scripts/worker-with-db.cjs`). Like `scripts/dev-with-db.cjs` for the dev server, it derives `DATABASE_URL` for the `research_os` database from `WINDOWS_DATABASE_ADMIN_URL` in `.env`, unless `DATABASE_URL` is already set. Arguments pass through, so `npm run worker:dev -- --once` works too. The worker reads the provider and model settings when it starts, so restart it after changing `.env` or `.env.local`. Settings-page changes don't need a restart.
 
+`worker:dev` runs the worker in its own process, with no shell or `npx` around it.
+
+### Memory use
+
+- No heap limit is set on the server or the worker, because a large filing needs the room.
+- The page connections in `src/db/index.ts` close after 30 s without a query and reopen on the next one.
+- Parse whole filings with `loadHtml` from `src/lib/html-dom.ts`, not cheerio's `load`: it gives the same tree in about a sixth of the memory. `cheerio` and `undici` load on first use, so keep them out of top-level imports.
+- The financials pages keep a company's SEC figures as objects for a minute and then compressed (`src/lib/financials/held-facts.ts`).
+
 Run all database-backed suites one file at a time with `npm run test:db`. The suites share one database, so parallel runs let their runs, jobs and cleanup interfere. The command forces the mock provider and reads only `DATABASE_URL` from `.env.local`, and refuses a database with a live worker, as above. Suites that need a SoFi asset create their own under a unique slug and remove it afterwards, so a database may keep the real SoFi asset. Tests for research-memory features that are not built yet (AC-13, AC-15, AC-16) sit in `Implementations/research-memory/pending/`, outside the `test:db` glob; its README says how to run them.
 
 For a live run, `scripts/new-equity-run.ts` requires `RUN_PAID_RESEARCH=1` and respects `RESEARCH_ACCEPTANCE_BUDGET_USD`. It stops at the research-plan gate. Review and explicitly approve that persisted plan before resuming paid work.
@@ -105,6 +114,7 @@ Generated from `package.json`; paid scripts still need their flag (see [AGENTS.m
 | `npm run start` | `next start -H 127.0.0.1` |
 | `npm run storage:compact` | `tsx scripts/storage-compact.ts` |
 | `npm run storage:gc` | `tsx scripts/storage-gc.ts` |
+| `npm run storage:pack` | `tsx scripts/storage-pack.ts` |
 | `npm run store:export` | `tsx scripts/research-store.ts export` |
 | `npm run store:import` | `tsx scripts/research-store.ts import` |
 | `npm run store:sync` | `tsx scripts/research-store.ts sync` |
@@ -119,6 +129,6 @@ Generated from `package.json`; paid scripts still need their flag (see [AGENTS.m
 | `npm run test:source-reader-smoke` | `tsx scripts/source-reader-smoke.ts` |
 | `npm run test:unit` | `tsx --test tests/*.test.ts` |
 | `npm run worker:dev` | `node scripts/worker-with-db.cjs` |
-| `npm run worker:research` | `tsx src/workers/research-worker.ts` |
+| `npm run worker:research` | `node --import tsx src/workers/research-worker.ts` |
 | `npm run xbrl:compose` | `docker compose -f services/xbrl/sec-xbrl-warehouse/docker-compose.yml --project-directory services/xbrl/sec-xbrl-warehouse` |
 <!-- END GENERATED -->

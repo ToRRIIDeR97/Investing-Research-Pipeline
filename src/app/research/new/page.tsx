@@ -1,5 +1,6 @@
 "use client";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { readApi } from "@/lib/ui/api-read";
 import { useRouter, useSearchParams } from "next/navigation";
 import ui from "@/components/research-ui.module.css";
 import { CompanyLogo } from "@/components/company/company";
@@ -40,7 +41,7 @@ function NewResearch() {
   const input = useRef<HTMLInputElement>(null);
 
   const [loadFailed, setLoadFailed] = useState(false), [attempt, setAttempt] = useState(0);
-  useEffect(() => { fetch("/api/assets").then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then((data) => { setAssets(data); setLoadFailed(false); }).catch(() => setLoadFailed(true)); }, [attempt]);
+  useEffect(() => { readApi("/api/assets").then(({ ok, body: data }) => { if (!ok) throw new Error(); setAssets(data); setLoadFailed(false); }).catch(() => setLoadFailed(true)); }, [attempt]);
 
   const q = query.trim();
   useEffect(() => {

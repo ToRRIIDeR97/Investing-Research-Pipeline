@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useJson } from "@/components/company-financials/company-financials";
+import { useJson } from "@/components/company-financials/use-json";
 import { PeriodChart } from "@/components/company-financials/charts";
 import { Pick, Switch } from "@/components/company-financials/controls";
 import { PriceChart } from "@/components/interactive";

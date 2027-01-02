@@ -1,7 +1,6 @@
 import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP, type LookupFunction } from "node:net";
-import { Agent, buildConnector, fetch as undiciFetch } from "undici";
 
 const nonPublic = new BlockList();
 for (const [network, prefix] of [
@@ -52,7 +51,17 @@ export function createPublicFetch(
   options: { resolve?: HostLookup; allowed?: (address: string) => boolean } = {}
 ): typeof fetch {
   const allowed = options.allowed ?? isPublicAddress;
-  const connectPublic = buildConnector({ lookup: guardedLookup(options.resolve, allowed) });
+  // undici takes about 20 MB once loaded, so it waits for the first request.
+  let ready: Promise<typeof fetch> | undefined;
+  return async (input: string | URL | Request, init?: RequestInit) => {
+    if (input instanceof Request) throw new Error("publicFetch takes a URL, not a Request");
+    return (await (ready ??= guardedUndici(options.resolve, allowed)))(input, init);
+  };
+}
+
+async function guardedUndici(resolve: HostLookup | undefined, allowed: (address: string) => boolean): Promise<typeof fetch> {
+  const { Agent, buildConnector, fetch: undiciFetch } = await import("undici");
+  const connectPublic = buildConnector({ lookup: guardedLookup(resolve, allowed) });
   const dispatcher = new Agent({
     connect: (connectOptions, callback) => {
       const host = unbracket(connectOptions.hostname);
@@ -61,8 +70,7 @@ export function createPublicFetch(
       else connectPublic(connectOptions, callback);
     },
   });
-  return async (input: string | URL | Request, init?: RequestInit) => {
-    if (input instanceof Request) throw new Error("publicFetch takes a URL, not a Request");
+  return async (input, init) => {
     const response = await undiciFetch(String(input), { ...init, dispatcher } as Parameters<typeof undiciFetch>[1]);
     return response as unknown as Response;
   };
@@ -78,13 +86,18 @@ export function setPublicFetchForTests(fetchImpl: typeof fetch | undefined) {
 }
 
 export async function readCapped(response: Response, maxBytes: number, truncate = false): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks = await readChunks(response, maxBytes, truncate);
+  return chunks.length ? Buffer.concat(chunks) : new Uint8Array();
+}
+
+async function readChunks(response: Response, maxBytes: number, truncate = false): Promise<Uint8Array[]> {
   const tooLarge = () => new Error(`Response exceeds ${maxBytes} bytes`);
   if (!truncate && Number(response.headers.get("content-length") || 0) > maxBytes) {
     await response.body?.cancel().catch(() => undefined);
     throw tooLarge();
   }
   const reader = response.body?.getReader();
-  if (!reader) return new Uint8Array();
+  if (!reader) return [];
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -100,7 +113,19 @@ export async function readCapped(response: Response, maxBytes: number, truncate 
     chunks.push(value);
     total += value.byteLength;
   }
-  return Buffer.concat(chunks, total);
+  return chunks;
+}
+
+/** Hands the pieces over one at a time, so a large file isn't copied into one block here and again by its reader. */
+function streamOf(chunks: Uint8Array[]): ReadableStream<Uint8Array> {
+  let next = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (next === chunks.length) return controller.close();
+      controller.enqueue(chunks[next]);
+      chunks[next++] = new Uint8Array();
+    },
+  });
 }
 
 export async function fetchCapped(
@@ -109,8 +134,8 @@ export async function fetchCapped(
   { timeoutMs = 60_000, maxBytes = 64_000_000 }: { timeoutMs?: number; maxBytes?: number } = {}
 ): Promise<Response> {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
-  const body = await readCapped(response, maxBytes);
-  return new Response([204, 205, 304].includes(response.status) ? null : body, {
+  const chunks = await readChunks(response, maxBytes);
+  return new Response([204, 205, 304].includes(response.status) ? null : streamOf(chunks), {
     status: response.status, statusText: response.statusText, headers: response.headers,
   });
 }

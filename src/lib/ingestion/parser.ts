@@ -1,4 +1,5 @@
 import { pipelineSql } from "@/db/pipeline-sql";
+import { parserEnv } from "@/lib/parser-env";
 
 export interface ParseResult {
   chunks: ParsedChunk[];
@@ -103,15 +104,16 @@ export async function invokeDoclingParser(filePath: string): Promise<ParseResult
   const { execFile } = await import("child_process");
   const { join } = await import("path");
   const { promisify } = await import("util");
+  const { withPlainFile } = await import("@/lib/storage/stored-file");
 
   const parserScript = join(process.cwd(), "python", "parsers", "docling_parser.py");
 
   try {
-    const { stdout } = await promisify(execFile)(
+    const { stdout } = await withPlainFile(filePath, (plainPath) => promisify(execFile)(
       "python3",
-      [parserScript, filePath],
-      { timeout: 120000, encoding: "utf-8", maxBuffer: 50 * 1024 * 1024 }
-    );
+      [parserScript, plainPath],
+      { env: parserEnv(), timeout: 120000, encoding: "utf-8", maxBuffer: 50 * 1024 * 1024 }
+    ));
     return JSON.parse(stdout) as ParseResult;
   } catch (error) {
     console.warn("Docling parser not available, using basic extraction:", error);

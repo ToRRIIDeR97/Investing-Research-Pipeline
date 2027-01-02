@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
+import { readApi } from "@/lib/ui/api-read";
+import { prefetchPage, useLinkIntent, warmPage } from "@/components/ui/link-intent";
 import { SlideLayers, useSlidingIndicator } from "@/components/ui/sliding";
 import { PragmaMark } from "@/components/brand/logo";
 import { CompanyLogo } from "@/components/company/company";
@@ -25,6 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [active, setActive] = useState(0);
   const [pendingReviews, setPendingReviews] = useState<number | null>(null);
 
+  useLinkIntent();
   useEffect(() => { setOpen(false); setQuery(""); }, [pathname]);
   useEffect(() => {
     const strip = document.querySelector<HTMLElement>('nav[aria-label="Main"]'), link = strip?.querySelector<HTMLElement>("[aria-current]");
@@ -50,7 +53,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (pathname === "/login") return;
     let cancelled = false;
-    fetch("/api/review/queue?summary=0").then((res) => res.ok ? res.json() : null).then((data) => { if (!cancelled && Array.isArray(data)) setPendingReviews(reviewCount(data)); }).catch(() => {});
+    readApi("/api/review/queue?summary=0").then(({ ok, body: data }) => { if (!cancelled && ok && Array.isArray(data)) setPendingReviews(reviewCount(data)); }).catch(() => {});
     return () => { cancelled = true; };
   }, [pathname]);
 
@@ -58,15 +61,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (assets) return;
     setSearchError(false);
     try {
-      const response = await fetch("/api/assets");
-      if (!response.ok) throw new Error();
-      const data = await response.json();
+      const { ok, body: data } = await readApi("/api/assets");
+      if (!ok) throw new Error();
       setAssets(Array.isArray(data) ? data : []);
     } catch { setSearchError(true); }
   }
 
   const matches = matchAssets(assets ?? [], query);
-  const go = (asset: Asset) => { setOpen(false); router.push(`/assets/${asset.id}/view`); };
+  const next = open && matches[active] ? `/assets/${matches[active].id}/view` : null;
+  useEffect(() => { if (next) prefetchPage(router, next); }, [next, router]);
+  const go = (asset: Asset) => { const href = `/assets/${asset.id}/view`; setOpen(false); warmPage(href); router.push(href); };
   const current = (prefix: string) => (prefix === "/" ? pathname === "/" : pathname.startsWith(prefix)) ? "page" as const : undefined;
 
   return (

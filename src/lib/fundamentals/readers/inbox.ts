@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import type postgres from "postgres";
 import { judge, listDocuments, READER_VERSION, saveDocument, sha256, type Reading } from "./documents";
 import { sqlSnapshotStore } from "../snapshots";
-import { DEFAULT_MAPPING, MAX_INSTANCE_BYTES, parseInstance, statementsFromInstances, TOTAL_EQUITY_TAGS, type Instance, type Mapping } from "./ixbrl";
+import { DEFAULT_MAPPING, InstanceError, MAX_INSTANCE_BYTES, parseInstance, statementsFromInstances, TOTAL_EQUITY_TAGS, type Instance, type Mapping } from "./ixbrl";
 import { MAX_PDF_BYTES, readPdf, type PdfRead } from "./pdf";
 import { zipEntries, ZipError } from "./zip";
 
@@ -48,11 +48,8 @@ function namesCompany(instance: Instance, symbol: string): boolean {
 }
 
 function instancesOf(bytes: Buffer, kind: "zip" | "xml"): Instance[] {
-  if (kind === "xml") {
-    if (bytes.byteLength > MAX_INSTANCE_BYTES) throw new FileError("The XBRL file is too large.");
-    return [parseInstance(bytes)];
-  }
   try {
+    if (kind === "xml") return [parseInstance(bytes)];
     const out: Instance[] = [];
     let read = 0;
     for (const entry of zipEntries(bytes)) {
@@ -64,7 +61,7 @@ function instancesOf(bytes: Buffer, kind: "zip" | "xml"): Instance[] {
     }
     return out;
   } catch (error) {
-    if (error instanceof ZipError) throw new FileError(error.message);
+    if (error instanceof ZipError || error instanceof InstanceError) throw new FileError(error.message);
     throw error;
   }
 }

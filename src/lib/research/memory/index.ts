@@ -5,8 +5,8 @@ export { ensureDocumentIndexed, embedParse, indexDocumentContent, MEMORY_PARSER,
 export { getEmbeddingProvider, cosineSimilarity, EMBEDDING_BATCH_SIZE, type EmbeddingProvider } from "./embeddings";
 export { citedClaimIds, linkArtifactCitations, recordContradictions, graphPassages, CITATION_KEYS } from "./graph";
 export {
-  retrievePassages, openingPassages, runDocuments, rolePassageCounts, passageCounts, periodHints, coversPeriod, phraseQuery,
-  type CoverageGap, type PeriodHint, type RetrievalNeed, type RetrievalResult, type RetrievedPassage, type RunDocument,
+  retrievePassages, openingPassages, runDocuments, loadRunCorpus, rolePassageCounts, passageCounts, periodHints, coversPeriod, phraseQuery,
+  type CoverageGap, type PeriodHint, type RetrievalNeed, type RetrievalResult, type RetrievedPassage, type RunCorpus, type RunDocument,
 } from "./retrieve";
 export { FOUNDER_ORIGIN_NEED, FOUNDER_FILINGS_NEED, GOVERNANCE_NEED, rolePassageShares, FOUNDER_NEED_KEYS, evidenceNeeds, evidencePassageBudget, headlineKpis, HEADLINE_KPIS, kpiArchetypes, kpiPhrases } from "./needs";
 export { coreDocuments, corePassageMax, isCorePassage, readsCoreDocuments, selectCorePassages, type CoreDocument, type CoreKind } from "./core-documents";

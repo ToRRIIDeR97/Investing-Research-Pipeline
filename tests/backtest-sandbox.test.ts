@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { accessSync, constants, existsSync } from "node:fs";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
-import { backtestEnv } from "../src/lib/backtesting/executor";
+import { backtestEnv, removeLinks } from "../src/lib/backtesting/executor";
 import { bwrapArgs, macProfile, pythonRuntime, readDirsWithin, sandboxedCommand, type SandboxPolicy } from "../src/lib/backtesting/sandbox";
 
 const policy: SandboxPolicy = { writeDir: "/work/bt", hiddenDirs: ["/home/dev", "/repo"], readDirs: ["/repo/python/backtesting"] };
@@ -33,7 +34,7 @@ test("backtest sandbox wraps the command in sandbox-exec on macOS and bwrap on L
   assert.equal(linux.file, "/usr/bin/bwrap");
   const args = bwrapArgs(policy).join(" ");
   assert.match(args, /--unshare-all --die-with-parent --new-session/);
-  assert.match(args, /--tmpfs \/tmp --tmpfs \/var\/tmp /);
+  assert.match(args, /--tmpfs \/tmp --tmpfs \/var\/tmp --tmpfs \/run /);
   assert.match(args, /--tmpfs \/home\/dev --tmpfs \/repo --ro-bind-try \/repo\/python\/backtesting \/repo\/python\/backtesting --bind \/work\/bt \/work\/bt/);
   assert.doesNotMatch(args, /--ro-bind \/repo/);
 });
@@ -120,5 +121,64 @@ test("run_backtest.py run starts inside sandbox-exec with its cwd outside the re
     assert.doesNotMatch(String(error.stderr), /Operation not permitted/);
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+const bwrap = process.platform === "linux" && (process.env.PATH || "").split(":").some((dir) => dir && existsSync(join(dir, "bwrap")));
+const runWritable = (() => { try { accessSync("/run", constants.W_OK); return true; } catch { return false; } })();
+
+test("bwrap hides the Unix sockets under /run, network, home and outside writes", { skip: !(bwrap && runWritable) && "needs bwrap and a writable /run" }, async () => {
+  const work = await mkdtemp(join(process.cwd(), "storage-bwrap-test-")), shared = await mkdtemp("/run/backtest-sandbox-");
+  const socket = join(shared, "docker.sock");
+  let connections = 0;
+  const server = createServer((client) => { connections += 1; client.destroy(); });
+  await new Promise<void>((done) => server.listen(socket, done));
+  try {
+    await writeFile(join(work, "probe.py"), [
+      "import json, os, socket, sys",
+      "def t(f):",
+      "    try:",
+      "        f(); return True",
+      "    except Exception:",
+      "        return False",
+      "work = os.path.dirname(os.path.abspath(__file__))",
+      "print(json.dumps({",
+      "  'unix_socket': t(lambda: socket.socket(socket.AF_UNIX).connect(sys.argv[1])),",
+      "  'network': t(lambda: socket.create_connection(('127.0.0.1', int(sys.argv[2])), timeout=3)),",
+      "  'read_repo': t(lambda: open(os.path.join(sys.argv[3], 'package.json')).read()),",
+      "  'write_outside': t(lambda: open('/etc/backtest-sandbox-probe', 'w')),",
+      "  'write_work': t(lambda: open(os.path.join(work, 'out.txt'), 'w').write('x')),",
+      "}))",
+    ].join("\n"), "utf8");
+    const tcp = createServer((client) => { connections += 1; client.destroy(); });
+    await new Promise<void>((done) => tcp.listen(0, "127.0.0.1", done));
+    const { executable } = await pythonRuntime("python3", process.env);
+    const { file, args } = sandboxedCommand(executable, ["-B", join(work, "probe.py"), socket, String((tcp.address() as { port: number }).port), process.cwd()],
+      { writeDir: work, hiddenDirs: [homedir(), process.cwd()], readDirs: [] }, { env: { PATH: process.env.PATH } });
+    const { stdout } = await promisify(execFile)(file, args, { env: backtestEnv() }).finally(() => tcp.close());
+    assert.deepEqual(JSON.parse(stdout), { unix_socket: false, network: false, read_repo: false, write_outside: false, write_work: true });
+    assert.equal(connections, 0);
+  } finally {
+    server.close();
+    await rm(work, { recursive: true, force: true });
+    await rm(shared, { recursive: true, force: true });
+  }
+});
+
+test("links that strategy code left in its folder are removed before a later attempt writes there", async () => {
+  const base = await mkdtemp(join(tmpdir(), "backtest-links-")), work = join(base, "work"), victim = join(base, "victim.txt");
+  try {
+    await mkdir(join(work, "input"), { recursive: true });
+    await writeFile(victim, "mine");
+    await writeFile(join(work, "equity_curve.csv"), "kept");
+    await symlink(victim, join(work, "strategy.py"));
+    await symlink(base, join(work, "input", "folder"));
+    await removeLinks(work);
+    await writeFile(join(work, "strategy.py"), "model output");
+    assert.equal(await readFile(victim, "utf8"), "mine");
+    assert.equal(await readFile(join(work, "equity_curve.csv"), "utf8"), "kept");
+    await assert.rejects(lstat(join(work, "input", "folder")));
+  } finally {
+    await rm(base, { recursive: true, force: true });
   }
 });

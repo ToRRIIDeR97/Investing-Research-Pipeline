@@ -43,9 +43,10 @@ export async function createResearchRunWithStages(input: CreateResearchRunInput)
 
     const { applicable, skipped } = getAllStagesForRun(input.runType);
     const stages = [...applicable, ...skipped].sort((a, b) => a.order - b.order);
-    for (const stage of stages) {
+    // Sent together; they run in order on the transaction's connection.
+    await Promise.all(stages.map((stage) => {
       const skippedStage = skipped.some((candidate) => candidate.key === stage.key);
-      await tx`
+      return tx`
         INSERT INTO research_stages (
           research_run_id, stage_key, stage_order, status,
           allowed_model_tiers, max_retries, budget_limit_usd,
@@ -68,7 +69,7 @@ export async function createResearchRunWithStages(input: CreateResearchRunInput)
           NOW(), NOW()
         )
       `;
-    }
+    }));
     return run;
   });
 }

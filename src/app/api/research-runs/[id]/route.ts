@@ -13,24 +13,18 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const [run] = await db
-      .select()
-      .from(research_runs)
-      .where(eq(research_runs.id, id))
-      .limit(1);
-
-    if (!run) {
-      throw new ApiError("Research run not found", 404, "NOT_FOUND");
-    }
-
-    const stages = await db
-      .select()
-      .from(research_stages)
-      .where(eq(research_stages.research_run_id, id))
-      .orderBy(asc(research_stages.stage_order));
-
-    const tasks = await db
-      .select({
+    const [[run], stages, tasks, latestJob, workers, roleCoverage, [pendingReset]] = await Promise.all([
+      db
+        .select()
+        .from(research_runs)
+        .where(eq(research_runs.id, id))
+        .limit(1),
+      db
+        .select()
+        .from(research_stages)
+        .where(eq(research_stages.research_run_id, id))
+        .orderBy(asc(research_stages.stage_order)),
+      db.select({
         id: research_tasks.id,
         stage_id: research_tasks.stage_id,
         task_key: research_tasks.task_key,
@@ -46,15 +40,17 @@ export async function GET(
       })
       .from(research_tasks)
       .where(eq(research_tasks.research_run_id, id))
-      .orderBy(asc(research_tasks.created_at));
-
-    const [latestJob, workers, roleCoverage, [pendingReset]] = await Promise.all([
+      .orderBy(asc(research_tasks.created_at)),
       getLatestResearchRunJob(id, sqlClient),
       getWorkerHealth(sqlClient),
       db.select().from(source_role_coverage).where(eq(source_role_coverage.research_run_id, id)),
       sqlClient`SELECT stages, request_ids, estimated_cost_usd FROM research_run_resets
         WHERE research_run_id = ${id} AND status = 'pending' LIMIT 1`,
     ]);
+
+    if (!run) {
+      throw new ApiError("Research run not found", 404, "NOT_FOUND");
+    }
 
     return successResponse({
       ...run,

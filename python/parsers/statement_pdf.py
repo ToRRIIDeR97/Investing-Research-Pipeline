@@ -13,6 +13,8 @@ import time
 from datetime import date
 from decimal import Decimal
 
+from limits import cap_memory
+
 MAX_BYTES = 40 * 1024 * 1024
 MAX_PAGES = 600
 MAX_SECONDS = 150
@@ -450,6 +452,7 @@ def main():
     if len(sys.argv) != 2:
         print(json.dumps({"error": "Usage: statement_pdf.py <file.pdf>"}))
         return 2
+    cap_memory()
     try:
         print(json.dumps(extract(sys.argv[1])))
     except Rejected as reason:

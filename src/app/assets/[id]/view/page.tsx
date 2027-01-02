@@ -1,26 +1,22 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useSearchParams, useRouter } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 import styles from "./page.module.css";
 import ui from "@/components/research-ui.module.css";
-import { CompanyHeader, PageTabs } from "@/components/company/company-header";
+import { CompanyHeader, PageTabs, useQuote } from "@/components/company/company-header";
 import type { MenuItem } from "@/components/company/more-menu";
-import { CompanyFinancials } from "@/components/company-financials/company-financials";
-import { FinancialStatements } from "@/components/financial-statements";
+import { useCompanyProfile } from "@/components/company/use-company-profiles";
+import { askForWatchlist } from "@/components/watchlist/watch-star";
 import { DecideDialog } from "@/components/memo/decide-dialog";
 import { ResearchArticle } from "@/components/memo/research-article";
-import { SourcesPage } from "@/components/memo/sources-page";
-import { ValuationPage } from "@/components/memo/valuation-page";
-import { InvestingNotebook } from "@/components/notebook/investing-notebook";
 import { NOTEBOOK_OPEN_EVENT, NotebookDrawer } from "@/components/notebook/notebook-drawer";
 import { useNotebook } from "@/components/notebook/use-notebook";
 import { ResearchChat } from "@/components/research-chat";
-import { KPIDashboard } from "@/components/research-dashboards";
-import { ResearchReport } from "@/components/research-report";
 import { Fold } from "@/components/ui/fold";
+import { lazyPanel } from "@/components/ui/lazy-panel";
 import { PageLoading } from "@/components/ui/loading";
 import { Tag } from "@/components/ui/primitives";
 import { isTab, type TabKey } from "@/lib/financials/view";
@@ -30,6 +26,10 @@ import { REPORT_TABS, VIEW_LABELS, tabOf, viewFromQuery, viewQuery, type ReportV
 import { artifactContent, pickShownRun, researchObservations, runIsTerminal } from "@/lib/research/reporting/data-views";
 import { decisionLabel, shortName } from "@/lib/research/reporting/display";
 import type { ResearchMemo } from "@/lib/research/reporting/research-memo";
+import { readApi, warmApi } from "@/lib/ui/api-read";
+import { whenIdle } from "@/lib/ui/idle";
+import { assetReads, FULL_REPORT_VIEWS, reportReads } from "@/lib/ui/page-data";
+import { preloadReads } from "@/lib/ui/preload-reads";
 import { runProgressIsLive } from "@/lib/research/run-polling";
 import { OpenProblems } from "@/components/memo/open-problems";
 import { runStatusWord, statusTone, type StatusWord } from "@/lib/research/run-status";
@@ -81,7 +81,26 @@ const emptyResearchData: ResearchData = {
 };
 
 type TabId = ReportView;
-const fullReportTabs: readonly TabId[] = ["thesis", "kpis", "notebook"];
+
+// The short version ships with the page. The other views load on their own, most of them while the page is idle.
+const opening = <PageLoading shape="panel" label="Loading this page" />;
+const CompanyFinancials = lazyPanel(() => import("@/components/company-financials/company-financials").then((m) => m.CompanyFinancials), opening);
+const ValuationPage = lazyPanel(() => import("@/components/memo/valuation-page").then((m) => m.ValuationPage), opening);
+const SourcesPage = lazyPanel(() => import("@/components/memo/sources-page").then((m) => m.SourcesPage), opening);
+const InvestingNotebook = lazyPanel(() => import("@/components/notebook/investing-notebook").then((m) => m.InvestingNotebook), opening);
+const ResearchReport = lazyPanel(() => import("@/components/research-report").then((m) => m.ResearchReport), opening);
+const KPIDashboard = lazyPanel(() => import("@/components/research-dashboards").then((m) => m.KPIDashboard), opening);
+const FinancialStatements = lazyPanel(() => import("@/components/financial-statements").then((m) => m.FinancialStatements), opening);
+const TAB_PANELS = [CompanyFinancials, ValuationPage, SourcesPage];
+
+function preloadView(view: TabId) {
+  if (view === "thesis") ResearchReport.preload();
+  else if (view === "notebook") InvestingNotebook.preload();
+  else if (view === "kpis") { KPIDashboard.preload(); FinancialStatements.preload(); }
+  else if (tabOf(view)?.key === "financials") CompanyFinancials.preload();
+  else if (tabOf(view)?.key === "valuation") ValuationPage.preload();
+  else if (tabOf(view)?.key === "sources") SourcesPage.preload();
+}
 
 
 export default function ViewResearchPage() {
@@ -90,12 +109,16 @@ export default function ViewResearchPage() {
 
 function ViewResearch() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const requestedRunId = searchParams.get("run");
   const requestedView = searchParams.get("view");
   const params = useParams();
   const assetId = String(params.id);
+  preloadReads([...assetReads(assetId), ...(requestedRunId ? reportReads(requestedRunId, FULL_REPORT_VIEWS.includes(viewFromQuery(requestedView))) : [])]);
   const notebookApi = useNotebook(assetId);
+  // The header mounts once the research has loaded; its price, logo and star are asked for with the page.
+  const quote = useQuote(assetId);
+  useCompanyProfile({ asset_id: assetId });
+  useEffect(askForWatchlist, []);
   const [data, setData] = useState<ResearchData>(emptyResearchData);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +129,7 @@ function ViewResearch() {
   const shownFull = useRef(false);
   const pinnedRunId = useRef<string | null>(null);
   const activeTabRef = useRef(activeTab);
-  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
+  useEffect(() => { activeTabRef.current = activeTab; preloadView(activeTab); }, [activeTab]);
 
   const [refresh, setRefresh] = useState<'idle' | 'busy' | 'failed'>('idle');
 
@@ -116,9 +139,12 @@ function ViewResearch() {
     setError(null);
 
     try {
+      const [assetUrl, runsUrl] = assetReads(assetId);
+      // The address names the run, so its report needn't wait for the list that confirms it.
+      if (!quiet && requestedRunId) warmApi(reportReads(requestedRunId, FULL_REPORT_VIEWS.includes(activeTabRef.current)));
       const [asset, runs] = await Promise.all([
-        fetchJson<AssetDetail | null>(`/api/assets/${assetId}`, null),
-        fetchJson<ResearchRecord[]>(`/api/assets/${assetId}/research-runs`, []),
+        fetchJson<AssetDetail | null>(assetUrl, null),
+        fetchJson<ResearchRecord[]>(runsUrl, []),
       ]);
 
       const sortedRuns = [...runs].sort(
@@ -139,7 +165,7 @@ function ViewResearch() {
         return;
       }
       const shown = shownRun.current;
-      const full = fullReportTabs.includes(activeTabRef.current);
+      const full = FULL_REPORT_VIEWS.includes(activeTabRef.current);
       if (quiet && !force && shown && shown.id === activeRun.id && shown.status === activeRun.status && (shownFull.current || !full)
         && String(shown.updated_at) === String(activeRun.updated_at) && !runProgressIsLive(String(activeRun.status))) {
         setData((current) => ({ ...current, asset, runs: sortedRuns, activeRun }));
@@ -147,9 +173,10 @@ function ViewResearch() {
       }
 
       const runId = activeRun.id;
+      const [runUrl, reportUrl] = reportReads(runId, full);
       const [runDetail, report] = await Promise.all([
-        fetchJson<ResearchRecord | null>(`/api/research-runs/${runId}`, null),
-        fetchJson<ResearchRecord | null>(`/api/research-runs/${runId}/report${full ? "" : "?summary=1"}`, null),
+        fetchJson<ResearchRecord | null>(runUrl, null),
+        fetchJson<ResearchRecord | null>(reportUrl, null),
       ]);
       const readModels = report?.read_models ?? {};
       const artifacts = Array.isArray(report?.artifacts) ? report.artifacts : [];
@@ -201,10 +228,14 @@ function ViewResearch() {
     return () => window.clearInterval(timer);
   }, [assetId, requestedRunId]);
 
-  const needsFullReport = Boolean(data.report?.summary) && fullReportTabs.includes(activeTab);
+  const needsFullReport = Boolean(data.report?.summary) && FULL_REPORT_VIEWS.includes(activeTab);
   useEffect(() => {
     if (needsFullReport && !loading && !error) void loadResearch();
   }, [needsFullReport, loading, error, loadResearch]);
+
+  useEffect(() => {
+    if (!loading) return whenIdle(() => TAB_PANELS.forEach((panel) => panel.preload()));
+  }, [loading]);
 
   const snapshot = useMemo(() => assetSnapshot(data.artifacts), [data.artifacts]);
 
@@ -242,7 +273,7 @@ function ViewResearch() {
   ];
 
   const view = (body: React.ReactNode) => <div className={ui.page}>
-    <CompanyHeader assetId={assetId} name={name} ticker={ticker} industry={asset.industry ?? asset.sector} menu={menu}
+    <CompanyHeader assetId={assetId} name={name} ticker={ticker} industry={asset.industry ?? asset.sector} quote={quote} menu={menu}
       status={word === "Not started" ? null : <Tag tone={statusTone(word)}>{word}</Tag>}>
       {run ? <ResearchChat key={run.id} runId={run.id} evidence={reportDocument?.evidence ?? []} workbenchHref={(proposal) => `${sectionHref("workbench")}&proposal=${encodeURIComponent(proposal)}`} /> : null}
       {primary}
@@ -271,7 +302,7 @@ function ViewResearch() {
     const section = searchParams.get("section"), openStatements = (next: TabKey) => {
       const query = new URLSearchParams(searchParams.toString());
       query.set("view", "financials"); query.set("section", next);
-      router.replace(`/assets/${assetId}/view?${query}`, { scroll: false });
+      window.history.replaceState(null, "", `/assets/${assetId}/view?${query}`);
     };
     const measures = run ? <Link className={ui.textLink} href={sectionHref("kpis")}>Company measures from the research</Link> : null;
     return view(<CompanyFinancials assetId={assetId} tab={isTab(section) ? section : "summary"} onTab={openStatements} extra={measures} fallback={measures} />);
@@ -298,10 +329,10 @@ function ViewResearch() {
 }
 
 async function fetchJson<T>(url: string, fallback: T): Promise<T> {
-  const response = await fetch(url);
-  if (!response.ok) {
-    if (response.status === 404) return fallback;
+  const { ok, status, body } = await readApi(url);
+  if (!ok) {
+    if (status === 404) return fallback;
     throw new Error("The research couldn’t be loaded.");
   }
-  return response.json();
+  return body;
 }

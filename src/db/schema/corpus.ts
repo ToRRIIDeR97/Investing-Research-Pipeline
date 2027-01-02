@@ -61,7 +61,6 @@ export const research_run_sources = pgTable(
       table.research_run_id,
       table.source_document_id
     ),
-    index("research_run_sources_run_idx").on(table.research_run_id),
     index("research_run_sources_source_document_id_idx").on(table.source_document_id),
   ]
 );
