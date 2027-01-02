@@ -9,7 +9,6 @@ import type { QuantSnapshot } from "@/lib/api/quant";
 import { MultipleBand, PriceVolumeChart, RebasedChart, STAGE_FILL, Sparkline, StageStrip, ValueBuild, ValuePathChart, VcpDepths, type Case } from "./quant-charts";
 import { C } from "@/components/ui/palette";
 import { caseMeter, gradeTone } from "./tones";
-import { parseEngineNote } from "./engine-note";
 import { HowItWasBuilt } from "./how-built";
 import { BriefTab } from "./brief-tab";
 import { CalculatorTab } from "./calculator-tab";
@@ -52,13 +51,6 @@ function trendTone(passed: number, evaluated: number): "good" | "caution" | "bad
   if (!evaluated) return undefined;
   const r = passed / evaluated;
   return r >= 2 / 3 ? "good" : r >= 1 / 3 ? "caution" : "bad";
-}
-
-function ContextLine({ label, title, line, figures }: { label: string; title: string; line?: string; figures: { label: string; value: string }[] }) {
-  return <section className={styles.context} aria-label={label}>
-    <p><strong>{title}</strong>{line ? <span>{line}</span> : null}</p>
-    {figures.length > 0 && <dl className={styles.footStats}>{figures.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
-  </section>;
 }
 
 const longDay = (d: string) => {
@@ -174,7 +166,6 @@ function ExitMultiples({ s }: { s: QuantSnapshot }) {
     {hasHistory ? <div className={styles.exitHistory}>
       <h3>{h.metric} at each fiscal year end</h3>
       <MultipleBand {...h} />
-      <p className={styles.caption}>Shaded: 25th to 75th percentile.</p>
     </div> : <p className={styles.exitNote}>No {h.metric} history to chart{s.fundamentals?.missing.includes("ebit") && /EBIT/.test(h.metric) ? ": EBIT isn't reported in its filings" : ""}.</p>}
   </Card>;
 }
@@ -195,7 +186,6 @@ function GrowthDrawer({ model, growth, onChange }: { model: Growth; growth: Grow
       {growth && <button type="button" className={ui.textLink} onClick={() => onChange(null)}>Reset to model</button>}
     </div>
     <div id="growth-body" className={styles.growthBody} inert={!open}><div>
-      <p className={styles.caption}>PQ Grade and PulseScore don&apos;t change.</p>
       {cases.map((k) => <div key={k} className={styles.growthRow} data-case={k}>
         <label htmlFor={`growth-${k}`}>{name[k]}</label>
         <input id={`growth-${k}`} type="range" min={(lo * 100).toFixed(1)} max={(hi * 100).toFixed(1)} step="0.5" value={(g[k] * 100).toFixed(1)}
@@ -223,10 +213,6 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
     forward: fwd && fwd.year > 0 ? fwd[k] : null, ret: y5 ? y5[`${k}_return`] : null,
   }));
   return <>
-    {(() => {
-      const e = parseEngineNote(v.engine_result.engine_note);
-      return <ContextLine label="How it’s valued" title={e.audience ?? "How this company is valued"} line={e.method} figures={e.figures} />;
-    })()}
     <section className={styles.casesCard}>
       <div className={styles.cases} role="group" aria-label="Scenario">
         {rows.map((r) => {
@@ -252,7 +238,6 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
     <Card title="Price and value paths" action={<span className={styles.caseKey} data-case={pick}>{caseLabel[pick]} case</span>}>
       <ValuePathChart history={s.price_history_5y} projection={projection} selected={pick} current={s.price} />
       <div className={styles.chartFoot}>
-        <p>Before discounting; the tiles are discounted to today.</p>
         {d.dcf_skipped ? <p className={styles.callout}><b aria-hidden="true">!</b>{d.dcf_skip_reason}</p>
           : <dl className={styles.footStats}>
             <div><dt>Discount rate</dt><dd>{rate(d.discount_rate)}</dd></div>
@@ -265,7 +250,6 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
       <Card className={styles.fillCard} title={v.charts.value_build ? `From cash flows to ${money(v.charts.value_build.per_share)} a share` : "Value build"}>
         {v.charts.value_build ? <>
           <Fill className={styles.fillChart}>{(w, h) => <ValueBuild build={v.charts.value_build!} width={w} height={h} />}</Fill>
-          <p className={styles.caption}>Base case on {v.charts.value_build.metric}{/^EV\//.test(v.charts.value_build.metric) || v.charts.value_build.net_debt_per_share !== 0 ? "" : ", which doesn’t deduct debt"}{adjusted ? ", at the model's growth" : ""}; terminal value is {(v.charts.value_build.terminal_share * 100).toFixed(0)}% of the total.</p>
         </> : <p className={styles.unavailable}>{d.dcf_skipped ? d.dcf_skip_reason : "No metric-level DCF to break down."}</p>}
       </Card>
       <ExitMultiples s={s} />
@@ -322,9 +306,6 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
   const p52 = t.position_52w;
   const pivotCount = t.pocket_pivots.events.length;
   return <>
-    <ContextLine label="Price data" title={`Daily closes to ${longDay(s.as_of)}`}
-      figures={[{ label: "Benchmark", value: bench }, ...(s.sector_etf ? [{ label: "Sector", value: s.sector_etf }] : [])]} />
-
     <section className={styles.casesCard}><div className={styles.cases}>
       <SignalTile name="Trend template" color={toneColor} value={`${t.conditions.passed}/${t.conditions.evaluated}`} tone={tone === "good" ? "good" : tone === "bad" ? "bad" : undefined}
         side={<>conditions<small>met</small></>} meter={<Segments count={Math.max(1, t.conditions.evaluated)} on={t.conditions.passed} />} scale={["None", "All"]}
@@ -371,7 +352,7 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
     <div className={styles.cardGrid}>
       <Card title="Patterns">
         <p className={styles.patternLead}>{t.vcp.detail}</p>
-        {t.vcp.contractions.length > 0 && <><VcpDepths contractions={t.vcp.contractions} /><p className={styles.caption}>Pullbacks, oldest first: {t.vcp.contractions.map((c) => `${c.depth_pct.toFixed(1)}%`).join(" → ")}</p></>}
+        {t.vcp.contractions.length > 0 && <VcpDepths contractions={t.vcp.contractions} />}
         <div className={styles.chartFoot}>
           {t.pocket_pivots.status === "unavailable" && <p>Pocket pivots: {t.pocket_pivots.reason}</p>}
           {t.pocket_pivots.status !== "unavailable" && <dl className={styles.footStats}>

@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { kit } from "@/components/kit/kit";
 import ui from "@/components/research-ui.module.css";
 import memo from "@/components/memo/article.module.css";
 import { describe } from "@/lib/alerts/rules";
@@ -19,7 +18,6 @@ export function AlertDialog({ symbol, name, onClose }: { symbol: string; name: s
       <h2 id="alert-title">Alert for {name}</h2>
       {mine.length ? <ul className={styles.list} aria-label="Alerts already set">{mine.map((a) => <li key={a.id}><span>{describe(a)}</span></li>)}</ul> : null}
       <AlertForm symbol={symbol} cancel={<button type="button" className={ui.secondary} onClick={() => dialog.current?.close()}>Close</button>} />
-      <p className={kit.note}>Checked when you open Home or Quant, not live.</p>
     </div>
   </dialog>;
 }

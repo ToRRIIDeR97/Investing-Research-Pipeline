@@ -158,7 +158,6 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
       {(statement==='all'||single)&&filedRows.some(t=>t.statement==='equity')&&<details data-chevron className={styles.other}><summary>Statement of changes in equity · {filedRows[0].form} · {filedRows[0].period_end}</summary>{originalTables('equity')}</details>}
       {!!grouped.other.length&&(statement==='all'||single)&&<details data-chevron className={styles.other}><summary>Other reported metrics</summary>{table(grouped.other.filter(r=>financialPeriod(r)),'Other reported metrics')}{grouped.other.some(r=>!financialPeriod(r))&&table(grouped.other.filter(r=>!financialPeriod(r)),'Other observations without a fiscal period',[],true)}</details>}
     </>}
-    {statement!=='charts'&&<footer className={styles.footnote}>A dash is a missing value, not zero.</footer>}
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="financial-source-title" onClose={()=>trigger.current?.focus()}>
       <header><h2 id="financial-source-title">Reported values & sources</h2><button aria-label="Close source" onClick={()=>dialog.current?.close()}><X size={18}/></button></header>
       {selected.map((row,index)=>{

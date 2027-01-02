@@ -153,7 +153,7 @@ function History({value,title}:{value:RecordValue[];title:string}) {
   const periods=model.periods.slice(start,start+5);
   const rows=model.rows.filter(r=>`${r.name} ${r.basis}`.toLowerCase().includes(query.toLowerCase()));
   return <>
-    <p className={styles.caption}>Currency in millions. A missing value is not zero.</p>
+    <p className={styles.caption}>Currency in millions.</p>
     <div className={styles.tableTools}><input type="search" aria-label={`Search ${title}`} placeholder="Find a measure" value={query} onChange={e=>setQuery(e.target.value)}/><div><button disabled={!start} onClick={()=>setStart(Math.max(0,start-5))}>Earlier</button><span>{periods[0]} to {periods.at(-1)}</span><button disabled={start+5>=model.periods.length} onClick={()=>setStart(Math.min(model.periods.length-5,start+5))}>Later</button></div></div>
     <Table title={title} columns={['Measure',...periods]} numeric={[false,...periods.map(()=>true)]} rows={rows.map(r=>[<><strong>{r.name}</strong><small>{r.unit} · {r.basis}</small></>,...periods.map((_,i)=><span key={i} title={r.exact[start+i]}>{r.values[start+i]}</span>)])}/>
   </>;

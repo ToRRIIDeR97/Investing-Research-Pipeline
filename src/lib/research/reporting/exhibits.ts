@@ -264,7 +264,7 @@ function scenarioValues(ctx: Context): Built {
   const table: ExhibitTable = { columns: [{ key: 'scenario', label: 'Scenario', numeric: false }, { key: 'value_per_share', label: 'Value per share today', numeric: true }],
     rows: chart.points.map(p => [p.period, formatCell(p.values[0], 'per_share')]) };
   return { kind: 'chart', chart, table, caption: `Value per share today in ${chart.unit.replace(/ per share$/, '') || priceCurrency(c)}, recalculated from the stored valuation inputs.`, notes: chart.notes,
-    screen: { caption: `Value per share today in ${chart.unit.replace(/ per share$/, '') || priceCurrency(c)}.` } };
+    screen: { caption: `Value per share today in ${chart.unit.replace(/ per share$/, '') || priceCurrency(c)}.`, notes: [] } };
 }
 
 function valuationBridge(ctx: Context): Built {
@@ -274,7 +274,7 @@ function valuationBridge(ctx: Context): Built {
   const table: ExhibitTable = { columns: [{ key: 'step', label: 'Step', numeric: false }, { key: 'value', label: 'Value', numeric: true }],
     rows: chart.points.map(p => [p.period, formatCell(p.values[0], 'money')]) };
   return { kind: 'chart', chart, table, caption: `From discounted cash flows to equity value, base case, in ${chart.unit}.`, notes: chart.notes,
-    screen: { caption: `Base case, ${chart.unit}.` } };
+    screen: { caption: `Base case, ${chart.unit}.`, notes: [] } };
 }
 
 function valuationMatrix(ctx: Context): Built {
@@ -304,7 +304,7 @@ function sensitivityGrid(ctx: Context): Built {
   const scenario = typeof (source as any).case === 'string' ? `${label((source as any).case).toLowerCase()} case` : 'base case';
   return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)}, ${scenario}, by discount rate (rows) and terminal growth (columns).`,
     notes: ['A dash marks a combination where terminal growth is not below the discount rate, which has no value.'],
-    screen: { notes: ['— no value: growth is not below the discount rate.'] } };
+    screen: { notes: [] } };
 }
 
 function stressCases(ctx: Context): Built {
@@ -325,7 +325,7 @@ function reportedMeasures(group: 'operating' | 'segment_profit') {
     if (!rows.length) throw new Unavailable('No stored figures of this kind.');
     return { kind: 'table', table: { columns: [{ key: 'period_end', label: 'Period end', numeric: false }, { key: 'statement', label: 'What the source reports', numeric: false }],
       rows: rows.map(m => [formatCell(m.period_end, 'text'), m.statement]) }, caption: 'Figures as stated in the sources read for this research, newest first.', notes: [],
-    screen: { caption: 'As stated in the sources.' } };
+    screen: { caption: '' } };
   };
 }
 
@@ -338,7 +338,7 @@ function capitalRaises(ctx: Context): Built {
   return { kind: 'table', table: { columns: [{ key: 'fiscal_year', label: 'Year', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
     rows: years.map(y => [`FY${y}`, ...byCase.map(m => formatCell(m.get(y), 'money'))]) },
     caption: `New common equity the forecast needs in each case, in ${priceCurrency(c)} millions.`, notes: ['A dash means no new capital that year.'],
-    screen: { caption: `${priceCurrency(c)} millions.`, notes: ['— none that year.'] } };
+    screen: { caption: `${priceCurrency(c)} millions.`, notes: [] } };
 }
 
 function shareIssuance(ctx: Context): Built {
@@ -359,7 +359,7 @@ function shareIssuance(ctx: Context): Built {
     rows: rows.map(([name, kind, read]) => [name, ...cases.map(s => formatCell(s ? read(s) : null, kind))]) },
     caption: `Shares sold to raise the capital in the table above, and value per share today in ${priceCurrency(c)}.`,
     notes: ['The main value per share assumes new shares are sold at what they are worth in that year.', 'A dash means the case needs no new shares, or the figure cannot be computed.'],
-    screen: { caption: `Value per share today in ${priceCurrency(c)}.`, notes: ['Main value assumes new shares sell at fair value.', '— no new shares, or not computable.'] } };
+    screen: { caption: `Value per share today in ${priceCurrency(c)}.`, notes: [] } };
 }
 
 function bankSensitivityGrid(ctx: Context): Built {
@@ -389,7 +389,7 @@ function companySignals(ctx: Context): Built {
     rows: signals.map(s => [String(s.name ?? ''), String(s.rule ?? ''), STATE_WORDS[s.state] ?? MISSING, formatCell(s.occurrences, 'year'), test(s.own_results), test(s.shares)]) },
     caption: `Signals tied to this company${typeof c.window?.start === 'string' ? `, checked from ${c.window.start} to ${c.window.end}` : ''}, using only what was public at the time.`,
     notes: Array.isArray(c.limitations) ? c.limitations.filter((n: unknown) => typeof n === 'string').slice(0, 6) : [],
-    screen: { caption: `Public information only${typeof c.window?.start === 'string' ? `, checked from ${c.window.start} to ${c.window.end}` : ''}.` } };
+    screen: { caption: '' } };
 }
 
 const BUILDERS: Record<ExhibitKey, (ctx: Context) => Built> = {

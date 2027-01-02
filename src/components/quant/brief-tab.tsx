@@ -40,10 +40,9 @@ export function BriefTab({ s, deeper }: { s: QuantSnapshot; deeper?: { href: str
   if (!brief || brief.status === "unavailable") return <Card title="Brief"><p className={styles.unavailable}>{brief?.reason ?? "This snapshot has no brief. Reload the page to build one."}</p></Card>;
   const currency = s.currency ?? "USD";
   return <>
-    <Card title={brief.verdict.title} action={<span className={styles.sub}>First look, not research</span>}>
+    <Card title={brief.verdict.title}>
       <p className={styles.patternLead}>{brief.verdict.line}</p>
       <div className={styles.chartFoot}>
-        <p>Calculated, not reviewed.</p>
         <dl className={styles.footStats}>
           <div><dt>Market value</dt><dd>{compact(brief.market_cap, currency)}</dd></div>
           <div><dt>{brief.net_cash !== null && brief.net_cash < 0 ? "Net debt" : "Net cash"}</dt><dd>{compact(brief.net_cash === null ? null : Math.abs(brief.net_cash), currency)}</dd></div>

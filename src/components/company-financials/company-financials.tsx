@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DocumentsPanel } from "@/components/documents/documents-panel";
-import { SourceNote } from "@/components/kit/kit";
 import { COMPARE } from "@/components/ui/palette";
 import { InlineLoading } from "@/components/ui/loading";
 import { FinancialsEngine, withNewerQuarters, type Mode } from "@/lib/financials/metrics";
@@ -81,10 +80,7 @@ export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { as
   const panelEngine = tab === "kpis" && kpiEngine ? kpiEngine : engine, panelMode = tab === "kpis" ? kpiMode : state.mode;
   return <div className={styles.root}>
     <div className={styles.sub}>{nav}</div>
-    {statements.status === "ready" && statements.data.source ? <div className={styles.origin}>
-      <SourceNote {...statements.data.source} />
-      <DocumentsPanel symbol={statements.data.ticker} fromYahoo={statements.data.source.origin === "yahoo"} />
-    </div> : null}
+    {statements.status === "ready" && statements.data.source ? <DocumentsPanel symbol={statements.data.ticker} fromYahoo={statements.data.source.origin === "yahoo"} /> : null}
     {tab === "summary" ? <SummaryView engine={engine} onOpen={setOpen} />
       : tab === "master" ? <MasterView engine={engine} state={state} set={set} charts={master} onChart={chart} onOpen={setOpen} say={say} />
       : tab === "segments" && waiting ? <section className={styles.card}><InlineLoading label="Reading the segment tables in the company’s filings" lines={5} /></section>

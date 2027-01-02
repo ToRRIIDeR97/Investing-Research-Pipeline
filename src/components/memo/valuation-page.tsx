@@ -99,7 +99,6 @@ function QuantCard({ ticker }: { ticker: string }) {
   return <section className={styles.card}>
     <div className={styles.head}><h2>Quick estimate from Quant</h2><Link className={ui.textLink} href={`/quant/${encodeURIComponent(ticker)}`}>Open Quant</Link></div>
     {!dcf ? <InlineLoading label="Working out a quick estimate" lines={2} /> : <>
-      <p className={styles.sub}>Calculated, no research behind it.</p>
       <Ruler values={{ bear: dcf.intrinsic_value_bear, base: dcf.intrinsic_value_base, bull: dcf.intrinsic_value_bull }} price={price} currency="USD" />
     </>}
   </section>;

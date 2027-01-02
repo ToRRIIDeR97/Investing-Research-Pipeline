@@ -3,11 +3,10 @@ import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/primitives";
 import type { QuantSnapshot } from "@/lib/api/quant";
-import { fieldLabel, weightSegments } from "./engine-note";
+import { fieldLabel, parseEngineNote, weightSegments } from "./engine-note";
 import styles from "./quant.module.css";
 
 const rate = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
-const fy = (d: string) => `FY${d.slice(0, 4)}`;
 function Drawer({ id, title, count, warn, open, onToggle, children }: {
   id: string; title: string; count: ReactNode; warn?: boolean; open: boolean; onToggle: () => void; children: ReactNode;
 }) {
@@ -28,7 +27,9 @@ export function HowItWasBuilt({ s }: { s: QuantSnapshot }) {
   const flags = [...v.engine_result.quality_flags, ...v.engine_result.structural_flags];
   const f = s.fundamentals;
   const years = f?.years.length ? [...f.years].sort() : [];
+  const engine = parseEngineNote(v.engine_result.engine_note);
   const assumptions: [string, string][] = [
+    ...(engine.method ? [["Method", engine.method] as [string, string]] : []), ...engine.figures.map((x): [string, string] => [x.label, x.value]),
     ["Base cash flow", d.dcf_base_cf_label],
     ["Discount rate", rate(d.discount_rate)],
     ["Terminal growth", rate(d.terminal_growth_rate)],
@@ -49,7 +50,6 @@ export function HowItWasBuilt({ s }: { s: QuantSnapshot }) {
     <Drawer id="inputs" title="Inputs" open={open.has("inputs")} onToggle={() => toggle("inputs")}
       count={f ? `${years.length} year${years.length === 1 ? "" : "s"}${f.missing.length ? ` · ${f.missing.length} gap${f.missing.length === 1 ? "" : "s"}` : ""}` : "—"}>
       {f ? <>
-        <p className={styles.caption}>{f.origin === "xbrl_warehouse" ? "XBRL warehouse" : f.origin === "yahoo" ? "Yahoo Finance statements" : "SEC companyfacts"}, {years.length > 1 ? `${fy(years[0])} to ${fy(years[years.length - 1])}` : years.map(fy).join("")} ({f.currency}).</p>
         {f.missing.length > 0 && <div className={styles.gaps}><span>Not reported</span>{f.missing.map((m) => <s key={m}>{fieldLabel(m)}</s>)}</div>}
       </> : <p className={styles.caption}>No filing data was loaded.</p>}
     </Drawer>

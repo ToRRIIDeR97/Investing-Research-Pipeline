@@ -163,8 +163,7 @@ export default function SettingsPage() {
           {draft.type !== "mock" && <label className={styles.field}><span>Base URL</span>
             <input value={draft.base_url} required type="url" placeholder={draft.type === "anthropic-direct" ? "https://api.anthropic.com" : "https://openrouter.ai/api/v1"} onChange={(e) => setDraft({ ...draft, base_url: e.target.value })} /></label>}
           {draft.type !== "mock" && <label className={styles.field}><span>API key</span>
-            <input value={draft.api_key} type="password" autoComplete="off" placeholder={view.secrets[`PRAGMA_PROVIDER_${draft.slot}_API_KEY`] ? "Empty keeps the saved key" : "Paste the key"} onChange={(e) => setDraft({ ...draft, api_key: e.target.value })} />
-            <small>Stored only in {view.file}.</small></label>}
+            <input value={draft.api_key} type="password" autoComplete="off" placeholder={view.secrets[`PRAGMA_PROVIDER_${draft.slot}_API_KEY`] ? "Empty keeps the saved key" : "Paste the key"} onChange={(e) => setDraft({ ...draft, api_key: e.target.value })} /></label>}
           <div className={styles.actions}>
             <button type="submit" className={ui.primary} disabled={busy}>Save and use</button>
             <button type="submit" value="keep" className={ui.secondary} disabled={busy}>Save</button>
@@ -197,18 +196,15 @@ export default function SettingsPage() {
         <label className={styles.field}><span>Thinking while reading sources</span>
           <select value={modelValue("RESEARCH_SOURCE_READER_THINKING")} onChange={(e) => setModel("RESEARCH_SOURCE_READER_THINKING", e.target.value)}>
             <option value="">{unset("RESEARCH_SOURCE_READER_THINKING", "on")}</option>
-            <option value="on">On</option><option value="off">Off</option></select>
-          <small>Off is cheaper but may miss facts. DeepSeek only.</small></label>
+            <option value="on">On</option><option value="off">Off (cheaper, may miss facts)</option></select></label>
         <label className={styles.field}><span>Thinking for forecasts</span>
           <select value={modelValue("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT")} onChange={(e) => setModel("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT", e.target.value)}>
             <option value="">{unset("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT", "medium")}</option>
-            {view.efforts.map((x) => <option key={x} value={x}>{words(x)}</option>)}</select>
-          <small>Overrides hard judgement.</small></label>
+            {view.efforts.map((x) => <option key={x} value={x}>{words(x)}</option>)}</select></label>
         <Fold title="How to write a model name">
           <p className={styles.note}>Exact: <code>claude-sonnet-5-5</code>. Newest in a family: <code>latest:sonnet</code>.</p>
         </Fold>
         <Fold title="One-off choices">
-          <p className={styles.note}>Used only where no model is set above.</p>
           <div className={styles.agentGrid}>{view.agents.map((a) => {
             const key = `RESEARCH_${agentKey(a)}_MODEL`;
             return <label key={a} className={styles.field}><span>{words(a)}</span>

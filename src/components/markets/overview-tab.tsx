@@ -25,7 +25,7 @@ function Moves({ rows }: { rows: MarketRow[] }) {
 
 const moved = (v: number | null) => <span className={toneOf(v) ? kit[toneOf(v)!] : undefined}>{change(v)}</span>;
 const columns: Column<MarketRow>[] = [
-  { key: "name", label: "Index", cell: (r) => <div className={kit.who}><span><b>{r.name}</b><small>{r.error ?? `${r.symbol}${r.last_day ? ` · ${dayText(r.last_day)}` : ""}`}</small></span></div> },
+  { key: "name", label: "Index", cell: (r) => <div className={kit.who}><span><b>{r.name}</b><small>{r.error ?? r.symbol}</small></span></div> },
   { key: "last", label: "Last", cell: (r) => number(r.last) },
   { key: "day", label: "Day", cell: (r) => moved(r.day), sort: (r) => r.day },
   { key: "months3", label: "3 months", cell: (r) => moved(r.months3), sort: (r) => r.months3 },
@@ -47,7 +47,7 @@ export function Overview() {
     <div className={kit.split}>
       <Card>
         <Answer figure={<Score value={gauge.score} label="Low-point gauge" low="Expensive, calm" high="Cheap, fearful" />} title={title}>
-          <p>{gauge.score === null ? `No score: ${gauge.used} of 4 readings available, 2 needed.` : `From ${gauge.used} of 4 readings.`}</p>
+          {gauge.score === null ? <p>{`No score: ${gauge.used} of 4 readings available, 2 needed.`}</p> : null}
         </Answer>
       </Card>
       <Card title="Trend">

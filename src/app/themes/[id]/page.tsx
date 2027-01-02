@@ -98,11 +98,10 @@ export default function ThemePage() {
 
       <section className={`${ui.tile} ${ui.section}`} aria-labelledby="t-candidates">
         <div className={ui.tileHead}><h2 id="t-candidates">Companies considered</h2></div>
-        <div className={ui.table}><table><thead><tr><th>Ticker</th><th>Company</th><th className={ui.num}>Sources</th><th>Found in</th><th>Role</th><th className={ui.num}>Sales from the theme</th><th>Status</th></tr></thead>
+        <div className={ui.table}><table><thead><tr><th>Ticker</th><th>Company</th><th className={ui.num}>Sources</th><th>Found in</th><th>Role (AI)</th><th className={ui.num}>Sales from the theme (AI)</th><th>Status</th></tr></thead>
           <tbody>{r.candidates.map((c) => <tr key={c.ticker}><td><span className="inline-flex items-center gap-2"><CompanyLogo subject={{ name: c.name, ticker: c.ticker, kind: "equity" }} name={c.name} ticker={c.ticker} size={26} /><span className={ui.mono}>{c.ticker}</span></span></td><td>{c.name}<div className={styles.note}>{c.reasons[0] ?? ""}</div></td>
             <td className={ui.num}>{c.count}</td><td>{c.sources.map((s) => <span key={s} className={styles.pill}>{sentence(s)}</span>)}</td><td>{sentence(c.role)}</td>
             <td className={ui.num}>{pct(c.exposure)}</td><td>{sentence(c.status)}{c.flags.length ? ` (${c.flags.join("; ")})` : ""}</td></tr>)}</tbody></table></div>
-        <p className={styles.footnote}>Sales share and role are AI estimates.</p>
       </section>
 
       <section className={`${ui.tile} ${ui.section}`} aria-labelledby="t-excluded">
@@ -120,7 +119,6 @@ export default function ThemePage() {
             <td>{s.fiscal_year_end ?? "—"}</td><td className={ui.num}>{millions(s.revenue)}</td><td className={ui.num}>{pct(s.revenue_growth_1y, 1)}</td><td className={ui.num}>{pct(s.revenue_cagr_5y, 1)}</td>
             <td className={ui.num}>{pct(s.operating_margin, 1)}</td><td className={ui.num}>{millions(s.net_debt)}</td><td className={ui.num}>{millions(s.fcf)}</td>
             <td className={ui.num}>{num(s.payback_years)}</td><td className={ui.num}>{num(s.pe_ttm)}</td><td className={ui.num}>{rank ? rank.score : "—"}</td></>}</tr>; })}</tbody></table></div>
-        <p className={styles.footnote}>Cost ${theme.cost_usd.toFixed(2)}.</p>
       </section>
     </>}
   </div>;

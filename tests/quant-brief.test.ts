@@ -164,7 +164,7 @@ test("the Brief tab shows the verdict, the figures and what is missing", async (
   assert.equal(parseQuantTab(null), "value");
   const snapshot = buildQuantSnapshot(inputs(), null, new Date());
   const html = renderToStaticMarkup(React.createElement(BriefTab, { s: snapshot }));
-  for (const text of [snapshot.brief!.verdict.title, "First look, not research", "needed and delivered", "Results, USD millions", "Calculated, not reviewed.", ">Market value</dt><dd>$1."]) assert.ok(html.includes(text), text);
+  for (const text of [snapshot.brief!.verdict.title, "needed and delivered", "Results, USD millions", ">Market value</dt><dd>$1."]) assert.ok(html.includes(text), text);
   const none = renderToStaticMarkup(React.createElement(BriefTab, { s: buildQuantSnapshot(inputs({ cik: null, brief_facts: null }), null, new Date()) }));
   assert.match(none, /file with the SEC/);
   assert.doesNotMatch(none, /<table/);

@@ -116,6 +116,6 @@ export function MasterView({ engine, state, set, charts, onChart, onOpen, say }:
         </table>
       </div>
     </section>
-    {full ? null : <p className={styles.muted}>{engine.data.priceNote} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>}
+    {full || !engine.data.filingsUrl ? null : <p className={styles.muted}><a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a></p>}
   </div>;
 }

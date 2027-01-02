@@ -7,7 +7,7 @@ import { DataTable, kit, LineChart, type Column } from "@/components/kit/kit";
 import { COMPARE } from "@/components/ui/palette";
 import ui from "@/components/research-ui.module.css";
 import type { CompareResult } from "@/lib/markets/compare";
-import { change, dayText, number, percent, ratio } from "./format";
+import { change, number, percent, ratio } from "./format";
 import { useJson } from "./use-json";
 import styles from "./markets.module.css";
 
@@ -31,7 +31,7 @@ export function Compare({ initial }: { initial: string }) {
   const [range, setRange] = useState<(typeof RANGES)[number]>("1Y");
   const [lines, setLines] = useState<(typeof LINES)[number]>("Percent");
   const router = useRouter();
-  const { data, error, loading, reload } = useJson<CompareResult>(symbols ? `/api/markets/compare?symbols=${encodeURIComponent(symbols)}&range=${range}` : null);
+  const { data, error, reload } = useJson<CompareResult>(symbols ? `/api/markets/compare?symbols=${encodeURIComponent(symbols)}&range=${range}` : null);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const list = [...new Set(text.toUpperCase().split(/[\s,]+/).filter(Boolean))].slice(0, MAX).join(",");
@@ -54,16 +54,13 @@ export function Compare({ initial }: { initial: string }) {
           <Card title={lines === "Percent" ? "Change since the start" : "Price"} action={<Segmented label="Chart lines" options={LINES} value={lines} onChange={setLines} />}>
             <LineChart label="Compared prices" format={lines === "Percent" ? (v) => `${Math.round(v * 100)}%` : (v) => number(v, v >= 100 ? 0 : 2)}
               series={data.items.map((i, k) => ({ name: lines === "Price" ? `${i.symbol} (${i.currency})` : i.symbol, color: colors[k], points: lines === "Percent" ? i.percent : i.price }))} />
-            <p className={kit.note}>{data.shared_days} shared days, {dayText(data.from)} to {dayText(data.to)}. Dividend-adjusted, in local currency.{loading ? " Updating…" : ""}</p>
           </Card>
-          <Card title="Figures" flush><DataTable label="Compared figures" columns={columns} rows={data.items} rowKey={(r) => r.symbol} />
-            <div className={kit.foot}><span>Sharpe at a 0% risk-free rate.</span></div></Card>
+          <Card title="Figures" flush><DataTable label="Compared figures" columns={columns} rows={data.items} rowKey={(r) => r.symbol} /></Card>
           {data.correlation.symbols.length > 1 && <Card title="How closely they move together" flush>
             <div className={kit.tableBox} role="region" aria-label="Correlation" tabIndex={0}><table className={kit.table}>
               <thead><tr><th scope="col">Daily changes</th>{data.correlation.symbols.map((s) => <th key={s} scope="col">{s}</th>)}</tr></thead>
               <tbody>{data.correlation.symbols.map((s, i) => <tr key={s}><th scope="row">{s}</th>{data.correlation.values[i].map((v, j) => <td key={j}>{ratio(v)}</td>)}</tr>)}</tbody>
             </table></div>
-            <div className={kit.foot}><span>1 in step, 0 unrelated, −1 opposite. — under 60 shared days.</span></div>
           </Card>}
         </>}
       </>}

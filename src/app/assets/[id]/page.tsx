@@ -40,7 +40,7 @@ function MonitorStatus({ monitor, assetId }: { monitor: MonitorCheck; assetId: s
   if (!monitor.refresh_due) return null;
   return <Card title="Time to refresh" className={styles.monitor}>
     <ul>{monitor.reasons.map((reason, index) => <li key={index}>{plainProse(reason)}</li>)}</ul>
-    <p className={ui.muted}>{monitor.newer_run ? "Newer research already exists." : `Checked ${dayText(monitor.checked_at)}. Nothing starts by itself.`}</p>
+    {monitor.newer_run ? <p className={ui.muted}>Newer research already exists.</p> : null}
     {!monitor.newer_run && <Link href={`/assets/${assetId}/run?new=1`} className={ui.secondary}>Refresh research</Link>}
   </Card>;
 }

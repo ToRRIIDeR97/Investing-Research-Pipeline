@@ -5,7 +5,6 @@ import { CURSOR_HINT, CursorLine, Tip, useChartCursor } from "@/components/ui/ch
 import { usePhone } from "@/components/ui/use-phone";
 import { useWidth } from "@/components/ui/use-width";
 import { axisDay, niceTicks } from "@/lib/ui/chart-math";
-import { originLabel, type FilingSource, type FundamentalsOrigin, type SourceAttempt } from "@/lib/fundamentals/contracts";
 import styles from "./kit.module.css";
 
 export { styles as kit };
@@ -46,14 +45,6 @@ export function Checks({ items }: { items: CheckItem[] }) {
     <span className={styles.checkVerdict} data-tone={c.tone}><i aria-hidden="true" />{c.verdict}</span>
     {c.why ? <span className={styles.checkWhy}>{c.why}</span> : null}
   </li>)}</ul>;
-}
-
-/** Says which source the numbers came from. Show it wherever statements are used; it explains any fallback to Yahoo. */
-export function SourceNote({ origin, filingSource, asOf, attempts }: { origin: FundamentalsOrigin; filingSource?: FilingSource | null; asOf?: string | null; attempts?: SourceAttempt[] }) {
-  const fallback = origin === "yahoo" ? attempts?.find((a) => a.origin !== "yahoo" && a.reason)?.reason : null;
-  const filled = origin !== "yahoo" && attempts?.some((a) => a.origin === "yahoo" && a.status === "filled_gaps");
-  return <p className={styles.source} data-origin={origin}><i aria-hidden="true" /><span>From <b>{originLabel(origin, filingSource)}</b>{asOf ? `, year to ${asOf}` : ""}.</span>
-    {fallback ? <span>{fallback}</span> : null}{filled ? <span>Gaps from Yahoo Finance.</span> : null}</p>;
 }
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | string | null; align?: "left" };

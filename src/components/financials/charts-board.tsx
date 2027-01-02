@@ -28,7 +28,6 @@ export function ChartsBoard({ observations, frequency, book, periods, saved, opt
       {saved.charts.map((chart) => <ChartCard key={chart.id} chart={chart} observations={observations} frequency={frequency} book={book} periods={periods} saved={saved} />)}
       <ChartBuilder observations={observations} frequency={frequency} book={book} periods={periods} saved={saved} options={options} />
     </div>
-    <p className={styles.panelNote}>Shared with everyone using this app.</p>
   </>;
 }
 

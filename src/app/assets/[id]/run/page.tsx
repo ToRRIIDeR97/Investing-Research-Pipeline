@@ -955,7 +955,6 @@ export default function RunResearchPage() {
     </div> : progress ? <div className={styles.flow}>
       {finalReviewWaiting && <Card flush title="Ready for your review" action={<Tag tone="waiting">Needs your decision</Tag>}>
         <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}>
-          <p className={ui.muted}>The report and its AI review are ready{quality ? `; readiness: ${humanize(quality.actionReadiness)}` : ""}.</p>
           <span className="flex gap-2"><Link className={ui.secondary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read the report</Link><Link className={ui.primary} href={`/review?run=${runId}`}>Review research</Link></span>
         </div>
       </Card>}

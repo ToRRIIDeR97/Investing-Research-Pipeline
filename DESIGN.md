@@ -25,8 +25,9 @@ design moved to fewer boxes, one type scale and flat cards.
 - **Numbers first.** Lead with the figure that matters (value per share, price, grade), big, in the display face, with
   the evidence below it.
 - **No explanatory captions.** No subtitle under a page title, no hint that restates a heading, no line saying how a
-  control or chart works. Keep a note only when leaving it out would mislead or cost the reader something: a cost, a
-  consequence, a limitation, a unit, or an input format. Then it is one short phrase, not a sentence or two.
+  control or chart works, where figures came from, which dates they cover or how they were calculated. A label, a unit or
+  a date inside a figure says it instead. Keep a line only for an error, a reason something is missing, a running cost
+  before the reader spends it, or data that would be replaced.
 - **Colour means something.** Green, red and amber mean good, bad and caution, and appear only on small numbers, status
   dots and thin rules. Never as a fill, a background or a decoration. One exception: the valuation bar fills the stretch
   between price and value green (cheap) or red (expensive).
@@ -74,12 +75,12 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
   rule. Once it stacks above the tabs (860px and under) it shows the name,
   price and grade, and "More" opens the rest. This is the one place that keeps filled boxes inside a card, because it's the at-a-glance summary. Beside the
   tabs it stays in view while the page scrolls; on a short window it sticks by its foot, so the button stays reachable.
-- **Context line:** each tab's source (how the company is valued, or the price data) is one plain line, not a card.
+- **No context line:** the tabs start with their figures. How the company is valued is under "How it was built".
 - **How it was built:** workshop variant H3 (`prototype/workshop/how-it-was-built.html`). The metric weights lead as
   one navy-step bar with a key, then Inputs, Assumptions and Caveats are drawers with counts (Inputs open by default).
   Missing line items are struck-through red chips; engine flags are amber callouts; notes are plain lines.
 - **Chart footers:** a chart card ends with its settings as small stats (the value path: discount rate, terminal
-  growth, horizon), not a paragraph. Add a line only when the chart would be misread without it ("Before discounting").
+  growth, horizon), not a paragraph.
 - **Exit multiples:** the card always shows the three exits the scenarios use, as case-coloured columns with bars;
   the multiple's own history chart sits under them only when there are two or more years, otherwise one quiet line
   says why.
@@ -157,7 +158,7 @@ looping animation and stops under reduced motion. Never a bare "Loading…" line
 
 ### Kit (`src/components/kit/kit.tsx`)
 
-Shared by Quality, Timing, Calculator, Screener, Markets and Portfolio: `PageHead`, `Answer` (the verdict in one sentence), `Score`, `Stats`, `Checks`, `SourceNote` (where the numbers came from, and why not a filing), `DataTable`, `Slider`, `ShareBars` and `LineChart`. On phones `DataTable` moves the columns named in `phoneFirst` next to the first one (worth and gain for holdings); the rest still scroll. A long comparison uses `groupRow` headings and `pinned` to keep the names in view. `Segmented` scrolls sideways when its options don't fit. The template is `prototype/workshop/finance-port/index.html`.
+Shared by Quality, Timing, Calculator, Screener, Markets and Portfolio: `PageHead`, `Answer` (the verdict in one sentence), `Score`, `Stats`, `Checks`, `DataTable`, `Slider`, `ShareBars` and `LineChart`. On phones `DataTable` moves the columns named in `phoneFirst` next to the first one (worth and gain for holdings); the rest still scroll. A long comparison uses `groupRow` headings and `pinned` to keep the names in view. `Segmented` scrolls sideways when its options don't fit. The template is `prototype/workshop/finance-port/index.html`.
 
 ## Financials
 

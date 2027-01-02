@@ -11,15 +11,6 @@ import ui from "@/components/research-ui.module.css";
 import { KpiLimits } from "./kpi-limits";
 import styles from "./financials.module.css";
 
-const NOTES: Record<SectionKey | "ratios", string> = {
-  income: "",
-  balance: "“Other” is what the company doesn’t list separately.",
-  cash: "Minus is money out. “Other” is what isn’t listed separately.",
-  ratios: "“Now”: last 12 months, latest price. Past periods: price in their last month.",
-  kpis: "The company’s own definitions, which can change. A gap couldn’t be read.",
-  segments: "The company’s own groupings, from when the current one started.",
-};
-
 export function StatementView({ engine, tab, state, set, charts, onChart, onOpen, say, note, limits }: {
   engine: FinancialsEngine; tab: SectionKey | "ratios"; state: FinancialsState; set: (change: Partial<FinancialsState>) => void;
   charts: string[]; onChart: (id: string) => void; onOpen: (id: string) => void; say: (message: string) => void; note?: string | null; limits?: string[];
@@ -93,7 +84,8 @@ export function StatementView({ engine, tab, state, set, charts, onChart, onOpen
         </table>
       </div>
     </section>
-    <p className={styles.muted}>{note ? `${note} ` : ""}{NOTES[tab]}{ratios && engine.data.priceNote ? ` ${engine.data.priceNote}` : ""} {engine.data.notes.join(" ")} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>
+    {note || (ratios && engine.data.priceNote) ? <p className={styles.muted}>{note} {ratios ? engine.data.priceNote : null}</p> : null}
+    {engine.data.filingsUrl ? <p className={styles.muted}><a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a></p> : null}
     <KpiLimits limits={limits} />
   </div>;
 }

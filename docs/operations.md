@@ -210,7 +210,7 @@ The warehouse in `services/xbrl/` is optional. Without `XBRL_WAREHOUSE_URL`, run
 
 For markets whose sites can't be read automatically (Indonesia, Taiwan) or publish only PDFs.
 
-- **On the page.** Use "Have the annual report? Add it" under the source line, check the figures shown, then Accept.
+- **On the page.** Use "Have the annual report? Add it", check the figures shown, then Accept.
 - **In bulk.** Put XBRL files or ZIPs in `storage/filings-inbox/<YAHOO SYMBOL>/` (or `FILINGS_INBOX_DIR`), for example `BBCA.JK/instance.zip`, and run `npm run filings:import`. Each file is reported as accepted or rejected with the reason. Files that pass are used at once.
 
 PDF reading needs `pip install -r python/requirements.txt`. Run `npm run db:migrate` after pulling (migrations `0029` to `0032`; `0032` drops the short-lived `filing_files` table, which held only downloads).

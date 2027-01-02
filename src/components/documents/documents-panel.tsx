@@ -67,7 +67,6 @@ export function DocumentsPanel({ symbol, fromYahoo }: { symbol: string; fromYaho
       {busy ? <InlineLoading label="Reading the report. A long PDF takes a minute or two." lines={3} /> : null}
       {preview && !busy ? <>
         {preview.status === "rejected" ? <p role="alert" className={styles.error}>{preview.reason}</p> : <>
-          <p>Check a few against the report. Nothing is used until you accept.</p>
           <div className={styles.table} role="region" aria-label="Figures read" tabIndex={0}><table>
             <thead><tr><th scope="col">Line ({preview.currency})</th>{periods.map((p) => <th key={p.period_end} scope="col">{p.period_end}</th>)}</tr></thead>
             <tbody>{codes.map((code) => <tr key={code}><th scope="row">{name(code)}</th>

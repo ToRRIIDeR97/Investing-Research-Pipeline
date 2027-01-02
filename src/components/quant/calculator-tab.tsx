@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { DocumentsPanel } from "@/components/documents/documents-panel";
-import { Answer, kit, Slider, SourceNote, Stats } from "@/components/kit/kit";
+import { Answer, kit, Slider, Stats } from "@/components/kit/kit";
 import { InlineLoading } from "@/components/ui/loading";
 import { Card } from "@/components/ui/primitives";
 import ui from "@/components/research-ui.module.css";
@@ -64,9 +64,8 @@ function Calculator({ data: { fundamentals, market } }: { data: Loaded }) {
           {"reason" in bridged ? <p>{bridged.reason}</p>
             : <p>{implied === null ? "No growth rate between −50% and 100% a year gives today’s price." : `Today’s price needs free cash flow to grow ${percent(implied)} a year for ${set.years} years.`}</p>}
         </Answer>
-        <SourceNote origin={fundamentals.primary_origin} filingSource={fundamentals.identity.filing_source} asOf={basis.years[0]?.end ?? null} attempts={fundamentals.attempts} />
         <DocumentsPanel symbol={fundamentals.identity.yahoo_symbol} fromYahoo={fundamentals.primary_origin === "yahoo"} />
-        {basis.notes.map((n) => <p key={n} className={kit.note}>{n}</p>)}
+        {worth === null && basis.notes.map((n) => <p key={n} className={kit.note}>{n}</p>)}
       </Card>
       {bridge ? <Card title="Slower, as set, faster">
         <Stats items={scenarios(bridge, set, defaults.swing).map((c) => ({ label: `${c.name}: ${percent(c.growth)} a year`, value: price(c.value) }))} />
@@ -150,7 +149,6 @@ function Breakeven({ basis }: { basis: Basis }) {
         <thead><tr><th scope="col">Year</th><th scope="col">Revenue</th><th scope="col">Operating margin</th><th scope="col">Operating income</th></tr></thead>
         <tbody>{result.rows.map((r) => <tr key={r.year}><th scope="row">{r.year}</th><td>{short(r.revenue)}</td><td>{percent(r.margin)}</td><td>{short(r.operatingIncome)}</td></tr>)}</tbody>
       </table></div>
-      <p className={kit.note}>Excludes new shares.</p>
     </div>}
   </Card>;
 }

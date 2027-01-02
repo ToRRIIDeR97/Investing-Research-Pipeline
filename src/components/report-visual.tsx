@@ -28,8 +28,7 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
       </ol>
       <p className={styles.flowNote}>{lane.relationship==='hypothesis'&&<em>Proposed relationship. </em>}{readerText(lane.note)}{sources(lane.evidence_ids)}</p>
     </div>)}
-    <details data-chevron className={styles.figureSources}><summary>Diagram sources and interpretation</summary>
-      <p>Arrows are illustrative, not measured or proven.</p>
+    <details data-chevron className={styles.figureSources}><summary>Diagram sources</summary>
       {visual.lanes.map((lane,i)=><div key={i}><strong>{lane.nodes[0].label}</strong>{sources(lane.evidence_ids)}
         {lane.artifact_ids.map(id=><p key={id}>{readerText(document.artifacts.find(a=>a.id===id)?.artifact_type ?? 'Research')}</p>)}
       </div>)}

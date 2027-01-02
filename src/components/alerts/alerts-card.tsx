@@ -48,6 +48,7 @@ export function AlertForm({ symbol, symbols = [], onSaved, cancel }: { symbol?: 
       <label>When it is<select value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}><option value="above">above</option><option value="below">below</option></select></label>
       <label>Number<input type="number" step="any" required value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} /></label>
       <div className={styles.formActions}>{cancel}<button type="submit" className={ui.primary}>Save alert</button></div>
+      <p className={kit.note} style={{ gridColumn: "1 / -1" }}>Checked when you open Home or Quant.</p>
     </form>
   </>;
 }
@@ -70,6 +71,5 @@ export function AlertsCard({ symbols }: { symbols: string[] }) {
           <button type="button" className={ui.textLink} onClick={() => void act(`/api/alerts/${a.id}`, "DELETE")}>Remove<span className="sr-only"> {describe(a)}</span></button>
         </span>
       </li>)}</ul>}
-    <p className={kit.note}>Checked when you open Home or Quant, not live. Each goes off once.</p>
   </Card>;
 }

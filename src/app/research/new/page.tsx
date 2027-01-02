@@ -147,14 +147,13 @@ function NewResearch() {
         <input ref={input} type="search" value={query} autoFocus autoComplete="off" spellCheck={false} role="combobox" aria-expanded={!!q} aria-controls="company-results"
           aria-autocomplete="list" aria-activedescendant={q && flat.length ? `company-option-${active}` : undefined}
           placeholder="Name or ticker" onChange={(e) => { setQuery(e.target.value); setSel(0); }} onKeyDown={onKey} />
-        {!q && <span className={styles.source}><i aria-hidden />Yahoo Finance</span>}
       </label>
 
       {q && <div className={styles.drop}>
         <div id="company-results" role="listbox" className={styles.results}>
           {hits.mine.length > 0 && <><p className={styles.group}><span>Your companies</span><span>{hits.mine.length}</span></p>{hits.mine.map((asset) => row({ kind: "mine", asset }))}</>}
-          {searching && <><p className={styles.group}><span>From Yahoo Finance</span></p><InlineLoading label="Searching Yahoo Finance" lines={2} /></>}
-          {!searching && hits.yahoo.length > 0 && <><p className={styles.group}><span>From Yahoo Finance</span><span>{hits.yahoo.length}</span></p>{hits.yahoo.map((listed) => row({ kind: "yahoo", listed }))}</>}
+          {searching && <><p className={styles.group}><span>Other companies</span></p><InlineLoading label="Searching Yahoo Finance" lines={2} /></>}
+          {!searching && hits.yahoo.length > 0 && <><p className={styles.group}><span>Other companies</span><span>{hits.yahoo.length}</span></p>{hits.yahoo.map((listed) => row({ kind: "yahoo", listed }))}</>}
           {!searching && remote.state === "down" && <p className={styles.status}>Yahoo Finance isn&apos;t answering, so only your companies are shown.</p>}
           {!searching && remote.state === "ok" && !flat.length && <div className={styles.empty}><strong>No listed company matches &quot;{q}&quot;</strong>Only US-style tickers can be researched.</div>}
         </div>

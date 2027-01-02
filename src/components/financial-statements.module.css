@@ -15,7 +15,7 @@
 .periodTools nav > :is(a,button) { display: grid; place-items: center; width: 32px; height: 36px; }
 .periodTools label { font-size: 0; }
 .periodTools select { font-family: inherit; font-size: 14px; line-height: 1.5; background: transparent; padding: 8px; max-width: 210px; cursor: pointer; }
-.note, .footnote { font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.note { font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .statement { display: grid; grid-template-columns: 265px minmax(0,1fr); column-gap: 28px; padding: 18px 0; border-bottom: 1px solid var(--line); }
 .sectionTitle h2, .detailChart h2, .empty h2 { font: 600 17px/1.35 var(--font-sans); }
 .textLink { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; font-size: 14px; min-height: 34px; }
@@ -53,7 +53,6 @@
 .chartData summary, .other summary { cursor: pointer; padding: 12px 0; }
 .chartData li { padding: 4px 0; }
 .other { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
-.footnote { margin-top: 18px; max-width: 950px; }
 .empty { padding: 40px 0; }
 .empty p { margin-top: 12px; color: var(--ink-3); }
 .dialog { margin: auto; width: min(600px,calc(100% - 32px)); max-height: 85vh; overflow: auto; padding: 24px; background: var(--tile); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); }

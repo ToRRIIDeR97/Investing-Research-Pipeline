@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Card, Segmented } from "@/components/ui/primitives";
 import { InlineLoading } from "@/components/ui/loading";
 import { Answer, kit, LineChart, Score, Stats } from "@/components/kit/kit";
-import { change, dayText, percent, ratio } from "@/components/markets/format";
+import { dayText, percent, ratio } from "@/components/markets/format";
 import { useJson } from "@/components/markets/use-json";
 import ui from "@/components/research-ui.module.css";
 import type { QuantSnapshot } from "@/lib/api/quant";
@@ -35,7 +35,7 @@ export function TimingTab({ s }: { s: QuantSnapshot }) {
   return <div className={kit.stack}>
     <Card>
       <Answer figure={<Score value={depth?.score ?? null} label="Depth of the current fall against past falls" low="Not a low" high="Deep low" />} title={headline(depth)}>
-        <p>{depth?.usual ? `Its ${depth.past_falls} finished falls of 10% or more since ${dayText(data.from)} averaged ${percent(depth.usual, 0)}.` : "No finished fall of 10% or more in this history."} History, not a forecast.</p>
+        <p>{depth?.usual ? `Its ${depth.past_falls} finished falls of 10% or more since ${dayText(data.from)} averaged ${percent(depth.usual, 0)}.` : "No finished fall of 10% or more in this history."}</p>
       </Answer>
     </Card>
     <Card title="Price and averages" action={<Segmented label="Chart range" options={RANGES} value={range} onChange={setRange} />}>
@@ -48,12 +48,11 @@ export function TimingTab({ s }: { s: QuantSnapshot }) {
     <div className={kit.pair}>
       <Card title="Momentum">
         <Stats items={[
-          { label: "RSI, 14 days", value: data.rsi === null ? "—" : data.rsi.toFixed(0), note: "Oversold ≤ 30, overbought ≥ 70" },
+          { label: "RSI, 14 days", value: data.rsi === null ? "—" : data.rsi.toFixed(0) },
           { label: "MACD", value: ratio(data.macd?.value), note: data.macd ? (data.macd.value > data.macd.signal ? "Above its signal line" : "Below its signal line") : "Not enough history" },
-          { label: "Stretched after a run", value: top.score === null ? "—" : `${Math.round(top.score)} / 100`, note: top.score === null ? "Needs 50 trading days" : "Higher is more like past tops" },
-          { label: "Turnaround signs", value: turn.score === null ? "—" : `${Math.round(turn.score)} / 100`, note: turn.score === null ? "Needs about 13 months of prices" : `${turn.label}. Maximum 80.` },
+          { label: "Stretched after a run", value: top.score === null ? "—" : `${Math.round(top.score)} / 100`, note: top.score === null ? "Needs 50 trading days" : undefined },
+          { label: "Turnaround signs", value: turn.score === null ? "—" : `${Math.round(turn.score)} / 100`, note: turn.score === null ? "Needs about 13 months of prices" : turn.label },
         ]} />
-        {turn.parts && <p className={kit.note} style={{ marginTop: 14 }}>Three-month change {change(turn.parts.three_month_change / 100)}; range tightness {(turn.parts.consolidation * 100).toFixed(0)} of 100.</p>}
       </Card>
       <Card title="Patterns">
         {data.patterns.length || data.breakouts.length || data.tight_range ? <ul className={kit.bars}>

@@ -113,7 +113,7 @@ function ratioSeries(spec: Extract<VisualSpec,{kind:'ratio'}>, artifacts: Report
   });
   if (observedPeriods(points) < 2) throw new Error('Ratio needs at least two periods with both values');
   return { display:'lines', category:'Period', labels:[spec.title], columns:[spec.title, spec.numerator.label, spec.denominator.label], unit:'%', points,
-    notes:[`Calculated as ${spec.numerator.label} divided by ${spec.denominator.label} for each period.`], screen_notes:[`${spec.numerator.label} ÷ ${spec.denominator.label}`] };
+    notes:[`Calculated as ${spec.numerator.label} divided by ${spec.denominator.label} for each period.`], screen_notes:[] };
 }
 
 function storedArtifact(id: string, artifacts: ReportArtifact[], types: string[]) {

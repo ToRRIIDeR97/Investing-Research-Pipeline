@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/primitives";
 import { InlineLoading } from "@/components/ui/loading";
 import { Answer, kit, LineChart } from "@/components/kit/kit";
-import { change, dayText, percent, ratio } from "@/components/markets/format";
+import { change, percent, ratio } from "@/components/markets/format";
 import { send } from "@/components/markets/use-json";
 import ui from "@/components/research-ui.module.css";
 import type { StrategyReport } from "@/lib/strategies/service";
@@ -42,9 +42,7 @@ export function StrategyTab() {
     {busy ? <Card><InlineLoading label="Testing the rules" lines={5} /></Card>
       : !report ? null
       : <>
-        <Card><Answer title={`${beat === 0 ? "None" : beat} of ${report.strategies.length} rules beat simply holding ${report.symbol}.`}>
-          <p>{dayText(report.from)} to {dayText(report.to)}. Past results don’t predict the next ones.{report.split_day ? ` Settings chosen before ${dayText(report.split_day)}: judge by the later column.` : ""}</p>
-        </Answer></Card>
+        <Card><Answer title={`${beat === 0 ? "None" : beat} of ${report.strategies.length} rules beat simply holding ${report.symbol}.`} /></Card>
         <Card title="Results" flush>
           <div className={kit.tableBox} role="region" aria-label="Rule results" tabIndex={0}><table className={kit.table}>
             <thead><tr><th scope="col">Rule</th><th scope="col">Last signal</th><th scope="col">Growth a year</th><th scope="col">Sharpe</th><th scope="col">Worst fall</th><th scope="col">Round trips</th><th scope="col">Won</th><th scope="col">Time invested</th>
@@ -59,7 +57,6 @@ export function StrategyTab() {
                 {report.split_day && <><td>—</td><td>{percent(report.hold.kept_back?.cagr ?? null)}</td></>}</tr>
             </tbody>
           </table></div>
-          <div className={kit.foot}><span>Yahoo Finance, adjusted, in {report.currency ?? "the listing currency"}. {report.cost_bps} basis points a trade, before taxes and price impact.</span></div>
         </Card>
         {picked && <Card title={`${picked.name} against holding, growth of 1`}>
           <p className={kit.note} style={{ marginBottom: 12 }}>{picked.rule}</p>

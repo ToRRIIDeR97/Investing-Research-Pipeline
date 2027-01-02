@@ -126,7 +126,6 @@ export function ResearchArticle({ memo, now, name, runId, runDate, decision, las
           <div id="deeper" key={depth} className={styles.folds}>
             {memo.signals.length || memo.breakers.length || memo.untestable.length ? <Fold open={all} title="What to watch">
               {memo.signals.map((s) => <Signal key={s.label} signal={s} />)}
-              {memo.signals.some((s) => s.baseFrom !== null) ? <p className={styles.quiet}>Shaded: expected base-case range.</p> : null}
               {memo.breakers.length ? <><h3>What would prove us wrong</h3><ul className={styles.plain}>{memo.breakers.map((b) => <li key={b.name}><b>{plainProse(b.name)}</b>{b.threshold ? `: ${plainProse(b.threshold)}` : ""}</li>)}</ul></> : null}
             </Fold> : null}
             {memo.risks.length ? <Fold open={all} title="What could go wrong">

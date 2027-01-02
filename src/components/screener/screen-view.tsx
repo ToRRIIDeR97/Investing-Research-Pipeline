@@ -32,8 +32,6 @@ function toRules(drafts: Draft[]): Rule[] {
   });
 }
 const unitWord = (metric: MetricKey) => (metricInfo(metric).unit === "percent" ? "percent" : metricInfo(metric).unit === "money" ? "billions of US dollars" : "number");
-const ruleText = (r: Rule) => { const say = (v?: number) => formatMetric(r.metric, v); return `${METRICS[r.metric].label} ${r.op === "gte" ? `at least ${say(r.value)}` : r.op === "lte" ? `at most ${say(r.value)}` : `${say(r.value)} to ${say(r.value2)}`}`; };
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 export function ScreenView() {
   const [drafts, setDrafts] = useState<Draft[]>(PRESETS[0].rules.map(draft));
@@ -105,14 +103,12 @@ export function ScreenView() {
   const pages = data ? Math.max(1, Math.ceil(data.matched / data.pageSize)) : 1;
 
   return <div className={kit.stack}>
-    <Card title="What to look for">
+    <Card title="What to look for" action={<button type="button" className={ui.textLink} aria-expanded={editing} aria-controls="screen-rules" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit rules"}</button>}>
       <div className={kit.stack}>
       <div className={kit.chips}>
         {PRESETS.map((p) => <button type="button" key={p.name} aria-pressed={chosen === p.name} onClick={() => use(p.name, p.rules)}>{p.name}</button>)}
         {data?.saved.map((s) => <button type="button" key={s.id} aria-pressed={chosen === s.name} onClick={() => use(s.name, s.rules)}>{s.name}</button>)}
       </div>
-      <div className={kit.ruleLine}><span>{query.rules.length ? query.rules.map(ruleText).join(" · ") : "No rules, so every company shows."}</span>
-        <button type="button" className={ui.textLink} aria-expanded={editing} aria-controls="screen-rules" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit rules"}</button></div>
       {editing ? <form id="screen-rules" className={kit.stack} onSubmit={(e) => { e.preventDefault(); setQuery((q) => ({ ...q, rules: toRules(drafts), page: 1 })); setEditing(false); }}>
         <div className={kit.rules}>
           {drafts.map((d, i) => <div className={kit.rule} key={i}>
@@ -135,7 +131,6 @@ export function ScreenView() {
           <button type="button" className={ui.textLink} onClick={save}>Save this screen</button>
           {saved ? <><button type="button" className={ui.textLink} onClick={() => rename(saved)}>Rename</button><button type="button" className={ui.textLink} onClick={() => remove(saved)}>Delete</button></> : null}
         </div>
-        <p className={kit.note}>Percentages as whole numbers, market value in US$ billions.</p>
       </form> : null}
       {message ? <p className={kit.note} role="status">{message}</p> : null}
       </div>
@@ -150,7 +145,7 @@ export function ScreenView() {
         : <DataTable label="Matching companies" columns={columns} rows={data.rows} rowKey={(r) => r.symbol} sort={query.sort}
             onSort={(key) => { if (key !== "statements") setQuery((q) => ({ ...q, page: 1, sort: { key, dir: q.sort.key === key && q.sort.dir === "desc" ? "asc" : "desc" } })); }} />}
       {data ? <div className={kit.foot}>
-        <span>{data.checked} companies checked{data.newest ? `, newest ${day(data.newest)}` : ""}.{data.failed ? ` ${data.failed} couldn’t be read.` : ""}{data.checked && data.checked < 5 ? " Scores need five." : ""}</span>
+        {data.failed ? <span>{data.failed} couldn’t be read.</span> : null}
         {pages > 1 ? <span><button type="button" className={ui.textLink} disabled={query.page <= 1} onClick={() => setQuery((q) => ({ ...q, page: q.page - 1 }))}>Previous</button> Page {query.page} of {pages} <button type="button" className={ui.textLink} disabled={query.page >= pages} onClick={() => setQuery((q) => ({ ...q, page: q.page + 1 }))}>Next</button></span> : null}
         <button type="button" className={ui.textLink} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add companies</button>
       </div> : null}

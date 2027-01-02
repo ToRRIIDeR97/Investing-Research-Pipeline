@@ -63,7 +63,6 @@ export function SourcesPage({ focus, assetId, run, runs, stages, evidence, sourc
         <div className={article.scroll}><table className={article.table}><thead><tr><th>Measure</th><th>Period end</th><th>Value</th></tr></thead><tbody>{metrics.map((m, i) => <tr key={m.id ?? i}><td>{metricName(m)}</td><td>{dayText(m.period_end ?? m.as_of_date)}</td><td>{m.value_numeric === null || m.value_numeric === undefined ? plainProse(m.value_text) || NONE : metricValue(m.value_numeric, m.unit, m.currency)}</td></tr>)}</tbody></table></div>
       </Fold> : null}
       {backtests.length ? <Fold title="Trading rules we tested" hint={`${backtests.length}`} open={focus === "backtests"}>
-        <p>Judge by the later years, which each rule hadn’t seen.</p>
         {backtests.map((b) => { const { lines, verdict } = backtestLines(b.metrics_json); return <Fold key={b.id} title={plainProse(b.strategy_name ?? b.name) || "Trading rule"} hint={verdict ? plainProse(verdict) : undefined}>
           {b.strategy_prompt ? <p>{plainProse(b.strategy_prompt)}</p> : null}
           {lines.length ? <div className={article.scroll}><table className={article.table}><thead><tr><th>Measure</th><th>Whole period</th><th>Earlier years</th><th>Later years</th></tr></thead><tbody>{lines.map((l) => <tr key={l.label}><td>{l.label}</td><td>{l.full}</td><td>{l.inSample ?? NONE}</td><td>{l.outOfSample ?? NONE}</td></tr>)}</tbody></table></div> : <p>No results were saved.</p>}

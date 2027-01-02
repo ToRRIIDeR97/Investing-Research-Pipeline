@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { DocumentsPanel } from "@/components/documents/documents-panel";
-import { Answer, Checks, kit, LineChart, Score, SourceNote, type CheckItem, type Tone } from "@/components/kit/kit";
+import { Answer, Checks, kit, LineChart, Score, type CheckItem, type Tone } from "@/components/kit/kit";
 import { InlineLoading } from "@/components/ui/loading";
 import { Card } from "@/components/ui/primitives";
 import ui from "@/components/research-ui.module.css";
@@ -37,7 +37,6 @@ export function QualityTab({ s }: { s: QuantSnapshot }) {
   return <div className={kit.stack}>
     <Card>
       <Answer figure={<Score value={report.score} label="Red flags" low="Clean" high="Many red flags" />} title={report.headline}><p>{report.detail}</p></Answer>
-      <SourceNote {...report.source} />
       <DocumentsPanel symbol={s.ticker} fromYahoo={report.source.origin === "yahoo"} />
     </Card>
     <Card title="Checks for every company" flush><Checks items={items(report.universal)} /></Card>

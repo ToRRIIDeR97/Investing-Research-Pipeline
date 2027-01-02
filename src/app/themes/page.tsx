@@ -78,7 +78,7 @@ export default function ThemesPage() {
             <label className={ui.field}>Companies to include (optional)<textarea rows={2} placeholder="Tickers, such as PWR, HUBB, ETN" value={tickers} onChange={(e) => setTickers(e.target.value)} /></label>
           </div></Fold>
           <div><button className={ui.primary} disabled={busy || !roles.length}>{busy ? "Creating…" : "Create theme"}</button></div>
-          <p className={ui.muted}>Costs a little, within a set budget. Nothing is traded.</p>
+          <p className={ui.muted}>Uses paid AI calls.</p>
         </form>
       </Card>
       <Card title="Your themes" className={ui.s5}>

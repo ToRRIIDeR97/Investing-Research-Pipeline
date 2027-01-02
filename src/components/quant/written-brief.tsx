@@ -59,8 +59,7 @@ export function WrittenResult({ result }: { result: QuickBriefResult }) {
         </table></div>
         <ul className={styles.careList}>{CASES.map(([key, label]) => { const item = valuation.cases[key]; return item.why && <li key={key}><b>{label}:</b> {item.why} <Sources cites={item.cites} result={result} /></li>; })}
           {valuation.flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
-        <p className={styles.caption}>Growth and margins chosen by AI. {percent(valuation.discount_rate)} discount rate, {money(result.price)} price on {result.price_day}.
-          {rating.status === "rated" ? ` Rating: ${rating.composite_label}, confidence ${rating.confidence} of 100, separate from the PQ Grade.` : ` No rating: ${rating.reason ?? "inputs are missing."}`}</p>
+        <p className={styles.caption}>{rating.status === "rated" ? `Rating: ${rating.composite_label}, confidence ${rating.confidence} of 100.` : `No rating: ${rating.reason ?? "inputs are missing."}`}</p>
       </> : <p className={styles.unavailable}>No value and no rating. {result.valuation_reason}</p>}
     </section>
     {(result.notes.length > 0 || result.dropped > 0 || result.steps.some((step) => step.status === "partial")) && <ul className={styles.careList}>
@@ -118,7 +117,7 @@ export function WrittenBrief({ ticker, deeperHref, deeperLabel }: { ticker: stri
       </div>) : <p className={styles.unavailable}>Starting…</p>}</div>}
       {!running && result && <WrittenResult result={result} />}
       {state && !running && <div className={styles.writtenFoot}>
-        <p>{!state.enabled ? "Model calls are off." : result ? `Written ${when(latest!.completed_at ?? latest!.started_at)} in ${Math.round(result.seconds)} s for $${latest!.cost_usd.toFixed(3)}. Not reviewed.`
+        <p>{!state.enabled ? "Model calls are off." : result ? `Written ${when(latest!.completed_at ?? latest!.started_at)}.`
           : `Up to 5 minutes and $${state.budget_usd.toFixed(2)}.`}
           {state.mock ? " Mock model: placeholder text." : ""}</p>
         <div>
