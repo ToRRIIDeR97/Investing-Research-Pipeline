@@ -11,25 +11,6 @@
 .context { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 16px 22px; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: 20px; box-shadow: var(--shadow-card); }
 .contextBadge { position: relative; z-index: 1; display: inline-grid; place-items: center; min-width: 96px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--navy); color: var(--tile); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .context { position: relative; overflow: hidden; isolation: isolate; }
-button.contextBadge { cursor: pointer; }
-button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
-.contextFill { position: absolute; inset: 0; z-index: 0; background: var(--navy); clip-path: circle(0 at var(--badge-x, 70px) var(--badge-y, 50%)); }
-.contextExplain { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; margin: 0; padding: 0 24px 0 var(--badge-pad, 136px); color: var(--tile); font-size: 14px; font-weight: 500; line-height: 1.45; opacity: 0; transform: translateX(-8px); pointer-events: none; }
-.context[data-open] .contextFill { clip-path: circle(150% at var(--badge-x, 70px) var(--badge-y, 50%)); }
-.context[data-open] .contextBadge { background: var(--tile); color: var(--navy); }
-.context[data-open] .contextBadge:focus-visible { outline-color: var(--tile); }
-.context[data-open] .contextExplain { opacity: 1; transform: none; }
-.context[data-open] :is(.contextText, .contextFigures) { opacity: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .contextFill { transition: clip-path var(--dur-base) var(--ease-out); }
-  .context[data-open] .contextFill { transition-duration: var(--dur-slide); }
-  .contextBadge { transition: background-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-spring); }
-  button.contextBadge:active { transform: scale(var(--press-scale)); }
-  .contextExplain { transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
-  .context[data-open] .contextExplain { transition: opacity var(--dur-base) var(--ease-out) var(--dur-base), transform var(--dur-slide) var(--ease-spring) var(--dur-base); }
-  :is(.contextText, .contextFigures) { transition: opacity var(--dur-fast) var(--ease-out); }
-}
-@media (max-width: 640px) { .contextExplain { padding-left: 24px; padding-top: 58px; align-items: flex-start; } }
 .contextText { display: grid; flex: 1 1 220px; min-width: 0; line-height: 1.35; }
 .contextText strong { font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
 .contextText span { font-size: 12.5px; color: var(--ink-2); }
@@ -218,8 +199,6 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .viewBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .rHead { position: relative; padding-right: 40px; }
 .rStar { position: absolute; top: 0; right: 0; }
-.aboutLink { margin-left: auto; white-space: nowrap; min-height: 28px; }
-.context[data-open] .aboutLink { visibility: hidden; }
 
 .growth { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: 20px; box-shadow: var(--shadow-card); padding: 10px 18px; }
 .growthHead { display: flex; align-items: center; gap: 12px; min-height: 36px; }
@@ -248,6 +227,7 @@ button.contextBadge:hover { box-shadow: 0 0 0 4px var(--navy-soft); }
 .suggest a:hover { background: var(--hover); }
 .suggest a span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .suggest a b { font-size: 12px; color: var(--ink-3); }
+.stateTitle { font-family: var(--font-display); font-size: 20px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); }
 .state { display: grid; gap: 14px; justify-items: start; }
 
 .needs { display: grid; gap: 14px; margin: 0; }

@@ -80,7 +80,7 @@ export function StatementView({ engine, tab, state, set, charts, onChart, onOpen
                   const tail = ratios ? [formatValue(s.unit, engine.latest(raw.id), currency), recent.length >= 4 ? formatValue(s.unit, recent.reduce((a, b) => a + b, 0) / recent.length, currency) : MISSING]
                     : years.map((n) => formatPercent(canGrow(raw) ? yearlyGrowth(raw.values, mode, n) : null));
                   return <tr key={raw.id} data-total={raw.total ? "" : undefined}>
-                    <th scope="row"><span className={styles.rowHead}><button type="button" className={styles.chartIt} aria-pressed={charted} aria-label={`Chart ${raw.label}`} onClick={() => onChart(raw.id)}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 12V7M7 12V2M12 12V5" /></svg></button><button type="button" className={styles.name} onClick={() => onOpen(raw.id)}>{raw.label}</button></span></th>
+                    <th scope="row"><span className={styles.rowHead}><button type="button" className={styles.chartIt} aria-pressed={charted} aria-label={`Chart ${raw.label}`} onClick={() => onChart(raw.id)}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 12V7M7 12V2M12 12V5" /></svg></button><button type="button" className={styles.name} title={raw.label} onClick={() => onOpen(raw.id)}>{raw.label}</button></span></th>
                     <td data-trend=""><Trend values={values} /></td>
                     {values.map((v, i) => <td key={labels[i]} data-now={i === values.length - 1 ? "" : undefined}>{ratios ? formatValue(s.unit, v, currency) : formatCell(s.unit, v, scale, currency)}</td>)}
                     {tail.map((t, i) => <td key={ends[i]} data-end={i ? "" : "first"}>{t}</td>)}

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import { formatPercent, formatValue } from "@/lib/financials/format";
 import { change, isRatio, yearlyGrowth, type FinancialsEngine, type Mode } from "@/lib/financials/metrics";
 import { PeriodChart } from "./charts";
@@ -25,7 +26,7 @@ export function MetricPanel({ engine, id, mode: wanted, charted, onChart, onClos
   ] : [];
   return <dialog ref={ref} className={styles.panel} aria-labelledby="metric-name" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
     <div className={styles.panelBody}>
-      <div className={styles.cardHead}><div><h2 id="metric-name">{series.label}</h2><p className={styles.muted}>{engine.data.name}, {SPOKEN[mode]}</p></div><button type="button" className={styles.close} aria-label="Close" onClick={() => ref.current?.close()}>×</button></div>
+      <div className={styles.cardHead}><div><h2 id="metric-name">{series.label}</h2><p className={styles.muted}>{engine.data.name}, {SPOKEN[mode]}</p></div><button type="button" className={styles.panelClose} aria-label="Close" onClick={() => ref.current?.close()}><X size={18} aria-hidden="true" /></button></div>
       <p className={styles.reading}><strong>{say(latest)}</strong>{delta ? <span data-tone={delta.tone ?? undefined}>{delta.text} on the year</span> : null}</p>
       <PeriodChart series={{ ...series, values }} labels={labels} currency={currency} height={230} average={isRatio(series.unit)} />
       <dl className={styles.facts}>{facts.map(([name, value, note]) => <div key={name}><dt>{name}</dt><dd>{value}{note ? <span> {note}</span> : null}</dd></div>)}</dl>

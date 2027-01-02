@@ -51,7 +51,7 @@ export function HoldingsTab({ currency, hidden }: { currency: string; hidden: bo
     {problem && <p className={ui.error} role="alert">{problem}</p>}
     {panel?.kind === "form" && <HoldingForm key={panel.id ?? "new"} holding={editing} onDone={done} onCancel={() => setPanel(null)} />}
     {panel?.kind === "import" && <ImportCard onDone={done} onCancel={() => setPanel(null)} />}
-    {!data.rows.length ? <Card><p className={ui.empty}>No holdings yet.</p>
+    {!data.rows.length ? panel ? null : <Card><p className={ui.empty}>No holdings yet.</p>
       <div className={styles.actions}><button type="button" className={ui.primary} onClick={() => setPanel({ kind: "form", id: null })}>Add holding</button><button type="button" className={ui.secondary} onClick={() => setPanel({ kind: "import" })}>Import CSV</button></div></Card>
     : <>
       <div className={kit.split}>

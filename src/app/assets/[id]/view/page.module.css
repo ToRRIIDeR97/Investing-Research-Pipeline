@@ -4,11 +4,11 @@
 .stack { display: grid; gap: 14px; }
 .stack > * { min-width: 0; }
 .stack > a { justify-self: start; }
-.blank { display: grid; justify-items: center; gap: 10px; padding: 72px 24px; border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); text-align: center; }
-.blank h2 { max-width: 560px; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; text-wrap: balance; }
+.blank { border: 1px solid rgb(0 0 0 / 3.5%); display: grid; justify-items: center; gap: 10px; padding: 72px 24px; border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); text-align: center; }
+.blank h2 { max-width: 560px; font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; text-wrap: balance; }
 .blank p { max-width: 520px; font-size: 15px; line-height: 1.6; color: var(--ink-2); }
 .blank div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 @media (prefers-reduced-motion: no-preference) { .body { animation: body-in 240ms var(--ease-out); } }
 @keyframes body-in { from { opacity: 0; translate: 0 6px; } }
-.folded { padding: 6px 24px; border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); }
+.folded { border: 1px solid rgb(0 0 0 / 3.5%); padding: 6px 24px; border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); }
 .folded > details { border-top: 0; }

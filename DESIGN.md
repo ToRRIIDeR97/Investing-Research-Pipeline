@@ -19,8 +19,11 @@ The look is the "consumer remaster" (chosen November 2026, PR 147): friendly but
 
 - **Calm paper, white cards, one accent.** A warm cream page with a faint diamond grid; content sits on white cards with
   24px corners and a soft shadow. Navy is the only accent. Everything else is warm grey.
-- **Numbers first.** Lead with the figure that matters (value per share, price, grade), big, in the display face. Put
-  the explanation in a sentence under it, and the evidence below that.
+- **Numbers first.** Lead with the figure that matters (value per share, price, grade), big, in the display face, with
+  the evidence below it.
+- **No explanatory captions.** No subtitle under a page title, no hint that restates a heading, no line saying how a
+  control or chart works. Keep a note only when leaving it out would mislead or cost the reader something: a cost, a
+  consequence, a limitation, a unit, or an input format. Then it is one short phrase, not a sentence or two.
 - **Colour means something.** Green, red and amber mean good, bad and caution, and appear only on small numbers, status
   dots and thin rules. Never as a fill, a background or a decoration. One exception: the valuation bar fills the stretch
   between price and value green (cheap) or red (expensive).
@@ -71,15 +74,12 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 - **How it was built:** workshop variant H3 (`prototype/workshop/how-it-was-built.html`). The metric weights lead as
   one navy-step bar with a key, then Inputs, Assumptions and Caveats are drawers with counts (Inputs open by default).
   Missing line items are struck-through red chips; engine flags are amber callouts; notes are plain lines.
-- **Chart footers:** a chart card ends with a short "how to read it" line on the left and its settings as small stats
-  on the right (the value path: discount rate, terminal growth, horizon), not a paragraph that repeats numbers shown
-  elsewhere.
+- **Chart footers:** a chart card ends with its settings as small stats (the value path: discount rate, terminal
+  growth, horizon), not a paragraph. Add a line only when the chart would be misread without it ("Before discounting").
 - **Exit multiples:** the card always shows the three exits the scenarios use, as case-coloured columns with bars;
   the multiple's own history chart sits under them only when there are two or more years, otherwise one quiet line
   says why.
-- **Engine strip reveal:** the badge is a button. Clicking it grows its navy across the card (a clip-path circle from
-  the badge), flips the badge to white and shows one plain sentence on how that engine values a company
-  (`explainEngine`). Clicking it again, Escape or a click elsewhere closes it; hover does nothing.
+- **Engine strip:** a navy badge, the engine's name and method, and its figures. It has no explainer.
 - **Trend tab:** the same system as Value. Three signal tiles (trend template, Weinstein stage, RS rating) reuse the
   scenario tile: coloured name, big figure, meter (segments or a 0 to 99 bar with the 70 pass mark), and a pocket
   door with the detail. Chart cards end in a footer with small stats; conditions are green or red tinted rows under a
@@ -111,7 +111,8 @@ Figures are tabular everywhere (`tnum`). Don't introduce another face or a weigh
   start one column with a bare heading and the next with a card; their tops won't line up (Home's "Your research" and
   "Waiting on you").
 - Page: `ui.page`, 1360px wide with 24px gutters. Card padding 22 to 24px; gaps 16 to 20px between cards, 28px between
-  sections. Phones: 16 to 20px padding, stacked columns, no horizontal page scroll.
+  sections. Everything inside a card starts at its title's left edge (22px, 16px on phones), and
+  section headings start at the cards' edge. Phones: 16px padding, stacked columns, no horizontal page scroll.
 
 ## Components
 
@@ -129,16 +130,16 @@ Reach for these before writing new CSS.
 | Company identity | `CompanyLogo`: a real logo stands alone, with no tile or border, sized by its shape so every logo covers the same area (a square mark gets 70% of the box, a wordmark runs wider and shorter; `logo-box.ts`) in a 48px box on cards, 64px in a hero; without one, a ticker or initials monogram on a soft navy tile |
 | Price against value | `MiniRuler`: one even 8px track, the price-to-value gap green or red, price as a dark tick, worth as a navy dot, worst and best case at the ends |
 | An asset without a valuation | `AssetCard` shows "Open page" and, unless a run is under way, "Start research" or "Refresh research", never a dead-end sentence. An asset can come from a search or a Quant look-up, not only from a run |
-| Something most readers can skip | `Fold` (title, short hint) |
-| A one-line page introduction | `ui.intro` |
+| Something most readers can skip | `Fold` (title only; a `hint` is for a count or a period) |
+| A plain collapsible (`<details>`) | `data-chevron` on it: the one shared arrow, in `globals.css`; never the browser's triangle or Show/Hide words |
+| A side drawer or dialog | 18px display title; 34px round close button with an 18px `X`; `--radius-card` on the inner corners, square on phones |
 | A grade | A `--navy-soft` pill with a small label and the letter (see the Quant finder) |
 
 Search fields are pills: a `--soft` resting fill, white with a navy ring (`0 0 0 4px var(--navy-soft)`) on focus, a
 leading search icon, and a results popover of 48px rows with a logo or monogram, the name, and the ticker right-aligned.
 Keyboard: arrows move, Enter opens, Escape closes; `/` focuses the page's main search.
 
-Empty, loading and error states are sentences, not icons: "Nothing checked yet. Search above or try one of the quick
-picks." Errors say what failed and offer "Try again".
+Empty, loading and error states are sentences, not icons: "Nothing checked yet." Errors say what failed and offer "Try again".
 
 Loading (workshop `prototype/workshop/quant-intl-round`, L1) uses `src/components/ui/loading.tsx`: `PageLoading` shows a
 skeleton shaped like the page being loaded (`cards`, `list`, `detail`, `report`, `quant`, `panel`) after 300 ms, so
@@ -160,7 +161,7 @@ Workshop `prototype/workshop/financials-charts.html`: chart builder C2, table T3
   first; each result shows its latest value; `/` focuses it. The chart sits right under it, and under the chart a small
   legend table, not pills: one row per series with its colour, name, latest value, an 8-period trend line, change on a
   year earlier (green or red; points for ratios), Bar/Line and remove. Under the table, plain text links: Sum into one
-  line, Bundles, Suggested. The card ends in a footer: the first series' latest value and its change on a year earlier, and how to read it.
+  line, Bundles, Suggested. The card ends in a footer: the first series' latest value and its change on a year earlier.
 - **Bundles:** a named set of line items shown together ("Revenue, cash flow and expenses"). It stores line items,
   never numbers, so it fills in for any company. Saved bundles are text links under the legend table, and the
   search finds them. "Sum into one line" adds (or subtracts) lines into one named total; its legend row has "Split".
@@ -188,7 +189,8 @@ colour), `--dur-base` (200ms, lift and press), `--dur-slide` (380ms, sliding sel
   `useSlidingIndicator` and `<SlideLayers />`, or `<SlideGroup>` for plain markup
   ([`src/components/ui/sliding.tsx`](src/components/ui/sliding.tsx)); the CSS is under "Sliding selector" in
   `globals.css`. Items stay real buttons or links: a drag ends in an ordinary click, so keyboard and aria state are
-  unchanged. Bars that scroll sideways on phones (the main nav) pass `dragTouch: false`, so a swipe still scrolls.
+  unchanged. Bars that scroll sideways on phones (the main nav) pass `dragTouch: false` (`scroll` on `SlideGroup`), so a
+  swipe still scrolls.
 - **Reduced motion.** Every transition and animation sits in `@media (prefers-reduced-motion: no-preference)`, and
   `globals.css` collapses durations under `reduce`. Movement then becomes an instant jump; nothing is lost.
 - Don't animate layout properties on large areas, chain more than one movement per interaction, or loop anything
@@ -200,8 +202,8 @@ Research reads like an article (approved prototype: `prototype/workshop/research
 
 - **The answer is the headline.** One sentence computed from the numbers, then price against value, then why. A reader who
   stops after the first screen knows the view.
-- **Detail folds.** `Fold` (`src/components/ui/fold.tsx`) holds everything a reader may want next: a title, a short grey
-  hint on what is inside, a chevron. Never open more than one level by default.
+- **Detail folds.** `Fold` (`src/components/ui/fold.tsx`) holds everything a reader may want next: a title and a
+  chevron. Never open more than one level by default.
 - **One main action** in the header, chosen by status (start, check the plan, review and decide, refresh). Everything else
   is Ask, or in the More menu.
 - **Four tabs:** Research, Financials, Valuation, Sources (`PageTabs`, the same sliding pill as `Segmented`).
@@ -225,9 +227,9 @@ Research reads like an article (approved prototype: `prototype/workshop/research
 ## Checklist for a new screen
 
 1. Start from `ui.page` and a display-face title, or a hero card if the page has one job (the Quant finder).
-2. Lead with the number or the action; put explanation in a sentence below it.
+2. Lead with the number or the action. Add no explanatory captions (see The feel).
 3. Use `Card`, `Tag`, `Segmented`, `BigNumber`, `ui.primary`/`ui.secondary` before new CSS; take every colour from tokens.
-4. Give each state (loading, empty, error, partial data) a sentence.
+4. Give each state (loading, empty, error, partial data) one short sentence.
 5. Check at 375px and 1280px wide, with keyboard only, and with reduced motion.
 
 ## Known gaps

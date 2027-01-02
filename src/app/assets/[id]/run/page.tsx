@@ -306,7 +306,7 @@ function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
       ["Sources needed", list(plan.required_source_roles).map((item) => `${humanize(item.role)}: ${item.required === false ? "optional" : "required"}`)],
       ["What gets analysed", list(plan.required_analysis_modules).map((item) => `${humanize(item.artifact_type)}: ${item.required === false ? "optional" : "required"}`)],
       ["Steps", list(plan.applicable_stages).map((item) => `${item.order}. ${item.name || humanize(item.key)}`)],
-    ].map(([title, values]) => <details key={String(title)} className={styles.fold}><summary>{title}<span className={ui.muted}>{(values as string[]).length}</span></summary><ul>{(values as string[]).map((value, index) => <li key={index}>{value}</li>)}</ul></details>)}
+    ].map(([title, values]) => <details data-chevron="" key={String(title)} className={styles.fold}><summary>{title}<span className={ui.muted}>{(values as string[]).length}</span></summary><ul>{(values as string[]).map((value, index) => <li key={index}>{value}</li>)}</ul></details>)}
     </div>
   </>;
 }
@@ -333,7 +333,7 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
       <div className={styles.inset}>
         <progress className={ui.progress} max={progress.stages.length || 1} value={completed} aria-label="Research progress" />
         {running.length > 0 && <p className={ui.muted}>Now: {running.map((stage) => `${stageLabel(stage.key)} (${humanize(stage.status)})`).join(" · ")}</p>}
-        {progress.latestJob?.failure_reason && <><p className={ui.error} role="alert">{stopReason(progress.latestJob.failure_reason)}</p><details className={styles.fold}><summary>Technical details</summary><p className={`${ui.muted} ${ui.mono}`}>{progress.latestJob.failure_reason}</p></details></>}
+        {progress.latestJob?.failure_reason && <><p className={ui.error} role="alert">{stopReason(progress.latestJob.failure_reason)}</p><details data-chevron="" className={styles.fold}><summary>Technical details</summary><p className={`${ui.muted} ${ui.mono}`}>{progress.latestJob.failure_reason}</p></details></>}
         {!progress.workerHealthy && progress.latestJob?.status === "queued" && <p className={ui.notice}>Waiting for an available worker.</p>}
       </div>
       <ol className={styles.stages}>
@@ -361,14 +361,14 @@ function RunDetails({ progress, theater, quality, messages }: { progress: RunPro
         <p className={`${ui.muted} mt-2`}>Readiness: {humanize(quality.actionReadiness)}</p>
         {blockers.length > 0 && <ul className="mt-2 list-disc pl-[18px]">{blockers.map((item, index) => <li key={index}>{plainFailure(item.description) ?? plainProse(item.description)}</li>)}</ul>}
         {quality.errors.filter((error) => !blockers.some((item) => item.description === error)).map((error, index) => <p key={index} className={ui.error}>{plainFailure(error) ?? plainProse(error)}</p>)}
-        {quality.warnings.length > 0 && <details className={`${styles.fold} mt-2`}><summary>Warnings<span className={ui.muted}>{quality.warnings.length}</span></summary><ul>{quality.warnings.map((warning, index) => <li key={index}>{plainFailure(warning) ?? plainProse(warning)}</li>)}</ul></details>}
+        {quality.warnings.length > 0 && <details data-chevron="" className={`${styles.fold} mt-2`}><summary>Warnings<span className={ui.muted}>{quality.warnings.length}</span></summary><ul>{quality.warnings.map((warning, index) => <li key={index}>{plainFailure(warning) ?? plainProse(warning)}</li>)}</ul></details>}
       </div> : <p className={ui.empty}>Quality checks are not available yet.</p>}
     </Card>
     <Card flush className={ui.s6} title="Activity" action={<span className={styles.count}>{events.length}</span>}>
       <div className={styles.scroll}>
         {events.length ? events.map((event) => <div key={event.id} className={ui.row}><div><div className={ui.rowTitle}>{event.title}</div><p className={ui.rowMeta}>{event.detail} · {formatTime(event.time)}</p></div><StatusBadge status={event.status} /></div>) : <p className={ui.empty}>No activity yet.</p>}
       </div>
-      <details className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? stopReason(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
+      <details data-chevron="" className={styles.fold}><summary>Tasks<span className={ui.muted}>{progress.tasks.length}</span></summary>{progress.tasks.map((task) => <div key={task.id} className={ui.row}><div><div className={ui.rowTitle}>{task.agent_name || humanize(task.task_type)}</div><p className={ui.rowMeta}>{task.failure_reason ? stopReason(task.failure_reason) : humanize(task.task_key)}</p></div><StatusBadge status={task.status} /></div>)}</details>
     </Card>
     {progress.sourceCoverage && <SourceCoverageCard coverage={progress.sourceCoverage} />}
     <Card flush className={ui.s12} title="Model calls" action={<span className={styles.count}>{theater.modelCalls.length}</span>}>
@@ -387,6 +387,7 @@ export default function RunResearchPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [assetName, setAssetName] = useState("");
+  const [assetTicker, setAssetTicker] = useState<string | null>(null);
   const [researchPlan, setResearchPlan] = useState<Record<string, any> | null>(null);
   const [planChangeNotes, setPlanChangeNotes] = useState("");
   const [planForecastYears, setPlanForecastYears] = useState(5);
@@ -443,6 +444,8 @@ export default function RunResearchPage() {
         if (assetRes.ok) {
           const data = await assetRes.json();
           setAssetName(data.canonical_name);
+          const listing = data.listings?.find((item: { is_primary?: boolean }) => item.is_primary) ?? data.listings?.[0];
+          setAssetTicker(data.asset_kind === "equity" ? listing?.symbol?.replace(/_TEST.*$/, "") ?? null : null);
         }
         if (runsRes.ok) {
           const runs = await runsRes.json();
@@ -896,7 +899,7 @@ export default function RunResearchPage() {
 
   return <div className={`${ui.page} ${ui.withBack}`}>
     <Link href={`/assets/${assetId}/view${runId ? `?run=${runId}` : ""}`} className={ui.back}><ArrowLeft size={14} />{assetName || "Back"}</Link>
-    <AssetHero assetId={assetId} name={assetName || "Research"}
+    <AssetHero assetId={assetId} name={assetName || "Research"} ticker={assetTicker}
       meta={[phase === "intake" ? "New research" : progress?.createdAt ? `Started ${new Date(progress.createdAt).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" })}` : null]}
       status={phase !== "intake" && progress ? <RunStatusTag status={progress.status} waiting={progress.stages.find((s) => s.status === "waiting_for_human")?.key} outcome={progress.outcome} /> : undefined}
       actions={runId && progress && phase === "pipeline" ? <>
@@ -917,7 +920,7 @@ export default function RunResearchPage() {
           <DepthPicker value={runType} onChange={setRunType} estimates={estimates} disabled={isProcessing} />
           {estimatesFailed && <p className={ui.muted}>Past-run estimates are unavailable right now.</p>}
         </div>
-        <details className={styles.fold}>
+        <details data-chevron="" className={styles.fold}>
           <summary>Advanced<span className={ui.muted}>{advancedSummary}</span></summary>
           <div className={`${ui.form} ${ui.tileBody}`}>
             <label className={ui.field}>Spending cap (USD)<input type="number" min="0" step="0.01" value={budgetLimitUsd} onChange={(event) => setBudgetLimitUsd(event.target.value)} disabled={isProcessing} placeholder="No cap" /></label>
@@ -931,7 +934,7 @@ export default function RunResearchPage() {
       </Card>
     </form> : phase === "plan" ? <div className={ui.grid}>
       <Card flush className={ui.s8} title="Here's the plan" action={<Tag tone="waiting">Needs plan approval</Tag>}>
-        {researchPlan && <div className="border-b border-[var(--line-soft)] [&>section]:m-0 [&>section]:rounded-none [&>section]:border-0"><FramingEditor key={`${researchPlan.generated_at}`} plan={researchPlan} disabled={isProcessing} onChange={setPlanEdits} /></div>}
+        {researchPlan && <div className="border-b border-[var(--line-soft)]"><FramingEditor key={`${researchPlan.generated_at}`} plan={researchPlan} disabled={isProcessing} onChange={setPlanEdits} /></div>}
         {!researchPlan && planFailed ? <div className={ui.tileBody}><p className={ui.error} role="alert">The plan couldn’t be loaded.<button type="button" onClick={() => runId && void fetchProgress(runId)}>Try again</button></p></div> : <ResearchPlanCard plan={researchPlan} />}
       </Card>
       <Card flush className={ui.s4} title="Your decision">
@@ -990,7 +993,7 @@ export default function RunResearchPage() {
       <Card title="What's happening" action={feed.length > 8 ? <button className={ui.textLink} onClick={() => setFeedAll(!feedAll)}>{feedAll ? "Show latest" : `Show all ${feed.length}`}</button> : undefined}>
         <RunFeed items={feedAll ? feed : feed.slice(0, 8)} />
       </Card>
-      <details className={styles.details} open={detailsOpen} onToggle={(event) => { if (event.target === event.currentTarget) setDetailsOpen(event.currentTarget.open); }}>
+      <details data-chevron="" className={styles.details} open={detailsOpen} onToggle={(event) => { if (event.target === event.currentTarget) setDetailsOpen(event.currentTarget.open); }}>
         <summary>Behind the scenes</summary>
         <div className={ui.grid}>
           <RunDetails progress={progress} theater={theater} quality={quality} messages={messages} />

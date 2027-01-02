@@ -8,11 +8,11 @@
 .link { min-height: 28px; background: none; border: 0; padding: 0; color: var(--navy); font-size: 13px; font-weight: 600; cursor: pointer; }
 .link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .entry + .entry { border-top: 1px solid var(--line-soft); margin-top: 14px; padding-top: 14px; }
-.entry h3 { font-size: 14px; font-weight: 600; color: var(--ink); }
+.entry h3 { font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--ink); }
 .label { display: block; margin-top: 10px; color: var(--ink-2); font-size: 13px; font-weight: 600; }
 .pinned { border-top: 1px solid var(--line-soft); padding-top: 10px; }
 .pinnedHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
-.pinnedHead h3 { font-size: 14px; font-weight: 600; color: var(--ink); }
+.pinnedHead h3 { font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: var(--ink); }
 .error { color: var(--critical); font-size: 13px; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .quote { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid var(--line); color: var(--ink-2); font-size: 12px; }

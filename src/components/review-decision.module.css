@@ -3,6 +3,7 @@
 .options { display: grid; gap: 8px; }
 .option { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border-radius: 18px; border: 1.5px solid var(--line-soft); background: var(--tile); text-align: left; color: var(--ink); }
 .option:hover:not([aria-disabled="true"]) { background: var(--hover); }
+@media (prefers-reduced-motion: no-preference) { .option:active:not([aria-disabled="true"], :disabled) { transform: scale(var(--press-scale)); transition-duration: 80ms; } }
 .option[aria-pressed="true"] { border-color: var(--navy); background: var(--tile); }
 .option[aria-disabled="true"] { cursor: not-allowed; background: var(--soft); }
 .option[aria-disabled="true"] .text strong { color: var(--ink-2); }

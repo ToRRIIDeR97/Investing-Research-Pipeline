@@ -168,7 +168,7 @@ export default function SettingsPage() {
           <div className={styles.actions}>
             <button type="submit" className={ui.primary} disabled={busy}>Save and use</button>
             <button type="submit" value="keep" className={ui.secondary} disabled={busy}>Save</button>
-            <button type="button" className={ui.textLink} onClick={() => setDraft(null)}>Cancel</button>
+            <button type="button" className={ui.secondary} onClick={() => setDraft(null)}>Cancel</button>
           </div>
         </form>}
       </Card>

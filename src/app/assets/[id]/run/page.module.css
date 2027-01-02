@@ -13,8 +13,9 @@
 .scroll { max-height: 360px; overflow: auto; }
 
 .fold { border-top: 1px solid var(--line-soft); }
-.fold > summary { list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 22px; cursor: pointer; font-size: 13px; font-weight: 500; }
+.fold > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 10px 22px; cursor: pointer; font-size: 13px; font-weight: 500; }
 .fold > summary::-webkit-details-marker { display: none; }
+.fold[data-chevron] > summary::after { margin-left: auto; }
 .fold > summary:hover { background: var(--hover); }
 .fold ul { list-style: disc; padding: 0 22px 12px 40px; font-size: 13px; line-height: 1.6; }
 
@@ -27,9 +28,10 @@
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 0; }
 .facts dt { color: var(--ink-3); font-size: 12px; }
 .facts dd { font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.details > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); cursor: pointer; font-weight: 600; }
+.details > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 18px; border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); background: var(--tile); box-shadow: var(--shadow-card); cursor: pointer; font-weight: 600; }
 .details > summary::-webkit-details-marker { display: none; }
-.details > summary::after { content: "Show"; margin-left: auto; color: var(--navy); font-size: 13px; }
+.details[data-chevron] > summary::after { margin-left: auto; }
 .details[open] > summary { margin-bottom: 16px; }
-.details[open] > summary::after { content: "Hide"; }
 @media (max-width: 700px) { .facts { grid-template-columns: 1fr; } .bigCount strong { font-size: 34px; } }
+/* Phones: bodies line up with the card title. */
+@media (max-width: 600px) { .inset, .stages, .progress, .fold > summary { padding-inline: 16px; } }

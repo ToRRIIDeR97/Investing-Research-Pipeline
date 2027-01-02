@@ -123,7 +123,7 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
     <dialog ref={panel} id="notebook-drawer" className={styles.drawer} aria-label={`Notebook for ${assetName}`} onCancel={(e) => { e.preventDefault(); setOpen(false); }}>
       <header className={styles.head}>
         <h2>Notebook</h2>
-        <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label="Close the notebook"><X size={16} /></button>
+        <button type="button" className={styles.close} onClick={() => setOpen(false)} aria-label="Close the notebook"><X size={18} /></button>
       </header>
       <div className={styles.tabs}>
         <Segmented label="Notebook panel" options={["Notes", "Filings", "Checklist"] as const} value={TAB_NAMES[tab]} onChange={(name) => setTab(name.toLowerCase() as typeof tab)} />

@@ -57,7 +57,7 @@ export function ReviewDecision({ options, onSubmit, submitting = false, disabled
       <label>What should change?<textarea rows={3} maxLength={2000} value={whatShouldChange} disabled={submitting} onChange={(event) => setWhatShouldChange(event.target.value)} /></label>
       <p className={styles.cost}>Reruns the report and AI review, at extra cost.</p>
     </div>}
-    <details className={styles.note}>
+    <details data-chevron className={styles.note}>
       <summary>Add a note</summary>
       <div className={styles.noteBody}>
         <label>Conviction<select value={conviction} disabled={submitting} onChange={(event) => setConviction(event.target.value)}>

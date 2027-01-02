@@ -14,7 +14,7 @@ export function ReviewFindings({ review, sections }: { review: Row | null; secti
   const checks: Row[] = Array.isArray(review.depth_checks) ? review.depth_checks : [];
   const missing = checks.filter((c) => c.status === "missing").length;
   return <div className={styles.findingsList} id="ai-review-findings">
-    {groups.map((g) => <details key={g.id || "report"} className={styles.group}>
+    {groups.map((g) => <details data-chevron key={g.id || "report"} className={styles.group}>
       <summary><span className={styles.groupTitle}>{g.title}</span><span className={styles.counts}>
         {SEVERITY_ORDER.filter((s) => g.counts[s]).map((s) => <span key={s} className={styles.count} data-severity={s}>{g.counts[s]} {SEVERITY_LABEL[s].toLowerCase()}</span>)}
       </span></summary>
@@ -24,14 +24,14 @@ export function ReviewFindings({ review, sections }: { review: Row | null; secti
         {f.repair && <p className={styles.fix}><strong>Suggested fix:</strong> {f.repair}</p>}
       </li>)}</ol>
     </details>)}
-    {checks.length > 0 && <details className={styles.group}>
+    {checks.length > 0 && <details data-chevron className={styles.group}>
       <summary><span className={styles.groupTitle}>Depth checks</span><span className={styles.counts}><span className={styles.count}>{missing} missing of {checks.length}</span></span></summary>
       <ul className={styles.findings}>{checks.map((c) => <li key={c.id}>
         <div className={styles.findingHead}><Tag tone={checkStatus(c)[1]}>{checkStatus(c)[0]}</Tag><span>{c.label ?? verdictWords(c.id)}{c.critical ? " (decision-critical)" : ""}</span></div>
         {c.why && <p>{plainIdentifiers(String(c.why))}</p>}
       </li>)}</ul>
     </details>}
-    {review.review_summary && <details className={styles.group}><summary><span className={styles.groupTitle}>The reviewer&apos;s summary</span></summary>
+    {review.review_summary && <details data-chevron className={styles.group}><summary><span className={styles.groupTitle}>The reviewer&apos;s summary</span></summary>
       <p className={styles.summaryText}>{plainIdentifiers(String(review.review_summary))}</p></details>}
   </div>;
 }

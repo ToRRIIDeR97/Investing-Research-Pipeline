@@ -28,7 +28,7 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
       </ol>
       <p className={styles.flowNote}>{lane.relationship==='hypothesis'&&<em>Proposed relationship. </em>}{readerText(lane.note)}{sources(lane.evidence_ids)}</p>
     </div>)}
-    <details className={styles.figureSources}><summary>Diagram sources and interpretation</summary>
+    <details data-chevron className={styles.figureSources}><summary>Diagram sources and interpretation</summary>
       <p>Arrows are illustrative, not measured or proven.</p>
       {visual.lanes.map((lane,i)=><div key={i}><strong>{lane.nodes[0].label}</strong>{sources(lane.evidence_ids)}
         {lane.artifact_ids.map(id=><p key={id}>{readerText(document.artifacts.find(a=>a.id===id)?.artifact_type ?? 'Research')}</p>)}
@@ -44,25 +44,25 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
         <CartesianGrid vertical={false} stroke={C.line}/><XAxis dataKey="period" tick={{fontSize:11,fill:C.ink3}} angle={-30} textAnchor="end" height={50}/>
         <YAxis tick={{fontSize:11,fill:C.ink3}} width={54} domain={[(v:number)=>Math.min(0,v),(v:number)=>Math.max(0,v)]} tickFormatter={v=>Number(v).toLocaleString('en-US',{notation:'compact'})}/>
         <Tooltip formatter={(v)=>[Number(v).toLocaleString('en-US',{maximumFractionDigits:3}),series.unit]}/>
-        <Bar dataKey="value" fill={C.ink2} isAnimationActive={false}/>
+        <Bar dataKey="value" fill={C.navy} isAnimationActive={false}/>
       </BarChart></ResponsiveContainer>
     </div>
-    <details className={styles.figureSources}><summary>View underlying data</summary><div className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${visual.title} observations`}><table><thead><tr><th scope="col">Period</th><th scope="col">Reported value</th></tr></thead><tbody>{series.points.map(p=><tr key={p.key}><th scope="row">{p.period}</th><td>{p.exact}</td></tr>)}</tbody></table></div></details>
+    <details data-chevron className={styles.figureSources}><summary>View underlying data</summary><div className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${visual.title} observations`}><table><thead><tr><th scope="col">Period</th><th scope="col">Reported value</th></tr></thead><tbody>{series.points.map(p=><tr key={p.key}><th scope="row">{p.period}</th><td>{p.exact}</td></tr>)}</tbody></table></div></details>
   </figure>;
 }
 
 const TICK={fontSize:11,fill:C.ink3};
-const SCENARIO_COLORS=[C.criticalMid,C.navy,C.positiveMid];
+const SCENARIO_COLORS=[C.bear,C.base,C.bull];
 const REPORT_COLORS=[...SERIES];
 const compact=(v:number)=>Number(v).toLocaleString('en-US',{notation:'compact',maximumFractionDigits:1});
 const zeroDomain:[(v:number)=>number,(v:number)=>number]=[v=>Math.min(0,v),v=>Math.max(0,v)];
 function ChartFigure({visual,chart}:{visual:ChartVisual;chart:BuiltVisual}) {
-  const colors=visual.kind==='scenarios'&&chart.display==='lines'?SCENARIO_COLORS:visual.kind==='ratio'?[C.ink2]:REPORT_COLORS;
+  const colors=visual.kind==='scenarios'&&chart.display==='lines'?SCENARIO_COLORS:visual.kind==='ratio'?[C.navy]:REPORT_COLORS;
   return <figure className={styles.figure}>
     <figcaption><h3>{readerText(visual.title)}</h3><p>{readerText(visual.caption)}</p><small>{chart.unit}</small></figcaption>
     <ChartPlot chart={chart} title={visual.title} colors={colors}/>
     {chart.notes.map(n=><p className={styles.chartNote} key={n}>{n}</p>)}
-    <details className={styles.figureSources}><summary>View underlying data</summary><div className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${visual.title} values`}><table>
+    <details data-chevron className={styles.figureSources}><summary>View underlying data</summary><div className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${visual.title} values`}><table>
       <thead><tr><th scope="col">{chart.category}</th>{chart.columns.map(c=><th scope="col" key={c}>{c}</th>)}</tr></thead>
       <tbody>{chart.points.map(p=><tr key={p.key}><th scope="row">{p.period}</th>{p.exact.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody>
     </table></div></details>
@@ -85,7 +85,7 @@ export function ChartPlot({chart,title,colors=REPORT_COLORS}:{chart:BuiltVisual;
         {chart.reference&&<ReferenceLine y={chart.reference.value} ifOverflow="extendDomain" stroke={C.ink3} strokeDasharray="5 4" label={{value:chart.reference.label,position:'insideTopRight',fontSize:11,fill:C.ink3}}/>}
         <Tooltip isAnimationActive={false} formatter={(v,name,item)=>[waterfall?chart.points.find(p=>p.period===item?.payload?.period)?.exact[0]:format(v),chart.labels[Number(String(name).slice(1))]??String(name)]}/>
         {waterfall&&<Bar dataKey="base" stackId="w" fill="transparent" tooltipType="none" isAnimationActive={false}/>}
-        {waterfall?<Bar dataKey="s0" name="s0" stackId="w" maxBarSize={64} isAnimationActive={false}>{chart.points.map(p=><Cell key={p.key} fill={p.total?C.ink2:(p.values[0]??0)<0?C.criticalMid:C.positiveMid}/>)}</Bar>
+        {waterfall?<Bar dataKey="s0" name="s0" stackId="w" maxBarSize={64} isAnimationActive={false}>{chart.points.map(p=><Cell key={p.key} fill={p.total?C.navy:(p.values[0]??0)<0?C.criticalMid:C.positiveMid}/>)}</Bar>
           :chart.labels.map((l,i)=>chart.display==='lines'
             ?<Line key={l} dataKey={`s${i}`} name={`s${i}`} stroke={colors[i%colors.length]} strokeWidth={2} dot={{r:3,fill:C.tile,stroke:colors[i%colors.length],strokeWidth:2}} connectNulls={false} isAnimationActive={false}/>
             :<Bar key={l} dataKey={`s${i}`} name={`s${i}`} fill={colors[i%colors.length]} stackId={chart.display==='stacked'?'s':undefined} maxBarSize={64} isAnimationActive={false}/>)}

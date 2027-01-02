@@ -2,6 +2,7 @@
 .stack { display: grid; gap: 16px; min-width: 0; }
 .stack > * { min-width: 0; }
 .sub { margin-bottom: 16px; min-width: 0; }
+.origin { display: grid; gap: 8px; margin-bottom: 14px; min-width: 0; }
 .stack > .sub { margin-bottom: 0; }
 .navRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0; }
 .switch { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -10,10 +11,10 @@
 .muted { color: var(--ink-3); font-size: 13px; line-height: 1.6; }
 .muted a { color: var(--navy); font-weight: 600; }
 .muted a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.card { background: var(--tile); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 22px 24px; min-width: 0; }
+.card { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 22px 24px; min-width: 0; }
 .cardHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .cardHead h3 { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
-.cardHead h2 { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.cardHead h2 { font-size: 20px; font-weight: 700; line-height: 1.2; }
 .empty { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 52px 24px; }
 .empty h2 { font-size: 18px; font-weight: 700; }
 .empty p { max-width: 460px; color: var(--ink-2); font-size: 14px; }
@@ -23,16 +24,19 @@
 .limits ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; list-style: disc; }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
-.find { flex: 1 1 170px; min-width: 0; height: 38px; padding: 0 16px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--tile); font-size: 13px; }
-.find:hover { border-color: var(--line-strong); }
+.find { display: flex; flex: 1 1 170px; align-items: center; gap: 8px; min-width: 0; height: 38px; padding: 0 16px; border: 1px solid transparent; border-radius: var(--radius-pill); background: var(--soft); color: var(--ink-3); }
+.find:focus-within { border-color: var(--navy); background: var(--tile); box-shadow: 0 0 0 4px var(--navy-soft); }
+.find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; font-size: 13px; color: var(--ink); }
+.find input:focus-visible { outline: none; }
 .pick { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); }
 .pick select { height: 38px; padding: 0 10px 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--tile); font-weight: 600; color: var(--ink); }
 .close { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 19px; line-height: 1; color: var(--ink-3); }
 .close:hover { background: var(--hover); color: var(--ink); }
 .name { text-align: left; }
 .name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.table th .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 
-.keys { display: grid; grid-template-columns: repeat(8, 1fr); padding: 8px; background: var(--tile); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.keys { display: grid; grid-template-columns: repeat(8, 1fr); padding: 8px; background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 .keys button { display: grid; align-content: space-between; gap: 4px; padding: 12px; border-radius: 16px; text-align: left; }
 .keys button:hover { background: var(--hover); }
 .keys span { font-size: 12.5px; line-height: 1.35; color: var(--ink-3); }
@@ -167,12 +171,15 @@
 .full .tableCard { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .full .scroll { max-height: 100%; }
 
-.panel { width: min(520px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; border: 0; border-radius: 26px 0 0 26px; background: var(--tile); color: var(--ink); box-shadow: var(--shadow-pop); }
+.panel { width: min(520px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; border: 0; border-radius: var(--radius-card) 0 0 var(--radius-card); background: var(--tile); color: var(--ink); box-shadow: var(--shadow-pop); }
 .panel::backdrop { background: var(--scrim); }
 .panelBody { display: grid; align-content: start; justify-items: start; gap: 14px; min-height: 100%; padding: 24px; }
 .panelBody > * { width: 100%; }
 .panelBody > button { width: auto; }
 .panel .reading strong { font-size: 34px; }
+.panel .cardHead h2 { font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
+.panelClose { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: transparent; color: var(--ink-3); }
+.panelClose:hover { background: var(--hover); color: var(--ink); }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
 .facts > div { padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .facts dt { color: var(--ink-3); }
@@ -205,12 +212,14 @@
   .panel { border-radius: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .root > :not(.sub, .toast, dialog), .stack > .card { animation: rise 240ms var(--ease-out); }
+  .root > :not(.sub, .origin, .toast, dialog), .stack > .card { animation: rise 240ms var(--ease-out); }
   .full, .full > .card { animation: none !important; }
   .panel[open] { animation: slideIn 300ms var(--ease-out); }
   .toast { transition: opacity var(--dur-base), translate 350ms var(--ease-spring); }
   .group i { transition: transform var(--dur-base) var(--ease-out); }
-  .chartIt:active, .tick:active, .close:active { transform: scale(.88); }
+  .chartIt:active, .tick:active, .close:active, .panelClose:active { transform: scale(var(--press-scale)); }
+  .keys button { transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-spring); }
+  .keys button:active { transform: scale(var(--press-scale)); }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
 @keyframes slideIn { from { transform: translateX(60px); opacity: 0; } }

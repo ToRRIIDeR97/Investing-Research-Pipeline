@@ -119,9 +119,9 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
     <h1 className={styles.srOnly}>{statement==='all'?'Financial statements':statements[statement]}</h1>
     {isTest&&<p className={styles.note}>Synthetic test research. Not for investment decisions.</p>}
     <div className={fin.tabRow}>
-      <nav className={fin.tabs} aria-label="Financial statements">{Object.entries(statements).map(([key,title])=><Link scroll={false} key={key} href={href({statement:key,...(key==='charts'?{end:null}:{})})} aria-current={statement===key?'page':undefined}>
+      <nav className={fin.tabs} aria-label="Financial statements"><SlideGroup scroll className={fin.segmented} label="Statement">{Object.entries(statements).map(([key,title])=><Link scroll={false} key={key} href={href({statement:key,...(key==='charts'?{end:null}:{})})} aria-current={statement===key?'page':undefined}>
         {title}{key==='charts'&&<span className={fin.badge} aria-label={`${saved.charts.length} saved`}>{saved.loaded?saved.charts.length:'·'}</span>}
-      </Link>)}</nav>
+      </Link>)}</SlideGroup></nav>
       <div className={fin.tabTools}>
         <SlideGroup className={fin.segmented} label="Frequency">{(['quarterly','annual'] as const).map(f=>available(f)?<Link scroll={false} key={f} href={href({frequency:f,end:null})} aria-current={frequency===f?'true':undefined}>{label(f)}</Link>:<button key={f} disabled title={`No ${f} observations are saved for this run.`}>{label(f)}</button>)}</SlideGroup>
         {statement==='charts'&&<a className={ui.secondary} href="#new-chart" onClick={()=>setTimeout(()=>document.getElementById('new-chart-name')?.focus(),0)}>New chart</a>}
@@ -129,7 +129,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
     </div>
     {!selectedRows.length ? <div className={styles.empty}><h2>No {frequency} financial observations</h2><p>{observations.length?'Choose an available frequency above.':'This run has no saved financial history yet.'}</p></div> : <>
       {statement!=='charts'&&<div className={fin.subToolbar}>
-        {single&&filedRows.length>0&&<nav className={fin.layoutToggle} aria-label="Statement layout"><Link href={href({layout:'compare'})} scroll={false} aria-current={!asFiled?'page':undefined}>Compare periods</Link><Link href={href({layout:'filed'})} scroll={false} aria-current={asFiled?'page':undefined}>As filed</Link></nav>}
+        {single&&filedRows.length>0&&<nav aria-label="Statement layout"><SlideGroup className={fin.segmented} label="Layout"><Link href={href({layout:'compare'})} scroll={false} aria-current={!asFiled?'page':undefined}>Compare periods</Link><Link href={href({layout:'filed'})} scroll={false} aria-current={asFiled?'page':undefined}>As filed</Link></SlideGroup></nav>}
         {periodWindow}
       </div>}
       {statement==='charts'&&<ChartsBoard observations={observations} frequency={frequency} book={book} periods={allPeriods} saved={saved} options={seriesOptions}/>}
@@ -155,12 +155,12 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
           </div>
         </section>;
       })}
-      {(statement==='all'||single)&&filedRows.some(t=>t.statement==='equity')&&<details className={styles.other}><summary>Statement of changes in equity · {filedRows[0].form} · {filedRows[0].period_end}</summary>{originalTables('equity')}</details>}
-      {!!grouped.other.length&&(statement==='all'||single)&&<details className={styles.other}><summary>Other reported metrics</summary>{table(grouped.other.filter(r=>financialPeriod(r)),'Other reported metrics')}{grouped.other.some(r=>!financialPeriod(r))&&table(grouped.other.filter(r=>!financialPeriod(r)),'Other observations without a fiscal period',[],true)}</details>}
+      {(statement==='all'||single)&&filedRows.some(t=>t.statement==='equity')&&<details data-chevron className={styles.other}><summary>Statement of changes in equity · {filedRows[0].form} · {filedRows[0].period_end}</summary>{originalTables('equity')}</details>}
+      {!!grouped.other.length&&(statement==='all'||single)&&<details data-chevron className={styles.other}><summary>Other reported metrics</summary>{table(grouped.other.filter(r=>financialPeriod(r)),'Other reported metrics')}{grouped.other.some(r=>!financialPeriod(r))&&table(grouped.other.filter(r=>!financialPeriod(r)),'Other observations without a fiscal period',[],true)}</details>}
     </>}
     {statement!=='charts'&&<footer className={styles.footnote}>A dash is a missing value, not zero.</footer>}
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="financial-source-title" onClose={()=>trigger.current?.focus()}>
-      <header><h2 id="financial-source-title">Reported values & sources</h2><button aria-label="Close source" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
+      <header><h2 id="financial-source-title">Reported values & sources</h2><button aria-label="Close source" onClick={()=>dialog.current?.close()}><X size={18}/></button></header>
       {selected.map((row,index)=>{
         const claim = evidence.find(e=>e.id===row.evidence_claim_id);
         const source = sources.find(s=>s.id===(row.source_document_id??claim?.source_document_id));
@@ -196,7 +196,7 @@ function StatementWorkspace({group, rows, periods, chartPeriods, frequency, obse
     <StatementTable rows={rows} group={group} periods={periods} frequency={frequency} observations={observations} book={book} selection={selection} onSelection={setSelection} onSources={onSources} caption={statements[group]}/>
     {!!missing.length&&<p className={fin.panelNote}>{missing.map(label).join(', ')}: not available in the saved {frequency} research.</p>}
     {!!undated.length&&undatedTable(undated)}
-    {original&&<details className={styles.filedTables}><summary>Original filed statement</summary>{original}</details>}
+    {original&&<details data-chevron className={styles.filedTables}><summary>Original filed statement</summary>{original}</details>}
   </section>;
 }
 

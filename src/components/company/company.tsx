@@ -5,6 +5,7 @@ import styles from "./company.module.css";
 import { logoBox } from "./logo-box";
 import ui from "@/components/research-ui.module.css";
 import { WatchStar } from "@/components/watchlist/watch-star";
+import { Skeleton } from "@/components/ui/loading";
 
 const initials = (name: string) => name.replace(/\(.*?\)/g, "").replace(/,?\s+(inc|corp|ltd|plc|llc)\.?$/i, "").split(/\s+/).filter(Boolean)
   .slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
@@ -52,7 +53,7 @@ export function Leadership({ subject, title = "Leadership", compact = false, cla
       {profile?.website && <a className={ui.textLink} href={profile.website} target="_blank" rel="noopener noreferrer">Company website</a>}
     </div>
     {loading && !people.length ? <>
-        <div className={styles.skeleton} role="status" aria-label="Looking up leadership" />
+        <div className={styles.skeleton} role="status" aria-label="Looking up leadership"><Skeleton h={160} r={14} /></div>
         {throttled && <p className={styles.credit}>{SLOW_LOOKUP_NOTE}</p>}
       </>
       : people.length ? <>

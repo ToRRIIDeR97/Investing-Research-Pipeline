@@ -37,7 +37,7 @@
 .depth input { position: absolute; opacity: 0; pointer-events: none; }
 .depth strong { font-size: 14px; }
 .depth span { color: var(--ink-3); font-size: 12px; line-height: 1.4; }
-.depth em { font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--ink); margin-top: 6px; }
+.depth em { font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--ink); margin-top: 2px; }
 .depth[data-on] { border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-soft); }
 .depth:has(input:focus-visible) { outline: 2px solid var(--navy); outline-offset: 2px; }
 .depths:disabled .depth { cursor: default; opacity: .6; }
@@ -46,4 +46,9 @@
   .track { grid-template-columns: 1fr; }
   .depths { grid-template-columns: 1fr; }
   .stepper li + li::before { width: 12px; }
+}
+/* Phones: one row of dots, with only the current step's name shown. The others stay readable to screen readers. */
+@media (max-width: 600px) {
+  .stepper { flex-wrap: nowrap; }
+  .stepper li:not([data-state="current"]) { gap: 0; font-size: 0; }
 }

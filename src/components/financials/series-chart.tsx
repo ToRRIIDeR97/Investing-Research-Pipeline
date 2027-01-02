@@ -25,7 +25,7 @@ export function SeriesChart({ chart, height = 230, compact = false, dashedRight 
           domain={[chart.right.scale.lo, chart.right.scale.hi]} ticks={chart.right.scale.ticks} interval={0}
           tickFormatter={(v: number) => formatAxis(v, chart.right!.kind, chart.right!.currency)} />}
         {negative && <ReferenceLine yAxisId="left" y={0} stroke={C.ink4} />}
-        <Tooltip cursor={{ fill: 'rgb(10 38 66 / 7%)' }} isAnimationActive={false} content={({ active, label }) => {
+        <Tooltip cursor={{ fill: C.navy, fillOpacity: 0.05 }} isAnimationActive={false} content={({ active, label }) => {
           if (!active) return null;
           const index = chart.data.findIndex((d) => d.label === label);
           if (index < 0) return null;

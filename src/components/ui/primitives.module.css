@@ -1,7 +1,7 @@
-.card { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 22px 24px; min-width: 0; }
+.card { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); padding: 22px; min-width: 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.head h2 { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
-.action { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); }
+.head h2 { font-family: var(--font-sans); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+.action { display: flex; align-items: center; gap: 8px; margin-block: -8px; font-size: 13px; color: var(--ink-3); }
 .card[data-flush] { padding: 0; }
 .card[data-flush] > .head { min-height: 52px; margin-bottom: 0; padding: 16px 22px 8px; }
 

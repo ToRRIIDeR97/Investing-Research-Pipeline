@@ -1,13 +1,16 @@
 .header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
 .date { font-size: 13px; color: var(--ink-2); }
 .header h1 { margin-top: 4px; font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--ink); max-width: 860px; }
+/* A fired-alerts card sits straight under the greeting. */
+.header + [data-card] { margin-bottom: 20px; }
 .featured { display: grid; gap: 16px; margin-bottom: 20px; }
 .featuredHead { display: flex; align-items: center; gap: 14px; }
 .featuredHead h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 4px; }
-.featuredNumbers { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 40px; }
+.featuredNumbers { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 40px; }
 .gap { display: flex; flex-direction: column; gap: 4px; }
 .gap span { font-size: 13px; font-weight: 600; color: var(--ink); }
-.gap strong { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); }
+.gap strong { font-family: var(--font-display); font-size: 28px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink); line-height: 44px; }
+@media (max-width: 600px) { .gap strong { line-height: 34px; } }
 .gap strong[data-tone="bad"] { color: var(--critical); }
 .gap strong[data-tone="good"] { color: var(--positive); }
 .verdict { font-size: 14.5px; line-height: 1.6; color: var(--ink-2); max-width: 680px; }
@@ -16,7 +19,7 @@
 .main { min-width: 0; }
 .side { display: grid; gap: 20px; min-width: 0; }
 @media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin: 4px 2px 12px; }
+.sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin: 4px 0 12px; }
 .sectionHead h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
 .queue { display: grid; gap: 4px; }
 .queueRow { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 8px 10px; border-radius: 14px; color: var(--ink); }

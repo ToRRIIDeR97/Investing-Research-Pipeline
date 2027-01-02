@@ -9,6 +9,7 @@
 .sub { margin: 6px 0 10px; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
 .sub b { color: var(--ink); }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; align-items: center; }
+.card > h2 + .two { margin-top: 16px; }
 .huge { margin: 4px 0; font-family: var(--font-display); font-size: 44px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; }
 .card [data-tone="bad"] { margin-bottom: 14px; color: var(--critical); }
 .card [data-tone="good"] { margin-bottom: 14px; color: var(--positive); }

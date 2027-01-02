@@ -32,7 +32,7 @@ export function ExhibitTile({exhibit,id}:{exhibit:BuiltExhibit;id:string}) {
       {exhibit.kind==='chart'?<>
         <ChartPlot chart={exhibit.chart} title={exhibit.title}/>
         {exhibit.notes.map(n=><p className={styles.chartNote} key={n}>{n}</p>)}
-        <details className={styles.figureSources}><summary>View underlying data</summary><ExhibitTable table={exhibit.table} title={`${exhibit.title} values`}/></details>
+        <details data-chevron className={styles.figureSources}><summary>View underlying data</summary><ExhibitTable table={exhibit.table} title={`${exhibit.title} values`}/></details>
       </>:<>
         <ExhibitTable table={exhibit.table} title={exhibit.title}/>
         {exhibit.notes.map(n=><p className={styles.chartNote} key={n}>{n}</p>)}

@@ -1,4 +1,5 @@
 "use client";
+import { Search } from "lucide-react";
 import { SlideLayers, useSlidingIndicator } from "@/components/ui/sliding";
 import primitives from "@/components/ui/primitives.module.css";
 import styles from "./financials.module.css";
@@ -16,7 +17,7 @@ export function Pick({ label, options, value, onChange }: { label: string; optio
 }
 
 export function Find({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string; onChange: (value: string) => void }) {
-  return <input type="search" className={styles.find} aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />;
+  return <span className={styles.find}><Search size={16} aria-hidden="true" /><input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} /></span>;
 }
 
 export async function copyTable(table: HTMLTableElement | null): Promise<string> {

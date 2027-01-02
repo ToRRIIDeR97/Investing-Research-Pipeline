@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Card, Segmented } from "@/components/ui/primitives";
@@ -8,7 +8,7 @@ import type { QuantSnapshot } from "@/lib/api/quant";
 import { MultipleBand, PriceVolumeChart, RebasedChart, STAGE_FILL, Sparkline, StageStrip, ValueBuild, ValuePathChart, VcpDepths, type Case } from "./quant-charts";
 import { C } from "@/components/ui/palette";
 import { caseMeter, gradeTone } from "./tones";
-import { explainEngine, parseEngineNote } from "./engine-note";
+import { parseEngineNote } from "./engine-note";
 import { HowItWasBuilt } from "./how-built";
 import { BriefTab } from "./brief-tab";
 import { CalculatorTab } from "./calculator-tab";
@@ -16,7 +16,6 @@ import { QualityTab } from "./quality-tab";
 import { TimingTab } from "./timing-tab";
 import { CompanyLogo } from "@/components/company/company";
 import { QuantCurrency, useMoney } from "./money";
-import { QuantExplainer } from "./quant-explainer";
 import { forwardProjection, GROWTH_MAX, GROWTH_MIN, rescaleDcf, type Growth } from "@/lib/quant/value/rescale";
 import { WatchStar } from "@/components/watchlist/watchlist";
 import styles from "./quant.module.css";
@@ -41,44 +40,12 @@ function trendTone(passed: number, evaluated: number): "good" | "caution" | "bad
   return r >= 2 / 3 ? "good" : r >= 1 / 3 ? "caution" : "bad";
 }
 
-function ContextStrip({ label, badge, title, line, figures, explain, about }: {
-  label: string; badge: string; title: string; line: string; figures: { label: string; value: string }[]; explain?: string | null;
-  about?: { name: string; open: boolean; onToggle: () => void; controls: string };
-}) {
-  const id = `ctx-${label.replace(/\W+/g, "-").toLowerCase()}`;
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLElement>(null);
-  const [origin, setOrigin] = useState<Record<string, string>>({});
-  const toggle = (badge: HTMLElement) => {
-    setOrigin({ "--badge-x": `${badge.offsetLeft + badge.offsetWidth / 2}px`, "--badge-y": `${badge.offsetTop + badge.offsetHeight / 2}px`, "--badge-pad": `${badge.offsetLeft + badge.offsetWidth + 18}px` });
-    setOpen((o) => !o);
-  };
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    window.addEventListener("pointerdown", outside);
-    window.addEventListener("keydown", esc);
-    return () => { window.removeEventListener("pointerdown", outside); window.removeEventListener("keydown", esc); };
-  }, [open]);
-  return <section ref={box} className={styles.context} aria-label={label} data-open={open ? "" : undefined} style={origin}>
-    {explain && <span className={styles.contextFill} aria-hidden="true" />}
-    {explain ? <button type="button" className={styles.contextBadge} aria-expanded={open} aria-controls={id}
-      title={open ? "Hide explanation" : "What does this mean?"} onClick={(e) => toggle(e.currentTarget)}>{badge}</button>
-      : <span className={styles.contextBadge}>{badge}</span>}
+function ContextStrip({ label, badge, title, line, figures }: { label: string; badge: string; title: string; line?: string; figures: { label: string; value: string }[] }) {
+  return <section className={styles.context} aria-label={label}>
+    <span className={styles.contextBadge}>{badge}</span>
     <div className={styles.contextText}><strong>{title}</strong>{line ? <span>{line}</span> : null}</div>
     {figures.length > 0 && <dl className={styles.contextFigures}>{figures.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
-    {about && <button type="button" className={`${ui.textLink} ${styles.aboutLink}`} aria-expanded={about.open} aria-controls={about.controls} onClick={about.onToggle}>About {about.name}</button>}
-    {explain && <p className={styles.contextExplain} id={id} aria-hidden={!open}>{explain}</p>}
   </section>;
-}
-
-function AboutCard({ kind, id, onClose: close }: { kind: "value" | "trend"; id: string; onClose: () => void }) {
-  const onClose = () => { document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus(); close(); };
-  return <Card title={kind === "value" ? "About PragValue" : "About PragTrend"} titleId={`${id}-title`}
-    action={<button type="button" className={ui.textLink} onClick={onClose}>Close</button>}>
-    <div id={id}><QuantExplainer kind={kind} /></div>
-  </Card>;
 }
 
 const longDay = (d: string) => {
@@ -124,7 +91,7 @@ function Rail({ s }: { s: QuantSnapshot }) {
       </div>
       <div className={styles.verdictScore}>
         <span>PulseScore</span>
-        <b className={styles.pulse} data-tone={pulse === null ? undefined : pulse > 0.25 ? "good" : pulse < -0.25 ? "bad" : undefined}>{pulse === null ? "unavailable" : `${pulse > 0 ? "+" : ""}${pulse.toFixed(2)}`}</b>
+        <b className={styles.pulse} data-tone={pulse === null ? undefined : pulse > 0.25 ? "good" : pulse < -0.25 ? "bad" : undefined}>{pulse === null ? "unavailable" : `${pulse > 0 ? "+" : pulse < 0 ? "−" : ""}${Math.abs(pulse).toFixed(2)}`}</b>
       </div>
       <div className={styles.gauge} role="img" aria-label={pulse === null ? "PulseScore unavailable" : `PulseScore ${pulse.toFixed(2)} on a scale from −3 (overvalued) to +3 (undervalued)`}>
         <span className={styles.gaugeMid} />{pulse !== null && <span className={styles.gaugePin} style={{ left: `${((Math.max(-3, Math.min(3, pulse)) + 3) / 6) * 100}%` }} />}
@@ -215,7 +182,6 @@ function GrowthDrawer({ model, growth, onChange }: { model: Growth; growth: Grow
 
 function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; pick: Case; setPick: (c: Case) => void; growth: Growth | null; setGrowth: (g: Growth | null) => void }) {
   const money = useMoney();
-  const [about, setAbout] = useState(false);
   const v = s.value;
   if (!v) return <Card title="PragValue"><p className={styles.unavailable}>{s.value_reason}</p></Card>;
   const model: Growth = { bear: v.dcf.growth_rate_bear, base: v.dcf.growth_rate_base, bull: v.dcf.growth_rate_bull };
@@ -231,10 +197,8 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
   return <>
     {(() => {
       const e = parseEngineNote(v.engine_result.engine_note);
-      return <ContextStrip label="How it’s valued" badge={"How it’s valued"} title={e.audience ?? "How this company is valued"} line={e.method} figures={e.figures} explain={explainEngine(e.code)}
-        about={{ name: "PragValue", open: about, onToggle: () => setAbout((o) => !o), controls: "about-value" }} />;
+      return <ContextStrip label="How it’s valued" badge={"How it’s valued"} title={e.audience ?? "How this company is valued"} line={e.method} figures={e.figures} />;
     })()}
-    {about && <AboutCard kind="value" id="about-value" onClose={() => setAbout(false)} />}
     <div className={styles.cases} role="group" aria-label="Scenario">
       {rows.map((r) => {
         const vs = r.value && s.price ? r.value / s.price - 1 : null;
@@ -318,7 +282,6 @@ function Segments({ count, on, only }: { count: number; on: number; only?: numbe
 
 function TrendTab({ s }: { s: QuantSnapshot }) {
   const money = useMoney();
-  const [about, setAbout] = useState(false);
   const bench = s.benchmark?.name ?? "S&P 500";
   const benched = (text: string) => (bench === "S&P 500" ? text : text.replace(/S&P 500/g, bench));
   const t = s.trend;
@@ -334,11 +297,8 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
   const p52 = t.position_52w;
   const pivotCount = t.pocket_pivots.events.length;
   return <>
-    <ContextStrip label="Price data" badge="Daily" title={`Daily closes to ${s.as_of}`} line=""
-      figures={[{ label: "Benchmark", value: bench }, ...(s.sector_etf ? [{ label: "Sector", value: s.sector_etf }] : [])]}
-      explain={`Every trend signal below uses each day's closing price, adjusted for splits, compared with the ${bench}${s.sector_etf ? ` and the ${s.sector_etf} sector fund` : ""}.`}
-      about={{ name: "PragTrend", open: about, onToggle: () => setAbout((o) => !o), controls: "about-trend" }} />
-    {about && <AboutCard kind="trend" id="about-trend" onClose={() => setAbout(false)} />}
+    <ContextStrip label="Price data" badge="Daily" title={`Daily closes to ${s.as_of}`}
+      figures={[{ label: "Benchmark", value: bench }, ...(s.sector_etf ? [{ label: "Sector", value: s.sector_etf }] : [])]} />
 
     <div className={styles.cases}>
       <SignalTile name="Trend template" color={toneColor} value={`${t.conditions.passed}/${t.conditions.evaluated}`} tone={tone === "good" ? "good" : tone === "bad" ? "bad" : undefined}

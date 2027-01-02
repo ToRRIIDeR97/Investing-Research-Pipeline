@@ -77,15 +77,17 @@ export function PriceFan({ snapshot }: { snapshot: AssetSnapshot }) {
       {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={C.lineSoft} /><text x={L - 8} y={y(v) + 4} textAnchor="end" fontSize={11} fill={C.ink3}>{money(v, c, 0)}</text></g>)}
       {lo < 0 && <line x1={L} x2={W - R} y1={y(0)} y2={y(0)} stroke={C.ink4} strokeDasharray="3 3" />}
       {band && <path d={band} fill={C.navy2} opacity={0.55} />}
-      {path("bull") && <path d={`M${path("bull")}`} fill="none" stroke={C.navy3} strokeWidth={1.5} />}
-      {path("bear") && <path d={`M${path("bear")}`} fill="none" stroke={C.ink3} strokeWidth={1.5} />}
-      {path("base") && <path d={`M${path("base")}`} fill="none" stroke={C.navy} strokeWidth={3} />}
-      {rows.map((t, i) => t.base == null ? null : <circle key={t.year} cx={x(i)} cy={y(t.base)} r={4} fill={C.navy} stroke={C.tile} strokeWidth={1.5} />)}
+      {path("bull") && <path d={`M${path("bull")}`} fill="none" stroke={C.bull} strokeWidth={1.5} />}
+      {path("bear") && <path d={`M${path("bear")}`} fill="none" stroke={C.bear} strokeWidth={1.5} />}
+      {path("base") && <path d={`M${path("base")}`} fill="none" stroke={C.base} strokeWidth={3} />}
+      {rows.map((t, i) => t.base == null ? null : <circle key={t.year} cx={x(i)} cy={y(t.base)} r={4} fill={C.base} stroke={C.tile} strokeWidth={1.5} />)}
       {price != null && <g><line x1={L} x2={W - R} y1={y(price)} y2={y(price)} stroke={C.ink} strokeDasharray="6 4" strokeWidth={1.5} /><text x={W - R} y={y(price) - 6} textAnchor="end" fontSize={11} fontWeight={700} fill={C.ink}>Price {money(price, c)}</text></g>}
       {rows.map((t, i) => <text key={t.year} x={x(i)} y={H - 8} textAnchor="middle" fontSize={11} fill={C.ink3}>{t.year}</text>)}
     </svg>
     <div className={styles.legend} style={{ padding: "4px 0 10px" }}>
-      <span><i className={styles.swatch} style={{ background: C.navy }} />Base case</span>
+      <span><i className={styles.swatch} style={{ background: C.base }} />Base case</span>
+      {path("bull") && <span><i className={styles.swatch} style={{ background: C.bull }} />Best case</span>}
+      {path("bear") && <span><i className={styles.swatch} style={{ background: C.bear }} />Worst case</span>}
       <span><i className={styles.swatch} style={{ background: C.navy2 }} />Worst to best range</span>
       <span><i className={styles.swatch} style={{ background: C.ink, height: 2 }} />Today&apos;s price</span>
     </div>

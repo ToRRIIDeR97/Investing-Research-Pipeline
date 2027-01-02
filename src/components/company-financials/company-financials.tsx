@@ -81,8 +81,10 @@ export function CompanyFinancials({ assetId, tab, onTab, extra, fallback }: { as
   const panelEngine = tab === "kpis" && kpiEngine ? kpiEngine : engine, panelMode = tab === "kpis" ? kpiMode : state.mode;
   return <div className={styles.root}>
     <div className={styles.sub}>{nav}</div>
-    {statements.status === "ready" && statements.data.source ? <SourceNote {...statements.data.source} /> : null}
-    {statements.status === "ready" && statements.data.source ? <DocumentsPanel symbol={statements.data.ticker} fromYahoo={statements.data.source.origin === "yahoo"} /> : null}
+    {statements.status === "ready" && statements.data.source ? <div className={styles.origin}>
+      <SourceNote {...statements.data.source} />
+      <DocumentsPanel symbol={statements.data.ticker} fromYahoo={statements.data.source.origin === "yahoo"} />
+    </div> : null}
     {tab === "summary" ? <SummaryView engine={engine} onOpen={setOpen} />
       : tab === "master" ? <MasterView engine={engine} state={state} set={set} charts={master} onChart={chart} onOpen={setOpen} say={say} />
       : tab === "segments" && waiting ? <section className={styles.card}><InlineLoading label="Reading the segment tables in the company’s filings" lines={5} /></section>

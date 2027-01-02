@@ -11,6 +11,7 @@ import { loadWatchlist, useWatchlist, WatchStar } from "./watch-star";
 import { InlineLoading } from "@/components/ui/loading";
 import { Card } from "@/components/ui/primitives";
 import styles from "./watchlist.module.css";
+import ui from "@/components/research-ui.module.css";
 
 function WatchCard({ item }: { item: WatchlistItem }) {
   const s = item.snapshot;
@@ -46,7 +47,7 @@ export function WatchlistSection({ showEmpty = false, headingClass, headClass }:
     {error && <p className={styles.error} role="alert">{items === null ? "The watchlist couldn’t be loaded." : "The watchlist couldn’t be updated."}<button type="button" onClick={() => void loadWatchlist(true)}>Try again</button></p>}
     {items === null ? (error ? null : <Card><InlineLoading label="Loading your watchlist" /></Card>)
       : items.length ? <div className={finder.watchGrid}>{items.map((i) => <WatchCard key={i.ticker} item={i} />)}</div>
-      : <p className={styles.empty}>Star a stock to follow it here.</p>}
+      : <Card><p className={ui.empty}>Star a stock to follow it here.</p></Card>}
     {items !== null && <AlertsCard symbols={items.map((i) => i.ticker)} />}
   </section>;
 }

@@ -12,9 +12,9 @@ AGENTS.md	tools/docs_sync.py	c56f957428c0
 
 AGENTS.md	tsconfig.json	e5e7b035732c
 
-DESIGN.md	src/app/globals.css	8f2b0738b83f
+DESIGN.md	src/app/globals.css	8fa3e1e6e0e1
 
-DESIGN.md	src/components/research-ui.module.css	85418e65c050
+DESIGN.md	src/components/research-ui.module.css	18a38c06eb7c
 
 DESIGN.md	src/components/ui/fold.module.css	098bc69cb2c4
 
@@ -26,11 +26,11 @@ DESIGN.md	src/components/ui/loading.tsx	10a998b4ad71
 
 DESIGN.md	src/components/ui/palette.ts	1ba120b0c7c3
 
-DESIGN.md	src/components/ui/primitives.module.css	f1f73bf1b337
+DESIGN.md	src/components/ui/primitives.module.css	91b6323493c7
 
 DESIGN.md	src/components/ui/primitives.tsx	1d22dbc40102
 
-DESIGN.md	src/components/ui/sliding.tsx	628ac406e08b
+DESIGN.md	src/components/ui/sliding.tsx	d45258314309
 
 DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
@@ -198,7 +198,7 @@ docs/operations.md	scripts/research-store.ts	607410dacc4a
 
 docs/operations.md	scripts/storage-gc.ts	3035e81cccc5
 
-docs/operations.md	src/lib/financials/kpi-limits.ts	c075fb5d9271
+docs/operations.md	src/lib/financials/kpi-limits.ts	a5764df428ba
 
 docs/operations.md	src/lib/maintenance/research-store.ts	10255d531847
 
@@ -212,11 +212,11 @@ docs/operations.md	src/lib/research/monitoring/monitor-check.ts	cf6eecbf262d
 
 docs/operations.md	src/lib/research/monitoring/monitor-score.ts	26a73a1f2ee8
 
-docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	bab46a9dc87a
+docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	49db5e4f108c
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	c7eb0e50ab49
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	82a99f2adf81
+docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	81893d096fec
 
 docs/security.md	.env.example	5a957991df55
 
@@ -352,7 +352,7 @@ docs/system.md	src/lib/research/run-bars.ts	88a21e00f06f
 
 docs/system.md	src/lib/research/run-context.ts	d7d19b83a3c2
 
-docs/system.md	src/lib/research/run-flow.ts	a19bc4498620
+docs/system.md	src/lib/research/run-flow.ts	fd2001215b13
 
 docs/system.md	src/lib/research/run-polling.ts	a09145382f8d
 

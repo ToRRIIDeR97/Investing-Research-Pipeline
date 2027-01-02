@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -262,7 +263,7 @@ function ViewResearch() {
     if (activeTab === "kpis") {
       const observations = researchObservations(viewArtifacts);
       return view(!run ? blank("No company measures yet", null, toFinancials) : <div className={styles.stack}>
-        <Link className={ui.textLink} href={sectionHref("financials")}>← Back to the statements</Link>
+        <Link className={ui.back} href={sectionHref("financials")}><ArrowLeft size={14} />Back to the statements</Link>
         <section className={`${ui.tile} ${styles.wide}`}><KPIDashboard key={run.id} artifacts={viewArtifacts} onRefresh={() => { setRefresh('busy'); void loadResearch(true, true).then((ok) => setRefresh(ok === false ? 'failed' : 'idle')); }} refreshing={refresh === 'busy'} />
           {refresh === 'failed' ? <p className={ui.muted} role="alert">The figures couldn’t be refreshed. What you see was loaded earlier.</p> : null}</section>
         {observations.length ? <section className={styles.folded}><Fold title="Figures saved with the research" open={["statement", "frequency", "end", "layout"].some((key) => searchParams.has(key))}><FinancialStatements key={run.id} observations={observations} filingTables={artifactContent(viewArtifacts, "financial_statement_set").tables ?? []} sources={data.sources} evidence={[...(reportDocument?.evidence ?? []), ...data.evidence]} isTest={reportDocument?.is_test} /></Fold></section> : null}
@@ -285,7 +286,7 @@ function ViewResearch() {
       backtests={data.backtests} modelCalls={data.modelCalls} memo={memo} runHref={(id) => sectionHref("runs", id)} />);
 
   if (!run) return view(blank(`No research on ${who} yet`, null, toFinancials));
-  if (activeTab === "thesis" && reportDocument) return view(<div className={styles.stack}><Link className={ui.textLink} href={sectionHref("memo")}>← Back to the short version</Link>
+  if (activeTab === "thesis" && reportDocument) return view(<div className={styles.stack}><Link className={ui.back} href={sectionHref("memo")}><ArrowLeft size={14} />Back to the short version</Link>
     {memo?.openProblems?.length ? <OpenProblems problems={memo.openProblems} /> : null}
     <ResearchReport key={run.id} document={reportDocument} liveArtifacts={viewArtifacts} financialsHref={sectionHref("financials")} /></div>);
   if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Nothing runs until you approve it.", toFinancials)

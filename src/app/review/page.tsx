@@ -78,7 +78,7 @@ function Reviews() {
     {error ? <p className={ui.error} role="alert">{error}<button type="button" onClick={() => void load()}>Try again</button></p>
       : !items ? <PageLoading shape="list" label="Loading reviews" />
       : !current.length && !plans.length && overview === "loading" ? <PageLoading shape="list" label="Loading reviews" />
-      : !current.length && !plans.length && overview === "ready" ? <Card><div className={styles.clear}><h2>All clear</h2><Link href="/assets" className={ui.secondary}>See all research</Link></div></Card>
+      : !current.length && !plans.length && overview === "ready" ? <Card><p className={ui.empty}>All clear. <Link href="/assets" className={ui.textLink}>See all research</Link></p></Card>
       : <div className={styles.queue}>{plans.map((plan) => <section key={plan.run_id} className={styles.queueCard} aria-label={plan.asset_name}>
           <div className={styles.who}><CompanyLogo subject={{ asset_id: plan.asset_id }} name={plan.asset_name} ticker={plan.ticker} size={44} /><div><h2>{plan.asset_name}</h2><span>Starts only after you approve.</span></div></div>
           <div className={styles.outcome}><Tag tone="waiting">{plan.label}</Tag></div><span aria-hidden="true" />

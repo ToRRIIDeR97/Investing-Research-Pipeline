@@ -1,4 +1,5 @@
 "use client";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DataTable, kit, type Column } from "@/components/kit/kit";
@@ -122,7 +123,7 @@ export function ScreenView() {
               <input aria-label={`${METRICS[d.metric].label}, ${unitWord(d.metric)}`} inputMode="decimal" value={d.text} onChange={(e) => edit(i, { text: e.target.value })} placeholder={unitWord(d.metric)} />
               {d.op === "between" ? <input aria-label="Upper figure" inputMode="decimal" value={d.text2} onChange={(e) => edit(i, { text2: e.target.value })} /> : null}
             </span>
-            <button type="button" aria-label="Remove rule" onClick={() => { setChosen(""); setDrafts((all) => all.filter((_, n) => n !== i)); }}>×</button>
+            <button type="button" aria-label="Remove rule" onClick={() => { setChosen(""); setDrafts((all) => all.filter((_, n) => n !== i)); }}><X size={14} aria-hidden="true" /></button>
           </div>)}
         </div>
         <div className={kit.actions}>

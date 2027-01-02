@@ -57,10 +57,12 @@
 .empty { padding: 40px 0; }
 .empty p { margin-top: 12px; color: var(--ink-3); }
 .dialog { margin: auto; width: min(600px,calc(100% - 32px)); max-height: 85vh; overflow: auto; padding: 24px; background: var(--tile); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-card); box-shadow: var(--shadow-pop); }
-.dialog::backdrop { background: var(--scrim, rgb(10 38 66 / 32%)); }
+.dialog::backdrop { background: var(--scrim); }
 .dialog header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.dialog h2 { font: 700 20px/1.3 var(--font-sans); }
-.dialog header button { cursor: pointer; padding: 10px; }
+.dialog h2 { font: 700 18px/1.3 var(--font-display); }
+.dialog header button { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: var(--ink-2); cursor: pointer; }
+.dialog header button:hover { background: var(--hover); color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) { .dialog header button:active { transform: scale(var(--press-scale)); } }
 .dialog section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 .dialog h3, .dialog h4 { font-weight: 500; margin-bottom: 10px; }
 .dialog p, .dialog blockquote { font-size: 14px; line-height: 1.6; margin-bottom: 12px; overflow-wrap: anywhere; }

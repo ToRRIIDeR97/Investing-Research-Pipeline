@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import type { MemoEvidence } from "@/lib/research/reporting/research-memo";
 import { safeUrl } from "@/lib/research/reporting/presentation.mjs";
 import styles from "./memo.module.css";
+import { X } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
 
 const day = (value: string | null) => {
@@ -27,7 +28,7 @@ export function SourceDrawer({ ids, active, evidence, onPick, onClose }: {
     <div className={styles.drawerBody}>
       <div className={styles.drawerHead}>
         <h2 id="memo-source-title">Where this comes from</h2>
-        <button type="button" autoFocus className={styles.close} onClick={onClose} aria-label="Close">×</button>
+        <button type="button" autoFocus className={styles.close} onClick={onClose} aria-label="Close"><X size={18} aria-hidden="true" /></button>
       </div>
       {item ? <>
         {item.claim && <p className={styles.claim}>{item.claim}</p>}

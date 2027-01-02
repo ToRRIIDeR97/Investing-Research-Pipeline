@@ -8,9 +8,8 @@ import type { FinderSnapshot } from "@/lib/quant/directory";
 import { WatchlistSection } from "@/components/watchlist/watchlist";
 import { Sparkline } from "./quant-charts";
 import { Grades, QuantSearch, quantHref } from "./quant-search";
-import { Fold } from "@/components/ui/fold";
-import { QuantExplainer } from "./quant-explainer";
 import { formatMoney, QuantCurrency } from "./money";
+import { Skeleton } from "@/components/ui/loading";
 import styles from "./finder.module.css";
 
 const QUICK_PICKS = ["AAPL", "MSFT", "NVDA", "GOOGL", "KO", "JPM", "BBCA.JK", "BRK-B"] as const;
@@ -62,15 +61,10 @@ export function QuantFinder() {
 
     <section aria-labelledby="recent-title" className={styles.section}>
       <div className={styles.sectionHead}><h2 id="recent-title">Recently checked</h2>{recent && recent.length > 0 && <span>{recent.length} {recent.length === 1 ? "stock" : "stocks"}</span>}</div>
-      {recent === null ? <div className={styles.recentGrid} aria-hidden="true">{[0, 1, 2, 3].map((i) => <span key={i} className={styles.skeleton} />)}</div>
+      {recent === null ? <div className={styles.recentGrid} aria-hidden="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} h={200} r={22} />)}</div>
         : recent.length ? <div className={styles.recentGrid}>{recent.map((s) => <RecentCard key={s.ticker} s={s} />)}</div>
         : failed ? <Card><p className={ui.error} role="alert">Recently checked stocks couldn’t be loaded.<button type="button" onClick={() => { setRecent(null); setFailed(false); setAttempt((n) => n + 1); }}>Try again</button></p></Card>
         : <Card><p className={ui.empty}>Nothing checked yet.</p></Card>}
-    </section>
-
-    <section className={styles.explain} aria-label="What the Quant page shows">
-      <Card><Fold title="How PragValue works"><QuantExplainer kind="value" /></Fold></Card>
-      <Card><Fold title="How PragTrend works"><QuantExplainer kind="trend" /></Fold></Card>
     </section>
   </div>;
 }

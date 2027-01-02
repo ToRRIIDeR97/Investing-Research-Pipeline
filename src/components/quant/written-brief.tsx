@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ui from "@/components/research-ui.module.css";
+import { InlineLoading } from "@/components/ui/loading";
 import { Card } from "@/components/ui/primitives";
 import type { QuickBriefState } from "@/lib/api/quick-brief";
 import type { QuickBriefResult } from "@/lib/research/quick-brief/pipeline";
@@ -108,7 +109,7 @@ export function WrittenBrief({ ticker, deeperHref, deeperLabel }: { ticker: stri
   const latest = state?.latest ?? null, current = state?.current ?? null, result = latest?.result ?? null;
   return <Card title="Written brief">
     <div className={styles.written}>
-      {!state && !error && <p className={styles.unavailable}>Loading…</p>}
+      {!state && !error && <InlineLoading label="Loading the written brief" />}
       {error && <p className={styles.unavailable} role="alert">{error}</p>}
       {current?.status === "failed" && <p className={styles.unavailable} role="alert">The last attempt failed. {current.error}</p>}
       {running && <div role="status" aria-label="Brief progress" className={styles.rules}>{current!.steps.length ? current!.steps.map((step) => <div key={step.key} className={styles.rule} data-rule={step.status === "done" ? "pass" : "unavailable"}>

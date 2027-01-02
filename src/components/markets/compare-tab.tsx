@@ -14,7 +14,7 @@ import styles from "./markets.module.css";
 const RANGES = ["6M", "1Y", "3Y", "5Y"] as const;
 const LINES = ["Percent", "Price"] as const;
 const MAX = 8;
-const colors = [...COMPARE, "var(--navy)", "var(--ink-3)", "var(--sage)"];
+const colors = [...COMPARE, "var(--navy)", "var(--ink-3)", "var(--navy-3)"];
 type Item = CompareResult["items"][number];
 
 const columns: Column<Item>[] = [

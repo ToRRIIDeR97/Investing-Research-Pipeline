@@ -4,7 +4,7 @@
 .back { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-bottom: 6px; color: var(--ink-2); font-size: 13px; }
 .back:hover { color: var(--ink); }
 
-.heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 16px; }
+.heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 38px; margin-bottom: 20px; }
 .heading h1 { font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.03em; color: var(--ink); }
 .titleGroup { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
 .headActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -20,6 +20,7 @@
 @media (max-width: 960px) { .grid > * { grid-column: span 12; } }
 .tile, .section { background: var(--tile); border: 1px solid rgb(0 0 0 / 3.5%); border-radius: var(--radius-card); box-shadow: var(--shadow-card); min-width: 0; }
 .section { margin-top: 16px; }
+.section.flat { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
 .grid > .section { margin-top: 0; }
 details.section + details.section { margin-top: 8px; }
 .tileHead, .sectionHead, .section > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 16px 22px 8px; }
@@ -50,7 +51,7 @@ a.row:hover, button.row:hover { background: var(--hover); }
 
 .textLink { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; font-weight: 600; color: var(--navy); }
 .textLink:hover { color: var(--ink); }
-.actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line-soft); }
+.actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 12px 22px; border-top: 1px solid var(--line-soft); }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-pill); padding: 0 18px; height: 38px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .primary { background: var(--navy); color: var(--tile); border: 1px solid var(--navy); box-shadow: var(--shadow-navy); }
 .primary:hover:not(:disabled) { background: var(--navy-hover); }
@@ -60,7 +61,7 @@ a.row:hover, button.row:hover { background: var(--hover); }
   .primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-navy-lift); }
   .secondary:hover:not(:disabled) { border-color: var(--ink-4); }
   :is(.primary, .secondary):active:not(:disabled) { transform: translateY(0) scale(var(--press-scale)); transition-duration: 80ms; }
-  .textLink:active { transform: scale(.98); }
+  .textLink:active { transform: scale(var(--press-scale)); }
 }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
@@ -99,6 +100,7 @@ a.row:hover, button.row:hover { background: var(--hover); }
 
 .empty { padding: 14px; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
 [data-card]:not([data-flush]) > .empty { padding: 0; }
+[data-card][data-flush] > .empty, .section > .empty { padding-inline: 22px; }
 .error { margin: 10px 0; color: var(--critical); font-size: 13px; line-height: 1.5; }
 .error button { text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .notice { padding: 10px 14px; color: var(--caution-ink); font-size: 13px; line-height: 1.5; }
@@ -122,6 +124,8 @@ a.row:hover, button.row:hover { background: var(--hover); }
 
 @media (max-width: 600px) {
   .page { padding: 16px 16px 28px; }
+  .actions, .sectionBody, .tileBody { padding-inline: 16px; }
+  [data-card][data-flush] > .empty, .section > .empty { padding-inline: 16px; }
   .formGrid, .metadata { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -131,4 +135,3 @@ a.row:hover, button.row:hover { background: var(--hover); }
 .fold > summary::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(-45deg); flex-shrink: 0; }
 .fold[open] > summary::after { transform: rotate(45deg); }
 .fold > summary:hover { background: var(--hover); }
-.intro { max-width: 680px; margin: -6px 0 20px; font-size: 14.5px; line-height: 1.6; color: var(--ink-2); }

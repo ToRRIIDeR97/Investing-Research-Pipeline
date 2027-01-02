@@ -93,7 +93,7 @@
 .dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 0; border-radius: var(--radius-card); background: var(--tile); color: var(--ink); box-shadow: var(--shadow-pop); overflow-y: auto; }
 .dialog::backdrop { background: var(--scrim); }
 .dialog form { padding: 28px; }
-.dialog h2 { font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
+.dialog h2 { margin-bottom: 18px; font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
 .dialog form > p { margin: 6px 0 18px; font-size: 14px; color: var(--ink-2); }
 .choices { display: grid; gap: 8px; margin-bottom: 18px; }
 .choices label { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; cursor: pointer; }
@@ -101,7 +101,6 @@
 .choices label:has(:checked) { border-color: var(--navy); background: var(--navy-soft); }
 .choices input { width: 18px; height: 18px; flex: none; accent-color: var(--navy); }
 .choices span { display: grid; }
-.choices small { font-size: 13px; color: var(--ink-2); }
 .field { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13.5px; font-weight: 600; }
 .field :is(select, textarea) { width: 100%; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--tile); font-weight: 400; font-size: 14px; }
 .dialog .error { color: var(--critical); }

@@ -177,7 +177,7 @@ export function SlideLayers() {
   </>;
 }
 
-export function SlideGroup({ className, label, children }: { className?: string; label: string; children: ReactNode }) {
-  const bar = useSlidingIndicator<HTMLSpanElement>();
+export function SlideGroup({ className, label, scroll, children }: { className?: string; label: string; scroll?: boolean; children: ReactNode }) {
+  const bar = useSlidingIndicator<HTMLSpanElement>({ dragTouch: !scroll });
   return <span ref={bar} className={className} role="group" aria-label={label}><SlideLayers />{children}</span>;
 }

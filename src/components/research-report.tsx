@@ -344,7 +344,7 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
           {adjacent}
         </>:active==='sources'?<section className={styles.tile} data-tile>
           <header className={styles.tileHead}><h3 data-tile-title>Sources and supporting passages</h3><span className={styles.muted}>{document.evidence.length}</span></header>
-          <ol className={styles.sourceList}>{document.evidence.map((e,i)=><li key={e.id} data-source><details><summary><span className={styles.railNum}>{i+1}</span><span>{e.source_title}<small>{date(e.published_at)} · {clean(e.location)}</small></span></summary><blockquote>{e.quote}</blockquote>{safeUrl(e.url)&&<a href={safeUrl(e.url)!} target="_blank" rel="noreferrer">Open original source</a>}</details></li>)}</ol>
+          <ol className={styles.sourceList}>{document.evidence.map((e,i)=><li key={e.id} data-source><details data-chevron><summary><span className={styles.railNum}>{i+1}</span><span>{e.source_title}<small>{date(e.published_at)} · {clean(e.location)}</small></span></summary><blockquote>{e.quote}</blockquote>{safeUrl(e.url)&&<a href={safeUrl(e.url)!} target="_blank" rel="noreferrer">Open original source</a>}</details></li>)}</ol>
         </section>:<>
           {document.questions.filter(q=>!qFilter||q.status===qFilter).map(q=><section key={q.id} className={styles.tile} data-tile data-question>
             <header className={styles.tileHead}><h3 data-tile-title>{clean(q.question)}</h3><span className={styles.questionMeta}>{new Set(document.questions.map(x=>x.materiality)).size>1&&<span>{label(q.materiality)}</span>}<span className={styles.status} data-status={questionStatus[q.status]??''}>{label(q.status)}</span></span></header>

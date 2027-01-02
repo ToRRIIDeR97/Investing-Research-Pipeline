@@ -26,7 +26,7 @@ const STRING_LISTS: { key: "priority_documents" | "management_axes"; label: stri
   { key: "priority_documents", label: "Priority documents (one per line)" }, { key: "management_axes", label: "Management axes (one per line)" },
 ];
 
-export function FramingEditor({ plan, disabled, onChange }: { plan: Row; disabled: boolean; onChange: (edits: FramingEdits) => void }) {
+export function FramingEditor({ plan, disabled, onChange, flat = true }: { plan: Row; disabled: boolean; onChange: (edits: FramingEdits) => void; flat?: boolean }) {
   const original: Row | null = plan.framing ?? null;
   const [framing, setFraming] = useState<Row | null>(original);
   const [archetypes, setArchetypes] = useState<string[]>(plan.composed_archetypes ?? []);
@@ -46,7 +46,7 @@ export function FramingEditor({ plan, disabled, onChange }: { plan: Row; disable
     set(list, (framing?.[list] ?? []).map((item: Row, i: number) => i === index ? { ...item, [field]: value } : item));
   const toggle = (list: string[], update: (next: string[]) => void, key: string) => update(list.includes(key) ? list.filter(k => k !== key) : [...list, key]);
   const feedback: Row[] = Array.isArray(plan.plan_feedback) ? plan.plan_feedback : [];
-  return <section className={ui.section} aria-label="Research framing">
+  return <section className={flat ? `${ui.section} ${ui.flat}` : ui.section} aria-label="Research framing">
     <div className={ui.sectionHead}><h2>Framing</h2><Tag tone="neutral">{original ? (plan.framing_source === "reviewer" ? "Edited by reviewer" : "Draft") : "Not drafted"}</Tag></div>
     {framing ? <div className={`${ui.form} ${ui.tileBody}`}>
       {TEXTS.map(t => <label key={t.key} className={ui.field}>{t.label}<textarea rows={t.rows} value={framing[t.key] ?? ""} disabled={disabled} onChange={e => set(t.key, e.target.value)} /></label>)}
@@ -62,11 +62,11 @@ export function FramingEditor({ plan, disabled, onChange }: { plan: Row; disable
       <div className={ui.formGrid}>{STRING_LISTS.map(l => <label key={l.key} className={ui.field}>{l.label}<textarea rows={3} disabled={disabled}
         value={typed[l.key] ?? (framing[l.key] ?? []).join("\n")} onChange={e => { setTyped({ ...typed, [l.key]: e.target.value }); set(l.key, e.target.value.split("\n").map(s => s.trim()).filter(Boolean)); }} /></label>)}</div>
     </div> : <p className={`${ui.notice} ${ui.tileBody}`}>This plan has no framing. Request changes to draft one.</p>}
-    <details className={`${ui.tileBody} mt-6`}><summary>Kind of business ({[...businessArchetypes.filter(a => archetypes.includes(a.key)), ...archetypeOverlays.filter(o => overlays.includes(o.key))].map(a => a.name).join(", ") || "none"})</summary><div className={`${ui.formGrid} ${ui.sectionBody}`}>
+    <details data-chevron className={`${ui.tileBody} mt-6`}><summary>Kind of business ({[...businessArchetypes.filter(a => archetypes.includes(a.key)), ...archetypeOverlays.filter(o => overlays.includes(o.key))].map(a => a.name).join(", ") || "none"})</summary><div className={`${ui.formGrid} ${ui.sectionBody}`}>
       {businessArchetypes.map(a => <label key={a.key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archetypes.includes(a.key)} disabled={disabled} onChange={() => toggle(archetypes, setArchetypes, a.key)} />{a.name}</label>)}
       {archetypeOverlays.map(o => <label key={o.key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={overlays.includes(o.key)} disabled={disabled} onChange={() => toggle(overlays, setOverlays, o.key)} />{o.name}</label>)}
     </div></details>
-    {feedback.length > 0 && <details className={`${ui.tileBody} mt-4`}><summary>Earlier feedback ({feedback.length})</summary><ul className={ui.sectionBody}>
+    {feedback.length > 0 && <details data-chevron className={`${ui.tileBody} mt-4`}><summary>Earlier feedback ({feedback.length})</summary><ul className={ui.sectionBody}>
       {feedback.map((f, i) => <li key={i} className="mb-2 text-sm"><span className={ui.muted}>{new Date(f.requested_at).toLocaleString()}: </span>{f.notes}</li>)}
     </ul></details>}
   </section>;
