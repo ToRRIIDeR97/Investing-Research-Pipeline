@@ -29,7 +29,8 @@ test('an analytics chart reads financial_analytics.cash_conversion.quarterly, ra
   assert.deepEqual(chart.points.map(p => p.period), ['2025Q3', '2025Q4', '2026Q1']);
   assert.deepEqual(chart.points.map(p => p.values), [[2.1, 0.72], [2.4, 0.7], [2.8, null]], 'a missing value stays missing');
   assert.deepEqual(chart.points[0].exact, ['2.1x', '72%']);
-  assert.match(chart.notes[0], /^Ratios as multiples/);
+  assert.match(chart.notes[0], /^From financial_analytics\.cash_conversion\.quarterly, computed by code/);
+  assert.match(chart.screen_notes![0], /^Ratios as multiples/);
   assert.equal(build({ ...cash, lines: [line('FCF (TTM)', 'fcf_ttm')] }).unit, 'USD millions');
   const pct = build({ ...cash, lines: [line('FCF / net income', 'fcf_to_net_income')] });
   assert.equal(pct.unit, '%');

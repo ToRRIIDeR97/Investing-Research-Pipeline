@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { comparedPrice, priceSince } from "../src/lib/research/price-now";
+import { changedView, comparedPrice, priceSince } from "../src/lib/research/price-now";
 import { viewOf } from "../src/lib/research/reporting/display";
 import type { ResearchMemo } from "../src/lib/research/reporting/research-memo";
 
@@ -31,4 +31,13 @@ test("the verdict follows the price it is read at, and the report's own stays as
   assert.equal(viewOf(memo).label, "Not worth the price");
   assert.equal(viewOf(memo, 12.65).label, "Worth more than the price");
   assert.equal(viewOf(memo, 23).label, "Fairly priced");
+});
+
+test("a view counts as changed only when a newer price gives a different answer", () => {
+  const snapshot = { price: 26.18, price_date: "2025-12-31", values: { base: 23.42 } };
+  assert.deepEqual(changedView(snapshot, latest), { from: "Not worth the price", to: "Worth more than the price" });
+  assert.equal(changedView(snapshot, { ...latest, price: 30 }), null);
+  assert.equal(changedView(snapshot, null), null);
+  assert.equal(changedView({ ...snapshot, values: { base: null } }, latest), null);
+  assert.equal(changedView({ ...snapshot, price: null }, latest), null);
 });

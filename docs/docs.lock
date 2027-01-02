@@ -36,6 +36,8 @@ DESIGN.md	src/components/ui/primitives.tsx	1d22dbc40102
 
 DESIGN.md	src/components/ui/sliding.tsx	d45258314309
 
+DESIGN.md	src/components/ui/use-phone.ts	d3cb6c9bd638
+
 DESIGN.md	src/components/ui/use-width.ts	89c69b46d4cd
 
 docs/architecture.md	docker-compose.yml	9a3084f7dd01
@@ -220,7 +222,7 @@ docs/report-visual-guidelines.md	src/components/report/exhibit-tile.tsx	49db5e4f
 
 docs/report-visual-guidelines.md	src/lib/research/reporting/contracts.ts	c7eb0e50ab49
 
-docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	81893d096fec
+docs/report-visual-guidelines.md	src/lib/research/reporting/exhibits.ts	266e0847fbfa
 
 docs/security.md	.env.example	5a957991df55
 
@@ -332,6 +334,8 @@ docs/system.md	src/lib/research/framing.ts	37b9535ace95
 
 docs/system.md	src/lib/research/handlers/index.ts	fcf38e6d5b8c
 
+docs/system.md	src/lib/research/last-decision.ts	98055309c44e
+
 docs/system.md	src/lib/research/model-tiering.ts	1b2af838c3df
 
 docs/system.md	src/lib/research/pipeline-contracts.ts	d1fcbd4b29e9
@@ -340,7 +344,7 @@ docs/system.md	src/lib/research/pipeline-helpers.ts	5705a6bee1c8
 
 docs/system.md	src/lib/research/pipeline-runner.ts	1616c328d5e3
 
-docs/system.md	src/lib/research/price-now.ts	22b8f1338475
+docs/system.md	src/lib/research/price-now.ts	fe5cda912c04
 
 docs/system.md	src/lib/research/primary-run.ts	ef2fa7ebcf95
 

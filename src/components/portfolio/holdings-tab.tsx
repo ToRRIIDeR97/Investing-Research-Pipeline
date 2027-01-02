@@ -1,9 +1,11 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { BigNumber, Card } from "@/components/ui/primitives";
 import { InlineLoading } from "@/components/ui/loading";
 import { CompanyLogo } from "@/components/company/company";
 import { Answer, DataTable, kit, LineChart, ShareBars, type Column } from "@/components/kit/kit";
+import { quantHref } from "@/components/quant/quant-search";
 import { change, dayText, percent, toneOf } from "@/components/markets/format";
 import { send, useJson } from "@/components/markets/use-json";
 import ui from "@/components/research-ui.module.css";
@@ -14,6 +16,9 @@ import { ImportCard } from "./import-card";
 import { amountText, HIDDEN, plainText } from "./money";
 import styles from "./portfolio.module.css";
 
+const HOLDING_FIRST = ["worth", "gain"];
+/** The research on a holding, else Quant for a share or fund. Bonds, cash and unresearched coins have neither. */
+const holdingHref = (r: HoldingRow, research: Record<string, string>) => research[r.id] ? `/assets/${research[r.id]}/view` : ["Equity", "ETF"].includes(r.asset_class) ? quantHref(r.symbol) : null;
 const CLASS_NAMES: Record<string, string> = { Equity: "Shares", ETF: "Funds (ETF)", Fund: "Funds", Bond: "Bonds", Crypto: "Crypto", Cash: "Cash", Other: "Other" };
 
 export function HoldingsTab({ currency, hidden }: { currency: string; hidden: boolean }) {
@@ -32,7 +37,7 @@ export function HoldingsTab({ currency, hidden }: { currency: string; hidden: bo
 
   const columns: Column<HoldingRow>[] = [
     { key: "name", label: "Holding", cell: (r) => <div className={kit.who}><CompanyLogo subject={{ name: r.name, ticker: r.symbol, kind: "equity" }} name={r.name} ticker={r.symbol} size={28} />
-      <span><b>{r.name}</b><small>{r.symbol}{r.broker ? ` · ${r.broker}` : ""}</small></span></div>, sort: (r) => r.name },
+      <span><b>{((href) => (href ? <Link href={href}>{r.name}</Link> : r.name))(holdingHref(r, data.research))}</b><small>{r.symbol}{r.broker ? ` · ${r.broker}` : ""}</small></span></div>, sort: (r) => r.name },
     { key: "quantity", label: "Quantity", cell: (r) => (hidden ? HIDDEN : plainText(r.quantity)) },
     { key: "price", label: "Price", cell: (r) => r.price === null ? "—" : <span title={`${r.price_source}${r.price_day ? `, ${r.price_day}` : ""}`}>{plainText(r.price)} {r.currency}{r.price_source === "your price" ? "*" : ""}</span> },
     { key: "worth", label: "Worth", cell: (r) => r.worth === null ? <span className={kit.caution}>Not counted</span> : amountText(r.worth, data.currency, hidden), sort: (r) => (r.worth === null ? null : Number(r.worth)) },
@@ -68,7 +73,7 @@ export function HoldingsTab({ currency, hidden }: { currency: string; hidden: bo
         <p className={kit.note} style={{ marginTop: 12 }}>Left out of the total. Add your own price to include them.</p>
       </Card>}
       <Card title="Holdings" flush action={<><button type="button" className={ui.textLink} onClick={() => setPanel({ kind: "import" })}>Import CSV</button> <button type="button" className={ui.primary} onClick={() => setPanel({ kind: "form", id: null })}>Add holding</button></>}>
-        <DataTable label="Holdings" columns={columns} rows={data.rows} rowKey={(r) => r.id} initialSort={{ key: "worth", dir: "desc" }} />
+        <DataTable phoneFirst={HOLDING_FIRST} label="Holdings" columns={columns} rows={data.rows} rowKey={(r) => r.id} initialSort={{ key: "worth", dir: "desc" }} />
         <div className={kit.foot}><span>Yahoo Finance prices. * your own price.{data.rows.some((r) => r.note) ? ` ${data.rows.filter((r) => r.note).map((r) => `${r.symbol}: ${r.note}`).join(". ")}.` : ""}</span><a className={ui.textLink} href="/api/portfolio/export?format=csv">Download CSV</a></div>
       </Card>
       <Card title={`Value over time, ${data.currency}`}>

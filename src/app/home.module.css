@@ -17,6 +17,7 @@
 .gap strong[data-tone="bad"] { color: var(--critical); }
 .gap strong[data-tone="good"] { color: var(--positive); }
 .verdict { font-size: 15px; line-height: 1.6; color: var(--ink-2); max-width: 680px; }
+.verdict b { font-weight: 600; color: var(--ink); }
 .featuredActions { display: flex; flex-wrap: wrap; gap: 8px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 304px; gap: 16px; align-items: start; }
 .main { display: grid; gap: 20px; min-width: 0; }

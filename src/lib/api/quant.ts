@@ -1,12 +1,14 @@
 import postgres from "postgres";
 import { ApiError } from "@/lib/api/errors";
-import { loadQuantInputs, QuantInputError, TICKER_PATTERN, type QuantInputs } from "@/lib/quant/inputs";
+import { loadQuantInputs, researchedAsset, QuantInputError, TICKER_PATTERN, type QuantInputs } from "@/lib/quant/inputs";
 import { computePragValue, type PragValue } from "@/lib/quant/value";
 import { valuationEngine, valuationIndustry } from "@/lib/quant/sic";
 import { toPragmaData } from "@/lib/quant/value/adapter";
 import { computePragTrend, type PragTrend } from "@/lib/quant/trend";
 import { buildBriefModel, type QuantBrief } from "@/lib/quant/brief";
 import { weeklyCloses } from "@/lib/quant/trend/stage";
+import { outcomeOf } from "@/lib/research/reporting/outcome";
+import { runStatusWord, type StatusWord } from "@/lib/research/run-status";
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -29,7 +31,8 @@ export type QuantSnapshot = {
   trend: PragTrend;
   brief?: QuantBrief;
   fundamentals: { years: string[]; currency: string; origin: string | null; missing: string[] } | null;
-  research: { asset_id: string; run_id: string | null; status: string | null } | null;
+  /** Read on every request, never from the day's stored figures: a run can start or stop after they were saved. */
+  research: { asset_id: string; run_id: string | null; status: StatusWord } | null;
   notes: string[];
   computed_at: string;
 };
@@ -120,7 +123,7 @@ export const REFRESH_MIN_INTERVAL_MS = 5 * 60 * 1000;
 export async function getQuantSnapshot(rawTicker: string, deps: {
   store: SnapshotStore;
   load: (ticker: string) => Promise<QuantInputs>;
-  research: (inputs: QuantInputs) => Promise<QuantSnapshot["research"]>;
+  research: (ticker: string) => Promise<QuantSnapshot["research"]>;
   refresh?: boolean;
   now?: Date;
 }): Promise<{ snapshot: QuantSnapshot; cached: boolean }> {
@@ -130,7 +133,7 @@ export async function getQuantSnapshot(rawTicker: string, deps: {
   const day = now.toISOString().slice(0, 10);
   const cached = await deps.store.get(ticker, day);
   if (cached?.brief && (!deps.refresh || now.getTime() - Date.parse(cached.computed_at) < REFRESH_MIN_INTERVAL_MS)) {
-    return { snapshot: cached, cached: true };
+    return { snapshot: { ...cached, research: await deps.research(ticker) }, cached: true };
   }
   let inputs: QuantInputs;
   try {
@@ -139,22 +142,31 @@ export async function getQuantSnapshot(rawTicker: string, deps: {
     if (error instanceof QuantInputError) { const [status, code] = ERROR_STATUS[error.code]; throw new ApiError(error.message, status, code); }
     throw error;
   }
-  const snapshot = buildQuantSnapshot(inputs, await deps.research(inputs), now);
+  const snapshot = buildQuantSnapshot(inputs, await deps.research(ticker), now);
   if (!inputs.transient?.length) await deps.store.put(snapshot, day, snapshot.value ? "ok" : "partial");
   return { snapshot, cached: false };
 }
 
-export async function researchFor(sql: Sql, inputs: QuantInputs): Promise<QuantSnapshot["research"]> {
-  if (!inputs.asset.researched) return null;
-  const [run] = await sql`SELECT id, status FROM research_runs WHERE asset_id = ${inputs.asset.id} ORDER BY created_at DESC LIMIT 1`;
-  return { asset_id: inputs.asset.id, run_id: run ? String(run.id) : null, status: run ? String(run.status) : null };
+/** The same words Home uses, from the company's newest run. */
+export async function researchFor(sql: Sql, ticker: string): Promise<QuantSnapshot["research"]> {
+  const asset = await researchedAsset(sql, ticker);
+  if (!asset) return null;
+  const [run] = await sql`
+    SELECT rr.id, rr.status, rr.metadata_json->'report_settlement' AS settlement,
+      (SELECT s.stage_key FROM research_stages s WHERE s.research_run_id = rr.id AND s.status = 'waiting_for_human'
+       ORDER BY (s.stage_key IN ('research_plan', 'human_review')) DESC, s.stage_order LIMIT 1) AS waiting_stage_key,
+      (SELECT rd.status FROM review_decisions rd WHERE rd.research_run_id = rr.id
+       ORDER BY rd.reviewed_at DESC, rd.created_at DESC LIMIT 1) AS latest_decision
+    FROM research_runs rr WHERE rr.asset_id = ${asset.id} ORDER BY rr.created_at DESC LIMIT 1`;
+  return { asset_id: asset.id, run_id: run ? String(run.id) : null,
+    status: runStatusWord(run?.status, run?.waiting_stage_key, run?.latest_decision, run ? outcomeOf({ report_settlement: run.settlement }) : null) };
 }
 
 export async function quantSnapshotFor(sql: Sql, ticker: string, refresh = false) {
   return getQuantSnapshot(ticker, {
     store: sqlSnapshotStore(sql),
     load: (t) => loadQuantInputs(sql, t),
-    research: (inputs) => researchFor(sql, inputs),
+    research: (t) => researchFor(sql, t),
     refresh,
   });
 }

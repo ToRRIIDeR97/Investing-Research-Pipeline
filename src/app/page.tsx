@@ -8,7 +8,7 @@ import { AssetLine, AssetLines, stageOf, type AssetOverview } from "@/components
 import { CompanyLogo } from "@/components/company/company";
 import { money } from "@/components/visuals/valuation-visuals";
 import { BigNumber, Card, Tag } from "@/components/ui/primitives";
-import { comparedPrice } from "@/lib/research/price-now";
+import { changedView, comparedPrice } from "@/lib/research/price-now";
 import { axisDay, formatGap } from "@/lib/ui/chart-math";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { waitingOnYou } from "@/lib/research/run-flow";
@@ -56,7 +56,8 @@ export default function HomePage() {
 
   const featured = [...assets].filter((a) => a.snapshot?.values.base != null)
     .sort((a, b) => String(b.snapshot_run?.created_at).localeCompare(String(a.snapshot_run?.created_at)))[0] ?? null;
-  const fs = featured?.snapshot ?? null, at = fs ? comparedPrice(fs, featured?.price_now) : null;
+  const fs = featured?.snapshot ?? null, at = fs ? comparedPrice(fs, featured?.price_now) : null, flipped = fs ? changedView(fs, featured?.price_now) : null;
+  const changed = assets.filter((a) => a.snapshot && changedView(a.snapshot, a.price_now)).length;
   const featuredReview = featured ? queue.find((item) => item.asset_id === featured.id) : undefined;
   const waiting = waitingOnYou(queue, assets);
   const decisions = waiting.length;
@@ -66,7 +67,7 @@ export default function HomePage() {
     <header className={styles.header}>
       <div>
         <p className={styles.date}>{now ? now.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" }) : " "}</p>
-        <h1>{now ? greeting(now.getHours()) : "Welcome back"}. {loading || error ? "" : decisions ? `${decisions} ${decisions === 1 ? "thing is" : "things are"} waiting on you.` : "Nothing is waiting on you."}</h1>
+        <h1>{now ? greeting(now.getHours()) : "Welcome back"}. {loading || error ? "" : decisions ? `${decisions} ${decisions === 1 ? "thing is" : "things are"} waiting on you.` : changed ? `The price has changed ${changed === 1 ? "one view" : `${changed} views`}.` : "Nothing is waiting on you."}</h1>
       </div>
     </header>
 
@@ -85,7 +86,7 @@ export default function HomePage() {
           <BigNumber label={at?.day ? `Price, ${axisDay(at.day)}` : "Price"} value={money(at?.price, fs.currency)} />
           <div className={styles.gap}><span>Against the price</span><strong data-tone={at?.gap == null ? undefined : at.gap < 0 ? "bad" : "good"}>{formatGap(at?.gap)}</strong></div>
         </div>
-        <p className={styles.verdict}>{homeVerdict(fs, at?.price ?? null, Boolean(at?.newer))}{at?.newer && fs.price != null && fs.price_date ? ` The report compared it with ${money(fs.price, fs.currency)} on ${axisDay(fs.price_date)} (${formatGap(fs.gap.base)}).` : ""}</p>
+        <p className={styles.verdict}>{flipped && fs.price_date ? <><b>The price has changed the view.</b> The report said “{flipped.from.toLowerCase()}” at {money(fs.price, fs.currency)} on {axisDay(fs.price_date)}. Now: {flipped.to.toLowerCase()}.</> : <>{homeVerdict(fs, at?.price ?? null, Boolean(at?.newer))}{at?.newer && fs.price != null && fs.price_date ? ` The report compared it with ${money(fs.price, fs.currency)} on ${axisDay(fs.price_date)} (${formatGap(fs.gap.base)}).` : ""}</>}</p>
         <div className={styles.featuredActions}>
           <Link className={ui.primary} href={`/assets/${featured.id}/view?view=memo&run=${featured.snapshot_run?.id}`}>Read the research</Link>
           {featuredReview ? <Link className={ui.secondary} href={`/review?run=${featuredReview.run_id}`}>Review the report</Link>

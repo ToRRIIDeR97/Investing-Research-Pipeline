@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import test, { after, before, describe } from "node:test";
 import { NextRequest } from "next/server";
+import { lastDecision } from "../src/lib/research/last-decision";
 import postgres from "postgres";
 import { ResearchAgentRunError } from "../src/lib/agent-harness/errors";
 import { assertModelBudgetAvailable, recordModelCall } from "../src/lib/agents/model-calls";
@@ -343,7 +344,7 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
     const decide = async (status: string) => {
       const runId = await newRun("waiting_for_human");
       await sql`UPDATE research_stages SET status = 'waiting_for_human' WHERE research_run_id = ${runId} AND stage_key = 'human_review'`;
-      const response = await reviewRoute(new NextRequest("http://localhost/api/test", { method: "POST", body: JSON.stringify({ status }) }), { params: Promise.resolve({ id: runId }) });
+      const response = await reviewRoute(new NextRequest("http://localhost/api/test", { method: "POST", body: JSON.stringify({ status, whatWouldChangeMind: "Margins fall two quarters running" }) }), { params: Promise.resolve({ id: runId }) });
       assert.equal(response.status, 201, JSON.stringify(await response.clone().json()));
       return sql`SELECT ticker, asset_id FROM watchlist_items WHERE ticker = ${ticker}`;
     };
@@ -351,6 +352,10 @@ describe("run lifecycle reliability", { skip: process.env.RUN_DB_INTEGRATION !==
       assert.equal((await decide("reject")).length, 0);
       assert.deepEqual((await decide("watchlist")).map((row) => String(row.asset_id)), [assetId]);
       assert.equal((await decide("watchlist")).length, 1);
+      const last = await lastDecision(sql, assetId);
+      assert.equal(last?.status, "watchlist");
+      assert.equal(last?.note, "Margins fall two quarters running");
+      assert.equal(last?.then, null); // no stored prices
     } finally { await sql`DELETE FROM watchlist_items WHERE ticker = ${ticker}`; }
   });
 

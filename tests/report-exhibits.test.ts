@@ -106,6 +106,19 @@ test('chapterExhibits returns a chapter\'s built exhibits in stored order, skipp
   assert.deepEqual(chapterExhibits(doc('asset-framework-2.1-adaptive-2', d.sections), 'history'), []);
 });
 
+// Saved reports are rebuilt and compared with their stored text. If this fails, put the wording back and use `screen`.
+test('the wording saved in reports never changes; the page has its own', () => {
+  const d = doc(EXHIBIT_STANDARD, [{ id: 'history', exhibits: ['quarterly_results', 'history_statistics', 'operating_margin_trend', 'capital_allocation'] }]);
+  const saved = buildExhibits(d.artifacts, { cutoff: d.cutoff }).filter(isAvailable);
+  const words = (key: string) => { const e = saved.find(x => x.key === key)!; return [e.caption, ...e.notes]; };
+  assert.deepEqual(words('quarterly_results'), ['Last 3 quarters. Revenue and operating income in EUR millions; growth and margins in percent.']);
+  assert.deepEqual(words('history_statistics'), ['Each measure over the stored history from 2024Q1 to 2024Q3. Amounts in EUR millions, ratios in percent, days as days.', 'Percentile places the latest value within the measure’s own history.']);
+  assert.deepEqual(words('operating_margin_trend'), ['Quarterly margins in percent, 2024Q1 to 2024Q3.']);
+  const shown = chapterExhibits(d, 'history');
+  assert.equal(shown[0].caption, 'EUR millions; growth and margins in percent.');
+  assert.deepEqual(shown[1].notes, []);
+});
+
 test('the exhibits module stays client-safe: no Node, database or server-only imports', () => {
   const source = readFileSync(new URL('../src/lib/research/reporting/exhibits.ts', import.meta.url), 'utf8');
   const imports = [...source.matchAll(/^import\s+(type\s+)?[^;]*from\s+'([^']+)'/gm)].filter(m => !m[1]).map(m => m[2]);

@@ -18,7 +18,7 @@ test("portfolio: add, buy more, import, undo, export and restore", { skip: proce
   const schema = `portfolio_test_${process.pid}`;
   const admin = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
   await admin.unsafe(`CREATE SCHEMA ${schema}`);
-  for (const table of ["portfolio_holdings", "portfolio_events", "portfolio_snapshots"]) {
+  for (const table of ["portfolio_holdings", "portfolio_events", "portfolio_snapshots", "assets", "instruments", "listings", "research_runs"]) {
     await admin.unsafe(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`);
   }
   const sql = postgres(process.env.DATABASE_URL!, { max: 4, connection: { search_path: schema }, onnotice: () => {} });
@@ -43,6 +43,14 @@ test("portfolio: add, buy more, import, undo, export and restore", { skip: proce
     assert.equal(view.total, "5500.00"); // 22 × 200 × 1.25
     assert.equal(view.gain, null); // MSFT has no cost
     assert.equal(view.snapshots.length, 1);
+    assert.deepEqual(view.research, {});
+    const [asset] = await sql`INSERT INTO assets (canonical_name, slug, asset_kind) VALUES ('Apple', 'apple-portfolio-test', 'equity') RETURNING id`;
+    const [instrument] = await sql`INSERT INTO instruments (asset_id, name, instrument_type) VALUES (${asset.id}, 'Apple', 'common_stock') RETURNING id`;
+    await sql`INSERT INTO listings (instrument_id, symbol, exchange, currency) VALUES (${instrument.id}, 'AAPL', 'NASDAQ', 'USD')`;
+    const research = async () => (await portfolioView(sql, "SGD", { load, now: new Date("2026-12-24T12:00:00Z") })).research;
+    assert.deepEqual(await research(), {}); // on file, but never researched
+    await sql`INSERT INTO research_runs (asset_id, run_type, status) VALUES (${asset.id}, 'initial', 'completed')`;
+    assert.deepEqual(await research(), { [(await listHoldings(sql)).find((h) => h.symbol === "AAPL")!.id]: asset.id });
 
     await assert.rejects(undo(sql, more.event_id!), { code: "UNDO_CONFLICT" }); // not the newest
     await undo(sql);

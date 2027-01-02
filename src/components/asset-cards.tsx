@@ -1,6 +1,7 @@
 "use client";
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { comparedPrice } from "@/lib/research/price-now";
+import { changedView, comparedPrice } from "@/lib/research/price-now";
 import type { AssetOverview } from "@/lib/research/asset-overview";
 import { CompanyLogo } from "@/components/company/company";
 import { MiniRuler, money } from "@/components/visuals/valuation-visuals";
@@ -25,9 +26,11 @@ export function researchHrefFor(asset: Pick<AssetOverview, "canonical_name" | "t
 const toneOf = (gap: number | null | undefined) => (gap == null ? undefined : gap < 0 ? "bad" : "good");
 const compared = (asset: AssetOverview) => (asset.snapshot ? comparedPrice(asset.snapshot, asset.price_now) : null);
 /** What the report compared its value with, when a newer price is shown instead. */
-function reportPrice(asset: AssetOverview): string | null {
+function reportPrice(asset: AssetOverview): ReactNode {
   const s = asset.snapshot;
-  return s && asset.price_now && s.price != null && s.price_date ? `Report used ${money(s.price, s.currency)}, ${axisDay(s.price_date)}` : null;
+  if (!s || !asset.price_now || s.price == null || !s.price_date) return null;
+  const at = `${money(s.price, s.currency)}, ${axisDay(s.price_date)}`, changed = changedView(s, asset.price_now);
+  return changed ? <><b>View changed.</b> The report said “{changed.from.toLowerCase()}” at {at}</> : `Report used ${at}`;
 }
 
 export function AssetCard({ asset, reviewing }: { asset: AssetOverview; reviewing?: ReadonlySet<string> }) {

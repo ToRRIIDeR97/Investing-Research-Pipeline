@@ -149,6 +149,14 @@ test("the snapshot carries the brief, and one cached before briefs existed is re
   assert.equal((await run(fresh)).loads, 0);
 });
 
+test("the research status is read on every visit, not from the day's stored figures", async () => {
+  const stored = buildQuantSnapshot(inputs(), { asset_id: "a", run_id: null, status: "Not started" }, new Date());
+  const now = { asset_id: "a", run_id: "r", status: "Stopped" as const };
+  const result = await getQuantSnapshot("META", { store: { get: async () => stored, put: async () => {} }, research: async () => now, load: async () => inputs() });
+  assert.equal(result.cached, true);
+  assert.deepEqual(result.snapshot.research, now);
+});
+
 test("the Brief tab shows the verdict, the figures and what is missing", async () => {
   const { BriefTab } = await import("../src/components/quant/brief-tab");
   const { parseQuantTab } = await import("../src/components/quant/quant-view");

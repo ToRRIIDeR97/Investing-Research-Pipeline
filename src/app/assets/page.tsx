@@ -7,7 +7,7 @@ import { Search } from "lucide-react";
 import ui from "@/components/research-ui.module.css";
 import cards from "@/components/asset-cards.module.css";
 import styles from "./assets.module.css";
-import { AssetCard, AssetRow, stageOf, type AssetOverview } from "@/components/asset-cards";
+import { AssetCard, AssetLine, AssetLines, stageOf, type AssetOverview } from "@/components/asset-cards";
 import { currentReviews } from "@/lib/review/queue-rules";
 import { Card, Segmented } from "@/components/ui/primitives";
 import { PageLoading } from "@/components/ui/loading";
@@ -64,7 +64,7 @@ function Assets() {
   const plain = !kind && !stage && !needle, waiting = plain ? visible.filter((asset) => ["review", "plan"].includes(stageOf(asset, reviewing).key)) : [];
   const rest = visible.filter((asset) => !waiting.includes(asset));
   const show = (list: AssetOverview[]) => layout === "cards" ? <div className={cards.cards}>{list.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
-    : <Card><div className={cards.list}>{list.map((asset) => <AssetRow key={asset.id} asset={asset} reviewing={reviewing} />)}</div></Card>;
+    : <Card flush><AssetLines>{list.map((asset) => <AssetLine key={asset.id} asset={asset} reviewing={reviewing} />)}</AssetLines></Card>;
   const counts = Object.fromEntries(stages.map(([key]) => [key, assets.filter((a) => stageOf(a, reviewing).key === key).length]));
 
   return <div className={ui.page}>

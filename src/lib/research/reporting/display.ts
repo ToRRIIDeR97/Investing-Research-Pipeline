@@ -24,10 +24,13 @@ export type View = { label: string; tone: "good" | "bad" | "neutral" };
 
 /** The view the report reached, or the same rule applied to another price (today's). */
 export function viewOf(memo: ResearchMemo, at: number | null = memo.verdict.price): View {
-  const { valuationComplete, values } = memo.verdict, price = at;
-  if (!valuationComplete || values.base === null) return { label: "Not valued yet", tone: "neutral" };
+  return viewAt(memo.verdict.valuationComplete ? memo.verdict.values.base : null, at);
+}
+
+export function viewAt(base: number | null, price: number | null): View {
+  if (base === null) return { label: "Not valued yet", tone: "neutral" };
   if (price === null) return { label: "No price to compare", tone: "neutral" };
-  const gap = values.base / price - 1;
+  const gap = base / price - 1;
   if (Math.abs(gap) < 0.05) return { label: "Fairly priced", tone: "neutral" };
   return gap < 0 ? { label: "Not worth the price", tone: "bad" } : { label: "Worth more than the price", tone: "good" };
 }

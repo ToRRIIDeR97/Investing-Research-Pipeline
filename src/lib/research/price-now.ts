@@ -1,4 +1,5 @@
 import { gapPct } from "@/lib/ui/chart-math";
+import { viewAt } from "./reporting/display";
 
 export type PriceNow = { price: number; day: string; currency: string };
 type Split = { ex_day: string };
@@ -17,4 +18,11 @@ type Priced = { price: number | null; price_date: string | null; values: { base:
 export function comparedPrice(snapshot: Priced, now: PriceNow | null | undefined) {
   const price = now?.price ?? snapshot.price;
   return { price, day: now?.day ?? snapshot.price_date, gap: gapPct(snapshot.values.base, price), newer: Boolean(now) };
+}
+
+/** The report's view and the view at the newer price, when the price alone has changed the answer. */
+export function changedView(snapshot: Priced, now: PriceNow | null | undefined): { from: string; to: string } | null {
+  if (!now || snapshot.values.base === null || snapshot.price === null) return null;
+  const from = viewAt(snapshot.values.base, snapshot.price).label, to = viewAt(snapshot.values.base, now.price).label;
+  return from === to ? null : { from, to };
 }

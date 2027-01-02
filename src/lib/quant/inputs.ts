@@ -75,15 +75,21 @@ async function secJson(fetchImpl: FetchLike, url: string): Promise<any> {
   return response.json();
 }
 
-async function quantAsset(sql: Sql, ticker: string, name: string): Promise<{ id: string; name: string; researched: boolean }> {
-  const [researched] = await sql`
+/** The company on file for a ticker, leaving out assets kept only for their prices. */
+export async function researchedAsset(sql: Sql, ticker: string): Promise<{ id: string; name: string } | null> {
+  const [row] = await sql`
     SELECT a.id, a.canonical_name FROM assets a
     JOIN instruments i ON i.asset_id = a.id
     WHERE a.status IS DISTINCT FROM 'reference'
       AND (EXISTS (SELECT 1 FROM listings l WHERE l.instrument_id = i.id AND upper(l.symbol) = ${ticker})
         OR EXISTS (SELECT 1 FROM market_price_bars b WHERE b.instrument_id = i.id AND b.provider_symbol = ${ticker}))
     ORDER BY a.created_at LIMIT 1`;
-  if (researched) return { id: String(researched.id), name: String(researched.canonical_name), researched: true };
+  return row ? { id: String(row.id), name: String(row.canonical_name) } : null;
+}
+
+async function quantAsset(sql: Sql, ticker: string, name: string): Promise<{ id: string; name: string; researched: boolean }> {
+  const known = await researchedAsset(sql, ticker);
+  if (known) return { ...known, researched: true };
   const slug = `quant-${ticker.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   await sql`
     INSERT INTO assets (canonical_name, slug, asset_kind, base_currency, status, description)

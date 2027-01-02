@@ -35,7 +35,7 @@ function PriceNeeds({ brief }: { brief: QuantBrief }) {
   </Card>;
 }
 
-export function BriefTab({ s, deeperHref }: { s: QuantSnapshot; deeperHref?: string }) {
+export function BriefTab({ s, deeper }: { s: QuantSnapshot; deeper?: { href: string; label: string } }) {
   const brief = s.brief;
   if (!brief || brief.status === "unavailable") return <Card title="Brief"><p className={styles.unavailable}>{brief?.reason ?? "This snapshot has no brief. Reload the page to build one."}</p></Card>;
   const currency = s.currency ?? "USD";
@@ -51,7 +51,7 @@ export function BriefTab({ s, deeperHref }: { s: QuantSnapshot; deeperHref?: str
         </dl>
       </div>
     </Card>
-    {deeperHref && <WrittenBrief key={s.ticker} ticker={s.ticker} deeperHref={deeperHref} deeperLabel={s.research ? "Open research" : "Go deeper"} />}
+    {deeper && <WrittenBrief key={s.ticker} ticker={s.ticker} deeperHref={deeper.href} deeperLabel={deeper.label} />}
     <PriceNeeds brief={brief} />
     {brief.signals.length > 0 && <Card title="What stands out">
       <div className={styles.rules}>{brief.signals.map((signal) => <div key={signal.text} className={styles.rule} data-rule={signal.tone === "good" ? "pass" : "fail"}>

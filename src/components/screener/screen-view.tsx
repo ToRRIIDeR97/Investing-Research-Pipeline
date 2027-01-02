@@ -32,6 +32,7 @@ function toRules(drafts: Draft[]): Rule[] {
   });
 }
 const unitWord = (metric: MetricKey) => (metricInfo(metric).unit === "percent" ? "percent" : metricInfo(metric).unit === "money" ? "billions of US dollars" : "number");
+const ruleText = (r: Rule) => { const say = (v?: number) => formatMetric(r.metric, v); return `${METRICS[r.metric].label} ${r.op === "gte" ? `at least ${say(r.value)}` : r.op === "lte" ? `at most ${say(r.value)}` : `${say(r.value)} to ${say(r.value2)}`}`; };
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 export function ScreenView() {
@@ -42,7 +43,7 @@ export function ScreenView() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState<{ done: number; all: number } | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false), [editing, setEditing] = useState(false);
   const running = useRef(false);
 
   const params = new URLSearchParams({ rules: JSON.stringify(query.rules), sort: query.sort.key, dir: query.sort.dir, page: String(query.page) }).toString();
@@ -110,7 +111,9 @@ export function ScreenView() {
         {PRESETS.map((p) => <button type="button" key={p.name} aria-pressed={chosen === p.name} onClick={() => use(p.name, p.rules)}>{p.name}</button>)}
         {data?.saved.map((s) => <button type="button" key={s.id} aria-pressed={chosen === s.name} onClick={() => use(s.name, s.rules)}>{s.name}</button>)}
       </div>
-      <form className={kit.stack} onSubmit={(e) => { e.preventDefault(); setQuery((q) => ({ ...q, rules: toRules(drafts), page: 1 })); }}>
+      <div className={kit.ruleLine}><span>{query.rules.length ? query.rules.map(ruleText).join(" · ") : "No rules, so every company shows."}</span>
+        <button type="button" className={ui.textLink} aria-expanded={editing} aria-controls="screen-rules" onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit rules"}</button></div>
+      {editing ? <form id="screen-rules" className={kit.stack} onSubmit={(e) => { e.preventDefault(); setQuery((q) => ({ ...q, rules: toRules(drafts), page: 1 })); setEditing(false); }}>
         <div className={kit.rules}>
           {drafts.map((d, i) => <div className={kit.rule} key={i}>
             <select aria-label="Measure" value={d.metric} onChange={(e) => edit(i, { metric: e.target.value as MetricKey, text: "", text2: "" })}>
@@ -133,7 +136,7 @@ export function ScreenView() {
           {saved ? <><button type="button" className={ui.textLink} onClick={() => rename(saved)}>Rename</button><button type="button" className={ui.textLink} onClick={() => remove(saved)}>Delete</button></> : null}
         </div>
         <p className={kit.note}>Percentages as whole numbers, market value in US$ billions.</p>
-      </form>
+      </form> : null}
       {message ? <p className={kit.note} role="status">{message}</p> : null}
       </div>
     </Card>

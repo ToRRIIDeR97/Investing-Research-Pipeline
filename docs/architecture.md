@@ -96,7 +96,7 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 <summary>Routes and methods</summary>
 
 <!-- BEGIN GENERATED: run routes -->
-111 route files, 138 handlers.
+112 route files, 139 handlers.
 
 | Route | Methods |
 | --- | --- |
@@ -107,6 +107,7 @@ Generated from `src/app/api/**/route.ts` by `tools/gen_routes.py`.
 | `/api/assets` | GET, POST |
 | `/api/assets/[id]` | GET |
 | `/api/assets/[id]/checklist-evaluations` | GET, POST |
+| `/api/assets/[id]/decision` | GET |
 | `/api/assets/[id]/filings` | GET |
 | `/api/assets/[id]/filings/[docId]` | GET |
 | `/api/assets/[id]/filings/[docId]/text` | GET |
@@ -351,6 +352,7 @@ Report requests (one round per run, before drafting; none after the review) are 
 | Financial analytics pack | Activity | `history/analytics.ts` (`buildFinancialAnalytics`, `analyticsDigest`, `analyticsMetrics`), `history/statement-summary.ts`, `handlers/historical-record.ts`, `run-context.ts:prepareResearchCall`, `reporting/facts.ts:buildReportFacts`, `reporting/runtime.ts:splitReportArtifacts`, `reporting/packet.ts`, `decision/monitoring-levels.ts`, `scripts/report-packet-size.ts` |
 | XBRL warehouse and companyfacts source | Component, Deployment, Trust | `services/xbrl/**` (Python service, own guide and checks), `src/lib/research/history/xbrl-warehouse.ts` (`warehouseUrlFromEnv`, `warehouseFactsToCompanyFacts`, `loadCompanyFacts`), `sources/corpus.ts:fetchSecContext` (`companyFactsOrigin`), `package.json` `xbrl:compose` ([system](system.md#companyfacts-source-sec-or-the-xbrl-warehouse)) |
 | Quant page (PragValue, PragTrend) | Component, Activity | `src/lib/quant/**` (`inputs.ts:loadQuantInputs`, `fundamentals.ts:annualFundamentals`, `sic.ts:sectorFromSic`, `value/` engines, DCF and `computePragValue`, `trend/` stage, patterns and `computePragTrend`), `src/lib/api/quant.ts` (`getQuantSnapshot`, `sqlSnapshotStore`), `src/app/api/quant/[ticker]/route.ts`, the finder's `src/lib/quant/directory.ts` and `src/app/api/quant-finder/route.ts`, `src/app/quant/**`, `src/components/quant/**`, non-SEC listings `yahoo-fundamentals.ts` and `benchmarks.ts`, growth controls `value/rescale.ts`, table `quant_snapshots` (`drizzle/0025_quant_snapshots.sql`), parity harness `Implementations/quant-page/fixtures/` ([system](system.md#quant-page-pragvalue-and-pragtrend)) |
+| Your decision beside the view | Component | `src/lib/research/last-decision.ts` (`lastDecision`), `src/app/api/assets/[id]/decision/route.ts`, `src/components/memo/your-decision.tsx`, reads `review_decisions` and stored closes ([system](system.md)) |
 | Watchlist | Component, Class | `src/lib/api/watchlist.ts` (`listWatchlist`, `addToWatchlist`, `removeFromWatchlist`, `normalizeWatchTicker`), `src/app/api/watchlist/**`, `src/components/watchlist/**` (`watch-star.tsx`: `useWatchlist`, `WatchStar`; `watchlist.tsx`: `WatchlistSection`), "Keep on the watchlist" in `src/app/api/research-runs/[id]/review/route.ts` (`watchCompany`), table `watchlist_items` (`drizzle/0026_watchlist.sql`) ([system](system.md#watchlist)) |
 | Model settings | Component, Deployment, Trust | `src/lib/settings/model-settings.ts` (`sanitizeSettings`, `validateSettingChanges`, `publicSettings`, `effectiveEnv`, `applySettingsToEnv`, `refreshProcessSettings`), `src/app/api/settings/models/route.ts`, `src/app/settings/**`, `src/instrumentation.ts`, the worker's per-job refresh in `src/workers/research-worker.ts`; store: gitignored `.env.settings.local` ([system](system.md#model-settings), [security](security.md#secrets)) |
 | Stock rating (Pragma methods) | Activity, Class | `src/lib/research/rating/**` (`grade.ts`: `GRADE_BANDS`, `adjustedDeviation`, `compositeDeviation`; `confidence.ts`; `build.ts`: `buildStockRating`; `trend.ts:trendRules` serves the Quant page only), `handlers/decision-synthesis.ts:saveStockRating`, `checklist/measures.ts` (`trend_score_pct`, `valuation_deviation_pct`), `src/components/report/stock-rating.tsx` ([system](system.md#stock-rating)) |

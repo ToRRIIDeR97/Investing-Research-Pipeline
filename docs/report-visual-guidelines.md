@@ -42,7 +42,8 @@ Rules every exhibit follows:
 2. Ratios show as a percent with one decimal (`39.0%`). Currency in millions is grouped with at most one decimal, and the caption names the currency (`USD millions`). Per-share values have two decimals and the caption names the price currency. Days are whole numbers and multiples read `12.3x`. A missing value shows as `—`, never as zero.
 3. An exhibit whose artifact is missing or malformed, whose chart has too few points, or whose valuation is withheld (`withheldValuationReason`) is marked unavailable with a reason. It is not drawn, and the report doesn't fail.
 4. A chart carries its data as a table, one row per point. The Markdown export writes the table and the notes. The report view draws the chart and keeps the table one click away.
-5. The section writer receives the exhibits placed in its chapter (`section_exhibits`). It discusses them by title and draws conclusions from them without repeating every number.
+5. `title`, `caption` and `notes` are saved in every report. `getReportState` rebuilds the report and compares it with the stored text, so changing them blocks decisions and exports on earlier runs. Shorter wording for the page goes in `screen` (`screen_notes` on a chart); `chapterExhibits` applies it.
+6. The section writer receives the exhibits placed in its chapter (`section_exhibits`). It discusses them by title and draws conclusions from them without repeating every number.
 
 The report view draws each exhibit with one tile (`src/components/report/exhibit-tile.tsx`), through `chapterExhibits`. The valuation summary (`ValuationDashboard`) and KPI health (`KPIDashboard`) tiles stay as they were.
 

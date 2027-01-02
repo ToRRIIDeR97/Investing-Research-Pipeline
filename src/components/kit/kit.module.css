@@ -61,7 +61,15 @@
 .who small { font-size: 12px; color: var(--ink-3); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 22px; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--ink-2); }
 
-@media (max-width: 600px) { .table :is(th, td):first-child { padding-left: 16px; } .table :is(th, td):last-child { padding-right: 16px; } .foot { padding: 12px 16px; } .who b { max-width: 140px; } }
+@media (max-width: 600px) { .table :is(th, td) { padding-inline: 8px; } .table :is(th, td):first-child { padding-left: 16px; } .table :is(th, td):last-child { padding-right: 16px; } .table tbody th { min-width: 104px; white-space: normal; line-height: 1.35; } .who small { white-space: normal; } .foot { padding: 12px 16px; } .who b { max-width: 140px; } }
+.table tbody > .groupRow > th { height: 44px; padding-bottom: 6px; border-top: 0; vertical-align: bottom; font-size: 13px; font-weight: 700; color: var(--ink); }
+.table tbody > .groupRow:hover > * { background: var(--tile); }
+/* Names stay in view down a long comparison. On a phone the table scrolls inside its own box, so its head can stay. */
+.pinned thead th { position: sticky; top: var(--pin-top, 64px); z-index: 2; background: var(--tile); box-shadow: inset 0 -1px var(--line-soft); }
+.pinned thead th:first-child { z-index: 3; }
+@media (min-width: 861px) { .tableBox.pinned { overflow: visible; } }
+@media (max-width: 1080px) { .pinned { --pin-top: 112px; } }
+@media (max-width: 860px) { .pinned { --pin-top: 0px; max-height: calc(100dvh - 150px); overflow: auto; } }
 
 .source { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .source b { font-weight: 600; color: var(--ink); }
@@ -116,3 +124,5 @@
 .field label { display: grid; flex: 1 1 200px; gap: 4px; font-size: 13px; color: var(--ink-2); }
 .field input { width: 100%; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--tile); font-size: 13px; color: var(--ink); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ruleLine { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 20px; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.ruleLine > button { flex: none; }

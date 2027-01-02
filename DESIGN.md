@@ -71,7 +71,8 @@ The Quant page uses colour more freely, because colour is the fastest way to rea
 - **Summary rail:** a 300px card on the left of every Quant tab, full width on small screens. Logo, name with ticker and
   industry; price with its three-month move; sparkline; one verdict block (PQ Grade letter and label, then the PulseScore
   gauge) tinted by grade; trend, stage, RS rating and confidence as a 2×2 stat grid; research status and the button under a
-  rule. This is the one place that keeps filled boxes inside a card, because it's the at-a-glance summary. Beside the
+  rule. Once it stacks above the tabs (860px and under) it shows the name,
+  price and grade, and "More" opens the rest. This is the one place that keeps filled boxes inside a card, because it's the at-a-glance summary. Beside the
   tabs it stays in view while the page scrolls; on a short window it sticks by its foot, so the button stays reachable.
 - **Context line:** each tab's source (how the company is valued, or the price data) is one plain line, not a card.
 - **How it was built:** workshop variant H3 (`prototype/workshop/how-it-was-built.html`). The metric weights lead as
@@ -134,7 +135,7 @@ Reach for these before writing new CSS.
 | A list inside a card | `ui.row`, `ui.rowTitle`, `ui.rowMeta` |
 | Company identity | `CompanyLogo`: a real logo stands alone, with no tile or border, sized by its shape so every logo covers the same area (a square mark gets 70% of the box, a wordmark runs wider and shorter; `logo-box.ts`) in a 48px box on cards, 64px in a hero; without one, a ticker or initials monogram on a soft navy tile |
 | Price against value | `MiniRuler`: one even 8px track, the price-to-value gap green or red, price as a dark tick, worth as a navy dot, worst and best case at the ends |
-| A list of companies | `AssetLines` with `AssetLine` (Home): one aligned row each on desktop, stacked on phones |
+| A list of companies | `AssetLines` with `AssetLine` (Home and Research): one aligned row each on desktop, stacked on phones |
 | An asset without a valuation | `AssetLine` and `AssetCard` show "Open page" and, unless a run is under way, "Start research" or "Refresh research", never a dead-end sentence. An asset can come from a search or a Quant look-up, not only from a run |
 | Something most readers can skip | `Fold` (title only; a `hint` is for a count or a period) |
 | A plain collapsible (`<details>`) | `data-chevron` on it: the one shared arrow, in `globals.css`; never the browser's triangle or Show/Hide words |
@@ -156,7 +157,7 @@ looping animation and stops under reduced motion. Never a bare "Loading…" line
 
 ### Kit (`src/components/kit/kit.tsx`)
 
-Shared by Quality, Timing, Calculator, Screener, Markets and Portfolio: `PageHead`, `Answer` (the verdict in one sentence), `Score`, `Stats`, `Checks`, `SourceNote` (where the numbers came from, and why not a filing), `DataTable`, `Slider`, `ShareBars` and `LineChart`. `Segmented` scrolls sideways when its options don't fit. The template is `prototype/workshop/finance-port/index.html`.
+Shared by Quality, Timing, Calculator, Screener, Markets and Portfolio: `PageHead`, `Answer` (the verdict in one sentence), `Score`, `Stats`, `Checks`, `SourceNote` (where the numbers came from, and why not a filing), `DataTable`, `Slider`, `ShareBars` and `LineChart`. On phones `DataTable` moves the columns named in `phoneFirst` next to the first one (worth and gain for holdings); the rest still scroll. A long comparison uses `groupRow` headings and `pinned` to keep the names in view. `Segmented` scrolls sideways when its options don't fit. The template is `prototype/workshop/finance-port/index.html`.
 
 ## Financials
 

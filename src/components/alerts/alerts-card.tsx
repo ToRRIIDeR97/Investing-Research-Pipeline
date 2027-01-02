@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Card, Tag } from "@/components/ui/primitives";
 import { kit } from "@/components/kit/kit";
@@ -27,28 +27,39 @@ export function TriggeredAlerts() {
   </Card>;
 }
 
-export function AlertsCard({ symbols }: { symbols: string[] }) {
-  const { alerts, error } = useAlerts();
-  const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ symbol: "", metric: "price", direction: "below", threshold: "" });
+/** Pass `symbol` to set an alert for one stock; otherwise the symbol is asked for, with `symbols` as suggestions. */
+export function AlertForm({ symbol, symbols = [], onSaved, cancel }: { symbol?: string; symbols?: string[]; onSaved?: () => void; cancel?: ReactNode }) {
+  const [form, setForm] = useState({ symbol: symbol ?? "", metric: "price", direction: "below", threshold: "" });
   const [problem, setProblem] = useState("");
-  const act = (url: string, method: string, body?: unknown) => changeAlert(url, method, body).then(() => { setProblem(""); return true; }, (e: Error) => { setProblem(e.message); return false; });
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const threshold = Number(form.threshold);
     if (form.threshold.trim() === "" || !Number.isFinite(threshold)) { setProblem("Give a number."); return; }
-    if (await act("/api/alerts", "POST", { ...form, threshold })) { setOpen(false); setForm({ ...form, threshold: "" }); void fetch("/api/alerts/check", { method: "POST" }).then(loadAlerts); }
+    try { await changeAlert("/api/alerts", "POST", { ...form, threshold }); } catch (cause) { setProblem((cause as Error).message); return; }
+    setProblem(""); setForm({ ...form, threshold: "" }); onSaved?.();
+    void fetch("/api/alerts/check", { method: "POST" }).then(loadAlerts);
   }
-  return <Card title="Alerts" action={<button type="button" className={ui.textLink} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Add alert"}</button>}>
-    {(problem || error) && <p className={ui.error} role="alert">{problem || error}</p>}
-    {open && <form onSubmit={add} className={styles.form}>
-      <label>Symbol<input value={form.symbol} list="alert-symbols" required maxLength={20} onChange={(e) => setForm({ ...form, symbol: e.target.value.toUpperCase() })} /></label>
-      <datalist id="alert-symbols">{symbols.map((s) => <option key={s} value={s} />)}</datalist>
+  return <>
+    {problem && <p className={ui.error} role="alert">{problem}</p>}
+    <form onSubmit={add} className={styles.form}>
+      {symbol ? null : <><label>Symbol<input value={form.symbol} list="alert-symbols" required maxLength={20} onChange={(e) => setForm({ ...form, symbol: e.target.value.toUpperCase() })} /></label>
+      <datalist id="alert-symbols">{symbols.map((s) => <option key={s} value={s} />)}</datalist></>}
       <label>What<select value={form.metric} onChange={(e) => setForm({ ...form, metric: e.target.value })}>{ALERT_METRICS.map((m) => <option key={m} value={m}>{METRIC_NAMES[m]}</option>)}</select></label>
       <label>When it is<select value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value })}><option value="above">above</option><option value="below">below</option></select></label>
       <label>Number<input type="number" step="any" required value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} /></label>
-      <button type="submit" className={ui.primary}>Save alert</button>
-    </form>}
+      <div className={styles.formActions}>{cancel}<button type="submit" className={ui.primary}>Save alert</button></div>
+    </form>
+  </>;
+}
+
+export function AlertsCard({ symbols }: { symbols: string[] }) {
+  const { alerts, error } = useAlerts();
+  const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState("");
+  const act = (url: string, method: string, body?: unknown) => changeAlert(url, method, body).then(() => setProblem(""), (e: Error) => setProblem(e.message));
+  return <Card title="Alerts" action={<button type="button" className={ui.textLink} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Close" : "Add alert"}</button>}>
+    {(problem || error) && <p className={ui.error} role="alert">{problem || error}</p>}
+    {open && <AlertForm symbols={symbols} onSaved={() => setOpen(false)} />}
     {alerts === null ? <p className={ui.empty}>{error ? "Alerts couldn’t be loaded." : "Loading alerts…"}</p>
       : !alerts.length ? <p className={ui.empty}>No alerts yet.</p>
       : <ul className={styles.list}>{alerts.map((a) => <li key={a.id}>

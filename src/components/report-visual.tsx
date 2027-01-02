@@ -61,7 +61,7 @@ function ChartFigure({visual,chart}:{visual:ChartVisual;chart:BuiltVisual}) {
   return <figure className={styles.figure}>
     <figcaption><h3>{readerText(visual.title)}</h3><p>{readerText(visual.caption)}</p><small>{chart.unit}</small></figcaption>
     <ChartPlot chart={chart} title={visual.title} colors={colors}/>
-    {chart.notes.map(n=><p className={styles.chartNote} key={n}>{n}</p>)}
+    {(chart.screen_notes??chart.notes).map(n=><p className={styles.chartNote} key={n}>{n}</p>)}
     <details data-chevron className={styles.figureSources}><summary>View underlying data</summary><div className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${visual.title} values`}><table>
       <thead><tr><th scope="col">{chart.category}</th>{chart.columns.map(c=><th scope="col" key={c}>{c}</th>)}</tr></thead>
       <tbody>{chart.points.map(p=><tr key={p.key}><th scope="row">{p.period}</th>{p.exact.map((v,i)=><td key={i}>{v}</td>)}</tr>)}</tbody>

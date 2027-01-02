@@ -1,11 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { kit } from "@/components/kit/kit";
 import { InlineLoading } from "@/components/ui/loading";
 import { Card } from "@/components/ui/primitives";
 import ui from "@/components/research-ui.module.css";
-import { formatMetric, METRIC_KEYS, METRICS } from "@/lib/screener/fields";
-import { bestOf } from "@/lib/screener/compare";
+import { formatMetric, METRICS } from "@/lib/screener/fields";
+import { bestOf, METRIC_GROUPS } from "@/lib/screener/compare";
 import type { ResultRow } from "@/lib/screener/results";
 import { call } from "./api";
 
@@ -49,15 +49,16 @@ export function CompareView({ symbols, onChange }: { symbols: string[]; onChange
       {!key ? <p className={ui.empty}>No companies yet.</p>
         : !current ? <InlineLoading label="Reading the companies" lines={4} />
         : current.error ? <p className={ui.empty}>{current.error}</p>
-        : rows.length ? <div className={kit.tableBox} role="region" aria-label="Companies side by side" tabIndex={0}><table className={kit.table}>
+        : rows.length ? <div className={`${kit.tableBox} ${kit.pinned}`} role="region" aria-label="Companies side by side" tabIndex={0}><table className={kit.table}>
           <thead><tr><th scope="col">Measure</th>{rows.map((r) => <th key={r.symbol} scope="col" title={r.name}>{r.symbol}{" "}
             <button type="button" aria-label={`Remove ${r.symbol}`} onClick={() => onChange(symbols.filter((s) => s !== r.symbol))}>×</button></th>)}</tr></thead>
           <tbody>
-            {METRIC_KEYS.map((metric) => {
+            {METRIC_GROUPS.map((group) => <Fragment key={group.title}><tr className={kit.groupRow}><th scope="rowgroup" colSpan={rows.length + 1}>{group.title}</th></tr>
+            {group.keys.map((metric) => {
               const best = bestOf(metric, rows.map((r) => r.values[metric] ?? null));
               return <tr key={metric}><th scope="row">{METRICS[metric].label}</th>
                 {rows.map((r, i) => <td key={r.symbol} data-best={best.has(i) || undefined} style={best.has(i) ? { color: "var(--navy)", fontWeight: 700 } : undefined}>{formatMetric(metric, r.values[metric], r.currency)}</td>)}</tr>;
-            })}
+            })}</Fragment>)}
             <tr><th scope="row">Statements</th>{rows.map((r) => <td key={r.symbol}>{r.statements}</td>)}</tr>
           </tbody>
         </table></div> : null}

@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { AlertDialog } from "@/components/alerts/alert-dialog";
 import { Card, Segmented } from "@/components/ui/primitives";
 import ui from "@/components/research-ui.module.css";
 import type { QuantSnapshot } from "@/lib/api/quant";
@@ -30,8 +31,12 @@ const pct = (v: number | null | undefined, digits = 1) => (v === null || v === u
 const rate = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(1)}%`);
 const weeks = (n: number) => `${n} week${n === 1 ? "" : "s"}`;
 
-export function researchHref(s: QuantSnapshot): string {
-  return s.research ? `/assets/${s.research.asset_id}/view` : `/research/new?ticker=${encodeURIComponent(s.ticker)}&name=${encodeURIComponent(s.name)}`;
+/** Where the company's research stands, in Home's words, and the next step from there. */
+export function researchStep(s: QuantSnapshot): { word: string; href: string; label: string } {
+  const r = s.research;
+  if (!r) return { word: "Not started", href: `/research/new?ticker=${encodeURIComponent(s.ticker)}&name=${encodeURIComponent(s.name)}`, label: "Deep research" };
+  if (!r.run_id) return { word: r.status, href: `/assets/${r.asset_id}/run?new=1`, label: "Deep research" };
+  return r.status === "Needs plan approval" ? { word: r.status, href: `/assets/${r.asset_id}/run?run=${r.run_id}`, label: "Check the plan" } : { word: r.status, href: `/assets/${r.asset_id}/view`, label: "Open research" };
 }
 
 /** The daily and weekly stage are separate readings. Weeks count only while the weekly one agrees; otherwise name it. */
@@ -71,7 +76,7 @@ function Rail({ s }: { s: QuantSnapshot }) {
   const st = t.stage;
   const rs = t.rs.combined;
   const industry = s.industry !== "Unknown" ? s.industry : s.sic_description;
-  const status = s.research?.status ? s.research.status.replace(/_/g, " ") : null;
+  const step = researchStep(s), [open, setOpen] = useState(false), [alerting, setAlerting] = useState(false);
   const box = useCallback((el: HTMLElement | null) => {
     if (!el) return;
     const ro = new ResizeObserver(() => el.style.setProperty("--rail-h", `${el.offsetHeight}px`));
@@ -93,8 +98,15 @@ function Rail({ s }: { s: QuantSnapshot }) {
         <span className={styles.price}>{money(s.price)}</span>
         {move !== null && <span className={styles.rMove} data-tone={move >= 0 ? "good" : "bad"}>{pct(move)} 3m</span>}
       </div>
-      <span className={styles.sub}>Close {longDay(s.as_of)}</span>
+      <div className={styles.rPriceRow}><span className={styles.sub}>Close {longDay(s.as_of)}</span>
+        <button type="button" className={ui.textLink} onClick={() => setAlerting(true)}>Add alert</button></div>
+      {alerting ? <AlertDialog symbol={s.ticker} name={s.name} onClose={() => setAlerting(false)} /> : null}
     </div>
+    <button type="button" className={styles.rToggle} aria-expanded={open} aria-controls="quant-summary" onClick={() => setOpen(!open)}>
+      {v ? <span className={styles.rGrade} data-grade={gradeTone(v.pq_grade.grade)}><b>{v.pq_grade.grade}</b>{v.pq_grade.label}</span> : <span>Summary</span>}
+      <span>{open ? "Less" : "More"}<ChevronDown size={14} aria-hidden="true" /></span>
+    </button>
+    <div id="quant-summary" className={styles.rMore} data-open={open ? "" : undefined}>
     <Sparkline points={spark} />
 
     {v ? <div className={styles.verdict} data-grade={gradeTone(v.pq_grade.grade)}>
@@ -121,8 +133,9 @@ function Rail({ s }: { s: QuantSnapshot }) {
     </dl>
 
     <div className={styles.rResearch}>
-      <div className={styles.rResearchRow}><span>Research</span><b>{s.research ? (status ? status[0].toUpperCase() + status.slice(1) : "Started") : "Not started"}</b></div>
-      <Link className={ui.primary} href={researchHref(s)}>{s.research ? "Open research" : "Deep research"}</Link>
+      <div className={styles.rResearchRow}><span>Research</span><b>{step.word}</b></div>
+      <Link className={ui.primary} href={step.href}>{step.label}</Link>
+    </div>
     </div>
   </aside>;
 }
@@ -405,7 +418,7 @@ export function QuantView({ snapshot, tab, onTab, refreshError, onDismissError, 
         <p className={styles.unavailable}>Refresh failed ({refreshError.replace(/[.\s]+$/, "")}). The figures below are from the last snapshot.</p>
         {onDismissError && <button type="button" className={ui.secondary} onClick={onDismissError}>Dismiss</button>}
       </div>}
-      {tab === "brief" ? <BriefTab s={snapshot} deeperHref={researchHref(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} />  : tab === "quality" ? <QualityTab s={snapshot} /> : tab === "timing" ? <TimingTab s={snapshot} />
+      {tab === "brief" ? <BriefTab s={snapshot} deeper={researchStep(snapshot)} /> : tab === "value" ? <ValueTab s={snapshot} pick={pick} setPick={setPick} growth={growth} setGrowth={setGrowth} />  : tab === "quality" ? <QualityTab s={snapshot} /> : tab === "timing" ? <TimingTab s={snapshot} />
         : tab === "calculator" ? <CalculatorTab s={snapshot} /> : <TrendTab s={snapshot} />}
     </div>
     </div>

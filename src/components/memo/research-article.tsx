@@ -9,10 +9,12 @@ import { cutLead, dayText, gapText, headline, NONE, plainProse, sharePrice, view
 import { percent } from "@/lib/research/reporting/plain-english";
 import type { MemoSignal, ResearchMemo, SignalStatus } from "@/lib/research/reporting/research-memo";
 import ui from "@/components/research-ui.module.css";
+import type { LastDecision } from "@/lib/research/last-decision";
 import { CaseTable } from "./case-table";
 import { OpenProblems } from "./open-problems";
 import { Ruler } from "./ruler";
 import { SourceDrawer } from "./source-drawer";
+import { YourDecision } from "./your-decision";
 import styles from "./article.module.css";
 
 const DEPTHS = ["1 minute", "5 minutes", "Everything"] as const;
@@ -57,8 +59,8 @@ function useCurrentSection(ids: string[]) {
   return current;
 }
 
-export function ResearchArticle({ memo, now, name, runDate, decision, note, missing, links }: {
-  memo: ResearchMemo; now: PriceNow | null; name: string; runDate: unknown; decision: string | null; note: string | null; missing: string[]; links: ArticleLinks;
+export function ResearchArticle({ memo, now, name, runId, runDate, decision, last, note, missing, links }: {
+  memo: ResearchMemo; now: PriceNow | null; name: string; runId: string; runDate: unknown; decision: string | null; last: LastDecision | null; note: string | null; missing: string[]; links: ArticleLinks;
 }) {
   const [depth, setDepth] = useState<Depth>("1 minute"), [target, setTarget] = useState<string | null>(null), [sources, setSources] = useState<{ ids: string[]; active: string } | null>(null);
   const openSource = (ids: string[], active: string) => setSources({ ids, active }), closeSource = useCallback(() => setSources(null), []);
@@ -77,7 +79,7 @@ export function ResearchArticle({ memo, now, name, runDate, decision, note, miss
 
   const facts: [string, ReactNode][] = [["Best case", sharePrice(v.values.bull, c)], ["Worst case", sharePrice(v.values.bear, c)],
     ...(target30?.target != null ? [[`Base case, end of ${target30.targetYear ?? "forecast"}`, sharePrice(target30.target, c)] as [string, ReactNode]] : []),
-    ["Confidence", v.confidence.level ? v.confidence.level.replace(/^./, (x) => x.toUpperCase()) : NONE], ["Your decision", decision ?? "Not made"]];
+    ["Confidence", v.confidence.level ? v.confidence.level.replace(/^./, (x) => x.toUpperCase()) : NONE], ...(last?.run_id === runId ? [] : [["Your decision", decision ?? "Not made"] as [string, ReactNode]])];
 
   return <div className={styles.layout}>
     <aside className={styles.rail}>
@@ -88,6 +90,7 @@ export function ResearchArticle({ memo, now, name, runDate, decision, note, miss
           <p className={styles.quiet}><b data-tone={v.values.base < now.price ? "bad" : "good"}>{gapText(v.values.base / now.price - 1)}</b> against {sharePrice(now.price, now.currency)}, {axisDay(now.day)} close</p>
         </div> : null}
         <dl className={styles.facts}>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        {last ? <YourDecision last={last} runId={runId} /> : null}
       </section>
       {short ? null : <nav className={styles.contents} aria-label="In this report">{contents.map(([id, label]) => <button type="button" key={id} aria-current={current === id ? "true" : undefined} onClick={() => setTarget(id)}>{label}</button>)}</nav>}
     </aside>

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
 import type { Market } from "@/lib/fundamentals/market";
-import { bestOf } from "@/lib/screener/compare";
+import { bestOf, METRIC_GROUPS } from "@/lib/screener/compare";
+import { METRIC_KEYS } from "@/lib/screener/fields";
 import { readQuery } from "@/lib/screener/http";
 import { beta, metricsFrom } from "@/lib/screener/metrics";
 import { csvCell, screen, toCsv, type StoredRow } from "@/lib/screener/results";
@@ -92,4 +93,8 @@ test("the checked-in US list reads", async () => {
   const list = await largeUsList();
   assert.equal(list.length, 99);
   assert.ok(list.includes("AAPL") && !list.includes("ATVI"));
+});
+
+test("Compare's groups hold every measure once", () => {
+  assert.deepEqual(METRIC_GROUPS.flatMap((g) => g.keys).sort(), [...METRIC_KEYS].sort());
 });

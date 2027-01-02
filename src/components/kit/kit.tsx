@@ -2,6 +2,7 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { C, LINES } from "@/components/ui/palette";
 import { CURSOR_HINT, CursorLine, Tip, useChartCursor } from "@/components/ui/chart-cursor";
+import { usePhone } from "@/components/ui/use-phone";
 import { useWidth } from "@/components/ui/use-width";
 import { axisDay, niceTicks } from "@/lib/ui/chart-math";
 import { originLabel, type FilingSource, type FundamentalsOrigin, type SourceAttempt } from "@/lib/fundamentals/contracts";
@@ -56,11 +57,18 @@ export function SourceNote({ origin, filingSource, asOf, attempts }: { origin: F
 }
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | string | null; align?: "left" };
-/** The first column stays put while the rest scroll. Missing values always sort last. Pass `sort`/`onSort` to sort on the server. */
-export function DataTable<T>({ label, columns, rows, rowKey, sort, onSort, initialSort }: {
+/** The first column stays put while the rest scroll. Missing values always sort last. Pass `sort`/`onSort` to sort on the server.
+ *  `phoneFirst` names the columns to bring next to the first one on a phone; the rest still scroll. */
+export function DataTable<T>({ label, columns: given, rows, rowKey, sort, onSort, initialSort, phoneFirst }: {
   label: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string;
-  sort?: { key: string; dir: "asc" | "desc" } | null; onSort?: (key: string) => void; initialSort?: { key: string; dir: "asc" | "desc" };
+  sort?: { key: string; dir: "asc" | "desc" } | null; onSort?: (key: string) => void; initialSort?: { key: string; dir: "asc" | "desc" }; phoneFirst?: string[];
 }) {
+  const phone = usePhone();
+  const columns = useMemo(() => {
+    if (!phone || !phoneFirst) return given;
+    const lead = [given[0].key, ...phoneFirst];
+    return [...lead.flatMap((key) => given.filter((c) => c.key === key)), ...given.filter((c) => !lead.includes(c.key))];
+  }, [given, phone, phoneFirst]);
   const [own, setOwn] = useState(initialSort ?? null);
   const active = onSort ? sort ?? null : own;
   const shown = useMemo(() => {

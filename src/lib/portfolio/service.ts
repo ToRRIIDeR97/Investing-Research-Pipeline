@@ -18,6 +18,8 @@ export type PortfolioView = Valuation & {
   as_of: string;
   rates: { from: string; rate: string; source: Rate["source"]; day: string | null }[];
   snapshots: Snapshot[];
+  /** Holdings with research on file, as holding id to asset id. */
+  research: Record<string, string>;
 };
 
 async function quoteFor(symbol: string, load: SeriesLoader): Promise<Quote> {
@@ -29,6 +31,21 @@ async function quoteFor(symbol: string, load: SeriesLoader): Promise<Quote> {
   } catch (error) {
     return { error: error instanceof SeriesError && error.code === "unknown_symbol" ? "Yahoo Finance doesn’t know this symbol" : "Yahoo Finance couldn’t be reached" };
   }
+}
+
+const KIND: Record<string, string> = { Equity: "equity", ETF: "equity", Fund: "equity", Crypto: "crypto_asset" };
+async function researchOn(sql: Sql, holdings: Holding[]): Promise<Record<string, string>> {
+  const symbols = [...new Set(holdings.filter((h) => KIND[h.asset_class]).map((h) => h.symbol.toUpperCase()))];
+  const rows = symbols.length ? await sql`
+    SELECT DISTINCT ON (upper(l.symbol), a.asset_kind) upper(l.symbol) AS symbol, a.id, a.asset_kind
+    FROM assets a JOIN instruments i ON i.asset_id = a.id JOIN listings l ON l.instrument_id = i.id
+    WHERE upper(l.symbol) = ANY(${symbols}) AND a.status IS DISTINCT FROM 'reference'
+      AND EXISTS (SELECT 1 FROM research_runs rr WHERE rr.asset_id = a.id)
+    ORDER BY upper(l.symbol), a.asset_kind, a.created_at` : [];
+  return Object.fromEntries(holdings.flatMap((h) => {
+    const row = rows.find((r) => r.symbol === h.symbol.toUpperCase() && r.asset_kind === KIND[h.asset_class]);
+    return row ? [[h.id, String(row.id)]] : [];
+  }));
 }
 
 /** Prices the holdings, and records today's figure when every one of them could be counted. */
@@ -48,6 +65,7 @@ export async function portfolioView(sql: Sql, currency: string, deps: Deps = {})
     as_of: now.toISOString(),
     rates: [...rates].flatMap(([from, r]) => (r ? [{ from, rate: (Number(r.rate) / 1e12).toPrecision(6), source: r.source, day: r.day }] : [])),
     snapshots: await listSnapshots(sql, currency),
+    research: await researchOn(sql, holdings),
   };
 }
 

@@ -33,6 +33,8 @@ const columns: Column<MarketRow>[] = [
   { key: "from_high", label: "From 52-week high", cell: (r) => change(r.from_high), sort: (r) => r.from_high },
 ];
 
+const INDEX_FIRST = ["last", "day", "year1"];
+
 export function Overview() {
   const { data, error, reload } = useJson<MarketsOverview>("/api/markets/overview");
   if (error) return <p className={ui.error} role="alert">{error}<button onClick={reload}>Try again</button></p>;
@@ -60,7 +62,7 @@ export function Overview() {
         ...(r.level ? LEVEL[r.level] : { verdict: "Not available", tone: "none" as Tone }) }))} />
     </Card>
     <div className={kit.split}>
-    <Card title="Indices" flush><DataTable label="Indices" columns={columns} rows={data.indices} rowKey={(r) => r.symbol} /></Card>
+    <Card title="Indices" flush><DataTable phoneFirst={INDEX_FIRST} label="Indices" columns={columns} rows={data.indices} rowKey={(r) => r.symbol} /></Card>
     <Card title="US sectors, last 3 months">
       <Moves rows={data.sectors} />
     </Card>

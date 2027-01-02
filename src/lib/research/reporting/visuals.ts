@@ -68,7 +68,9 @@ export function historySeries(spec: HistoryVisual, artifacts: ReportArtifact[], 
 }
 
 export type ChartPoint = { key:string; period:string; values:(number|null)[]; exact:string[]; base?:number; total?:boolean };
-export type BuiltVisual = { display:'lines'|'stacked'|'bars'|'waterfall'; category:string; labels:string[]; columns:string[]; unit:string; points:ChartPoint[]; reference?:{label:string;value:number}; notes:string[] };
+export type BuiltVisual = { display:'lines'|'stacked'|'bars'|'waterfall'; category:string; labels:string[]; columns:string[]; unit:string; points:ChartPoint[]; reference?:{label:string;value:number}; notes:string[];
+  /** Shorter wording for the page. `notes` is part of every saved report, so it never changes. */
+  screen_notes?:string[] };
 const scenarioTypes = ['bear','base','bull'] as const;
 const scenarioLabels = ['Bear','Base','Bull'];
 const finite = (v:unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -111,7 +113,7 @@ function ratioSeries(spec: Extract<VisualSpec,{kind:'ratio'}>, artifacts: Report
   });
   if (observedPeriods(points) < 2) throw new Error('Ratio needs at least two periods with both values');
   return { display:'lines', category:'Period', labels:[spec.title], columns:[spec.title, spec.numerator.label, spec.denominator.label], unit:'%', points,
-    notes:[`${spec.numerator.label} ÷ ${spec.denominator.label}`] };
+    notes:[`Calculated as ${spec.numerator.label} divided by ${spec.denominator.label} for each period.`], screen_notes:[`${spec.numerator.label} ÷ ${spec.denominator.label}`] };
 }
 
 function storedArtifact(id: string, artifacts: ReportArtifact[], types: string[]) {
@@ -245,7 +247,8 @@ function analyticsSeries(spec: Extract<VisualSpec,{kind:'analytics'}>, artifacts
   if (observedPeriods(points) < 2) throw new Error('Chart needs at least two observed periods');
   const labels = spec.lines.map(l => l.label);
   return { display:spec.stacked ? 'stacked' : 'lines', category:'Period', labels, columns:labels, unit, points,
-    notes:multiples ? ['Ratios as multiples (0.5x = 50%).'] : [] };
+    notes:[`From financial_analytics.${spec.table.replace(/^financial_analytics\./, '')}, computed by code from the captured statements${multiples ? '; ratios are drawn as multiples (0.5x = 50%)' : ''}.`],
+    screen_notes:multiples ? ['Ratios as multiples (0.5x = 50%).'] : [] };
 }
 
 export function buildVisual(visual: ChartVisual, artifacts: ReportArtifact[], cutoff?: string): BuiltVisual {

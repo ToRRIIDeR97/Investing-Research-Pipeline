@@ -35,7 +35,10 @@ export const EXHIBITS: readonly ExhibitEntry[] = [
 
 export type ExhibitColumn = { key: string; label: string; numeric: boolean };
 export type ExhibitTable = { columns: ExhibitColumn[]; rows: string[][] };
-type Base = { key: ExhibitKey; title: string; caption: string; home: string; table: ExhibitTable; notes: string[] };
+type Base = { key: ExhibitKey; title: string; caption: string; home: string; table: ExhibitTable; notes: string[];
+  /** Shorter wording for the page. `title`, `caption` and `notes` are part of every saved report: `getReportState` rebuilds
+   *  the report and compares it with the stored one, so changing them blocks decisions and exports on every earlier run. */
+  screen?: { caption?: string; notes?: string[] } };
 export type BuiltExhibit = (Base & { kind: 'table' }) | (Base & { kind: 'chart'; chart: BuiltVisual });
 export type UnavailableExhibit = { key: ExhibitKey; title: string; home: string; unavailable: string };
 export type Exhibit = BuiltExhibit | UnavailableExhibit;
@@ -154,7 +157,8 @@ function quarterlyResults(ctx: Context): Built {
   const c = analytics(ctx);
   const table = nonEmpty(tableOf(columnar(c.quarterly, 'quarterly'),
     ['period', 'revenue', 'revenue_yoy', 'operating_income', 'gross_margin', 'operating_margin', 'fcf_margin'], { last: LAST_QUARTERS }), 'quarterly');
-  return { kind: 'table', table, caption: `${millionsCaption(c.currency)}; growth and margins in percent.`, notes: [] };
+  return { kind: 'table', table, caption: `Last ${table.rows.length} quarters. Revenue and operating income in ${millionsCaption(c.currency)}; growth and margins in percent.`, notes: [],
+    screen: { caption: `${millionsCaption(c.currency)}; growth and margins in percent.` } };
 }
 
 function historyStatistics(ctx: Context): Built {
@@ -167,8 +171,9 @@ function historyStatistics(ctx: Context): Built {
   }), 'statistics');
   const window = c.window && typeof c.window === 'object' ? c.window : {};
   const span = typeof window.start === 'string' && typeof window.end === 'string' ? ` from ${window.start} to ${window.end}` : '';
-  return { kind: 'table', table, caption: `${millionsCaption(c.currency)}; ratios in percent${span}.`,
-    notes: [] };
+  return { kind: 'table', table, caption: `Each measure over the stored history${span}. Amounts in ${millionsCaption(c.currency)}, ratios in percent, days as days.`,
+    notes: ['Percentile places the latest value within the measure’s own history.'],
+    screen: { caption: `${millionsCaption(c.currency)}; ratios in percent${span}.`, notes: [] } };
 }
 
 function operatingMarginTrend(ctx: Context): Built {
@@ -186,7 +191,8 @@ function operatingMarginTrend(ctx: Context): Built {
   const chart: BuiltVisual = { display: 'lines', category: 'Quarter', labels, columns: labels, unit: '%', points, notes: [] };
   const table: ExhibitTable = { columns: [{ key: 'period', label: 'Quarter', numeric: false }, ...series.map(s => ({ key: s.key, label: label(s.key), numeric: true }))],
     rows: points.map(p => [p.period, ...p.exact]) };
-  return { kind: 'chart', chart, table, caption: 'In percent.', notes: [] };
+  return { kind: 'chart', chart, table, caption: `Quarterly margins in percent, ${points[0].period} to ${points.at(-1)!.period}.`, notes: [],
+    screen: { caption: 'In percent.' } };
 }
 
 function segmentEconomics(ctx: Context): Built {
@@ -194,7 +200,8 @@ function segmentEconomics(ctx: Context): Built {
   const segments = c.segments && typeof c.segments === 'object' ? c.segments : {};
   const table = nonEmpty(tableOf(columnar(segments.annual, 'segment'),
     ['fiscal_year', 'segment', 'revenue', 'operating_income', 'operating_margin', 'loss_to_earner_operating_income']), 'segment');
-  return { kind: 'table', table, caption: `${millionsCaption(c.currency)}; margins in percent.`, notes: [] };
+  return { kind: 'table', table, caption: `Annual results by reported segment. Amounts in ${millionsCaption(c.currency)}; margins in percent.`, notes: [],
+    screen: { caption: `${millionsCaption(c.currency)}; margins in percent.` } };
 }
 
 function cashConversion(ctx: Context): Built {
@@ -202,7 +209,8 @@ function cashConversion(ctx: Context): Built {
   const cash = c.cash_conversion && typeof c.cash_conversion === 'object' ? c.cash_conversion : {};
   const table = nonEmpty(tableOf(columnar(cash.quarterly, 'cash conversion'),
     ['period', 'fcf_ttm', 'fcf_to_net_income', 'ocf_to_net_income', 'capex_to_da', 'nopat_ttm', 'invested_capital', 'roic'], { last: LAST_QUARTERS }), 'cash conversion');
-  return { kind: 'table', table, caption: `Trailing twelve months. ${millionsCaption(c.currency)}; ratios in percent, capex to D&A as a multiple.`, notes: [] };
+  return { kind: 'table', table, caption: `Last ${table.rows.length} quarters, trailing twelve months. Amounts in ${millionsCaption(c.currency)}; ratios in percent, capex to D&A as a multiple.`, notes: [],
+    screen: { caption: `Trailing twelve months. ${millionsCaption(c.currency)}; ratios in percent, capex to D&A as a multiple.` } };
 }
 
 function capitalAllocation(ctx: Context): Built {
@@ -210,7 +218,8 @@ function capitalAllocation(ctx: Context): Built {
   const capital = c.capital_allocation && typeof c.capital_allocation === 'object' ? c.capital_allocation : {};
   const table = nonEmpty(tableOf(columnar(capital.quarterly, 'capital allocation'),
     ['period', 'net_cash', 'shares', 'shares_yoy', 'buybacks_ttm', 'dividends_ttm', 'sbc_ttm', 'buybacks_to_fcf', 'fcf_yield'], { last: LAST_QUARTERS }), 'capital allocation');
-  return { kind: 'table', table, caption: `${millionsCaption(c.currency)}, shares in millions; ratios in percent.`, notes: [] };
+  return { kind: 'table', table, caption: `Last ${table.rows.length} quarters. Amounts in ${millionsCaption(c.currency)}, shares in millions; ratios and yields in percent.`, notes: [],
+    screen: { caption: `${millionsCaption(c.currency)}, shares in millions; ratios in percent.` } };
 }
 
 const SCENARIOS = ['bear', 'base', 'bull'] as const;
@@ -228,7 +237,8 @@ function scenarioDrivers(ctx: Context): Built {
   const columns: ExhibitColumn[] = [{ key: 'fiscal_year', label: 'Year', numeric: false },
     ...metrics.flatMap(m => SCENARIOS.map((t, i) => ({ key: `${t}_${m}`, label: `${SCENARIO_LABELS[i]} ${label(m).toLowerCase()}`, numeric: true })))];
   const rows = years.map(y => [`FY${y}`, ...metrics.flatMap(m => byCase.map(map => formatCell(map.get(y)?.[m], 'ratio')))]);
-  return { kind: 'table', table: { columns, rows }, caption: 'Forecast, in percent.', notes: [] };
+  return { kind: 'table', table: { columns, rows }, caption: 'Forecast revenue growth and operating margin by year for each operating case, in percent.', notes: [],
+    screen: { caption: 'Forecast, in percent.' } };
 }
 
 function valuationSet(ctx: Context): Record<string, any> {
@@ -253,7 +263,8 @@ function scenarioValues(ctx: Context): Built {
   if (chart.points.length < 2) throw new Unavailable('The scenario chart needs at least two scenarios.');
   const table: ExhibitTable = { columns: [{ key: 'scenario', label: 'Scenario', numeric: false }, { key: 'value_per_share', label: 'Value per share today', numeric: true }],
     rows: chart.points.map(p => [p.period, formatCell(p.values[0], 'per_share')]) };
-  return { kind: 'chart', chart, table, caption: `Value per share today in ${chart.unit.replace(/ per share$/, '') || priceCurrency(c)}.`, notes: chart.notes };
+  return { kind: 'chart', chart, table, caption: `Value per share today in ${chart.unit.replace(/ per share$/, '') || priceCurrency(c)}, recalculated from the stored valuation inputs.`, notes: chart.notes,
+    screen: { caption: `Value per share today in ${chart.unit.replace(/ per share$/, '') || priceCurrency(c)}.` } };
 }
 
 function valuationBridge(ctx: Context): Built {
@@ -262,15 +273,17 @@ function valuationBridge(ctx: Context): Built {
   if (chart.points.length < 2) throw new Unavailable('The valuation bridge needs at least two steps.');
   const table: ExhibitTable = { columns: [{ key: 'step', label: 'Step', numeric: false }, { key: 'value', label: 'Value', numeric: true }],
     rows: chart.points.map(p => [p.period, formatCell(p.values[0], 'money')]) };
-  return { kind: 'chart', chart, table, caption: `Base case, ${chart.unit}.`, notes: chart.notes };
+  return { kind: 'chart', chart, table, caption: `From discounted cash flows to equity value, base case, in ${chart.unit}.`, notes: chart.notes,
+    screen: { caption: `Base case, ${chart.unit}.` } };
 }
 
 function valuationMatrix(ctx: Context): Built {
   const c = valuationSet(ctx);
   const table = nonEmpty(tableOf(columnar(c.valuation_matrix, 'valuation matrix'),
     ['case', 'valuation_set', 'discount_rate', 'terminal_growth', 'ronic', 'value_per_share', 'return_to_value']), 'valuation matrix');
-  return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)}; rates and returns in percent.`,
-    notes: [] };
+  return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)} for each operating case under each valuation set; rates and returns in percent.`,
+    notes: ['Return to value compares each value with the stored market price.'],
+    screen: { caption: `Value per share today in ${priceCurrency(c)}; rates and returns in percent.`, notes: [] } };
 }
 
 function sensitivityGrid(ctx: Context): Built {
@@ -290,7 +303,8 @@ function sensitivityGrid(ctx: Context): Built {
   };
   const scenario = typeof (source as any).case === 'string' ? `${label((source as any).case).toLowerCase()} case` : 'base case';
   return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)}, ${scenario}, by discount rate (rows) and terminal growth (columns).`,
-    notes: ['— no value: growth is not below the discount rate.'] };
+    notes: ['A dash marks a combination where terminal growth is not below the discount rate, which has no value.'],
+    screen: { notes: ['— no value: growth is not below the discount rate.'] } };
 }
 
 function stressCases(ctx: Context): Built {
@@ -300,7 +314,8 @@ function stressCases(ctx: Context): Built {
   const keys = ['case', 'value_per_share', 'return', 'definition'];
   const table: ExhibitTable = { columns: keys.map(key => ({ key, label: label(key), numeric: kindOf(key) !== 'text' })),
     rows: cases.map(s => keys.map(key => formatCell(s[key], kindOf(key)))) };
-  return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)}, severe case; return in percent.`, notes: [] };
+  return { kind: 'table', table, caption: `Value per share today in ${priceCurrency(c)} under severe assumptions; return against the stored market price, in percent.`, notes: [],
+    screen: { caption: `Value per share today in ${priceCurrency(c)}, severe case; return in percent.` } };
 }
 
 function reportedMeasures(group: 'operating' | 'segment_profit') {
@@ -309,7 +324,8 @@ function reportedMeasures(group: 'operating' | 'segment_profit') {
     const rows: any[] = Array.isArray(c.measures) ? c.measures.filter((m: any) => m?.group === group && typeof m.statement === 'string') : [];
     if (!rows.length) throw new Unavailable('No stored figures of this kind.');
     return { kind: 'table', table: { columns: [{ key: 'period_end', label: 'Period end', numeric: false }, { key: 'statement', label: 'What the source reports', numeric: false }],
-      rows: rows.map(m => [formatCell(m.period_end, 'text'), m.statement]) }, caption: 'As stated in the sources.', notes: [] };
+      rows: rows.map(m => [formatCell(m.period_end, 'text'), m.statement]) }, caption: 'Figures as stated in the sources read for this research, newest first.', notes: [],
+    screen: { caption: 'As stated in the sources.' } };
   };
 }
 
@@ -321,7 +337,8 @@ function capitalRaises(ctx: Context): Built {
   if (!years.length) throw new Unavailable('The valuation needs no new capital, or stores none.');
   return { kind: 'table', table: { columns: [{ key: 'fiscal_year', label: 'Year', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
     rows: years.map(y => [`FY${y}`, ...byCase.map(m => formatCell(m.get(y), 'money'))]) },
-    caption: `${priceCurrency(c)} millions.`, notes: ['— none that year.'] };
+    caption: `New common equity the forecast needs in each case, in ${priceCurrency(c)} millions.`, notes: ['A dash means no new capital that year.'],
+    screen: { caption: `${priceCurrency(c)} millions.`, notes: ['— none that year.'] } };
 }
 
 function shareIssuance(ctx: Context): Built {
@@ -340,8 +357,9 @@ function shareIssuance(ctx: Context): Built {
   ];
   return { kind: 'table', table: { columns: [{ key: 'item', label: 'Item', numeric: false }, ...SCENARIOS.map((t, i) => ({ key: t, label: SCENARIO_LABELS[i], numeric: true }))],
     rows: rows.map(([name, kind, read]) => [name, ...cases.map(s => formatCell(s ? read(s) : null, kind))]) },
-    caption: `Value per share today in ${priceCurrency(c)}.`,
-    notes: ['Main value assumes new shares sell at fair value.', '— no new shares, or not computable.'] };
+    caption: `Shares sold to raise the capital in the table above, and value per share today in ${priceCurrency(c)}.`,
+    notes: ['The main value per share assumes new shares are sold at what they are worth in that year.', 'A dash means the case needs no new shares, or the figure cannot be computed.'],
+    screen: { caption: `Value per share today in ${priceCurrency(c)}.`, notes: ['Main value assumes new shares sell at fair value.', '— no new shares, or not computable.'] } };
 }
 
 function bankSensitivityGrid(ctx: Context): Built {
@@ -369,8 +387,9 @@ function companySignals(ctx: Context): Built {
   const keys = [['signal', 'Signal'], ['rule', 'When it is on'], ['now', 'Now'], ['occurrences', 'Times seen'], ['own_results', 'Company results after'], ['shares', 'Shares against sector after']];
   return { kind: 'table', table: { columns: keys.map(([key, title]) => ({ key, label: title, numeric: key === 'occurrences' })),
     rows: signals.map(s => [String(s.name ?? ''), String(s.rule ?? ''), STATE_WORDS[s.state] ?? MISSING, formatCell(s.occurrences, 'year'), test(s.own_results), test(s.shares)]) },
-    caption: `Public information only${typeof c.window?.start === 'string' ? `, checked from ${c.window.start} to ${c.window.end}` : ''}.`,
-    notes: Array.isArray(c.limitations) ? c.limitations.filter((n: unknown) => typeof n === 'string').slice(0, 6) : [] };
+    caption: `Signals tied to this company${typeof c.window?.start === 'string' ? `, checked from ${c.window.start} to ${c.window.end}` : ''}, using only what was public at the time.`,
+    notes: Array.isArray(c.limitations) ? c.limitations.filter((n: unknown) => typeof n === 'string').slice(0, 6) : [],
+    screen: { caption: `Public information only${typeof c.window?.start === 'string' ? `, checked from ${c.window.start} to ${c.window.end}` : ''}.` } };
 }
 
 const BUILDERS: Record<ExhibitKey, (ctx: Context) => Built> = {
@@ -413,6 +432,7 @@ export function placeExhibits(sections: { id: string; coverage: string[] }[], ex
   return placed;
 }
 
+/** The exhibits as the page shows them, with their shorter wording. */
 export function chapterExhibits(document: ReportDocument, sectionId: string): BuiltExhibit[] {
   if (!hasCodeExhibits(document?.standard_version)) return [];
   const section = (document.sections ?? []).find(s => s.id === sectionId);
@@ -424,6 +444,6 @@ export function chapterExhibits(document: ReportDocument, sectionId: string): Bu
     if (typeof key !== 'string' || seen.has(key)) return [];
     seen.add(key);
     const exhibit = built.get(key);
-    return exhibit ? [exhibit] : [];
+    return exhibit ? [{ ...exhibit, ...exhibit.screen }] : [];
   });
 }

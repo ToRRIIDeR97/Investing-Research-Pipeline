@@ -138,6 +138,14 @@
 .rWho h1 { margin: 0; font-size: 18px; line-height: 1.2; letter-spacing: -0.02em; }
 .rWho span { font-size: 12px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rPrice { display: grid; gap: 4px; }
+/* Beside the tabs the whole box shows. Stacked above them it opens on tap, so the tab's answer is on the first screen. */
+.rMore { display: contents; }
+.rToggle { display: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font-size: 13px; font-weight: 600; color: var(--navy); text-align: left; }
+.rToggle > span { display: inline-flex; align-items: center; gap: 8px; }
+.rToggle svg { transition: transform var(--dur-base) var(--ease-out); }
+.rToggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.rGrade { padding: 6px 12px; border-radius: var(--radius-pill); background: var(--g-bg, var(--soft)); color: var(--g-ink, var(--ink)); }
+@media (max-width: 860px) { .rToggle { display: flex; } .rMore:not([data-open]) { display: none; } }
 .rPriceRow { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .verdict { display: grid; gap: 6px; padding: 14px; border-radius: var(--radius-control); background: var(--g-bg, var(--soft)); }
 .verdictHead { margin: 0; font-size: 13px; font-weight: 700; color: var(--g-ink, var(--ink-2)); }

@@ -14,6 +14,7 @@
 .view { margin: 4px 0 14px; font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -0.03em; }
 .facts { margin: 0; font-size: 14px; }
 .facts > div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+.decided { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .facts dt { color: var(--ink-2); }
 .facts dd { margin: 0; font-weight: 600; text-align: right; }
 .contents { display: grid; gap: 2px; }

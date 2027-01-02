@@ -17,6 +17,8 @@ import { SourcesPage } from "@/components/memo/sources-page";
 import { ValuationPage } from "@/components/memo/valuation-page";
 import { InvestingNotebook } from "@/components/notebook/investing-notebook";
 import { NOTEBOOK_OPEN_EVENT, NotebookDrawer } from "@/components/notebook/notebook-drawer";
+import { AlertDialog } from "@/components/alerts/alert-dialog";
+import { useJson } from "@/components/markets/use-json";
 import { useNotebook } from "@/components/notebook/use-notebook";
 import { ResearchChat } from "@/components/research-chat";
 import { KPIDashboard } from "@/components/research-dashboards";
@@ -26,6 +28,7 @@ import { PageLoading } from "@/components/ui/loading";
 import { Tag } from "@/components/ui/primitives";
 import { isTab, type TabKey } from "@/lib/financials/view";
 import { assetSnapshot } from "@/lib/research/asset-snapshot";
+import type { LastDecision } from "@/lib/research/last-decision";
 import { priceSince } from "@/lib/research/price-now";
 import { isStoppedRun, primaryRunChoice, type PrimaryRunInput } from "@/lib/research/primary-run";
 import { REPORT_TABS, VIEW_LABELS, tabOf, viewFromQuery, viewQuery, type ReportView } from "@/lib/research/report-tabs";
@@ -209,7 +212,8 @@ function ViewResearch() {
   }, [needsFullReport, loading, error, loadResearch]);
 
   const snapshot = useMemo(() => assetSnapshot(data.artifacts), [data.artifacts]);
-  const quote = useQuote(assetId);
+  const quote = useQuote(assetId), { data: lastDecision, reload: reloadDecision } = useJson<LastDecision | null>(`/api/assets/${assetId}/decision`), [alerting, setAlerting] = useState(false);
+  const onDecided = useCallback(() => { void loadResearch(true); reloadDecision(); }, [loadResearch, reloadDecision]);
 
   function sectionHref(section: TabId, runId?: string) {
     const query = new URLSearchParams(searchParams.toString());
@@ -239,7 +243,7 @@ function ViewResearch() {
     : <Link href={newRun} className={ui.primary}>{memo ? "Refresh research" : "Start research"}</Link>;
   const menu: MenuItem[] = [
     { label: "Notebook", ...(activeTab === "notebook" ? { href: sectionHref("notebook") } : { onSelect: () => window.dispatchEvent(new Event(NOTEBOOK_OPEN_EVENT)) }) },
-    ...(ticker ? [{ label: "Quant estimate", href: `/quant/${encodeURIComponent(ticker)}` }] : []),
+    ...(ticker ? [{ label: "Quant estimate", href: `/quant/${encodeURIComponent(ticker)}` }, { label: "Add alert", onSelect: () => setAlerting(true) }] : []),
     ...(memo?.reviewOpen && word !== "Needs your decision" ? [{ label: "Record your decision", onSelect: () => setDeciding(true) }] : []),
     { label: "About the company", href: `/assets/${assetId}` },
     ...(run ? [{ label: "Open the run", href: runLink }, { label: "New research", href: newRun }] : []),
@@ -254,7 +258,8 @@ function ViewResearch() {
     </CompanyHeader>
     <PageTabs label="Company pages" tabs={REPORT_TABS.map((tab) => ({ key: tab.key, label: tab.label, href: sectionHref(tab.views[0]), current: current?.key === tab.key }))} />
     <div key={current?.key ?? activeTab} className={styles.body}><h2 className="sr-only">{VIEW_LABELS[activeTab]}</h2>{body}</div>
-    {run && memo?.reviewOpen ? <DecideDialog open={deciding} onClose={() => setDeciding(false)} name={who} runId={String(run.id)} assetId={assetId} reportHash={reportHash} onDecided={() => void loadResearch(true)} /> : null}
+    {run && memo?.reviewOpen ? <DecideDialog open={deciding} onClose={() => setDeciding(false)} name={who} runId={String(run.id)} assetId={assetId} reportHash={reportHash} onDecided={onDecided} /> : null}
+    {alerting && ticker ? <AlertDialog symbol={ticker} name={who} onClose={() => setAlerting(false)} /> : null}
     {activeTab !== "notebook" ? <NotebookDrawer api={notebookApi} assetId={assetId} document={reportDocument} runId={run?.id ?? null} artifacts={viewArtifacts} notebookHref={sectionHref("notebook")} assetName={name} /> : null}
   </div>;
   const blank = (title: string, text: string | null, actions: React.ReactNode) => <section className={styles.blank}><h2>{title}</h2>{text ? <p>{text}</p> : null}<div>{actions}</div></section>;
@@ -296,7 +301,7 @@ function ViewResearch() {
   if (!memo) return view(word === "Needs plan approval" ? blank("The research plan needs your OK", "Nothing runs until you approve it.", toFinancials)
     : runProgressIsLive(String(run.status)) ? blank(`Research on ${who} is under way`, null, toFinancials)
     : blank("The last research stopped before it reached a view", "Financials and valuation still work.", <>{toFinancials}<Link className={ui.secondary} href={runLink}>See where it stopped</Link></>));
-  return view(<ResearchArticle key={run.id} memo={memo} now={now} name={name} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
+  return view(<ResearchArticle key={run.id} memo={memo} now={now} name={name} runId={String(run.id)} last={lastDecision} runDate={run.completed_at ?? run.created_at} decision={decisionLabel(run.latest_decision)}
     note={isStoppedRun({ status: String(run.status), latest_decision: run.latest_decision ?? null }) ? "Draft: stopped before its final review." : null}
     missing={data.report?.incomplete ? (data.report.missing_sections ?? []).map((item: ResearchRecord) => String(item.label)) : []}
     links={{ report: sectionHref("thesis"), financials: sectionHref("financials"), valuation: sectionHref("valuation") }} />);
