@@ -35,7 +35,7 @@ export function InvestingNotebook({ api, assetId, artifacts, document, runId, ru
   if (!loaded && !error) return <PageLoading shape="panel" label="Loading your notebook" />;
   if (!loaded) return <div className={styles.stack}><p className={styles.error} role="alert">{error}</p><button type="button" className={ui.secondary} onClick={() => void api.reload()}>Try again</button></div>;
   return <div className={styles.stack}>
-    <p className={ui.muted}>{runDate ? `Values are drawn from the latest research run (${runDate}). Your notes and lines are kept across runs.` : "No research run yet: values appear once a run completes."}</p>
+    <p className={ui.muted}>{runDate ? `Values to ${runDate}` : "No research run yet."}</p>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <div className={ui.grid}>
       <div className={`${ui.s7} ${styles.stack}`}>
@@ -72,11 +72,11 @@ function KpiPanel({ api, readings, observations }: { api: NotebookApi; readings:
         <tbody>{readings.map((r) => <tr key={r.kpi.id}>
           <th scope="row">{r.name}<div className={styles.meta}>{r.period ?? "No reading"}{r.unit ? ` · ${r.unit}` : ""}</div></th>
           <td className={styles.num}>{r.display}</td>
-          <td><Status status={r.status} /><div className={styles.meta}>{r.reason}</div></td>
+          <td><Status status={r.status} /></td>
           <td className={styles.num}>{r.kpi.bear_line ?? "—"}</td><td className={styles.num}>{r.kpi.bull_line ?? "—"}</td>
           <td><button className={styles.link} onClick={() => { if (window.confirm(`Stop tracking ${r.name}? Its danger line and target are removed.`)) void api.remove("kpis", r.kpi.id); }} aria-label={`Stop tracking ${r.name}`}>Remove</button></td>
         </tr>)}</tbody>
-      </table></div> : <p className={ui.muted}>Pick the KPIs that matter to your thesis and set your own danger and target lines. They are also checked when a new filing arrives.</p>}
+      </table></div> : <p className={ui.muted}>No KPIs yet.</p>}
       <form className={styles.inline} onSubmit={add} aria-label="Track a KPI" style={{ marginTop: 12 }}>
         <label className={`${ui.field} ${styles.grow}`}>Metric<select value={form.metric_key} onChange={(e) => setForm({ ...form, metric_key: e.target.value })}>
           <optgroup label="Financials metrics">{METRICS.map((m) => <option key={m.key} value={`metric:${m.key}`}>{m.name}</option>)}</optgroup>
@@ -87,7 +87,7 @@ function KpiPanel({ api, readings, observations }: { api: NotebookApi; readings:
         <label className={`${ui.field} ${styles.small}`}>Target<input inputMode="decimal" value={form.bull} onChange={(e) => setForm({ ...form, bull: e.target.value })} placeholder="e.g. 40" /></label>
         <button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Track KPI"}</button>
       </form>
-      <p className={styles.meta}>Lines use the KPI&apos;s unit: percent for margins and ratios, currency millions for amounts.</p>
+      <p className={styles.meta}>Margins and ratios in percent, amounts in millions.</p>
     </div>
   </Card>;
 }
@@ -112,14 +112,14 @@ function PinPanel({ api, artifacts }: { api: NotebookApi; artifacts: Row[] }) {
           <option value="quarterly">Quarterly</option><option value="annual">Annual</option></select></label>}
         <button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Pin"}</button>
       </form>
-      {!views.length && <p className={ui.muted}>Pin any report table, chart or Financials metric. Pins redraw from each new run.</p>}
+      {!views.length && <p className={ui.muted}>Nothing pinned yet.</p>}
     </div>
     {views.map((v) => <div key={v.pin.id} className={ui.tileBody} data-pin={v.pin.id}>
       {v.kind === "exhibit" ? <ExhibitTile exhibit={v.exhibit} id={`pin-${v.pin.id}`} />
         : v.kind === "metric" ? <section className={styles.pinned} aria-label={v.title}><div className={styles.pinnedHead}><h3>{v.title}</h3><span className={styles.meta}>{v.series.unit}</span></div>
           <div className={ui.table}><table><thead><tr>{v.series.points.map((p) => <th key={p.period} scope="col" className={styles.num}>{p.period}</th>)}</tr></thead>
             <tbody><tr>{v.series.points.map((p) => <td key={p.period} className={styles.num}>{p.display}</td>)}</tr></tbody></table></div>
-          <p className={styles.meta} style={{ padding: "4px 0 0" }}>{v.series.formula}</p></section>
+          </section>
         : <p className={ui.muted}><strong>{v.title}</strong>: {v.reason}</p>}
       <PinNote api={api} id={v.pin.id} note={v.pin.note} title={v.title} />
     </div>)}
@@ -163,7 +163,7 @@ function JournalPanel({ api, artifacts, readings, runId }: { api: NotebookApi; a
         <label className={ui.field}>Thesis<textarea rows={3} maxLength={4000} value={form.thesis} onChange={(e) => setForm({ ...form, thesis: e.target.value })} /></label>
         <label className={ui.field}>What would change my mind<textarea rows={2} maxLength={4000} value={form.change_my_mind} onChange={(e) => setForm({ ...form, change_my_mind: e.target.value })} /></label>
         <label className={ui.field}>Notes<textarea rows={3} maxLength={8000} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></label>
-        <div><button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Save entry"}</button> <span className={styles.meta}>Saves your KPI readings with it.</span></div>
+        <div><button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Save entry"}</button></div>
       </form>
     </div>
     {entries.length > 0 && <div className={ui.tileBody}>{entries.map((e) => <article key={e.id} className={styles.entry}>
@@ -189,7 +189,7 @@ function NotesPanel({ api, document, runId, reportHref }: { api: NotebookApi; do
   const onReport = reportNotes(api.notebook.annotations), onFilings = api.notebook.annotations.filter(isFilingNote);
   return <Card flush aria-labelledby="nb-notes" title="Report notes" titleId="nb-notes" action={<span className={styles.count}>{onReport.length}</span>}>
     <div className={ui.tileBody}>
-      {!onReport.length && <p className={ui.muted}>Add notes from any chapter of the report. They follow their chapter or exhibit to newer runs.</p>}
+      {!onReport.length && <p className={ui.muted}>No notes yet.</p>}
       {placed && sections.map((s) => { const notes = placed.bySection(s.id); return notes.length ? <div key={s.id} className={styles.entry}>
         <h3><a className={ui.textLink} href={reportHref(s.id)}>{s.title}</a></h3>
         {notes.map((p) => <div key={p.annotation.id}><p className={styles.note}>{p.annotation.body}</p>{p.state === "carried" && <p className={styles.meta}>{p.reason}</p>}</div>)}
@@ -205,7 +205,7 @@ function NotesPanel({ api, document, runId, reportHref }: { api: NotebookApi; do
         {onFilings.map((a) => <div key={a.id}>
           {a.quote && <blockquote className={styles.quote}>{a.quote}</blockquote>}
           <p className={styles.note}>{a.body}</p>
-          <p className={styles.meta}>On “{a.section_title}”{a.source_document_id ? "" : " of a filing that is no longer stored"}. Open the notebook panel&apos;s Filings tab to read it in place.</p>
+          <p className={styles.meta}>On “{a.section_title}”{a.source_document_id ? "" : " of a filing that is no longer stored"}.</p>
           <button className={styles.link} onClick={() => { if (window.confirm("Delete this note?")) void api.remove("annotations", a.id); }}>Delete note</button>
         </div>)}</div>}
     </div>

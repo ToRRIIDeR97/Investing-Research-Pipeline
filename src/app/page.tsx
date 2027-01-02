@@ -21,8 +21,8 @@ interface ReviewItem { run_id: string; asset_id: string; asset_name: string; run
 const STAGES = [["review", "Needs your decision"], ["plan", "Needs plan approval"], ["running", "Researching"], ["done", "Finished"], ["stopped", "Stopped"], ["idea", "Not started"]] as const;
 
 function homeVerdict(s: NonNullable<AssetOverview["snapshot"]>): string {
-  const { base, bull } = s.values, unsure = s.price_verified ? "" : " This price hasn’t been checked against a second source.";
-  if (base == null || s.price == null) return "There isn’t enough here yet to compare the value with the price.";
+  const { base, bull } = s.values, unsure = s.price_verified ? "" : " Price not double-checked.";
+  if (base == null || s.price == null) return "Not enough yet to compare value with price.";
   if (bull != null && bull < s.price) return `Even our best case, ${money(bull, s.currency)} a share, is below the price.${unsure}`;
   const best = bull != null ? ` Our best case is ${money(bull, s.currency)}.` : "";
   return `Our middle case is ${base < s.price ? "below" : "above"} the price.${best}${unsure}`;
@@ -94,7 +94,7 @@ export default function HomePage() {
         <section aria-labelledby="research-title" className={styles.main}>
           <div className={styles.sectionHead}><h2 id="research-title">Your research</h2><Link href="/assets" className={ui.textLink}>All research</Link></div>
           {assets.length ? <div className={cards.cards}>{assets.map((asset) => <AssetCard key={asset.id} asset={asset} reviewing={reviewing} />)}</div>
-            : <Card><p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link> to add one.</p></Card>}
+            : <Card><p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link></p></Card>}
         </section>
         <aside className={styles.side}>
           <section aria-labelledby="waiting-title">
@@ -105,7 +105,7 @@ export default function HomePage() {
                 <CompanyLogo subject={{ asset_id: item.asset_id }} name={item.asset_name} ticker={item.ticker} size={32} />
                 <strong>{item.asset_name}</strong>
                 <Tag tone="waiting">{item.label}</Tag>
-              </Link>)}</div> : <p className={ui.empty}>Nothing to approve or review. Plans and reports that need you show up here.</p>}
+              </Link>)}</div> : <p className={ui.empty}>Nothing to approve or review.</p>}
           </Card>
           </section>
           <section aria-labelledby="stand-title">

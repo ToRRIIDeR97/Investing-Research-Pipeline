@@ -11,14 +11,14 @@ export const FLOW_STEPS = [
 ] as const;
 export type FlowStepKey = (typeof FLOW_STEPS)[number]["key"];
 
-export interface RunPhase { key: string; label: string; blurb: string; stages: readonly string[]; gate?: "plan" }
+export interface RunPhase { key: string; label: string; stages: readonly string[]; gate?: "plan" }
 
 export const RUN_PHASES: readonly RunPhase[] = [
-  { key: "frame", label: "Plan", blurb: "Your question and what to check", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
-  { key: "gather", label: "Gather", blurb: "Read filings, calls and prices", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
-  { key: "understand", label: "Analyse", blurb: "The business and its financials", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "financial_analysis", "signal_design", "signal_test", "operating_model"] },
-  { key: "value", label: "Value", blurb: "What a share is worth", stages: ["operating_scenarios", "asset_valuation"] },
-  { key: "decide", label: "Write and check", blurb: "The report and a second look", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"] },
+  { key: "frame", label: "Plan", stages: ["intake", "asset_identity", "archetype_composition", "research_plan"], gate: "plan" },
+  { key: "gather", label: "Gather", stages: ["source_discovery", "source_ingestion", "evidence_extraction", "historical_record"] },
+  { key: "understand", label: "Analyse", stages: ["company_genesis", "historical_diagnosis", "business_process_analysis", "moat_analysis", "financial_analysis", "signal_design", "signal_test", "operating_model"] },
+  { key: "value", label: "Value", stages: ["operating_scenarios", "asset_valuation"] },
+  { key: "decide", label: "Write and check", stages: ["decision_synthesis", "report_draft", "ai_reviewer", "human_review", "export", "refresh_schedule"] },
 ];
 
 const STAGE_WORDS: Record<string, { doing: string; done: string }> = {
@@ -129,10 +129,10 @@ export function formatEstimate(e: RunEstimate | undefined): string {
 }
 
 export const RUN_DEPTHS = [
-  { value: "quick_scan", label: "Quick scan", detail: "A lighter read with no company signals. Good for 180 days" },
-  { value: "thesis_investigation", label: "Thesis investigation", detail: "The full analysis at normal depth. Good for 180 days" },
-  { value: "deep_dive", label: "Deep dive", detail: "The full analysis with more facts and tested company signals. Good for 90 days" },
-  { value: "full_initiation_report", label: "Initiation report", detail: "A deep dive written as a first report on the company. Good for 90 days" },
+  { value: "quick_scan", label: "Quick scan" },
+  { value: "thesis_investigation", label: "Thesis investigation" },
+  { value: "deep_dive", label: "Deep dive" },
+  { value: "full_initiation_report", label: "Initiation report" },
 ] as const;
 
 export interface WaitingItem { kind: "review" | "plan"; run_id: string; asset_id: string; asset_name: string; ticker?: string | null; href: string; label: string }

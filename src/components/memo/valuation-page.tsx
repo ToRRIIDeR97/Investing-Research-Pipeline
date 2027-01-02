@@ -45,7 +45,7 @@ function OddsCard({ memo }: { memo: ResearchMemo }) {
     <div className={styles.controls}>
       <Slider label="Chance of the worst case" value={odds.bear} min={0} max={100} unit="%" onChange={(v) => setOdds(moveOdds(odds, "bear", v))} />
       <Slider label="Chance of the best case" value={odds.bull} min={0} max={100} unit="%" onChange={(v) => setOdds(moveOdds(odds, "bull", v))} />
-      <div className={styles.restRow}><span>The base case gets the rest</span><b>{odds.base}%</b></div>
+      <div className={styles.restRow}><span>Base case</span><b>{odds.base}%</b></div>
       <button type="button" className={ui.textLink} disabled={!changed} onClick={() => setOdds(report)}>Use the report’s odds</button>
     </div>
   </section>;
@@ -56,23 +56,23 @@ function ModelCard({ memo, snapshot, signals, runId, focus, proposalRef }: { mem
   const checks = signals.filter((s) => s.signal_name || s.signal_key), targets = snapshot?.targets.filter((t) => t.base !== null) ?? [];
   useEffect(() => { if (focus) document.getElementById("model-workbench")?.scrollIntoView({ block: "start" }); }, [focus]);
   return <section className={`${styles.card} ${styles.folds}`}>
-    {val ? <Fold open title="The three cases" hint="what each one leads to"><CaseTable memo={memo} /></Fold> : null}
-    {bridge ? <Fold title={bridge.explicit < 0 ? "Why it’s worth less today than later" : "Where today’s value comes from"} hint={`${sharePrice(bridge.valueToday, c)} in the base case`}>
+    {val ? <Fold open title="The three cases"><CaseTable memo={memo} /></Fold> : null}
+    {bridge ? <Fold title={bridge.explicit < 0 ? "Why it’s worth less today than later" : "Where today’s value comes from"}>
       <p>{bridge.explicit < 0
-        ? `To keep growing, the company holds back more cash than it earns until ${bridge.terminalYear ?? "the end of the forecast"}. That shortfall is worth ${sharePrice(-bridge.explicit, c)} a share today, and it comes off the ${sharePrice(bridge.terminal, c)} the later payoff is worth.`
-        : `${sharePrice(bridge.explicit, c)} is the cash shareholders could take out before ${bridge.terminalYear ?? "the end of the forecast"}. ${sharePrice(bridge.terminal, c)} is what the business is worth after that, in today’s money.`}</p>
+        ? `${sharePrice(bridge.terminal, c)} from later years, less ${sharePrice(-bridge.explicit, c)} of cash held back until ${bridge.terminalYear ?? "the end of the forecast"}.`
+        : `${sharePrice(bridge.explicit, c)} of cash until ${bridge.terminalYear ?? "the end of the forecast"}, plus ${sharePrice(bridge.terminal, c)} from later years.`}</p>
     </Fold> : null}
-    {discount ? <Fold title="The discount rate" hint={`${percent(discount.rate, 1)} a year`}>
-      <p>{[discount.riskFree === null ? null : `A safe government bond pays ${percent(discount.riskFree, 2)}.`, discount.beta === null || discount.premium === null ? null : `On top comes ${discount.beta} times a ${percent(discount.premium, 2)} premium for owning shares. The ${discount.beta} measures how much this share moves with the market${discount.betaVerified ? "." : ", and we couldn’t verify it."}`].filter(Boolean).join(" ") || "It’s the yearly return an investor would ask for to hold these shares."}</p>
+    {discount ? <Fold title="The discount rate">
+      <p>{[`${percent(discount.rate, 1)} a year.`, discount.riskFree === null ? null : `Government bond ${percent(discount.riskFree, 2)}.`, discount.beta === null || discount.premium === null ? null : `Share premium ${percent(discount.premium, 2)}, beta ${discount.beta}${discount.betaVerified ? "." : " (not verified)."}`].filter(Boolean).join(" ")}</p>
     </Fold> : null}
-    {targets.length > 1 && snapshot ? <Fold title="The path of the price" hint="year by year, in each case"><PriceFan snapshot={snapshot} /></Fold> : null}
-    {checks.length ? <Fold title="What other checks say" hint={`${checks.length} quick tests of cheap or expensive`}>
+    {targets.length > 1 && snapshot ? <Fold title="The path of the price"><PriceFan snapshot={snapshot} /></Fold> : null}
+    {checks.length ? <Fold title="What other checks say">
       <div className={article.scroll}><table className={article.table}><thead><tr><th>Check</th><th>Reading</th><th>Says</th></tr></thead><tbody>{checks.map((s, i) => {
         const score = s.cheapness_score === null || s.cheapness_score === "" ? NaN : Number(s.cheapness_score), value = s.current_value === null || s.current_value === "" ? NaN : Number(s.current_value);
         return <tr key={s.id ?? i}><td>{plainLabel(s.signal_name ?? s.signal_key)}</td><td>{s.current_value_text && !Number.isFinite(Number(s.current_value_text)) ? plainProse(s.current_value_text) : Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) < 100 ? 2 : 0 }) : NONE}</td><td>{Number.isFinite(score) ? score >= 0.65 ? "Cheap" : score <= 0.35 ? "Expensive" : "In between" : plainLabel(s.signal) || NONE}</td></tr>;
       })}</tbody></table></div>
     </Fold> : null}
-    <Fold id="model-workbench" open={focus} title="Change the report’s own assumptions" hint="growth, margins and more"><ValuationWorkbench key={runId} runId={runId} proposalRef={proposalRef} /></Fold>
+    <Fold id="model-workbench" open={focus} title="Change the report’s own assumptions"><ValuationWorkbench key={runId} runId={runId} proposalRef={proposalRef} /></Fold>
   </section>;
 }
 
@@ -94,7 +94,7 @@ function QuantCard({ ticker }: { ticker: string }) {
   return <section className={styles.card}>
     <div className={styles.head}><h2>Quick estimate from Quant</h2><Link className={ui.textLink} href={`/quant/${encodeURIComponent(ticker)}`}>Open Quant</Link></div>
     {!dcf ? <InlineLoading label="Working out a quick estimate" lines={2} /> : <>
-      <p className={styles.sub}>Worked out by code from filings and prices, without any research behind it.</p>
+      <p className={styles.sub}>Calculated, no research behind it.</p>
       <Ruler values={{ bear: dcf.intrinsic_value_bear, base: dcf.intrinsic_value_base, bull: dcf.intrinsic_value_bull }} price={price} currency="USD" />
     </>}
   </section>;
@@ -114,7 +114,6 @@ function Multiples({ engine, name }: { engine: FinancialsEngine; name: string })
     <div className={styles.head}><h2>Against its own past</h2><Switch label="Measure" options={options.map((o) => [o, o] as const)} value={metric} onChange={setPicked} /></div>
     <p className={styles.sub}>{shortName(name)} trades at <b>{formatValue(all.unit, now)}</b>, {Math.abs(d) < 0.05 ? "about the same as" : `${Math.abs(d * 100).toFixed(0)}% ${d > 0 ? "above" : "below"}`} its {years}-year average of {formatValue(all.unit, mean)}.</p>
     <PeriodChart series={{ ...all, values }} labels={labels} currency={engine.data.currency} height={230} average />
-    <p className={article.quiet}>{mode === "l" ? "Quarter ends" : "Year ends"}. The dashed line is the average.</p>
   </section>;
 }
 
@@ -126,7 +125,6 @@ function Calculator({ engine }: { engine: FinancialsEngine }) {
   const now = engine.now(metric)!, price = engine.data.price?.value ?? null, out = worthToday(now, price, a), money = (v: number) => formatValue("perShare", v, engine.data.currency), set = (key: keyof Assumptions) => (value: number) => setA({ ...a, [key]: value });
   return <section className={styles.card}>
     <h2>Try your own numbers</h2>
-    <p className={styles.sub}>Say how fast it grows and what it sells for later. See what that’s worth today.</p>
     <div className={styles.two}>
       <div className={styles.controls}>
         <Pick label="Value it on" options={options} value={metric} onChange={setBase} />

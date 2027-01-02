@@ -88,7 +88,7 @@ function Assets() {
     {loading ? <PageLoading shape={layout === "cards" ? "cards" : "list"} label="Loading your companies" /> : error ? <p className={ui.error} role="alert">{error}<button onClick={() => void load()}>Try again</button></p>
       : !visible.length ? <Card>{query || kind || stage
         ? <p className={ui.empty}>No companies match. <button type="button" className={ui.textLink} onClick={() => { setQuery(""); setKind(""); setStage(""); }}>Clear filters</button></p>
-        : <p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link> to add one.</p>}</Card>
+        : <p className={ui.empty}>No companies yet. <Link href="/research/new" className={ui.textLink}>Start research</Link></p>}</Card>
       : <>
         {waiting.length > 0 && <><h2 className={styles.section}>Needs you</h2>{show(waiting)}</>}
         {rest.length > 0 && <>{waiting.length > 0 && <h2 className={styles.section}>Everything else</h2>}{show(rest)}</>}

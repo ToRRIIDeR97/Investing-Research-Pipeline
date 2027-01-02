@@ -20,7 +20,7 @@ test("a market with a reader isn't described as unread", () => {
 });
 
 test("a Hong Kong company that nobody checked says its figures are hidden", () => {
-  assert.match(marketLimits("0002.HK", true)[0], /hidden on purpose/);
+  assert.match(marketLimits("0002.HK", true)[0], /^Hidden on purpose/);
   assert.match(marketLimits("0700.HK")[0], /checked list/);
   assert.match(marketLimits("1088.HK")[0], /restated/);
 });

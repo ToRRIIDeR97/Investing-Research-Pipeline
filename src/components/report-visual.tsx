@@ -29,7 +29,7 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
       <p className={styles.flowNote}>{lane.relationship==='hypothesis'&&<em>Proposed relationship. </em>}{readerText(lane.note)}{sources(lane.evidence_ids)}</p>
     </div>)}
     <details className={styles.figureSources}><summary>Diagram sources and interpretation</summary>
-      <p>Arrows summarize the supplied research. They do not represent measured cash volumes or prove causal effects.</p>
+      <p>Arrows are illustrative, not measured or proven.</p>
       {visual.lanes.map((lane,i)=><div key={i}><strong>{lane.nodes[0].label}</strong>{sources(lane.evidence_ids)}
         {lane.artifact_ids.map(id=><p key={id}>{readerText(document.artifacts.find(a=>a.id===id)?.artifact_type ?? 'Research')}</p>)}
       </div>)}
@@ -38,7 +38,7 @@ export function ReportVisual({visual,document,onSource}:{visual:VisualSpec;docum
   if (visual.kind!=='history') return <ChartFigure visual={visual} chart={buildVisual(visual,document.artifacts)}/>;
   const series=historySeries(visual,document.artifacts);
   return <figure className={styles.figure}>
-    <figcaption><h3>{readerText(visual.title)}</h3><p>{readerText(visual.caption)}</p><small>{series.unit} · Selected reported periods</small></figcaption>
+    <figcaption><h3>{readerText(visual.title)}</h3><p>{readerText(visual.caption)}</p><small>{series.unit}</small></figcaption>
     <div className={styles.chart} role="img" aria-label={`${visual.title}. ${series.unit}. Exact observations are in the data table below.`}>
       <ResponsiveContainer width="100%" height="100%"><BarChart data={series.points} margin={{top:16,right:12,bottom:32,left:12}} accessibilityLayer>
         <CartesianGrid vertical={false} stroke={C.line}/><XAxis dataKey="period" tick={{fontSize:11,fill:C.ink3}} angle={-30} textAnchor="end" height={50}/>

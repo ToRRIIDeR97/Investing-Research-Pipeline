@@ -28,7 +28,7 @@ const TYPE_NAME: Record<string, string> = {
   mock: "Test mode (free, made-up answers)",
 };
 const SLOTS = ["1", "2", "3", "4", "5", "6", "7", "8"];
-const TIERS = [["CHEAP", "Routine work", "Reading sources and copying figures"], ["MID", "Analysis", "Building the case and writing the report"], ["PREMIUM", "Hard judgement", "Valuation and the final verdict"]] as const;
+const TIERS = [["CHEAP", "Routine work"], ["MID", "Analysis"], ["PREMIUM", "Hard judgement"]] as const;
 const agentKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return ""; } };
 const words = (s: string) => s.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
@@ -130,8 +130,7 @@ export default function SettingsPage() {
 
   return <div className={ui.page}>
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Settings</h1></div></header>
-    <p className={styles.lede}>Which AI models do the research. Changes apply to the next run.</p>
-    {view.ignored && <p className={styles.callout} role="note">The app is in test mode, so these choices aren’t used right now. They apply once it runs with a real provider.</p>}
+    {view.ignored && <p className={styles.callout} role="note">Test mode: these choices aren’t used yet.</p>}
 
     <div className={styles.grid}>
       <Card title="Where the models come from" action={freeSlot && !draft ? <button type="button" className={ui.secondary} onClick={() => setDraft({ slot: freeSlot, label: "", type: "direct-openai-compatible", base_url: "", api_key: "" })}>Add provider</button> : undefined}>
@@ -162,11 +161,10 @@ export default function SettingsPage() {
               {view.provider_types.map((t) => <option key={t} value={t}>{TYPE_NAME[t] ?? t}</option>)}</select></label>
           </div>
           {draft.type !== "mock" && <label className={styles.field}><span>Base URL</span>
-            <input value={draft.base_url} required type="url" placeholder={draft.type === "anthropic-direct" ? "https://api.anthropic.com" : "https://openrouter.ai/api/v1"} onChange={(e) => setDraft({ ...draft, base_url: e.target.value })} />
-            <small>{draft.type === "local-openai-compatible" ? "A server on this machine (loopback)." : "Its host is added to the allowed hosts."}</small></label>}
+            <input value={draft.base_url} required type="url" placeholder={draft.type === "anthropic-direct" ? "https://api.anthropic.com" : "https://openrouter.ai/api/v1"} onChange={(e) => setDraft({ ...draft, base_url: e.target.value })} /></label>}
           {draft.type !== "mock" && <label className={styles.field}><span>API key</span>
-            <input value={draft.api_key} type="password" autoComplete="off" placeholder={view.secrets[`PRAGMA_PROVIDER_${draft.slot}_API_KEY`] ? "Leave empty to keep the saved key" : "Paste the key"} onChange={(e) => setDraft({ ...draft, api_key: e.target.value })} />
-            <small>Stored only in {view.file}; never sent back to this page.</small></label>}
+            <input value={draft.api_key} type="password" autoComplete="off" placeholder={view.secrets[`PRAGMA_PROVIDER_${draft.slot}_API_KEY`] ? "Empty keeps the saved key" : "Paste the key"} onChange={(e) => setDraft({ ...draft, api_key: e.target.value })} />
+            <small>Stored only in {view.file}.</small></label>}
           <div className={styles.actions}>
             <button type="submit" className={ui.primary} disabled={busy}>Save and use</button>
             <button type="submit" value="keep" className={ui.secondary} disabled={busy}>Save</button>
@@ -180,8 +178,8 @@ export default function SettingsPage() {
         {where === "models" && saved && !Object.keys(models).length && <p className={styles.saved} role="status">{saved}</p>}
         <table className={styles.tiers}>
           <thead><tr><th scope="col">Kind of work</th><th scope="col">Model</th><th scope="col">Thinking</th></tr></thead>
-          <tbody>{TIERS.map(([k, name, use]) => <tr key={k}>
-            <th scope="row">{name}<small>{use}</small></th>
+          <tbody>{TIERS.map(([k, name]) => <tr key={k}>
+            <th scope="row">{name}</th>
             <td><input aria-label={`${name} model`} value={modelValue(`RESEARCH_${k}_MODEL`)} placeholder={hint(`RESEARCH_${k}_MODEL`)} onChange={(e) => setModel(`RESEARCH_${k}_MODEL`, e.target.value)} />{resolved(`RESEARCH_${k}_MODEL`)}</td>
             <td><select aria-label={`${name} effort`} value={modelValue(`RESEARCH_${k}_EFFORT`)} onChange={(e) => setModel(`RESEARCH_${k}_EFFORT`, e.target.value)}>
               <option value="">{view.env[`RESEARCH_${k}_EFFORT`] ? `Set here: ${view.env[`RESEARCH_${k}_EFFORT`]}` : "Default"}</option>
@@ -190,28 +188,27 @@ export default function SettingsPage() {
         </table>
         <label className={styles.field}><span>Every other task </span>
           <input value={modelValue("RESEARCH_ALL_AGENTS_MODEL")} placeholder={hint("RESEARCH_ALL_AGENTS_MODEL")} onChange={(e) => setModel("RESEARCH_ALL_AGENTS_MODEL", e.target.value)} />
-          <small>Used where no model is set above.</small>{resolved("RESEARCH_ALL_AGENTS_MODEL")}</label>
+          {resolved("RESEARCH_ALL_AGENTS_MODEL")}</label>
         <h3 className={styles.subhead}>Speed and depth</h3>
         <label className={styles.field}><span>AI calls at once</span>
           <select value={modelValue("RESEARCH_AGENT_CONCURRENCY")} onChange={(e) => setModel("RESEARCH_AGENT_CONCURRENCY", e.target.value)}>
             <option value="">{unset("RESEARCH_AGENT_CONCURRENCY", "4")}</option>
-            {Array.from({ length: view.max_agent_concurrency }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{n}</option>)}</select>
-          <small>More is faster, but your provider may turn calls away if it’s set too high.</small></label>
+            {Array.from({ length: view.max_agent_concurrency }, (_, i) => String(i + 1)).map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
         <label className={styles.field}><span>Thinking while reading sources</span>
           <select value={modelValue("RESEARCH_SOURCE_READER_THINKING")} onChange={(e) => setModel("RESEARCH_SOURCE_READER_THINKING", e.target.value)}>
             <option value="">{unset("RESEARCH_SOURCE_READER_THINKING", "on")}</option>
             <option value="on">On</option><option value="off">Off</option></select>
-          <small>Off is faster and cheaper but may miss facts. Only DeepSeek models can turn it off.</small></label>
+          <small>Off is cheaper but may miss facts. DeepSeek only.</small></label>
         <label className={styles.field}><span>Thinking for forecasts</span>
           <select value={modelValue("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT")} onChange={(e) => setModel("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT", e.target.value)}>
             <option value="">{unset("RESEARCH_STAGE_OPERATING_SCENARIOS_EFFORT", "medium")}</option>
             {view.efforts.map((x) => <option key={x} value={x}>{words(x)}</option>)}</select>
-          <small>Forecasts use this instead of the hard judgement level above.</small></label>
-        <Fold title="How to write a model name" hint="exact names, or always the newest">
-          <p className={styles.note}>Use the name your provider uses, such as <code>claude-sonnet-5-5</code> or <code>deepseek-v4.1-flash</code>. To follow the newest model in a family, write <code>latest:</code> and the family, such as <code>latest:sonnet</code>. Choices are saved on this computer in <code>{view.file}</code>, and keys are never shown again.</p>
+          <small>Overrides hard judgement.</small></label>
+        <Fold title="How to write a model name">
+          <p className={styles.note}>Exact: <code>claude-sonnet-5-5</code>. Newest in a family: <code>latest:sonnet</code>.</p>
         </Fold>
-        <Fold title="One-off choices" hint={`a model for each of ${view.agents.length} specialists`}>
-          <p className={styles.note}>Used only when the kind of work above has no model.</p>
+        <Fold title="One-off choices">
+          <p className={styles.note}>Used only where no model is set above.</p>
           <div className={styles.agentGrid}>{view.agents.map((a) => {
             const key = `RESEARCH_${agentKey(a)}_MODEL`;
             return <label key={a} className={styles.field}><span>{words(a)}</span>

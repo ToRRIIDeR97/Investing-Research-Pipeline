@@ -177,8 +177,8 @@ export function parseSicCompanies(html: string): { cik: string; name: string }[]
 export function ownershipOptions(shortlist: { ticker: string; score: number }[], etfs: string[]) {
   const names = shortlist.map((s) => s.ticker);
   return [
-    { kind: "basket", title: "Equal-weight basket", text: names.length ? `Hold ${names.join(", ")} in equal weights (${(100 / names.length).toFixed(0)}% each) and rebalance when one drifts far from its weight; no single company decides the outcome.` : "No shortlist to hold." },
-    { kind: "leader", title: "Single leader", text: names.length ? `Hold only ${names[0]}, the highest score on your objectives; simpler, but one company's execution carries the whole bet.` : "No leader." },
-    { kind: "etf", title: "A theme ETF", text: etfs.length ? `Hold a fund that tracks the theme, such as ${etfs.slice(0, 3).join(", ")} (named by the model's framing; check holdings, fees and how pure the fund is before buying).` : "Hold a fund that tracks the theme; check its holdings, fees and how pure it is before buying." },
+    { kind: "basket", title: "Equal-weight basket", text: names.length ? `${names.join(", ")}, ${(100 / names.length).toFixed(0)}% each` : "No shortlist to hold." },
+    { kind: "leader", title: "Single leader", text: names.length ? `${names[0]}, the highest score` : "No leader." },
+    { kind: "etf", title: "A theme ETF", text: etfs.length ? `${etfs.slice(0, 3).join(", ")} (AI suggestions, unchecked)` : "No fund suggested." },
   ];
 }

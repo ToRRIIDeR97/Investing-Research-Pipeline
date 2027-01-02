@@ -25,7 +25,7 @@ function WatchCard({ item }: { item: WatchlistItem }) {
         <b>{s?.price != null ? formatMoney(s.price, s.currency ?? "USD") : "—"}</b>
         {change !== null && <span data-tone={change < 0 ? "bad" : "good"}>{change > 0 ? "+" : change < 0 ? "−" : ""}{Math.abs(change * 100).toFixed(1)}% 3m</span>}
       </div>
-      {s && s.sparkline.length > 1 ? <QuantCurrency.Provider value={s.currency ?? "USD"}><Sparkline points={s.sparkline.map((close) => ({ close }))} /></QuantCurrency.Provider> : <span className={styles.noData}>Not checked yet: open it to compute.</span>}
+      {s && s.sparkline.length > 1 ? <QuantCurrency.Provider value={s.currency ?? "USD"}><Sparkline points={s.sparkline.map((close) => ({ close }))} /></QuantCurrency.Provider> : <span className={styles.noData}>Not checked yet</span>}
       <div className={finder.recentFoot}>
         {s ? <Grades s={s} /> : <span />}
         <span className={finder.trend}>{s?.stage ? `Stage ${s.stage}` : s?.trend_label ?? ""}</span>
@@ -46,7 +46,7 @@ export function WatchlistSection({ showEmpty = false, headingClass, headClass }:
     {error && <p className={styles.error} role="alert">{items === null ? "The watchlist couldn’t be loaded." : "The watchlist couldn’t be updated."}<button type="button" onClick={() => void loadWatchlist(true)}>Try again</button></p>}
     {items === null ? (error ? null : <Card><InlineLoading label="Loading your watchlist" /></Card>)
       : items.length ? <div className={finder.watchGrid}>{items.map((i) => <WatchCard key={i.ticker} item={i} />)}</div>
-      : <p className={styles.empty}>Star a stock on its Quant or research page to follow it here.</p>}
+      : <p className={styles.empty}>Star a stock to follow it here.</p>}
     {items !== null && <AlertsCard symbols={items.map((i) => i.ticker)} />}
   </section>;
 }

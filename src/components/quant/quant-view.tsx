@@ -66,7 +66,7 @@ function ContextStrip({ label, badge, title, line, figures, explain, about }: {
     {explain ? <button type="button" className={styles.contextBadge} aria-expanded={open} aria-controls={id}
       title={open ? "Hide explanation" : "What does this mean?"} onClick={(e) => toggle(e.currentTarget)}>{badge}</button>
       : <span className={styles.contextBadge}>{badge}</span>}
-    <div className={styles.contextText}><strong>{title}</strong><span>{line}</span></div>
+    <div className={styles.contextText}><strong>{title}</strong>{line ? <span>{line}</span> : null}</div>
     {figures.length > 0 && <dl className={styles.contextFigures}>{figures.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
     {about && <button type="button" className={`${ui.textLink} ${styles.aboutLink}`} aria-expanded={about.open} aria-controls={about.controls} onClick={about.onToggle}>About {about.name}</button>}
     {explain && <p className={styles.contextExplain} id={id} aria-hidden={!open}>{explain}</p>}
@@ -176,11 +176,10 @@ function ExitMultiples({ s }: { s: QuantSnapshot }) {
         <span className={styles.exitBar}>{e.x ? <span style={{ width: `${Math.max(4, (e.x / max) * 100)}%` }} /> : null}</span>
       </div>)}
     </div> : <p className={styles.unavailable}>No exit multiples: the DCF was skipped.</p>}
-    <p className={styles.caption}>Each case values the company in year 5 at {blend ? `${metric} multiples` : `this ${metric} multiple`}, set from the low, middle and high of its own history.</p>
     {hasHistory ? <div className={styles.exitHistory}>
       <h3>{h.metric} at each fiscal year end</h3>
       <MultipleBand {...h} />
-      <p className={styles.caption}>Shaded: 25th to 75th percentile of its own history.</p>
+      <p className={styles.caption}>Shaded: 25th to 75th percentile.</p>
     </div> : <p className={styles.exitNote}>No {h.metric} history to chart{s.fundamentals?.missing.includes("ebit") && /EBIT/.test(h.metric) ? ": EBIT isn't reported in its filings" : ""}.</p>}
   </Card>;
 }
@@ -201,7 +200,7 @@ function GrowthDrawer({ model, growth, onChange }: { model: Growth; growth: Grow
       {growth && <button type="button" className={ui.textLink} onClick={() => onChange(null)}>Reset to model</button>}
     </div>
     <div id="growth-body" className={styles.growthBody} inert={!open}><div>
-      <p className={styles.caption}>Yearly growth for each case. Values, the chart and the table update as you move them; exit multiples, the discount rate and the share count stay the model&apos;s, and so do PQ Grade and PulseScore.</p>
+      <p className={styles.caption}>PQ Grade and PulseScore don&apos;t change.</p>
       {cases.map((k) => <div key={k} className={styles.growthRow} data-case={k}>
         <label htmlFor={`growth-${k}`}>{name[k]}</label>
         <input id={`growth-${k}`} type="range" min={(lo * 100).toFixed(1)} max={(hi * 100).toFixed(1)} step="0.5" value={(g[k] * 100).toFixed(1)}
@@ -263,7 +262,7 @@ function ValueTab({ s, pick, setPick, growth, setGrowth }: { s: QuantSnapshot; p
     <Card title="Price and value paths" action={<span className={styles.caseKey} data-case={pick}>{caseLabel[pick]} case</span>}>
       <ValuePathChart history={s.price_history_5y} projection={projection} selected={pick} current={s.price} />
       <div className={styles.chartFoot}>
-        <p>The line is the case&apos;s value in each year, before discounting. The tiles above show it discounted to today.</p>
+        <p>Before discounting; the tiles are discounted to today.</p>
         {d.dcf_skipped ? <p className={styles.callout}><b aria-hidden="true">!</b>{d.dcf_skip_reason}</p>
           : <dl className={styles.footStats}>
             <div><dt>Discount rate</dt><dd>{rate(d.discount_rate)}</dd></div>
@@ -335,7 +334,7 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
   const p52 = t.position_52w;
   const pivotCount = t.pocket_pivots.events.length;
   return <>
-    <ContextStrip label="Price data" badge="Daily" title={`Daily closes to ${s.as_of}`} line="Split-adjusted, from stored daily bars"
+    <ContextStrip label="Price data" badge="Daily" title={`Daily closes to ${s.as_of}`} line=""
       figures={[{ label: "Benchmark", value: bench }, ...(s.sector_etf ? [{ label: "Sector", value: s.sector_etf }] : [])]}
       explain={`Every trend signal below uses each day's closing price, adjusted for splits, compared with the ${bench}${s.sector_etf ? ` and the ${s.sector_etf} sector fund` : ""}.`}
       about={{ name: "PragTrend", open: about, onToggle: () => setAbout((o) => !o), controls: "about-trend" }} />
@@ -362,7 +361,6 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
     <Card title="Price, averages and volume">
       <PriceVolumeChart series={t.charts.price} pivots={pivots} />
       <div className={styles.chartFoot}>
-        <p>Daily closes with the 50, 150 and 200-day averages. Green rings mark pocket pivots: up days on unusually heavy volume.</p>
         {last && <dl className={styles.footStats}>
           <div><dt>Close</dt><dd>{money(last.close)}</dd></div>
           <div><dt>50-day</dt><dd>{money(last.sma50)}</dd></div>
@@ -374,7 +372,6 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
       <Card title="Rebased to 100 a year ago">
         <RebasedChart stock={t.charts.rebased.stock} spx={t.charts.rebased.spx} sector={t.charts.rebased.sector} sectorSymbol={t.rs.sector_symbol} benchmarkName={bench} />
         <div className={styles.chartFoot}>
-          <p>Above 100 means up over the year; above the benchmark lines means it did better than them.</p>
           <dl className={styles.footStats}>
             <div><dt>RS rating</dt><dd>{rs ?? "—"}</dd></div>
             <div><dt>Mansfield</dt><dd>{mansfield ? `${mansfield.value > 0 ? "+" : ""}${mansfield.value}` : "—"}</dd></div>
@@ -384,7 +381,7 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
       <Card title="Weinstein stage, last 52 weeks">
         <StageStrip weeks={t.stage_history} />
         <div className={styles.chartFoot}>
-          <p>{st ? st.detail : "Stage needs 200 trading days of prices."}</p>
+          {!st && <p>Needs 200 trading days.</p>}
           {st && <dl className={styles.footStats}>
             <div><dt>In stage</dt><dd>{weeks(st.weeks_in_stage)}</dd></div>
             <div><dt>30-week slope</dt><dd>{signedPct(st.sma_30w_slope_pct)}</dd></div>
@@ -403,9 +400,9 @@ function TrendTab({ s }: { s: QuantSnapshot }) {
         <p className={styles.patternLead}>{t.vcp.detail}</p>
         {t.vcp.contractions.length > 0 && <><VcpDepths contractions={t.vcp.contractions} /><p className={styles.caption}>Pullbacks, oldest first: {t.vcp.contractions.map((c) => `${c.depth_pct.toFixed(1)}%`).join(" → ")}</p></>}
         <div className={styles.chartFoot}>
-          <p>{t.pocket_pivots.status === "unavailable" ? `Pocket pivots: ${t.pocket_pivots.reason}` : "Pocket pivots in the last 90 sessions."}</p>
+          {t.pocket_pivots.status === "unavailable" && <p>Pocket pivots: {t.pocket_pivots.reason}</p>}
           {t.pocket_pivots.status !== "unavailable" && <dl className={styles.footStats}>
-            <div><dt>Pocket pivots</dt><dd>{pivotCount}</dd></div>
+            <div><dt>Pocket pivots, 90 days</dt><dd>{pivotCount}</dd></div>
             <div><dt>Latest</dt><dd>{pivotCount ? t.pocket_pivots.events[pivotCount - 1].day.slice(5) : "—"}</dd></div>
           </dl>}
         </div>

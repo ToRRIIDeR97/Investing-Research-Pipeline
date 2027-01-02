@@ -27,7 +27,7 @@ export function ImportCard({ onDone, onCancel }: { onDone: (message: string) => 
     setCsv(await file.text()); setPreview(null); setError("");
   }
   return <Card title="Import CSV">
-    <p className={ui.rowMeta}>Columns symbol, currency and quantity are needed; name, broker, unit_cost, manual_price, priced_on and asset_class are optional. Comma or semicolon. Each row sets that position.</p>
+    <p className={ui.rowMeta}>Needs symbol, currency, quantity. Optional: name, broker, unit_cost, manual_price, priced_on, asset_class. Each row replaces that position.</p>
     <div className={styles.field} style={{ marginTop: 12 }}>
       <input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={(e) => void pick(e.target.files?.[0])} />
       <textarea aria-label="CSV text" placeholder={"symbol,currency,quantity,unit_cost\nAAPL,USD,10,150"} value={csv} onChange={(e) => { setCsv(e.target.value); setPreview(null); }} />

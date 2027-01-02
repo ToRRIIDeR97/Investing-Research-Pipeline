@@ -19,7 +19,7 @@ export function PhaseTrack({ phases }: { phases: readonly PhaseProgress[] }) {
     {phases.map((phase) => <li key={phase.key} data-state={phase.state}>
       <div className={styles.phaseHead}><strong>{phase.label}</strong><span>{phase.total ? `${phase.done} of ${phase.total}` : "—"}</span></div>
       <div className={styles.phaseBar} aria-hidden="true"><i style={{ width: `${phase.total ? (phase.done / phase.total) * 100 : 0}%` }} /></div>
-      <span className={styles.phaseMeta}>{PHASE_WORD[phase.state]} · {phase.blurb}</span>
+      <span className={styles.phaseMeta}>{PHASE_WORD[phase.state]}</span>
       {phase.gate && phase.state !== "done" && <span className={styles.gate} data-gate={phase.gate}>{phase.gate === "plan" ? "You approve the plan" : "You review the report"}</span>}
     </li>)}
   </ol>;
@@ -42,7 +42,6 @@ export function DepthPicker({ value, onChange, estimates, disabled }: { value: s
     {RUN_DEPTHS.map((depth) => <label key={depth.value} className={styles.depth} data-on={value === depth.value ? "" : undefined}>
       <input type="radio" name="run-depth" value={depth.value} checked={value === depth.value} onChange={() => onChange(depth.value)} />
       <strong>{depth.label}</strong>
-      <span>{depth.detail}</span>
       <em>{formatEstimate(estimates[depth.value])}</em>
     </label>)}
   </fieldset>;

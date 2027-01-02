@@ -23,12 +23,12 @@ export function ChartsBoard({ observations, frequency, book, periods, saved, opt
 }) {
   return <>
     {saved.error && <p role="alert" className={styles.errorText}>{saved.error}</p>}
-    {saved.loaded && !saved.charts.length && !saved.error && <p className={styles.panelNote}>No saved charts yet. Chart rows in a statement or the metrics and choose “Save as bundle”, or build one below.</p>}
+    {saved.loaded && !saved.charts.length && !saved.error && <p className={styles.panelNote}>No saved charts yet.</p>}
     <div className={styles.board}>
       {saved.charts.map((chart) => <ChartCard key={chart.id} chart={chart} observations={observations} frequency={frequency} book={book} periods={periods} saved={saved} />)}
       <ChartBuilder observations={observations} frequency={frequency} book={book} periods={periods} saved={saved} options={options} />
     </div>
-    <p className={styles.panelNote}>Saved charts follow the company: open another asset and the same board fills with its numbers. Each card keeps its own chart type; the Quarterly/Annual toggle switches every card where the data exists. Saved charts are shared by everyone using this Research OS instance.</p>
+    <p className={styles.panelNote}>Shared with everyone using this app.</p>
   </>;
 }
 

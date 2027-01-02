@@ -5,11 +5,11 @@ import ui from "@/components/research-ui.module.css";
 import styles from "./article.module.css";
 
 type Choice = "reject" | "watchlist" | "needs_more_work" | "approve";
-const CHOICES: [Choice, string, string][] = [
-  ["watchlist", "Keep on the watchlist", "Interesting, but not now"],
-  ["reject", "Reject", "It doesn’t meet the bar"],
-  ["needs_more_work", "Needs more work", "Send it back with a reason"],
-  ["approve", "Approve for tracking", "Opens the review form, where you read and accept the open findings"],
+const CHOICES: [Choice, string][] = [
+  ["watchlist", "Keep on the watchlist"],
+  ["reject", "Reject"],
+  ["needs_more_work", "Needs more work"],
+  ["approve", "Approve for tracking"],
 ];
 
 export function DecideDialog({ open, onClose, name, runId, assetId, reportHash, onDecided }: {
@@ -39,9 +39,8 @@ export function DecideDialog({ open, onClose, name, runId, assetId, reportHash, 
     onPointerDown={(e) => { pressedBackdrop.current = e.target === dialog.current; }} onClick={(e) => { if (pressedBackdrop.current && e.target === dialog.current) onClose(); }}>
     <form onSubmit={submit}>
       <h2 id="decide-title">What do you want to do with {name}?</h2>
-      <p>The research doesn’t decide. You do.</p>
       <div className={styles.choices} role="radiogroup" aria-label="Decision">
-        {CHOICES.map(([key, label, hint]) => <label key={key}><input type="radio" name="decision" value={key} checked={choice === key} onChange={() => setChoice(key)} /><span><b>{label}</b><small>{hint}</small></span></label>)}
+        {CHOICES.map(([key, label]) => <label key={key}><input type="radio" name="decision" value={key} checked={choice === key} onChange={() => setChoice(key)} /><span><b>{label}</b></span></label>)}
       </div>
       {choice === "approve" ? null : <>
         <label className={styles.field}>How sure are you? <select value={conviction} onChange={(e) => setConviction(e.target.value)}><option value="">Not set</option><option value="low">Not very</option><option value="medium">Fairly</option><option value="high">Very</option></select></label>

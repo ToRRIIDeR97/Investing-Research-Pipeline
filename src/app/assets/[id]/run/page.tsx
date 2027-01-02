@@ -313,7 +313,7 @@ function ResearchPlanCard({ plan }: { plan: Record<string, any> | null }) {
 
 function SourceCoverageCard({ coverage }: { coverage: SourceCoverage }) {
   return <Card flush className={ui.s12} title="Source coverage" action={<span className={styles.count}>{(coverage.passages_read + (coverage.passages_reused ?? 0)).toLocaleString()} of {coverage.passages.toLocaleString()} passages</span>}>
-    <div className={styles.inset}><p className={ui.muted}>{coverage.claims} facts from {coverage.documents_read + (coverage.documents_reused ?? 0)} of {coverage.documents} documents.{(coverage.passages_reused ?? 0) > 0 && ` This run read ${coverage.passages_read.toLocaleString()} passages and reused ${(coverage.claims_reused ?? 0).toLocaleString()} facts from ${coverage.passages_reused!.toLocaleString()} unchanged passages an earlier run had read.`}{coverage.core.length ? " Key documents are read in full or by section; the rest are sampled." : " Documents were sampled."}</p></div>
+    <div className={styles.inset}><p className={ui.muted}>{coverage.claims} facts from {coverage.documents_read + (coverage.documents_reused ?? 0)} of {coverage.documents} documents.{(coverage.passages_reused ?? 0) > 0 && ` ${(coverage.claims_reused ?? 0).toLocaleString()} facts reused from an earlier run.`}{coverage.core.length ? " Others were sampled." : " Documents were sampled."}</p></div>
     {coverage.core.length > 0 && <div className={ui.table}><table><thead><tr><th>Key document</th><th>Reading</th><th className={ui.num}>Passages read</th></tr></thead><tbody>
       {coverage.core.map((doc) => <tr key={doc.source_id}><td>{doc.title}</td><td>{doc.mode === "full" ? "In full" : "Main sections"}</td><td className={ui.num}>{doc.read} of {doc.eligible}</td></tr>)}
     </tbody></table></div>}
@@ -889,7 +889,7 @@ export default function RunResearchPage() {
   const decided = !!progress && ["completed", "approved"].includes(progress.status);
   const now = progress ? runNow(progress.stages) : null;
   const feed = progress ? runFeed(progress.stages) : [];
-  const advancedSummary = [budgetLimitUsd ? `Cap $${budgetLimitUsd}` : "No spending cap", sourceCutoffAt || marketDataCutoffAt ? "custom dates" : "sources and prices up to now"].join(" · ");
+  const advancedSummary = [budgetLimitUsd ? `Cap $${budgetLimitUsd}` : "No spending cap", sourceCutoffAt || marketDataCutoffAt ? "custom dates" : "up to now"].join(" · ");
   const planRunType = String(researchPlan?.run_type || runType);
 
   const actionAlert = actionError && <p className={ui.error} role="alert">{actionError.text}{actionError.retryStart && <button type="button" onClick={() => void retryStart(actionError.retryStart!)} disabled={isProcessing}>Try again</button>}</p>;
@@ -927,7 +927,7 @@ export default function RunResearchPage() {
           </div>
         </details>
         {actionAlert && <div className={ui.tileBody}>{actionAlert}</div>}
-        <div className={ui.actions}><span className={ui.muted}>Next we draft a plan. The run stops there for your approval.</span><button className={ui.primary} disabled={isProcessing || !input.trim()}>{isProcessing ? "Creating…" : "Draft the plan"}</button></div>
+        <div className={ui.actions}><button className={ui.primary} disabled={isProcessing || !input.trim()}>{isProcessing ? "Creating…" : "Draft the plan"}</button></div>
       </Card>
     </form> : phase === "plan" ? <div className={ui.grid}>
       <Card flush className={ui.s8} title="Here's the plan" action={<Tag tone="waiting">Needs plan approval</Tag>}>
@@ -937,13 +937,12 @@ export default function RunResearchPage() {
       <Card flush className={ui.s4} title="Your decision">
         <dl className={ui.kv}>
           <dt>Past runs like this</dt><dd>{formatEstimate(estimates[planRunType])}</dd>
-          <dt>Stops again</dt><dd>When the report is ready</dd>
         </dl>
         <div className={`${ui.form} ${ui.tileBody}`}>
           <ForecastYearsField value={planForecastYears} onChange={setPlanForecastYears} disabled={isProcessing} />
-          <label className={ui.field}>Anything to change?<textarea rows={4} value={planChangeNotes} onChange={(event) => setPlanChangeNotes(event.target.value)} disabled={isProcessing} placeholder="Say it in your words and the plan is redrafted" /></label>
+          <label className={ui.field}>Anything to change?<textarea rows={4} value={planChangeNotes} onChange={(event) => setPlanChangeNotes(event.target.value)} disabled={isProcessing} /></label>
         </div>
-        {planChangeNotes.trim() && <p className={`${ui.muted} px-[22px]`}>Redraft with your notes, or clear the box to approve the plan as it is.</p>}
+        {planChangeNotes.trim() && <p className={`${ui.muted} px-[22px]`}>Redraft, or clear the box to approve.</p>}
         {actionAlert && <div className={ui.tileBody}>{actionAlert}</div>}
         <div className={ui.actions}>
           <button className={ui.secondary} onClick={handleRequestPlanChanges} disabled={isProcessing || !planChangeNotes.trim()}>Redraft</button>
@@ -953,16 +952,16 @@ export default function RunResearchPage() {
     </div> : progress ? <div className={styles.flow}>
       {finalReviewWaiting && <Card flush title="Ready for your review" action={<Tag tone="waiting">Needs your decision</Tag>}>
         <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}>
-          <p className={ui.muted}>The report and its AI review are ready{quality ? `; readiness: ${humanize(quality.actionReadiness)}` : ""}. Your decision saves the report and sets when to check it again.</p>
+          <p className={ui.muted}>The report and its AI review are ready{quality ? `; readiness: ${humanize(quality.actionReadiness)}` : ""}.</p>
           <span className="flex gap-2"><Link className={ui.secondary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read the report</Link><Link className={ui.primary} href={`/review?run=${runId}`}>Review research</Link></span>
         </div>
       </Card>}
       {decided && <Card flush title="Finished">
-        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>{progress.outcome === "open_problems" ? "The report is written. The automatic review left open problems, listed at the top of it." : progress.outcome === "passed" ? "The report is written and passed the automatic review." : "The report is written and your decision is saved."}</p><Link className={ui.primary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read research</Link></div>
+        <div className={`${ui.tileBody} flex flex-wrap items-center justify-between gap-3`}><p className={ui.muted}>{progress.outcome === "open_problems" ? "Written, with open problems listed at the top." : progress.outcome === "passed" ? "Passed the automatic review." : "Your decision is saved."}</p><Link className={ui.primary} href={`/assets/${assetId}/view?view=memo&run=${runId}`}>Read research</Link></div>
       </Card>}
       {progress.requestReset && <Card flush aria-label="Re-run approval" title="Redo part of the analysis?" action={<Tag tone="waiting">Needs your decision</Tag>}>
         <div className={ui.tileBody}>
-          <p className={ui.muted}>The team wants to redo part of the analysis to answer {progress.requestReset.request_ids.length === 1 ? "one report question" : `${progress.requestReset.request_ids.length} report questions`}. That repeats {progress.requestReset.stages.length} steps, which cost {formatMoney(progress.requestReset.estimated_cost_usd)}. Skipping keeps the current analysis and lists the requests as open questions.</p>
+          <p className={ui.muted}>To answer {progress.requestReset.request_ids.length === 1 ? "one report question" : `${progress.requestReset.request_ids.length} report questions`}, repeat {progress.requestReset.stages.length} steps, which cost {formatMoney(progress.requestReset.estimated_cost_usd)}. Skipping leaves the requests as open questions.</p>
           <ul className="mt-2">{progress.requestReset.stages.map((stage) => <li key={stage}>{stageLabel(stage)}</li>)}</ul>
         </div>
         <div className={ui.actions}>
@@ -985,7 +984,6 @@ export default function RunResearchPage() {
           </dl>
         </div>
         <div className={ui.actions}>
-          <span className={ui.muted}>{decided || stopped ? "Found something new? Add it and it’s used next time." : "You can leave this page. Home shows it when it needs you."}</span>
           <button className={ui.secondary} onClick={() => { setDetailsOpen(true); setShowLinkInput(true); }} disabled={isUploading}>Add a source</button>
         </div>
       </Card>
@@ -993,7 +991,7 @@ export default function RunResearchPage() {
         <RunFeed items={feedAll ? feed : feed.slice(0, 8)} />
       </Card>
       <details className={styles.details} open={detailsOpen} onToggle={(event) => { if (event.target === event.currentTarget) setDetailsOpen(event.currentTarget.open); }}>
-        <summary>Behind the scenes<span className={ui.muted}>every step, check, source and cost</span></summary>
+        <summary>Behind the scenes</summary>
         <div className={ui.grid}>
           <RunDetails progress={progress} theater={theater} quality={quality} messages={messages} />
           <Card flush className={ui.s6} title="Sources" action={<span className={styles.count}>{theater.sources.length}</span>}>

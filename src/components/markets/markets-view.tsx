@@ -16,7 +16,7 @@ export function MarketsView({ view: initial, symbols }: { view: string; symbols:
   const router = useRouter();
   const go = (next: View) => { setView(next); router.replace(`/markets?view=${next.toLowerCase()}`, { scroll: false }); };
   return <div className={ui.page}>
-    <PageHead title="Markets" intro="How the main indices and sectors are doing, and whether the market looks cheap or fearful.">
+    <PageHead title="Markets">
       <Segmented label="Markets view" options={VIEWS} value={view} onChange={go} />
     </PageHead>
     {view === "Overview" ? <Overview /> : view === "Compare" ? <Compare initial={symbols} /> : <News />}

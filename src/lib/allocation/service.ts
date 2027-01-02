@@ -100,9 +100,9 @@ export async function runAllocation(request: AllocationRequest, deps: { load?: S
   const names = [...request.assets.map((a) => a.symbol), "Cash"];
   const regime = panel.regimes.at(-1) ?? null;
   const notes = [
-    `A trade costs ${5} basis points of what changes hands. Returns are each asset’s own, in its own currency, with dividends.`,
-    ...(index ? ["The S&P 500 line is the price index, without dividends."] : ["The S&P 500 couldn’t be read, so it isn’t shown."]),
-    ...(walked?.cut ? ["The fitting stopped at its time limit, so some years were searched less."] : []),
+    `${5} basis points a trade. Local currency, with dividends.`,
+    ...(index ? ["S&P 500 excludes dividends."] : ["S&P 500 couldn’t be read."]),
+    ...(walked?.cut ? ["Fitting hit its time limit, so some years were searched less."] : []),
   ];
   return { from: days[0], to: days.at(-1)!, days: days.length, symbols: names, lines,
     today: { regime, weights: targetWeights(walked ? walked.windows.at(-1)!.slots : slots, regime).map((w, i) => ({ symbol: names[i], weight: w })) },

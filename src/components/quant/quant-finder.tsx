@@ -51,7 +51,6 @@ export function QuantFinder() {
     <section className={styles.hero} aria-labelledby="quant-title">
       <p className={styles.eyebrow}>Quant</p>
       <h1 id="quant-title">Value and trend for any listed stock.</h1>
-      <p className={styles.lede}>PragValue and PragTrend, computed from the company&apos;s filings (SEC, or Yahoo Finance outside the US) and daily prices. Type a name or a ticker; no exchange suffix needed. No research run and no model calls.</p>
       <QuantSearch />
       <div className={styles.picks} aria-label="Quick picks">
         <span>Try</span>
@@ -66,12 +65,12 @@ export function QuantFinder() {
       {recent === null ? <div className={styles.recentGrid} aria-hidden="true">{[0, 1, 2, 3].map((i) => <span key={i} className={styles.skeleton} />)}</div>
         : recent.length ? <div className={styles.recentGrid}>{recent.map((s) => <RecentCard key={s.ticker} s={s} />)}</div>
         : failed ? <Card><p className={ui.error} role="alert">Recently checked stocks couldn’t be loaded.<button type="button" onClick={() => { setRecent(null); setFailed(false); setAttempt((n) => n + 1); }}>Try again</button></p></Card>
-        : <Card><p className={ui.empty}>Nothing checked yet. Search above or try one of the quick picks.</p></Card>}
+        : <Card><p className={ui.empty}>Nothing checked yet.</p></Card>}
     </section>
 
     <section className={styles.explain} aria-label="What the Quant page shows">
-      <Card><Fold title="How PragValue works" hint="what a share is worth"><QuantExplainer kind="value" /></Fold></Card>
-      <Card><Fold title="How PragTrend works" hint="is the price trend healthy"><QuantExplainer kind="trend" /></Fold></Card>
+      <Card><Fold title="How PragValue works"><QuantExplainer kind="value" /></Fold></Card>
+      <Card><Fold title="How PragTrend works"><QuantExplainer kind="trend" /></Fold></Card>
     </section>
   </div>;
 }

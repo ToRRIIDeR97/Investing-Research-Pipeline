@@ -17,7 +17,7 @@ export function News() {
   return <div className={kit.stack}>
     <Card title="Which news">
       <form className={styles.form} onSubmit={(e) => { e.preventDefault(); setSymbol(text.trim().toUpperCase()); }}>
-        <input className={styles.input} aria-label="Symbol for news" placeholder="A symbol, or leave empty for the whole market" value={text} onChange={(e) => setText(e.target.value)} maxLength={20} />
+        <input className={styles.input} aria-label="Symbol for news" placeholder="Symbol, or empty for all" value={text} onChange={(e) => setText(e.target.value)} maxLength={20} />
         <button type="submit" className={ui.primary}>Show news</button>
       </form>
     </Card>

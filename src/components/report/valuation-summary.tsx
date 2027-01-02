@@ -20,7 +20,7 @@ function Item({title,open=false,detailsRef,children}:{title:string;open?:boolean
 function PriceTargetTable({targets,currency}:{targets:PriceTargets;currency:string}) {
   const marked=targets.interpolated.some(Boolean);
   return <div className={styles.targets}>
-    <p className={styles.caption}>Value per share at the end of each year{marked?'. * Estimated between modelled years.':''}</p>
+    <p className={styles.caption}>Value per share, end of year{marked?'. * Estimated.':''}</p>
     <table className={styles.numbers}>
       <thead><tr><th scope="col"><span className={styles.srOnly}>Measure</span></th>{targets.years.map((y,i)=><th scope="col" key={y}>{y}{targets.interpolated[i]?'*':''}</th>)}</tr></thead>
       <tbody>
@@ -51,7 +51,7 @@ export function ValuationSummaryView({artifacts,conclusionStatus,hideHero=false}
         {s.notFinal&&<> · {hasWhy?<button type="button" className={styles.pendingLink} onClick={showWhy}>not final</button>:<span className={styles.pending}>not final</span>}</>}
       </p>
       {!!s.disagreements.length&&<p className={styles.heroNote}>
-        The cash-flow model doesn’t yet give the scenario value in the {s.disagreements.map(d=>scenarioNames[d.type].toLowerCase()).join(' and ')} case{s.disagreements.length>1?'s':''}, so these values can still change.
+        Not final: the model disagrees in the {s.disagreements.map(d=>scenarioNames[d.type].toLowerCase()).join(' and ')} case{s.disagreements.length>1?'s':''}.
       </p>}
       {!!s.scenarios.length&&<div className={styles.cases} role="list">{s.scenarios.map(x=>{
         const today=s.calculations.find(k=>k.type===x.type)?.valuePerShare,off=s.disagreements.find(d=>d.type===x.type);
@@ -77,7 +77,7 @@ export function ValuationSummaryView({artifacts,conclusionStatus,hideHero=false}
               <thead><tr><th scope="col">{currencyNames[c.toUpperCase()]??c}</th>{calc.years.map((y,i)=><th scope="col" key={y}>{y}{t.interpolated[i]?'*':''}</th>)}</tr></thead>
               <tbody>
                 {calc.rows.map(row=><tr key={row.label} className={row.strong?styles.strong:undefined}><th scope="row">{row.label}</th>{row.values.map((v,i)=><td key={i} className={v!=null&&v<0?styles.negative:undefined}>{moneyMillions(v,c)}</td>)}</tr>)}
-                <tr className={styles.sectionRow}><th scope="rowgroup" colSpan={calc.years.length+1}>Per share, end of year{t.interpolated.some(Boolean)?' (* estimated between modelled years)':''}</th></tr>
+                <tr className={styles.sectionRow}><th scope="rowgroup" colSpan={calc.years.length+1}>Per share, end of year{t.interpolated.some(Boolean)?' (* estimated)':''}</th></tr>
                 <tr><th scope="row">Value per share</th>{t.values.map((v,i)=><td key={i}>{price(v,c,true)}</td>)}</tr>
                 <tr><th scope="row">Return vs last price</th>{t.returns.map((r,i)=><td key={i} className={r!=null&&r<0?styles.negative:undefined}>{r!=null&&r>0?'+':''}{percent(r)}</td>)}</tr>
               </tbody>

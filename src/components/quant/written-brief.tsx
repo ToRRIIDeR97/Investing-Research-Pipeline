@@ -58,8 +58,8 @@ export function WrittenResult({ result }: { result: QuickBriefResult }) {
         </table></div>
         <ul className={styles.careList}>{CASES.map(([key, label]) => { const item = valuation.cases[key]; return item.why && <li key={key}><b>{label}:</b> {item.why} <Sources cites={item.cites} result={result} /></li>; })}
           {valuation.flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
-        <p className={styles.caption}>The model chose the growth and margins. Code calculated the values with a {percent(valuation.discount_rate)} discount rate, against a price of {money(result.price)} on {result.price_day}.{result.first_look.rate_basis && ` ${result.first_look.rate_basis}`}
-          {rating.status === "rated" ? ` Rating from code: ${rating.composite_label}, confidence ${rating.confidence} of 100. It can differ from the PQ Grade, which uses its own assumptions.` : ` No rating: ${rating.reason ?? "inputs are missing."}`}</p>
+        <p className={styles.caption}>Growth and margins chosen by AI. {percent(valuation.discount_rate)} discount rate, {money(result.price)} price on {result.price_day}.
+          {rating.status === "rated" ? ` Rating: ${rating.composite_label}, confidence ${rating.confidence} of 100, separate from the PQ Grade.` : ` No rating: ${rating.reason ?? "inputs are missing."}`}</p>
       </> : <p className={styles.unavailable}>No value and no rating. {result.valuation_reason}</p>}
     </section>
     {(result.notes.length > 0 || result.dropped > 0 || result.steps.some((step) => step.status === "partial")) && <ul className={styles.careList}>
@@ -106,7 +106,7 @@ export function WrittenBrief({ ticker, deeperHref, deeperLabel }: { ticker: stri
   };
 
   const latest = state?.latest ?? null, current = state?.current ?? null, result = latest?.result ?? null;
-  return <Card title="Written brief" action={<span className={styles.sub}>First look, not a research run</span>}>
+  return <Card title="Written brief">
     <div className={styles.written}>
       {!state && !error && <p className={styles.unavailable}>Loading…</p>}
       {error && <p className={styles.unavailable} role="alert">{error}</p>}
@@ -117,9 +117,9 @@ export function WrittenBrief({ ticker, deeperHref, deeperLabel }: { ticker: stri
       </div>) : <p className={styles.unavailable}>Starting…</p>}</div>}
       {!running && result && <WrittenResult result={result} />}
       {state && !running && <div className={styles.writtenFoot}>
-        <p>{!state.enabled ? "Model calls are off for this workspace, so a new brief can't be written." : result ? `Written ${when(latest!.completed_at ?? latest!.started_at)} in ${Math.round(result.seconds)} s for $${latest!.cost_usd.toFixed(3)}. No one has reviewed it.`
-          : `A model reads the latest annual report, quarterly report and earnings release. It stops after 5 minutes and is capped at $${state.budget_usd.toFixed(2)}.`}
-          {state.mock ? " Mock model: the text is a placeholder." : ""}</p>
+        <p>{!state.enabled ? "Model calls are off." : result ? `Written ${when(latest!.completed_at ?? latest!.started_at)} in ${Math.round(result.seconds)} s for $${latest!.cost_usd.toFixed(3)}. Not reviewed.`
+          : `Up to 5 minutes and $${state.budget_usd.toFixed(2)}.`}
+          {state.mock ? " Mock model: placeholder text." : ""}</p>
         <div>
           {state.enabled && <button type="button" className={result ? ui.secondary : ui.primary} disabled={starting} onClick={() => void start()}>{starting ? "Starting…" : result ? "Write it again" : "Write the brief"}</button>}
           {result && <Link className={ui.secondary} href={deeperHref}>{deeperLabel}</Link>}

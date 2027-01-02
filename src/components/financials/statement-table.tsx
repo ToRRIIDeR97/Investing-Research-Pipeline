@@ -68,7 +68,6 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
   const shownOrder = tree.order.filter((i) => !hiddenByCollapse(i));
   const parentName = (i: number) => { const p = tree.parent[i]; return p === null ? null : visible[p].row.name as string; };
   const parentCount = tree.children.filter((c) => c.length).length;
-  const lag = frequency === 'annual' ? 1 : 4;
   const shownDerived = new Set<string>();
 
   function toggle(key: string, as: 'bar' | 'line', candidate: ResolvedSeries) {
@@ -163,11 +162,7 @@ export function StatementTable({ rows, group, periods, frequency, observations, 
     </div>
     <div className={styles.tableFoot}>
       <span className={styles.tableKey}>
-        <span>Each total sits above the lines that add up to it; the arrow folds them.</span>
-        <span>Click a row to add it to the chart or take it off; click a number for its source.</span>
-        <span>Small figures: change on the same {lag === 4 ? 'quarter' : 'period'} a year earlier.</span>
-        <span>Grey rows are worked out from the lines above.</span>
-        <span>— means the filing doesn’t give it.</span>
+        <span>Small: change on a year earlier</span>
       </span>
       {parentCount > 0 && <button type="button" onClick={() => setCollapsed((c) => c.size ? new Set() : new Set(tree.children.map((k, i) => (k.length && tree.parent[i] !== null ? idOf(i) : null)).filter((x): x is string => !!x)))}>
         {collapsed.size ? 'Expand all' : 'Fold to main totals'}</button>}

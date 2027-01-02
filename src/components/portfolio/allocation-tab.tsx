@@ -59,7 +59,7 @@ export function AllocationTab() {
     <div className={kit.stack}>
       {error && <p className={ui.error} role="alert">{error}</p>}
       {busy ? <Card><InlineLoading label="Testing the mix" lines={4} /></Card>
-        : !result ? <Card><p className={ui.empty}>Set a mix and press Run test. The symbols shown are examples to edit, not advice.</p></Card>
+        : !result ? <Card><p className={ui.empty}>No test yet. Example symbols, not advice.</p></Card>
         : <>
           <Card><Answer title={words!.title}><p>{words!.line} {dayText(result.from)} to {dayText(result.to)}.</p></Answer></Card>
           <Card title="Results" flush>
@@ -69,7 +69,7 @@ export function AllocationTab() {
                 ["Volatility a year", (l: AllocationLine) => percent(l.volatility)], ["Sharpe ratio", (l: AllocationLine) => ratio(l.sharpe)]] as const)
                 .map(([name, f]) => <tr key={name}><th scope="row">{name}</th>{result.lines.map((l) => <td key={l.key}>{f(l)}</td>)}</tr>)}</tbody>
             </table></div>
-            <div className={kit.foot}><span>{result.notes.join(" ")} Sharpe ratio assumes a 0% risk-free rate.</span></div>
+            <div className={kit.foot}><span>{result.notes.join(" ")} Sharpe at a 0% risk-free rate.</span></div>
           </Card>
           <Card title="Growth of 1">
             <LineChart label="Growth of one unit in each mix" format={(v) => `${v.toFixed(1)}×`} series={result.lines.map((l) => ({ name: l.name, points: l.points, dashed: l.key === "benchmark" }))} />
@@ -98,13 +98,13 @@ export function AllocationTab() {
             {REGIMES.map((k) => <label key={k} className={styles.field}>If {k}<input type="number" min={-100} max={100} step={5} value={r[k]} onChange={(e) => edit(i, { [k]: Math.max(-100, Math.min(100, Number(e.target.value) || 0)) })} /></label>)}
           </div>
         </div>)}
-        <p className={kit.note}>Shares add to {total}%; they’re scaled to 100%. The “If” boxes add or take away points when the market is in that trend.</p>
+        <p className={kit.note}>Total {total}%, scaled to 100%. “If” boxes add or take away points in that trend.</p>
         {rows.length < 8 && <div><button type="button" className={ui.textLink} onClick={() => setRows([...rows, { symbol: "", base: 0, rising: 0, falling: 0, sideways: 0 }])}>Add a symbol</button></div>}
         <label className={styles.field}>Rebalance<select value={rebalance} onChange={(e) => setRebalance(e.target.value)}><option value="monthly">Every month</option><option value="quarterly">Every quarter</option><option value="yearly">Every year</option></select></label>
         <label className={styles.field}>Read the trend from<input value={proxy} maxLength={20} onChange={(e) => setProxy(e.target.value.toUpperCase())} /></label>
         <Slider label="Years of history" value={years} min={1} max={15} step={1} format={(v) => `${v}`} onChange={setYears} />
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}><input type="checkbox" checked={optimise} onChange={(e) => setOptimise(e.target.checked)} />
-          <span>Also fit the shifts, each year from the five before it. Only years the fit never saw are shown.</span></label>
+          <span>Also fit the shifts</span></label>
         <button type="button" className={ui.primary} disabled={busy || total <= 0 || rows.some((r) => !r.symbol.trim())} onClick={() => void run()}>Run test</button>
       </div>
     </Card>

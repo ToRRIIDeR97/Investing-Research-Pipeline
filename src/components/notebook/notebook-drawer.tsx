@@ -141,7 +141,6 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
           <label className={ui.field}>{pending ? "Your note" : "A thought about this stock"}
             <textarea ref={field} rows={5} maxLength={pending ? 4000 : 8000} value={text} onChange={(e) => setText(e.target.value)} /></label>
           <div className={notes.inline}><button className={ui.primary} type="submit" disabled={api.busy}>{api.busy ? "Saving…" : "Save"}</button>{saved && <span className={notes.meta} role="status">{saved}</span>}</div>
-          {!pending && <p className={notes.meta}>Select a line in the report to keep a note on it. General notes go to your journal with today&apos;s KPI readings.</p>}
         </form>
         {current && <section aria-labelledby="drawer-chapter-notes" className={notes.entry}>
           <h3 id="drawer-chapter-notes">Notes on {current.title}</h3>
@@ -152,7 +151,7 @@ export function NotebookDrawer({ api, assetId, document, runId, artifacts, noteb
             <button type="button" className={notes.link} onClick={() => { if (window.confirm("Delete this note?")) void api.remove("annotations", p.annotation.id); }}>Delete</button>
           </div>) : <p className={notes.meta}>No notes on this chapter yet.</p>}
         </section>}
-        <p className={notes.entry}><Link className={ui.textLink} href={notebookHref}>Open the full notebook</Link> <span className={notes.meta}>for your KPIs, pins and journal.</span></p>
+        <p className={notes.entry}><Link className={ui.textLink} href={notebookHref}>Open the full notebook</Link></p>
         </>}
       </div>
     </dialog>

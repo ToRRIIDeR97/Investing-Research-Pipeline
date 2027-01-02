@@ -46,7 +46,7 @@ export function CompareView({ symbols, onChange }: { symbols: string[]; onChange
   const rows = key ? current?.answer?.rows ?? [] : [];
   return <div className={kit.stack}>
     <Card title={COUNT[symbols.length]} flush={rows.length > 0}>
-      {!key ? <p className={ui.empty}>Add two or more companies to compare them.</p>
+      {!key ? <p className={ui.empty}>No companies yet.</p>
         : !current ? <InlineLoading label="Reading the companies" lines={4} />
         : current.error ? <p className={ui.empty}>{current.error}</p>
         : rows.length ? <div className={kit.tableBox} role="region" aria-label="Companies side by side" tabIndex={0}><table className={kit.table}>

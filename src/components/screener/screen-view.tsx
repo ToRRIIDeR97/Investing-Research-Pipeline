@@ -131,7 +131,7 @@ export function ScreenView() {
           <button type="button" className={ui.textLink} onClick={save}>Save this screen</button>
           {saved ? <><button type="button" className={ui.textLink} onClick={() => rename(saved)}>Rename</button><button type="button" className={ui.textLink} onClick={() => remove(saved)}>Delete</button></> : null}
         </div>
-        <p className={kit.note}>Percentages are typed as whole numbers and market value in billions of US dollars. A rule left empty is ignored.</p>
+        <p className={kit.note}>Percentages as whole numbers, market value in US$ billions.</p>
       </form>
       {message ? <p className={kit.note} role="status">{message}</p> : null}
       </div>
@@ -141,12 +141,12 @@ export function ScreenView() {
       {progress ? <p className={kit.note} role="status">Reading companies: {progress.done} of {progress.all}.</p> : null}
       {error ? <p className={ui.empty}>{error} <button type="button" className={ui.textLink} onClick={reload}>Try again</button></p>
         : !data ? <InlineLoading label="Loading the screen" lines={4} />
-        : !data.total ? <p className={ui.empty}>There are no companies to screen yet. Add some below.</p>
+        : !data.total ? <p className={ui.empty}>No companies yet. Add some below.</p>
         : !data.rows.length ? <p className={ui.empty}>{data.checked ? "No company passes every rule." : "The companies are still being read."}</p>
         : <DataTable label="Matching companies" columns={columns} rows={data.rows} rowKey={(r) => r.symbol} sort={query.sort}
             onSort={(key) => { if (key !== "statements") setQuery((q) => ({ ...q, page: 1, sort: { key, dir: q.sort.key === key && q.sort.dir === "desc" ? "asc" : "desc" } })); }} />}
       {data ? <div className={kit.foot}>
-        <span>{data.checked} companies checked{data.newest ? `, newest ${day(data.newest)}` : ""}.{data.failed ? ` ${data.failed} couldn’t be read.` : ""}{data.checked && data.checked < 5 ? " A score needs at least five." : ""}</span>
+        <span>{data.checked} companies checked{data.newest ? `, newest ${day(data.newest)}` : ""}.{data.failed ? ` ${data.failed} couldn’t be read.` : ""}{data.checked && data.checked < 5 ? " Scores need five." : ""}</span>
         {pages > 1 ? <span><button type="button" className={ui.textLink} disabled={query.page <= 1} onClick={() => setQuery((q) => ({ ...q, page: q.page - 1 }))}>Previous</button> Page {query.page} of {pages} <button type="button" className={ui.textLink} disabled={query.page >= pages} onClick={() => setQuery((q) => ({ ...q, page: q.page + 1 }))}>Next</button></span> : null}
         <button type="button" className={ui.textLink} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>Add companies</button>
       </div> : null}

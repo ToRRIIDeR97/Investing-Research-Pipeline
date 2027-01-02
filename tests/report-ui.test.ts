@@ -139,7 +139,7 @@ test('Valuation summary is derived from the scenario, schedule and return artifa
   assert.deepEqual(s.assumptions.find(a => a.label === 'Exit multiple')?.values, ['18×', '18×', '18×']);
   assert.equal(s.method, 'Discounted free cash flow with an exit multiple');
   const off = valuationSummary(valuationArtifacts({ terminal_anchor_base: 600 }), { conclusionStatus: 'withheld' })!;
-  assert.match(off.calculations.find(c => c.type === 'base')!.note!, /At the end of 2028 this gives \$563, lower than the \$600 scenario value/);
+  assert.match(off.calculations.find(c => c.type === 'base')!.note!, /Not final: this gives \$563 at the end of 2028, below the \$600 scenario value/);
   assert.deepEqual(off.disagreements.map(d => [d.type, d.year, Math.round(d.model), d.scenario]), [['base', 2028, 563, 600]]);
   assert.equal(off.issues[0], 'The cash-flow model and the scenario values disagree in the base case: the base model gives $563 at the end of 2028, against a scenario value of $600. Until they’re reconciled, the scenario values can change.');
   assert.deepEqual(s.disagreements, []);

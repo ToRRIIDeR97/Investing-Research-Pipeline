@@ -135,7 +135,6 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
         onKeyDown={(e) => { if (e.key === 'Enter') sumInto(combine.terms, combine.name); if (e.key === 'Escape') setCombine(null); }} />
       <button type="button" className={ui.secondary} onClick={() => sumInto(combine.terms, combine.name)}>Chart it</button>
       <button type="button" className={ui.secondary} onClick={() => setCombine(null)}>Cancel</button>
-      <p className={styles.panelNote}>Click + to subtract a line. A quarter where any line is missing shows as a gap.</p>
     </div>}
     {!!chart.omitted.length && <p className={styles.panelNote}>{chart.omitted.map((o) => `${o.label}: ${o.reason.toLowerCase()}`).join(' · ')}</p>}
     <SeriesChart chart={chart} height={260} dashedRight={lines} empty={empty} />
@@ -183,7 +182,7 @@ export function ChartPanel({ observations, frequency, book, periods, selection, 
         {!!saved.charts.length && <span>Bundles: {saved.charts.map((c, i) => <Fragment key={c.id}>{i > 0 && ' · '}<button type="button" onClick={() => loadBundle(c)} aria-current={title === c.name || undefined}>{c.name}</button></Fragment>)}</span>}
         {!!presets.length && <span>Suggested: {presets.map((p, i) => <Fragment key={p.label}>{i > 0 && ' · '}<button type="button" onClick={() => { change(p.series); setTitle(p.label); }}>{p.label}</button></Fragment>)}</span>}
       </span>
-      {!!chart.series.length && <span>{chartTakeaway(chart, frequency)} Hover or tap a period to read every series. Gaps are periods the filings don’t give.</span>}
+      {!!chart.series.length && <span>{chartTakeaway(chart, frequency)}</span>}
     </footer>
     {status && <div role="status" className={status.kind === 'saved' ? styles.toast : styles.errorText}>
       <span>{status.text}</span>{status.kind === 'saved' && <Link href={boardHref} scroll={false}>Open My charts</Link>}

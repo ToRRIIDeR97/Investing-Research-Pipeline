@@ -6,7 +6,6 @@ import ui from "@/components/research-ui.module.css";
 import type { MarketRow, MarketsOverview } from "@/lib/markets/overview";
 import { change, dayText, number, toneOf } from "./format";
 import { useJson } from "./use-json";
-import styles from "./markets.module.css";
 
 const REGIME = { rising: "in an uptrend", falling: "in a downtrend", sideways: "moving sideways" } as const;
 const fear = (vix: number) => (vix >= 40 ? "extreme fear" : vix >= 25 ? "a lot of fear" : vix >= 20 ? "some fear" : "little fear");
@@ -34,7 +33,7 @@ export function Overview() {
     <div className={kit.split}>
       <Card>
         <Answer figure={<Score value={gauge.score} label="Low-point gauge" low="Expensive, calm" high="Cheap, fearful" />} title={title}>
-          <p>{gauge.score === null ? `The low-point score needs at least 2 of 4 readings and ${gauge.used === 1 ? "only 1 is" : "none is"} available, so there is no score.` : `Built from ${gauge.used} of 4 readings.`}</p>
+          <p>{gauge.score === null ? `No score: ${gauge.used} of 4 readings available, 2 needed.` : `From ${gauge.used} of 4 readings.`}</p>
         </Answer>
       </Card>
       <Card title="Trend">
@@ -45,13 +44,12 @@ export function Overview() {
       </Card>
     </div>
     <Card title="Low-point readings" flush>
-      <Checks items={gauge.readings.map((r) => ({ key: r.key, name: r.label, value: r.value === null ? "—" : number(r.value), why: r.note,
+      <Checks items={gauge.readings.map((r) => ({ key: r.key, name: r.label, value: r.value === null ? "—" : number(r.value),
         ...(r.level ? LEVEL[r.level] : { verdict: "Not available", tone: "none" as Tone }) }))} />
     </Card>
     <Card title="Indices" flush><DataTable label="Indices" columns={columns} rows={data.indices} rowKey={(r) => r.symbol} /></Card>
     <Card title="US sectors, last 3 months">
       <div className={kit.heat}>{data.sectors.map((s) => <div key={s.symbol}>{s.name}<strong className={toneOf(s.months3) ? kit[toneOf(s.months3)!] : undefined}>{change(s.months3)}</strong></div>)}</div>
-      <p className={`${kit.note} ${styles.pad}`} style={{ padding: "12px 0 0" }}>Measured on the SPDR sector funds, dividends included.</p>
     </Card>
   </div>;
 }

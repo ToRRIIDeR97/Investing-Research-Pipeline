@@ -2,20 +2,20 @@
 // Keep it in step with docs/operations.md, "KPI limits and how to handle them".
 import { exchangeFor } from "@/lib/fundamentals/exchanges";
 
-const COMPARE = "Before you use a figure in a valuation, compare it with the company’s own document.";
+const COMPARE = "Check a figure against the company’s document before you use it.";
 
 /** SEC filers that report on forms 10-Q and 10-K. */
 export const US_LIMITS = [
-  "Figures that a company gives only in slides, images or loosely worded text are missing. Look in its investor presentation for those.",
-  `The rows are read by general rules, so now and then one can carry a wrong unit or a segment’s figure. ${COMPARE}`,
+  "Figures given only in slides, images or loose text are missing.",
+  `A row can occasionally carry a wrong unit or a segment’s figure. ${COMPARE}`,
 ];
 export const CHECKED_LIMITS = [
-  "Only rows on a checked list are shown, so other KPIs in the filings are missing. If a row stops at an older quarter, the company has probably renamed it: the new name has to be checked and added to the list.",
-  `For each row, the newest and oldest figure at the time of the check were compared with the filing, not every quarter between or since. ${COMPARE}`,
+  "Only checked rows are shown. One that stops early was probably renamed by the company.",
+  `Only each row’s newest and oldest figures were checked. ${COMPARE}`,
 ];
 export const UNCHECKED_LIMITS = [
-  "They are hidden on purpose. In a test, general rules got about 1 in 10 figures wrong for foreign companies, mostly by not saying that a figure belongs to a subsidiary or segment.",
-  "To show them, the company’s rows have to be checked against its filings and added to the list. Until then, use its results release.",
+  "Hidden on purpose: about 1 in 10 figures were wrong for foreign companies in a test.",
+  "Until they’re checked, use the results release.",
 ];
 
 /** Known gaps of single companies, by SEC number. Checked 2026-12-28. */

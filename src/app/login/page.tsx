@@ -31,11 +31,10 @@ export default function LoginPage() {
   }
 
   return <div className={ui.page} data-login><section className={`${ui.tile} mx-auto mt-20 max-w-[420px] overflow-hidden`}>
-    <div className="flex items-center gap-3 border-b border-[var(--line-soft)] bg-[var(--navy-soft)] px-[18px] py-5"><PragmaMark size={32} /><div><div className="text-[18px] font-bold tracking-[-0.01em] text-[var(--ink)]">Pragma Research</div><div className="text-[12px] text-[var(--ink-2)]">Evidence-backed research with human review gates</div></div></div>
+    <div className="flex items-center gap-3 border-b border-[var(--line-soft)] bg-[var(--navy-soft)] px-[18px] py-5"><PragmaMark size={32} /><div className="text-[18px] font-bold tracking-[-0.01em] text-[var(--ink)]">Pragma Research</div></div>
     <form onSubmit={submit} className={`${ui.form} ${ui.tileBody}`}>
       <h1 className="text-[18px] font-bold tracking-[-0.01em]">Sign in</h1>
-      <p className={ui.muted}>Enter the access token for this workspace.</p>
-      <label className={ui.field}>Token<input required type="password" autoComplete="current-password" value={token} onChange={(e) => setToken(e.target.value)} /></label>
+      <label className={ui.field}>Access token<input required type="password" autoComplete="current-password" value={token} onChange={(e) => setToken(e.target.value)} /></label>
       {error && <p role="alert" className={ui.error}>{error}</p>}
       <div><button className={ui.primary} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button></div>
     </form>

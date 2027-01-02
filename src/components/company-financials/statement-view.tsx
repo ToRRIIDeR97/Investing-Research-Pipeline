@@ -12,12 +12,12 @@ import { KpiLimits } from "./kpi-limits";
 import styles from "./financials.module.css";
 
 const NOTES: Record<SectionKey | "ratios", string> = {
-  income: "Tap a name for its chart, history and meaning. Tap the bars beside it to chart it above.",
-  balance: "“Other” rows hold everything the company doesn’t list separately, so each section adds up to the filed total.",
-  cash: "Money going out is shown with a minus sign. “Other” rows make each section add up to the filed total.",
-  ratios: "“Now” uses the last 12 months and the latest price. Valuation in past periods uses the price in the period’s last month.",
-  kpis: "Names and definitions are the company’s own, and can change. A gap means the figure wasn’t in a table that could be read.",
-  segments: "Names and groupings are the company’s own. History starts where the current grouping starts.",
+  income: "",
+  balance: "“Other” is what the company doesn’t list separately.",
+  cash: "Minus is money out. “Other” is what isn’t listed separately.",
+  ratios: "“Now”: last 12 months, latest price. Past periods: price in their last month.",
+  kpis: "The company’s own definitions, which can change. A gap couldn’t be read.",
+  segments: "The company’s own groupings, from when the current one started.",
 };
 
 export function StatementView({ engine, tab, state, set, charts, onChart, onOpen, say, note, limits }: {

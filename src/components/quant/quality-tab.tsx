@@ -12,7 +12,7 @@ import type { QualityReport } from "@/lib/quality/score";
 const VERDICT: Record<string, [string, Tone]> = { Low: ["Fine", "good"], Medium: ["Watch", "caution"], High: ["High risk", "bad"], Severe: ["High risk", "bad"] };
 const items = (checks: Check[]): CheckItem[] => checks.map((c) => {
   const [verdict, tone] = c.level ? VERDICT[c.level] : ["Not checked", "none" as Tone];
-  return { key: c.key, name: c.name, value: c.value ?? "—", verdict, tone, why: c.why };
+  return { key: c.key, name: c.name, value: c.value ?? "—", verdict, tone, why: c.level ? null : c.why };
 });
 const compact = (currency: string) => (v: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(v) + (currency === "USD" ? "" : ` ${currency}`);
 

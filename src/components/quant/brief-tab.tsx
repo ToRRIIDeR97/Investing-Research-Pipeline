@@ -32,7 +32,6 @@ function PriceNeeds({ brief }: { brief: QuantBrief }) {
         <span className={styles.needTrack} aria-hidden="true"><i style={{ left: `${at(item.value)}%` }} /></span>
       </div>)}
     </dl>
-    <p className={styles.caption}>The band runs from {range.text}: what the price needs if you want one point less or one point more than {percent(brief.discount_rate)} a year.{brief.rate_basis && ` ${brief.rate_basis}`}</p>
   </Card>;
 }
 
@@ -41,10 +40,10 @@ export function BriefTab({ s, deeperHref }: { s: QuantSnapshot; deeperHref?: str
   if (!brief || brief.status === "unavailable") return <Card title="Brief"><p className={styles.unavailable}>{brief?.reason ?? "This snapshot has no brief. Reload the page to build one."}</p></Card>;
   const currency = s.currency ?? "USD";
   return <>
-    <Card title={brief.verdict.title} action={<span className={styles.sub}>First look, not a research run</span>}>
+    <Card title={brief.verdict.title} action={<span className={styles.sub}>First look, not research</span>}>
       <p className={styles.patternLead}>{brief.verdict.line}</p>
       <div className={styles.chartFoot}>
-        <p>Calculated from filed figures and the share price. No model was used for this part, and no one has reviewed it.</p>
+        <p>Calculated, not reviewed.</p>
         <dl className={styles.footStats}>
           <div><dt>Market value</dt><dd>{compact(brief.market_cap, currency)}</dd></div>
           <div><dt>{brief.net_cash !== null && brief.net_cash < 0 ? "Net debt" : "Net cash"}</dt><dd>{compact(brief.net_cash === null ? null : Math.abs(brief.net_cash), currency)}</dd></div>

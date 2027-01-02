@@ -15,9 +15,7 @@ export function Screener({ view, symbols }: { view: (typeof VIEWS)[number]; symb
     router.replace(`/screener${query}`, { scroll: false });
   };
   return <div className={ui.page}>
-    <PageHead title="Screener" intro={view === "Screen"
-      ? "Find companies by what they earn, owe and cost. Statements come from filings first, then Yahoo Finance."
-      : "Put up to five companies side by side. The stronger figure in each row is in navy."}>
+    <PageHead title="Screener">
       <Segmented label="View" options={VIEWS} value={view} onChange={(v) => go(v)} />
     </PageHead>
     {view === "Screen" ? <ScreenView /> : <CompareView symbols={symbols} onChange={(list) => go("Compare", list)} />}

@@ -34,16 +34,16 @@ export function StrategyTab() {
           <label className={styles.field}>Cost of each trade, basis points<input type="number" min={0} max={200} value={cost} onChange={(e) => setCost(e.target.value)} /></label>
         </div>
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", marginTop: 12 }}><input type="checkbox" checked={search} onChange={(e) => setSearch(e.target.checked)} />
-          <span>Also search each rule’s settings on the first 70% of days, and show how they did on the last 30%.</span></label>
+          <span>Also search each rule’s settings</span></label>
         <div className={styles.actions}><button type="submit" className={ui.primary} disabled={busy || !symbol.trim()}>Run test</button></div>
       </form>
     </Card>
     {error && <p className={ui.error} role="alert">{error}</p>}
     {busy ? <Card><InlineLoading label="Testing the rules" lines={5} /></Card>
-      : !report ? <Card><p className={ui.empty}>Every rule is either fully invested or out, and acts on the close that gives the signal.</p></Card>
+      : !report ? null
       : <>
         <Card><Answer title={`${beat === 0 ? "None" : beat} of ${report.strategies.length} rules beat simply holding ${report.symbol}.`}>
-          <p>{dayText(report.from)} to {dayText(report.to)}. Past results don’t say what a rule will do next.{report.split_day ? ` Settings were chosen on days before ${dayText(report.split_day)} only, so judge them by the later column.` : ""}</p>
+          <p>{dayText(report.from)} to {dayText(report.to)}. Past results don’t predict the next ones.{report.split_day ? ` Settings chosen before ${dayText(report.split_day)}: judge by the later column.` : ""}</p>
         </Answer></Card>
         <Card title="Results" flush>
           <div className={kit.tableBox} role="region" aria-label="Rule results" tabIndex={0}><table className={kit.table}>
@@ -59,7 +59,7 @@ export function StrategyTab() {
                 {report.split_day && <><td>—</td><td>{percent(report.hold.kept_back?.cagr ?? null)}</td></>}</tr>
             </tbody>
           </table></div>
-          <div className={kit.foot}><span>Prices from Yahoo Finance, adjusted for dividends and splits, in {report.currency ?? "the listing currency"}. {report.cost_bps} basis points a trade. Taxes and price impact aren’t counted.</span></div>
+          <div className={kit.foot}><span>Yahoo Finance, adjusted, in {report.currency ?? "the listing currency"}. {report.cost_bps} basis points a trade, before taxes and price impact.</span></div>
         </Card>
         {picked && <Card title={`${picked.name} against holding, growth of 1`}>
           <p className={kit.note} style={{ marginBottom: 12 }}>{picked.rule}</p>

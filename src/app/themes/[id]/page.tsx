@@ -65,7 +65,7 @@ export default function ThemePage() {
     {theme.error && <p role="alert" className={ui.error}>{theme.error}</p>}
     {working ? <section className={ui.tile}><div className={ui.tileBody}><StepProgress title="Researching the theme" subtitle="You can leave this page." steps={STEPS} startedAt={!running && theme.started_at ? new Date(theme.started_at).getTime() : undefined} /></div></section> : null}
     {stale ? <p className={ui.notice}>The last run stopped answering. You can start it again.</p> : null}
-    {!r ? working ? null : <section className={ui.tile}><p className={ui.empty}>Not researched yet. Starting costs a little, within the theme’s budget.</p></section> : <>
+    {!r ? working ? null : <section className={ui.tile}><p className={ui.empty}>Not researched yet. Costs a little, within its budget.</p></section> : <>
       <section className={ui.tile} aria-labelledby="t-shortlist">
         <div className={ui.tileHead}><h2 id="t-shortlist">The best fits</h2></div>
         <div className={styles.shortlist}>{r.shortlist.length ? r.shortlist.map((s, i) => <div key={s.ticker} className={styles.pick}>
@@ -86,8 +86,7 @@ export default function ThemePage() {
             <ul>{r.framing.components.map((c, i) => <li key={i}><strong>{c.name}:</strong> {c.why}</li>)}</ul>
             <p><strong>Over the years ahead.</strong> {r.framing.horizon_view}</p>
             <p><strong>What to look for.</strong> {r.framing.exposure_wanted}</p>
-            {r.framing.sources.length > 0 && <p className={styles.note}>Worth reading, suggested by the AI: {r.framing.sources.join("; ")}</p>}
-            <p className={styles.note}>{r.method}</p>
+            {r.framing.sources.length > 0 && <p className={styles.note}>AI-suggested reading: {r.framing.sources.join("; ")}</p>}
           </div>
         </section>
         <section className={`${ui.tile} ${ui.s7}`} aria-labelledby="t-sources">
@@ -103,7 +102,7 @@ export default function ThemePage() {
           <tbody>{r.candidates.map((c) => <tr key={c.ticker}><td><span className="inline-flex items-center gap-2"><CompanyLogo subject={{ name: c.name, ticker: c.ticker, kind: "equity" }} name={c.name} ticker={c.ticker} size={26} /><span className={ui.mono}>{c.ticker}</span></span></td><td>{c.name}<div className={styles.note}>{c.reasons[0] ?? ""}</div></td>
             <td className={ui.num}>{c.count}</td><td>{c.sources.map((s) => <span key={s} className={styles.pill}>{sentence(s)}</span>)}</td><td>{sentence(c.role)}</td>
             <td className={ui.num}>{pct(c.exposure)}</td><td>{sentence(c.status)}{c.flags.length ? ` (${c.flags.join("; ")})` : ""}</td></tr>)}</tbody></table></div>
-        <p className={styles.footnote}>Share of sales and role are AI estimates.</p>
+        <p className={styles.footnote}>Sales share and role are AI estimates.</p>
       </section>
 
       <section className={`${ui.tile} ${ui.section}`} aria-labelledby="t-excluded">
@@ -121,7 +120,7 @@ export default function ThemePage() {
             <td>{s.fiscal_year_end ?? "—"}</td><td className={ui.num}>{millions(s.revenue)}</td><td className={ui.num}>{pct(s.revenue_growth_1y, 1)}</td><td className={ui.num}>{pct(s.revenue_cagr_5y, 1)}</td>
             <td className={ui.num}>{pct(s.operating_margin, 1)}</td><td className={ui.num}>{millions(s.net_debt)}</td><td className={ui.num}>{millions(s.fcf)}</td>
             <td className={ui.num}>{num(s.payback_years)}</td><td className={ui.num}>{num(s.pe_ttm)}</td><td className={ui.num}>{rank ? rank.score : "—"}</td></>}</tr>; })}</tbody></table></div>
-        <p className={styles.footnote}>From annual reports filed with the SEC, ranked by what you said matters most. This research cost ${theme.cost_usd.toFixed(2)}.</p>
+        <p className={styles.footnote}>Cost ${theme.cost_usd.toFixed(2)}.</p>
       </section>
     </>}
   </div>;

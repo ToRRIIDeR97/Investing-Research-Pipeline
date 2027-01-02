@@ -137,9 +137,8 @@ function NewResearch() {
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Start research</h1></div></header>
     <FlowStepper current={0} />
     <section className={styles.hero}>
-      {fromTheme && <p className={styles.themeNote}><Tag tone="neutral">From your theme</Tag> Confirm the listing below.</p>}
+      {fromTheme && <p className={styles.themeNote}><Tag tone="neutral">From your theme</Tag></p>}
       <h2>Which company?</h2>
-      <p className={styles.lead}>Search every listed company on Yahoo Finance, or pick one you&apos;ve researched.</p>
       {error && <p role="alert" className={ui.error}>{error}</p>}
       {loadFailed && <p role="alert" className={ui.error}>Your companies couldn’t be loaded.<button type="button" onClick={() => setAttempt((n) => n + 1)}>Try again</button></p>}
       <label className={styles.bar}>
@@ -147,7 +146,7 @@ function NewResearch() {
         <span className="sr-only">Search companies</span>
         <input ref={input} type="search" value={query} autoFocus autoComplete="off" spellCheck={false} role="combobox" aria-expanded={!!q} aria-controls="company-results"
           aria-autocomplete="list" aria-activedescendant={q && flat.length ? `company-option-${active}` : undefined}
-          placeholder="Search any listed company by name or ticker" onChange={(e) => { setQuery(e.target.value); setSel(0); }} onKeyDown={onKey} />
+          placeholder="Name or ticker" onChange={(e) => { setQuery(e.target.value); setSel(0); }} onKeyDown={onKey} />
         {!q && <span className={styles.source}><i aria-hidden />Yahoo Finance</span>}
       </label>
 
@@ -157,10 +156,9 @@ function NewResearch() {
           {searching && <><p className={styles.group}><span>From Yahoo Finance</span></p><InlineLoading label="Searching Yahoo Finance" lines={2} /></>}
           {!searching && hits.yahoo.length > 0 && <><p className={styles.group}><span>From Yahoo Finance</span><span>{hits.yahoo.length}</span></p>{hits.yahoo.map((listed) => row({ kind: "yahoo", listed }))}</>}
           {!searching && remote.state === "down" && <p className={styles.status}>Yahoo Finance isn&apos;t answering, so only your companies are shown.</p>}
-          {!searching && remote.state === "ok" && !flat.length && <div className={styles.empty}><strong>No listed company matches &quot;{q}&quot;</strong>Check the spelling or try the ticker. Only US-style tickers (letters, digits, hyphens) can be researched.</div>}
+          {!searching && remote.state === "ok" && !flat.length && <div className={styles.empty}><strong>No listed company matches &quot;{q}&quot;</strong>Only US-style tickers can be researched.</div>}
         </div>
         <div className={styles.foot}>
-          <span><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> start</span>
           <button type="button" className={styles.manualLink} onClick={() => { setManual((m) => !m); if (!ticker && TICKER.test(q)) setTicker(q.toUpperCase()); }}>{manual ? "Hide" : "Can't find it? Add by ticker"}</button>
         </div>
         {manual && <form onSubmit={addManually} className={styles.manual}>

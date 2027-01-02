@@ -50,7 +50,7 @@ export function AlertsCard({ symbols }: { symbols: string[] }) {
       <button type="submit" className={ui.primary}>Save alert</button>
     </form>}
     {alerts === null ? <p className={ui.empty}>{error ? "Alerts couldn’t be loaded." : "Loading alerts…"}</p>
-      : !alerts.length ? <p className={ui.empty}>No alerts. Add one to be told when a price or figure crosses a number.</p>
+      : !alerts.length ? <p className={ui.empty}>No alerts yet.</p>
       : <ul className={styles.list}>{alerts.map((a) => <li key={a.id}>
         <span>{describe(a)}<small>{a.note ?? ([valueText(a), a.checked_at ? `checked ${dayText(a.checked_at)}` : "not checked yet"].filter(Boolean).join(" · "))}</small></span>
         <span className={styles.actions}>
@@ -59,6 +59,6 @@ export function AlertsCard({ symbols }: { symbols: string[] }) {
           <button type="button" className={ui.textLink} onClick={() => void act(`/api/alerts/${a.id}`, "DELETE")}>Remove<span className="sr-only"> {describe(a)}</span></button>
         </span>
       </li>)}</ul>}
-    <p className={kit.note}>Checked when you open Home or Quant, at most every 15 minutes, and by the monitor check. Each alert goes off once.</p>
+    <p className={kit.note}>Checked when you open Home or Quant, not live. Each goes off once.</p>
   </Card>;
 }

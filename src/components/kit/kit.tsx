@@ -9,9 +9,9 @@ export { styles as kit };
 export type Tone = "good" | "caution" | "bad" | "none";
 const finite = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 
-export function PageHead({ title, intro, children }: { title: string; intro?: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
   return <header className={styles.head}>
-    <div className={styles.headText}><h1>{title}</h1>{intro ? <p>{intro}</p> : null}</div>
+    <div className={styles.headText}><h1>{title}</h1></div>
     {children ? <div className={styles.headSide}>{children}</div> : null}
   </header>;
 }
@@ -35,13 +35,13 @@ export function Stats({ items }: { items: Stat[] }) {
   return <dl className={styles.stats}>{items.map((s) => <div key={s.label}><dt>{s.label}</dt><dd data-value-tone={s.tone}>{s.value}{s.note ? <small>{s.note}</small> : null}</dd></div>)}</dl>;
 }
 
-export type CheckItem = { key: string; name: string; value: ReactNode; verdict: string; tone: Tone; why: ReactNode };
+export type CheckItem = { key: string; name: string; value: ReactNode; verdict: string; tone: Tone; why?: ReactNode };
 export function Checks({ items }: { items: CheckItem[] }) {
   return <ul className={styles.checks}>{items.map((c) => <li key={c.key}>
     <span className={styles.checkName}>{c.name}</span>
     <span className={styles.checkValue}>{c.value}</span>
     <span className={styles.checkVerdict} data-tone={c.tone}><i aria-hidden="true" />{c.verdict}</span>
-    <span className={styles.checkWhy}>{c.why}</span>
+    {c.why ? <span className={styles.checkWhy}>{c.why}</span> : null}
   </li>)}</ul>;
 }
 
@@ -50,7 +50,7 @@ export function SourceNote({ origin, filingSource, asOf, attempts }: { origin: F
   const fallback = origin === "yahoo" ? attempts?.find((a) => a.origin !== "yahoo" && a.reason)?.reason : null;
   const filled = origin !== "yahoo" && attempts?.some((a) => a.origin === "yahoo" && a.status === "filled_gaps");
   return <p className={styles.source} data-origin={origin}><i aria-hidden="true" /><span>From <b>{originLabel(origin, filingSource)}</b>{asOf ? `, year to ${asOf}` : ""}.</span>
-    {fallback ? <span>{fallback}</span> : null}{filled ? <span>Yahoo Finance fills the lines the filing doesn’t tag.</span> : null}</p>;
+    {fallback ? <span>{fallback}</span> : null}{filled ? <span>Gaps from Yahoo Finance.</span> : null}</p>;
 }
 
 export type Column<T> = { key: string; label: string; cell: (row: T) => ReactNode; sort?: (row: T) => number | string | null; align?: "left" };

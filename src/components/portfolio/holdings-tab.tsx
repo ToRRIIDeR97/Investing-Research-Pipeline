@@ -44,39 +44,39 @@ export function HoldingsTab({ currency, hidden }: { currency: string; hidden: bo
   ];
   const editing = panel?.kind === "form" ? data.rows.find((r) => r.id === panel.id) ?? null : null;
   const yahooRates = [...new Set(data.rates.map((r) => r.source))];
-  const gainWords = data.gain === null ? "Add what you paid for every holding to see the gain."
+  const gainWords = data.gain === null ? "Add every cost to see the gain."
     : Number(data.gain) >= 0 ? "on what you paid" : "below what you paid";
   return <div className={kit.stack}>
     {message && <p className={kit.note} role="status">{message}. You can undo it under Activity.</p>}
     {problem && <p className={ui.error} role="alert">{problem}</p>}
     {panel?.kind === "form" && <HoldingForm key={panel.id ?? "new"} holding={editing} onDone={done} onCancel={() => setPanel(null)} />}
     {panel?.kind === "import" && <ImportCard onDone={done} onCancel={() => setPanel(null)} />}
-    {!data.rows.length ? <Card><p className={ui.empty}>No holdings yet. Add one, or import a CSV.</p>
+    {!data.rows.length ? <Card><p className={ui.empty}>No holdings yet.</p>
       <div className={styles.actions}><button type="button" className={ui.primary} onClick={() => setPanel({ kind: "form", id: null })}>Add holding</button><button type="button" className={ui.secondary} onClick={() => setPanel({ kind: "import" })}>Import CSV</button></div></Card>
     : <>
       <div className={kit.split}>
         <Card>
           <Answer figure={<BigNumber label="Worth today" value={amountText(data.total, data.currency, hidden)} />}
             title={data.gain === null ? gainWords : <><span className={toneOf(Number(data.gain)) ? kit[toneOf(Number(data.gain))!] : undefined}>{amountText(data.gain, data.currency, hidden, true)}</span> {gainWords}{data.gain_share === null ? "." : `, or ${percent(Math.abs(data.gain_share))}.`}</>}>
-            <p>Uses today’s exchange rates for cost, so currency moves aren’t split out.{yahooRates.length ? ` Rates from ${yahooRates.join(" and ")}.` : ""}{loading ? " Updating…" : ""}</p>
+            <p>Cost at today’s exchange rates.{yahooRates.length ? ` Rates from ${yahooRates.join(" and ")}.` : ""}{loading ? " Updating…" : ""}</p>
           </Answer>
         </Card>
         <Card title="What you own">{data.classes.length ? <ShareBars items={data.classes.map((c) => ({ label: CLASS_NAMES[c.name] ?? c.name, share: c.share }))} /> : <p className={ui.empty}>Nothing could be priced.</p>}</Card>
       </div>
       {data.not_counted.length > 0 && <Card title={`Not counted (${data.not_counted.length})`}>
         <ul className={styles.notCounted}>{data.not_counted.map((n) => <li key={n.id}><b>{n.symbol}</b><span>{n.reason}</span></li>)}</ul>
-        <p className={kit.note} style={{ marginTop: 12 }}>These are left out of the total, not counted as zero. Give them your own price to include them.</p>
+        <p className={kit.note} style={{ marginTop: 12 }}>Left out of the total. Add your own price to include them.</p>
       </Card>}
       <Card title="Holdings" flush action={<><button type="button" className={ui.textLink} onClick={() => setPanel({ kind: "import" })}>Import CSV</button> <button type="button" className={ui.primary} onClick={() => setPanel({ kind: "form", id: null })}>Add holding</button></>}>
         <DataTable label="Holdings" columns={columns} rows={data.rows} rowKey={(r) => r.id} initialSort={{ key: "worth", dir: "desc" }} />
-        <div className={kit.foot}><span>Prices from Yahoo Finance. * is your own price.{data.rows.some((r) => r.note) ? ` ${data.rows.filter((r) => r.note).map((r) => `${r.symbol}: ${r.note}`).join(". ")}.` : ""}</span><a className={ui.textLink} href="/api/portfolio/export?format=csv">Download CSV</a></div>
+        <div className={kit.foot}><span>Yahoo Finance prices. * your own price.{data.rows.some((r) => r.note) ? ` ${data.rows.filter((r) => r.note).map((r) => `${r.symbol}: ${r.note}`).join(". ")}.` : ""}</span><a className={ui.textLink} href="/api/portfolio/export?format=csv">Download CSV</a></div>
       </Card>
       <Card title={`Value over time, ${data.currency}`}>
-        {hidden ? <p className={ui.empty}>Hidden while amounts are hidden.</p> : data.snapshots.length < 2 ? <p className={ui.empty}>One figure a day is saved when you open this page with every holding priced. The line appears after two days.</p>
+        {hidden ? <p className={ui.empty}>Hidden.</p> : data.snapshots.length < 2 ? <p className={ui.empty}>Not enough history yet.</p>
           : <><LineChart label="Portfolio value over time" format={(v) => Math.round(v).toLocaleString("en-US")} series={[
             { name: "Worth", points: data.snapshots.map((s) => ({ day: s.day, value: Number(s.value) })) },
             { name: "Cost", points: data.snapshots.map((s) => ({ day: s.day, value: s.cost === null ? null : Number(s.cost) })), dashed: true }]} />
-            <p className={kit.note}>Since {dayText(data.snapshots[0].day)}. It includes money you added or took out, so it isn’t a return.</p></>}
+            <p className={kit.note}>Since {dayText(data.snapshots[0].day)}. Includes money added or taken out, so not a return.</p></>}
       </Card>
     </>}
   </div>;

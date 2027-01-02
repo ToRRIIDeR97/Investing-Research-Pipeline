@@ -46,16 +46,15 @@ export function MetricsView({ observations, frequency, book, periods, chartPerio
 
   return <>
     <ChartPanel observations={observations} frequency={frequency} book={book} periods={chartPeriods} selection={selection} onSelection={setSelection} presets={presets} lines
-      saved={saved} boardHref={boardHref} options={options} label="Chart of selected metrics" empty="Press the chart button next to any metric to plot it." />
+      saved={saved} boardHref={boardHref} options={options} label="Chart of selected metrics" empty="No metrics charted." />
     <div className={styles.metricsToolbar}>
       <SlideGroup label="Show metrics" className={styles.filters}>
         {([['all', `All ${table.length}`], ['available', `Available ${availableCount}`], ['missing', `Needs data ${table.length - availableCount}`]] as const)
           .map(([value, text]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}>{text}</button>)}
       </SlideGroup>
       <p className={styles.panelNote}>
-        {anyDerived && <span>† uses a quarter derived as the fiscal-year total minus the other three quarters. </span>}
-        {anyUnverified && <span>‡ uses a period-end price that was not cross-checked against a second source. </span>}
-        Select a value for its formula and inputs.
+        {anyDerived && <span>† quarter derived from the full year. </span>}
+        {anyUnverified && <span>‡ price not double-checked. </span>}
       </p>
     </div>
     <div className={styles.metricsLayout}>
@@ -120,7 +119,7 @@ function MetricDetail({ result, frequency }: { result: MetricResult; frequency: 
     <h2>{result.name}</h2>
     <p className={styles.detailValue} data-missing={result.value === null || undefined}>{formatMetric(result.value, result.kind, result.currency, result.digits)}</p>
     {result.value === null && result.missing && <p className={styles.detailMissing}>Unavailable: {result.missing}.</p>}
-    {result.unverified && <p className={styles.badge}>Unverified price: the period-end close was not cross-checked against a second source.</p>}
+    {result.unverified && <p className={styles.badge}>Price not double-checked.</p>}
     <div className={styles.formula}><span>Formula</span>{result.formula}</div>
     <h3>Inputs</h3>
     <table className={styles.inputs}><tbody>{result.inputs.map((input, i) => <tr key={i}>

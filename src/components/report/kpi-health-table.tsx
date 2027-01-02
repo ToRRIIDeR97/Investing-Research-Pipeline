@@ -61,7 +61,6 @@ export function KpiHealthTable({artifacts,compact=false,onRefresh,refreshing=fal
           </Fragment>)}</tbody>
         </table>
       </div>
-      <p className={styles.legend}>Healthy: clear of the danger line. Caution: within 5% of the danger line. In danger: at or past the bear-case level. Only the latest quarter is coloured, because the lines are forward-looking. Stale and one-reading rows stay grey: there is no current trend to judge. Open a row to see why it has its status.{model.withoutHistory?' Rows without captured quarterly history show only the latest value.':''}</p>
     </>}
   </section>;
 }

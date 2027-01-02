@@ -33,7 +33,7 @@ test("the scorecard prefers LongTermDebt and falls back to LongTermDebtNoncurren
 test("ownership options and request cleaning", () => {
   const options = ownershipOptions([{ ticker: "PWR", score: 90 }, { ticker: "HUBB", score: 70 }], ["GRID"]);
   assert.deepEqual(options.map((o) => o.kind), ["basket", "leader", "etf"]);
-  assert.match(options[0].text, /PWR, HUBB in equal weights \(50% each\)/);
+  assert.match(options[0].text, /PWR, HUBB, 50% each/);
   assert.match(options[2].text, /GRID/);
   const parsed = ThemeRequest.parse({ theme: "  Grid\n  build-out ", horizon_years: 10, roles: ["supplier"], min_exposure: 0, us_only: false,
     objectives: { growth: 1, quality: 0, value: 0, balance_sheet: 0 }, tickers: [" pwr ", "brk.b"] });

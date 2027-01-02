@@ -24,7 +24,7 @@ function NewerValuation({ source }: { source: Source }) {
   const newer = source.newer_valuation;
   if (!newer) return null;
   const day = new Date(newer.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  return <p className={ui.muted} role="note" data-newer-valuation>A newer valuation (version {newer.version}, stored {day}) exists, but this run&apos;s report was built on an earlier one. The workbench and the report both use the report&apos;s valuation; regenerate the report to use the newer one.</p>;
+  return <p className={ui.muted} role="note" data-newer-valuation>A newer valuation (version {newer.version}, stored {day}) exists. Regenerate the report to use it.</p>;
 }
 const money = (n: number | null | undefined, currency: string) => n == null ? "—" : `${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 const percent = (n: number | null | undefined, signed = true) => n == null ? "—" : `${signed && n > 0 ? "+" : ""}${(n * 100).toFixed(1)}%`;
@@ -217,7 +217,7 @@ export function ValuationWorkbench({ runId, proposalRef }: { runId: string; prop
       {proposals.length ? <div className={ui.list}>{proposals.map((p) => <div key={p.ref} className={`${ui.row} ${p.ref === proposalRef ? styles.active : ""}`}>
         <div><div className={ui.rowTitle}>{p.name}</div><div className={ui.rowMeta}>{p.rationale}</div></div>
         <button type="button" className={ui.secondary} onClick={() => apply(p.change, { source: "assistant", name: p.name, rationale: p.rationale })}>Apply</button>
-      </div>)}</div> : <p className={ui.empty}>Ask the assistant a what-if question (for example “What if margins compress?”) and its proposals appear here.</p>}
+      </div>)}</div> : <p className={ui.empty}>None yet.</p>}
     </Card>
   </div>;
 }

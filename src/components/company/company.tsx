@@ -61,7 +61,7 @@ export function Leadership({ subject, title = "Leadership", compact = false, cla
           <div className={styles.personName}>{person.page_url ? <a href={person.page_url} target="_blank" rel="noopener noreferrer">{person.name}</a> : person.name}</div>
           <span className={styles.personRole}>{person.role}</span>
         </div>)}</div>
-        <p className={styles.credit}>Names and photos from {profile?.wikipedia_url ? <a href={profile.wikipedia_url} target="_blank" rel="noopener noreferrer">Wikipedia</a> : "Wikipedia"} and Wikimedia Commons; display only, not research evidence.</p>
+        <p className={styles.credit}>From {profile?.wikipedia_url ? <a href={profile.wikipedia_url} target="_blank" rel="noopener noreferrer">Wikipedia</a> : "Wikipedia"} and Wikimedia Commons.</p>
       </> : <p className={ui.empty}>No leadership listed on Wikipedia for this company.</p>}
   </section>;
 }

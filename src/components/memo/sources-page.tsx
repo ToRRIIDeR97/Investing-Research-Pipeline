@@ -51,9 +51,9 @@ export function SourcesPage({ focus, assetId, run, runs, stages, evidence, sourc
 }) {
   const types = new Map<string, Row[]>();
   for (const source of sources) { const type = sourceTypeLabel(source.source_type ?? source.document_type); types.set(type, [...(types.get(type) ?? []), source]); }
-  const cost = modelCalls.reduce((sum, call) => sum + (Number(call.cost_usd) || 0), 0), finished = stages.filter((s) => s.status === "completed").length;
+  const cost = modelCalls.reduce((sum, call) => sum + (Number(call.cost_usd) || 0), 0);
   return <div className={styles.page}>
-    <div><h2 className={styles.title}>What the report rests on</h2><p className={styles.sub}>Each line is a claim from the research, with the document behind it.</p></div>
+    <div><h2 className={styles.title}>What the report rests on</h2></div>
     {evidence.length ? <Claims evidence={evidence} sources={sources} memo={memo} /> : <section className={article.card}><p className={article.quiet}>This run hasn’t collected any claims yet.</p></section>}
     <section className={`${article.card} ${styles.folds}`}>
       <Fold title="Documents we read" hint={`${sources.length}`} open={focus === "sources" && !evidence.length}>
@@ -62,21 +62,21 @@ export function SourcesPage({ focus, assetId, run, runs, stages, evidence, sourc
       {metrics.length ? <Fold title="Figures we collected" hint={`${metrics.length}`} open={focus === "metrics"}>
         <div className={article.scroll}><table className={article.table}><thead><tr><th>Measure</th><th>Period end</th><th>Value</th></tr></thead><tbody>{metrics.map((m, i) => <tr key={m.id ?? i}><td>{metricName(m)}</td><td>{dayText(m.period_end ?? m.as_of_date)}</td><td>{m.value_numeric === null || m.value_numeric === undefined ? plainProse(m.value_text) || NONE : metricValue(m.value_numeric, m.unit, m.currency)}</td></tr>)}</tbody></table></div>
       </Fold> : null}
-      {backtests.length ? <Fold title="Trading rules we tested" hint={`${backtests.length}, on past prices`} open={focus === "backtests"}>
-        <p>Each rule is built on the earlier years and then tried on later ones it hasn’t seen. The later years are the honest test.</p>
+      {backtests.length ? <Fold title="Trading rules we tested" hint={`${backtests.length}`} open={focus === "backtests"}>
+        <p>Judge by the later years, which each rule hadn’t seen.</p>
         {backtests.map((b) => { const { lines, verdict } = backtestLines(b.metrics_json); return <Fold key={b.id} title={plainProse(b.strategy_name ?? b.name) || "Trading rule"} hint={verdict ? plainProse(verdict) : undefined}>
           {b.strategy_prompt ? <p>{plainProse(b.strategy_prompt)}</p> : null}
           {lines.length ? <div className={article.scroll}><table className={article.table}><thead><tr><th>Measure</th><th>Whole period</th><th>Earlier years</th><th>Later years</th></tr></thead><tbody>{lines.map((l) => <tr key={l.label}><td>{l.label}</td><td>{l.full}</td><td>{l.inSample ?? NONE}</td><td>{l.outOfSample ?? NONE}</td></tr>)}</tbody></table></div> : <p>No results were saved.</p>}
         </Fold>; })}
       </Fold> : null}
-      <Fold title="How this report was made" hint={stages.length ? `${finished} of ${stages.length} steps finished` : undefined}>
+      <Fold title="How this report was made">
         <ol className={styles.steps}>{stages.map((s) => <li key={s.id ?? s.stage_key} data-done={s.status === "completed" ? "" : undefined}><b>{plainProse(s.stage_name ?? words(s.stage_key))}</b>{s.status === "completed" ? null : <span>{words(s.status)}</span>}</li>)}</ol>
         <Link className={ui.textLink} href={`/assets/${assetId}/run?run=${run.id}`}>Open the run</Link>
       </Fold>
-      <Fold title="Earlier runs" hint={`${runs.length} in total`} open={focus === "runs"}>
+      <Fold title="Earlier runs" hint={`${runs.length}`} open={focus === "runs"}>
         {runs.map((r) => { const word = runStatusWord(r.status, r.waiting_stage_key, r.latest_decision, r.outcome); return <div key={r.id} className={styles.run}><Link href={runHref(String(r.id))} aria-current={r.id === run.id ? "true" : undefined}><b>{dayText(r.created_at)}</b></Link>{r.id === run.id ? <span className={article.quiet}>Shown now</span> : null}<Tag tone={statusTone(word)}>{word}</Tag></div>; })}
       </Fold>
-      {modelCalls.length ? <Fold title="Technical details" hint="models, time and cost">
+      {modelCalls.length ? <Fold title="Technical details">
         <p>{modelCalls.length} model calls{cost ? `, ${dollars(cost)} in total` : ""}.</p>
         <div className={article.scroll}><table className={article.table}><thead><tr><th>Job</th><th>Model</th><th>Tokens in and out</th><th>Time</th><th>Cost</th></tr></thead><tbody>{modelCalls.map((call, i) => <tr key={call.id ?? i}><td>{words(call.agent_name)}</td><td>{call.model_name ?? NONE}</td><td>{Number(call.input_tokens ?? 0).toLocaleString("en-US")} / {Number(call.output_tokens ?? 0).toLocaleString("en-US")}</td><td>{seconds(call.latency_ms)}</td><td>{dollars(call.cost_usd)}</td></tr>)}</tbody></table></div>
       </Fold> : null}

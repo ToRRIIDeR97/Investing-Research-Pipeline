@@ -85,7 +85,7 @@ export function ChecklistPanel({ assetId, runId, compact = false }: { assetId: s
       <button type="button" className={notes.link} onClick={() => setEditing("new")}>New checklist</button>
       {current && !current.is_default && <button type="button" className={notes.link} onClick={() => void remove(current)}>Delete</button>}
     </div>
-    {latest ? <EvaluationView evaluation={latest} compact={compact} /> : <p className={notes.meta}>Not evaluated on this stock yet. Measured items come from the run&apos;s stored figures; judged items are written by the AI model, if it is switched on.</p>}
+    {latest ? <EvaluationView evaluation={latest} compact={compact} /> : <p className={notes.meta}>Not evaluated yet.</p>}
   </div>;
 }
 
@@ -93,7 +93,7 @@ function EvaluationView({ evaluation, compact }: { evaluation: Evaluation; compa
   return <div className={notes.stack}>
     <div className={styles.score} aria-label="Score">
       <strong>{evaluation.percent === null ? "—" : `${evaluation.percent}%`}</strong>
-      <span className={notes.meta}>{evaluation.score} of {evaluation.max} evaluated weight met · {evaluation.unknown} not evaluated · {evaluation.created_at.slice(0, 10)}</span>
+      <span className={notes.meta}>{evaluation.score} of {evaluation.max} met · {evaluation.unknown} not evaluated · {evaluation.created_at.slice(0, 10)}</span>
     </div>
     {evaluation.judgement_note && <p className={notes.meta}>{evaluation.judgement_note}</p>}
     <ol className={styles.items}>{evaluation.results.map((r) => <li key={r.id} className={styles.item}>

@@ -34,7 +34,7 @@ export function ActivityTab({ hidden }: { hidden: boolean }) {
     {problem && <p className={ui.error} role="alert">{problem}</p>}
     {message && <p className={kit.note} role="status">{message}</p>}
     <Card title="Backup">
-      <p className={ui.rowMeta}>A backup holds your holdings and daily values. Restoring replaces the holdings and adds any missing days.</p>
+      <p className={ui.rowMeta}>Restoring replaces your holdings.</p>
       <div className={styles.actions}>
         <a className={ui.secondary} href="/api/portfolio/export?format=json">Download backup</a>
         <a className={ui.textLink} href="/api/portfolio/export?format=csv">Download CSV</a>

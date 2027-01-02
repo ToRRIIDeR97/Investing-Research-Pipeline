@@ -66,7 +66,7 @@ export function FilingsPanel({ assetId, api, highlight, onNote }: {
     {problem}
     {filings.length ? <div className={ui.list}>{filings.map((f) => <button key={f.id} type="button" className={ui.row} onClick={() => void open(f)}>
       <div><div className={ui.rowTitle}>{f.form} · {day(f.published_at)}</div><div className={ui.rowMeta}>{f.title}{f.has_text ? "" : " · text not stored"}</div>{opening === f.id ? <InlineLoading label={`Opening ${f.form}`} lines={1} /> : null}</div>
-    </button>)}</div> : <p className={notes.meta}>No 10-K, 10-Q, 20-F, 40-F, 6-K or 8-K filings from the last two years are stored for this stock. A research run collects them.</p>}
+    </button>)}</div> : <p className={notes.meta}>No filings from the last two years.</p>}
   </section>;
 
   const doc = outline.filing, original = safeUrl(doc.url);
@@ -87,7 +87,7 @@ export function FilingsPanel({ assetId, api, highlight, onNote }: {
       <blockquote className={notes.quote}>{selected.text}</blockquote>
       <button type="button" className={ui.primary} onMouseDown={(e) => e.preventDefault()} onClick={() => onNote(selected)}>Note the selected passage</button>
     </div>}
-    {!outline.has_text && <p className={notes.meta}>This filing&apos;s text is not stored yet; open the original.</p>}
+    {!outline.has_text && <p className={notes.meta}>Text not stored.</p>}
     <ol className={styles.sections}>{outline.sections.map((s) => <li key={s.index}>
       <button type="button" className={styles.sectionHead} aria-expanded={s.index in texts} onClick={() => void expand(s.index)}>
         <span>{s.title}</span><span className={notes.meta}>{size(s.chars)}</span>
@@ -104,7 +104,7 @@ export function FilingsPanel({ assetId, api, highlight, onNote }: {
         {n.quote && <blockquote className={notes.quote}>{n.quote}</blockquote>}
         <p className={notes.note}>{n.body}</p>
         <button type="button" className={notes.link} onClick={() => { if (window.confirm("Delete this note?")) void api.remove("annotations", n.id); }}>Delete</button>
-      </div>) : <p className={notes.meta}>Open a section and select a passage to keep a note on it.</p>}
+      </div>) : <p className={notes.meta}>No notes yet.</p>}
     </div>
   </section>;
 }

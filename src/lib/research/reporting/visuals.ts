@@ -111,7 +111,7 @@ function ratioSeries(spec: Extract<VisualSpec,{kind:'ratio'}>, artifacts: Report
   });
   if (observedPeriods(points) < 2) throw new Error('Ratio needs at least two periods with both values');
   return { display:'lines', category:'Period', labels:[spec.title], columns:[spec.title, spec.numerator.label, spec.denominator.label], unit:'%', points,
-    notes:[`Calculated as ${spec.numerator.label} divided by ${spec.denominator.label} for each period.`] };
+    notes:[`${spec.numerator.label} ÷ ${spec.denominator.label}`] };
 }
 
 function storedArtifact(id: string, artifacts: ReportArtifact[], types: string[]) {
@@ -245,7 +245,7 @@ function analyticsSeries(spec: Extract<VisualSpec,{kind:'analytics'}>, artifacts
   if (observedPeriods(points) < 2) throw new Error('Chart needs at least two observed periods');
   const labels = spec.lines.map(l => l.label);
   return { display:spec.stacked ? 'stacked' : 'lines', category:'Period', labels, columns:labels, unit, points,
-    notes:[`From financial_analytics.${spec.table.replace(/^financial_analytics\./, '')}, computed by code from the captured statements${multiples ? '; ratios are drawn as multiples (0.5x = 50%)' : ''}.`] };
+    notes:multiples ? ['Ratios as multiples (0.5x = 50%).'] : [] };
 }
 
 export function buildVisual(visual: ChartVisual, artifacts: ReportArtifact[], cutoff?: string): BuiltVisual {

@@ -63,7 +63,7 @@ export function MasterView({ engine, state, set, charts, onChart, onOpen, say }:
   return <div className={`${styles.stack} ${full ? styles.full : ""}`}>
     {full ? null : <section className={`${styles.card} ${styles.masterCard}`}>
       <div className={styles.controls}>{period}<Switch label="Chart type" value={kind} onChange={setKind} options={[["bar", "Bars"], ["line", "Lines"]]} /></div>
-      {charts.length ? <CompareChart kind={kind} currency={currency} labels={labels} series={charts.flatMap((c) => { const s = engine.series(mode, c.id); return s ? [{ color: COMPARE[c.slot], data: { ...s, values: s.values.slice(a, b + 1) } }] : []; })} /> : <p className={styles.noData}>Tick rows in the table to chart them here.</p>}
+      {charts.length ? <CompareChart kind={kind} currency={currency} labels={labels} series={charts.flatMap((c) => { const s = engine.series(mode, c.id); return s ? [{ color: COMPARE[c.slot], data: { ...s, values: s.values.slice(a, b + 1) } }] : []; })} /> : <p className={styles.noData}>Tick rows to chart them.</p>}
       {count > GAP + 1 ? <div className={styles.range}><b>{all[a]}</b>
         <div className={styles.dual} style={{ "--from": `${(a / (count - 1)) * 100}%`, "--to": `${(b / (count - 1)) * 100}%` } as CSSProperties}>
           <input type="range" min={0} max={count - 1} value={a} aria-label="First period" aria-valuetext={all[a]} onChange={(e) => slide(0, Number(e.target.value))} />
@@ -116,6 +116,6 @@ export function MasterView({ engine, state, set, charts, onChart, onOpen, say }:
         </table>
       </div>
     </section>
-    {full ? null : <p className={styles.muted}>Tick up to five rows to chart them. Rows in different units get their own panel. Growth over 3, 5 and 10 years is a yearly rate up to the last period shown. {engine.data.priceNote} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>}
+    {full ? null : <p className={styles.muted}>{engine.data.priceNote} {engine.data.filingsUrl ? <>Source: <a href={engine.data.filingsUrl} target="_blank" rel="noreferrer">SEC filings</a>.</> : null}</p>}
   </div>;
 }

@@ -101,7 +101,7 @@ function RecordTable({rows:input,title,proper=[]}:{rows:RecordValue[];title:stri
     </div>}
     <Table title={title} prose={prose} columns={columns} numeric={numeric} rows={shown.map(r=>columns.map(k=>{const text=cell(r,k);if(/^\$0$|^0$/.test(text)&&unitKey)return <span key={k} className={styles.nowrap} title="A zero reading is recorded in the source data">{text}<sup className={styles.zeroMark}>†</sup></span>;if(r[first]==='Total')return <strong key={k} className={styles.nowrap}>{text}</strong>;return !prose&&text.length<=24?<span key={k} className={styles.nowrap}>{text}</span>:text;}))}/>
     {visible.length>10&&<button className={styles.textButton} onClick={()=>setAll(!all)}>{all?'Show first 10 rows':`Show all ${visible.length} rows`}</button>}
-    {unitKey&&shown.some(r=>columns.some(k=>/^\$0$|^0$/.test(cell(r,k))))&&<p className={styles.caption}>† A zero reading is recorded in the source data.</p>}
+    {unitKey&&shown.some(r=>columns.some(k=>/^\$0$|^0$/.test(cell(r,k))))&&<p className={styles.caption}>† Zero in the source data.</p>}
   </>;
 }
 type LeadRow={label:string;values:string[]};
@@ -153,7 +153,7 @@ function History({value,title}:{value:RecordValue[];title:string}) {
   const periods=model.periods.slice(start,start+5);
   const rows=model.rows.filter(r=>`${r.name} ${r.basis}`.toLowerCase().includes(query.toLowerCase()));
   return <>
-    <p className={styles.caption}>Currency values in millions. Units and reporting basis appear beneath each measure. Missing observations are not zero.</p>
+    <p className={styles.caption}>Currency in millions. A missing value is not zero.</p>
     <div className={styles.tableTools}><input type="search" aria-label={`Search ${title}`} placeholder="Find a measure" value={query} onChange={e=>setQuery(e.target.value)}/><div><button disabled={!start} onClick={()=>setStart(Math.max(0,start-5))}>Earlier</button><span>{periods[0]} to {periods.at(-1)}</span><button disabled={start+5>=model.periods.length} onClick={()=>setStart(Math.min(model.periods.length-5,start+5))}>Later</button></div></div>
     <Table title={title} columns={['Measure',...periods]} numeric={[false,...periods.map(()=>true)]} rows={rows.map(r=>[<><strong>{r.name}</strong><small>{r.unit} · {r.basis}</small></>,...periods.map((_,i)=><span key={i} title={r.exact[start+i]}>{r.values[start+i]}</span>)])}/>
   </>;
@@ -185,7 +185,7 @@ function Exhibit({table,document,id}:{table:ReportSection['tables'][number];docu
   try{value=resolveTable(table,document.artifacts);}catch{return <section id={id} className={styles.tile} data-tile data-exhibit><header className={styles.tileHead}><h3 data-tile-title>{title}</h3></header><p className={`${styles.tileBody} ${styles.muted}`}>Supporting data unavailable.</p></section>;}
   let content:ReactNode;
   if(['observations','ttm_series'].includes(table.path)&&Array.isArray(value)&&value.every(v=>v.metric_key)) content=<History value={value} title={title}/>;
-  else if(table.path==='price_target_path'&&Array.isArray(value)){const path=pricePath(value);content=<><p className={styles.caption}>USD per share. Model scenarios, not reported results.</p><Table title={title} columns={path.columns} numeric={path.columns.map((_:string,i:number)=>i>0)} rows={path.rows}/></>;}
+  else if(table.path==='price_target_path'&&Array.isArray(value)){const path=pricePath(value);content=<><p className={styles.caption}>USD per share, forecast.</p><Table title={title} columns={path.columns} numeric={path.columns.map((_:string,i:number)=>i>0)} rows={path.rows}/></>;}
   else {
     if(Array.isArray(value)&&value.some(v=>v?.metric_key&&v.unit==null)){
       const history=document.artifacts.find(a=>a.artifact_type==='historical_record')?.content_json as RecordValue|undefined;
@@ -201,7 +201,7 @@ function Exhibit({table,document,id}:{table:ReportSection['tables'][number];docu
         value=[...(value as RecordValue[]).map(v=>({...v,operating_margin:margin(v[rev],v[inc]),share_of_revenue:`${(v[rev]/sum(rev)*100).toFixed(1)}%`})),{[name]:'Total',[rev]:sum(rev),[inc]:sum(inc),operating_margin:margin(sum(rev),sum(inc)),share_of_revenue:'100.0%'}];
       }
     }
-    const asOf=Array.isArray(value)&&value.some(v=>v?.metric_key&&v.current_level!==undefined)?`Current level is the latest observation in the research corpus as of ${date(document.cutoff)}.`:null;
+    const asOf=Array.isArray(value)&&value.some(v=>v?.metric_key&&v.current_level!==undefined)?`Latest as of ${date(document.cutoff)}.`:null;
     const proper=properNames(document);
     const injectUnits=!!units&&Array.isArray(value)&&value.every(v=>v&&typeof v==='object'&&v.unit==null);
     if(injectUnits)value=(value as RecordValue[]).map(v=>({...v,unit:units}));
@@ -278,19 +278,14 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
 
   const exhibits=section&&!codeBuilt?section.tables.filter(t=>!hiddenPaths.includes(t.path)&&!(section.coverage.includes('valuation')&&t.path==='method_schedules')):[];
   const exhibitTitles=codeBuilt?built.map(e=>e.title):exhibits.map(t=>exhibitTitle(t));
-  const cited=section?new Set(section.paragraphs.flatMap(p=>p.evidence_ids)).size:0;
   const titleText=section?railName(section):active==='sources'?'Sources':'Research questions';
-  const rest=section?clean(section.title).replace(new RegExp(`^${titleText.replace(/[.*+?^${}()|[\]\\…]/g,'\\$&')}[\\s:,—–-]*`,'i'),''):'';
-  const afterColon=section&&clean(section.title).includes(': ')?clean(section.title).slice(clean(section.title).indexOf(': ')+2):'';
-  const subtitleText=afterColon||(section&&rest&&rest!==clean(section.title)?rest:section&&clean(section.title)!==titleText?clean(section.title):'');
-  const fullTitle=subtitleText?subtitleText.charAt(0).toUpperCase()+subtitleText.slice(1):null;
   const prev=index>0?sections[index-1]:null, next=index>=0&&index<sections.length-1?sections[index+1]:null;
   const adjacent=<nav className={styles.adjacent} aria-label="Adjacent chapters">{prev?<button onClick={()=>navigate(prev.id)}><ArrowLeft size={14}/><span><small>Previous</small>{railName(prev)}</span></button>:<span/>}{next&&<button onClick={()=>navigate(next.id)}><span><small>Next</small>{railName(next)}</span><ArrowRight size={14}/></button>}</nav>;
 
   return <article className={styles.report} data-report ref={root}>
     <div className={styles.layout}>
       <aside className={`${styles.tile} ${styles.rail}`} data-rail data-tile aria-label="Report contents">
-        <div className={styles.railHead}><p className={styles.railTitle}>Contents</p><p className={styles.muted}>As of {date(document.cutoff)} · {sections.length} chapters</p></div>
+        <div className={styles.railHead}><p className={styles.railTitle}>Contents</p><p className={styles.muted}>As of {date(document.cutoff)}</p></div>
         <label className={styles.chapterSearch}><Search size={14} aria-hidden="true"/><input type="search" aria-label="Find a chapter" placeholder="Find a chapter" value={query} onChange={e=>setQuery(e.target.value)}/></label>
         <nav aria-label="Report chapters">{chapters.map(({s,i})=><a href={`#report-${s.id}`} key={s.id} title={clean(s.title)} aria-current={active===s.id?'page':undefined} onClick={e=>{e.preventDefault();navigate(s.id);}}><span className={styles.railNum}>{pad(i+1)}</span>{railName(s)}</a>).flatMap((link,j)=>chapters[j].s.id===active&&section?[link,<span key="within" className={styles.within} aria-label="In this chapter">{[['chapter-takeaway','Takeaway'],...(section.coverage.includes('valuation')?[['chapter-lead','Valuation detail']]:section.coverage.includes('monitoring')?[['chapter-lead','KPI health']]:[]),['chapter-analysis','Analysis'],...(exhibitTitles.length?[['chapter-exhibits',`Exhibits ${exhibitTitles.length}`]]:[])].map(([id,name])=><a key={id} href={`#${id}`} aria-current={place===id?'location':undefined} onClick={e=>{e.preventDefault();jump(id);}}>{name}</a>)}</span>]:[link])}{!chapters.length&&<p className={styles.muted}>No chapters match.</p>}</nav>
         <label className={styles.railSelect}><span className={styles.srOnly}>Chapter</span><select value={active} onChange={e=>navigate(e.target.value)}>{sections.map((s,i)=><option key={s.id} value={s.id}>{pad(i+1)} {railName(s)}</option>)}<option value="research-questions">Research questions ({document.questions.length})</option><option value="sources">Sources ({document.evidence.length})</option></select></label>
@@ -301,21 +296,19 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
       </aside>
 
       <div className={styles.main} id="report-content" data-report-chapter={section?.id}>
-        {document.is_test&&<p className={styles.notice}>Synthetic test report. Not for investment decisions.</p>}
+        {document.is_test&&<p className={styles.notice}>Test report, not for investment decisions.</p>}
         <Verdict document={document} artifacts={document.artifacts?.length?document.artifacts:liveArtifacts??[]}/>
         <header className={`${styles.tile} ${styles.chapterHead}`} data-tile>
           <div className={styles.chapterTop}>
-            <p className={styles.eyebrow} data-chapter-eyebrow>{section?`Chapter ${index+1} of ${sections.length}`:'Appendix'}{section?.coverage.length?` · ${section.coverage.map(c=>label(c)).join(', ')}`:''}</p>
+            <p className={styles.eyebrow} data-chapter-eyebrow>{section?`Chapter ${index+1} of ${sections.length}`:'Appendix'}</p>
             {section&&<span className={styles.stepper}><button aria-label={prev?`Previous chapter: ${railName(prev)}`:'No previous chapter'} disabled={!prev} onClick={()=>prev&&navigate(prev.id)}><ArrowLeft size={14}/></button><button aria-label={next?`Next chapter: ${railName(next)}`:'No next chapter'} disabled={!next} onClick={()=>next&&navigate(next.id)}><ArrowRight size={14}/></button></span>}
           </div>
           <h2 ref={heading} tabIndex={-1}>{titleText}</h2>
-          {fullTitle&&<p className={styles.fullTitle}>{fullTitle}</p>}
           {active==='research-questions'&&<div className={styles.questionSummary} role="group" aria-label="Filter questions by status">
             <span>{document.questions.length} questions</span>
             {(['answered','qualified','blocked'] as const).map(k=>{const n=document.questions.filter(q=>q.status===k).length;return <button key={k} aria-pressed={qFilter===k} disabled={!n} onClick={()=>setQFilter(qFilter===k?null:k)}><span className={styles.status} data-status={questionStatus[k]}>{n} {label(k).toLowerCase()}</span></button>;})}
             {qFilter&&<span>Showing {document.questions.filter(q=>q.status===qFilter).length} of {document.questions.length} · <button className={styles.textButton} onClick={()=>setQFilter(null)}>Clear</button></span>}
           </div>}
-          {section&&<p className={styles.meta}><span>{section.paragraphs.length} paragraphs</span><span>{cited} sources cited</span>{!!exhibitTitles.length&&<span>{exhibitTitles.length} exhibits</span>}</p>}
         </header>
 
         {section?<>
@@ -330,7 +323,7 @@ export function ResearchReport({document,financialsHref,liveArtifacts}:{document
             <section id="chapter-analysis" className={styles.tile} data-tile data-analysis>
               <header className={styles.tileHead}><h3 data-tile-title>Analysis</h3></header>
               <div className={`${styles.tileBody} ${styles.narrative}`}>{section.paragraphs.map((p,i)=><p key={i} data-paragraph={i}>{['assumption','speculation'].includes(p.kind)&&<span className={styles.assumption}>{p.kind==='assumption'?'Analyst assumption':'Speculative'}</span>}{leadIn(clean(p.text))}<Citations ids={p.evidence_ids} document={document} onSource={showSource}/></p>)}
-                {financialsHref&&(codeBuilt?built.some(e=>e.home==='history'):section.tables.some(t=>t.path==='observations'))&&<p className={styles.caption}><a href={financialsHref}>Open Financials for the income statement, balance sheet and cash flow.</a></p>}
+                {financialsHref&&(codeBuilt?built.some(e=>e.home==='history'):section.tables.some(t=>t.path==='observations'))&&<p className={styles.caption}><a href={financialsHref}>Open Financials</a></p>}
               </div>
             </section>
             <div className={styles.side}>

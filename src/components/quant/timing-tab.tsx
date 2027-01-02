@@ -35,7 +35,7 @@ export function TimingTab({ s }: { s: QuantSnapshot }) {
   return <div className={kit.stack}>
     <Card>
       <Answer figure={<Score value={depth?.score ?? null} label="Depth of the current fall against past falls" low="Not a low" high="Deep low" />} title={headline(depth)}>
-        <p>{depth?.usual ? `Its ${depth.past_falls} finished falls of 10% or more since ${dayText(data.from)} averaged ${percent(depth.usual, 0)}.` : "No finished fall of 10% or more in this history."} This describes history; it doesn’t predict a low.</p>
+        <p>{depth?.usual ? `Its ${depth.past_falls} finished falls of 10% or more since ${dayText(data.from)} averaged ${percent(depth.usual, 0)}.` : "No finished fall of 10% or more in this history."} History, not a forecast.</p>
       </Answer>
     </Card>
     <Card title="Price and averages" action={<Segmented label="Chart range" options={RANGES} value={range} onChange={setRange} />}>
@@ -44,15 +44,14 @@ export function TimingTab({ s }: { s: QuantSnapshot }) {
         { name: "50-day average", points: shown.map((p) => ({ day: p.day, value: p.average50 })), dashed: true },
         { name: "200-day average", points: shown.map((p) => ({ day: p.day, value: p.average200 })) },
       ]} />
-      <p className={kit.note}>Yahoo Finance daily closes, adjusted for splits and dividends, to {dayText(data.as_of)}.</p>
     </Card>
     <div className={kit.pair}>
       <Card title="Momentum">
         <Stats items={[
-          { label: "RSI, 14 days", value: data.rsi === null ? "—" : data.rsi.toFixed(0), note: "30 or less is oversold, 70 or more overbought" },
+          { label: "RSI, 14 days", value: data.rsi === null ? "—" : data.rsi.toFixed(0), note: "Oversold ≤ 30, overbought ≥ 70" },
           { label: "MACD", value: ratio(data.macd?.value), note: data.macd ? (data.macd.value > data.macd.signal ? "Above its signal line" : "Below its signal line") : "Not enough history" },
-          { label: "Stretched after a run", value: top.score === null ? "—" : `${Math.round(top.score)} / 100`, note: top.score === null ? "Needs 50 trading days" : "Higher looks more like past tops" },
-          { label: "Turnaround signs", value: turn.score === null ? "—" : `${Math.round(turn.score)} / 100`, note: turn.score === null ? "Needs about 13 months of prices" : `${turn.label}. 80 is the most it can reach.` },
+          { label: "Stretched after a run", value: top.score === null ? "—" : `${Math.round(top.score)} / 100`, note: top.score === null ? "Needs 50 trading days" : "Higher is more like past tops" },
+          { label: "Turnaround signs", value: turn.score === null ? "—" : `${Math.round(turn.score)} / 100`, note: turn.score === null ? "Needs about 13 months of prices" : `${turn.label}. Maximum 80.` },
         ]} />
         {turn.parts && <p className={kit.note} style={{ marginTop: 14 }}>Three-month change {change(turn.parts.three_month_change / 100)}; range tightness {(turn.parts.consolidation * 100).toFixed(0)} of 100.</p>}
       </Card>
@@ -62,7 +61,6 @@ export function TimingTab({ s }: { s: QuantSnapshot }) {
           {data.breakouts.map((b) => <li key={`b${b.day}`}><span>Broke {b.direction === "up" ? "above" : "below"} a tight range</span><span>{dayText(b.day)}</span></li>)}
           {data.patterns.map((p) => <li key={`${p.type}${p.day}`}><span>{PATTERN_NAMES[p.type]}</span><span>{dayText(p.day)}</span></li>)}
         </ul> : <p className={ui.empty} style={{ padding: 0 }}>No double bottom, breakout or tight range in the last six months.</p>}
-        <p className={kit.note} style={{ marginTop: 14 }}>Each date is the day the pattern could first be seen.</p>
       </Card>
     </div>
   </div>;

@@ -75,7 +75,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
   const boardHref = href({statement:'charts',end:null,layout:null});
   const windowRefs = useMemo(() => window.periods.map(parsePeriod), [window.periods.join()]);
   const chartPeriods = useMemo(() => { const end = allPeriods.findIndex(p => financialPeriodKey(p) === through); return allPeriods.slice(Math.max(0, end - 11), end + 1); }, [allPeriods, through]);
-  function originalTables(kind:string) {return <div className={styles.filedTables}>{filedRows.filter(t=>t.statement===kind).map((t)=><section key={t.table_index}><h3>{t.title}</h3><p className={styles.note}>{t.form} · Period ended {t.period_end} · Original filing units and comparative periods</p><a className={styles.textLink} href={safeUrl(t.source_url)??undefined} target="_blank" rel="noreferrer">Open original filing</a><div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Complete filing table"><table><tbody>{t.rows.map((r:Row,j:number)=><tr key={j}>{r.cells.map((c:Row,k:number)=>k===0?<th scope="row" key={k} colSpan={c.colspan} rowSpan={c.rowspan}>{c.text}</th>:<td key={k} colSpan={c.colspan} rowSpan={c.rowspan}>{c.text}</td>)}</tr>)}</tbody></table></div></section>)}</div>;}
+  function originalTables(kind:string) {return <div className={styles.filedTables}>{filedRows.filter(t=>t.statement===kind).map((t)=><section key={t.table_index}><h3>{t.title}</h3><p className={styles.note}>{t.form} · Period ended {t.period_end}</p><a className={styles.textLink} href={safeUrl(t.source_url)??undefined} target="_blank" rel="noreferrer">Open original filing</a><div className={styles.tableScroll} tabIndex={0} role="region" aria-label="Complete filing table"><table><tbody>{t.rows.map((r:Row,j:number)=><tr key={j}>{r.cells.map((c:Row,k:number)=>k===0?<th scope="row" key={k} colSpan={c.colspan} rowSpan={c.rowspan}>{c.text}</th>:<td key={k} colSpan={c.colspan} rowSpan={c.rowspan}>{c.text}</td>)}</tr>)}</tbody></table></div></section>)}</div>;}
 
   function table(rows:Row[], title:string, missing:string[] = [], undated = false) {
     const matrix = historyMatrix(rows);
@@ -86,7 +86,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
     return <div ref={newestFirst} className={styles.tableScroll} tabIndex={0} role="region" aria-label={`${title} table, scroll horizontally for all periods`}>
       <table><caption className={styles.srOnly}>{title}. Select a value for exact amounts and sources.</caption>
         <colgroup><col className={styles.measureColumn}/>{periods.map(p=><col key={p}/>)}</colgroup>
-        <thead><tr><th scope="col">{commonUnit??'Measure'}{!undated&&<small>Under each value: change on a year earlier</small>}</th>{periods.map(p=><th scope="col" key={p}>{undated?'Period unavailable':p}</th>)}</tr></thead>
+        <thead><tr><th scope="col">{commonUnit??'Measure'}{!undated&&<small>Small: change on a year earlier</small>}</th>{periods.map(p=><th scope="col" key={p}>{undated?'Period unavailable':p}</th>)}</tr></thead>
         <tbody>{matrix.rows.map((row,index)=><tr key={index} data-key={/^(revenue|net_revenue|contract_revenue|net_income|total_assets|operating_cash_flow)$/.test(row.metric_key)||undefined}>
           <th scope="row">{row.name}{!commonUnit&&<small>{row.unit}{row.basis ? ` · ${row.basis}` : ''}</small>}</th>
           {periods.map(p=>{const i=matrix.periods.indexOf(p); const first:Row|undefined=row.observations.flat()[0]; const kind=unitKind(first?.unit,first?.currency);
@@ -151,7 +151,6 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
             <Trend series={series} metric={metric}/>
           </div>
           <div className={styles.data}>{table(rows,statements[group],group==='cashflow'?grouped.missingCashFlows:[])}
-            <p className={styles.note}>Summary figures. Select a value for exact amounts and sources.</p>
             {group==='cashflow'&&!!grouped.missingCashFlows.length&&<p className={styles.note}>{grouped.missingCashFlows.map(label).join(', ')}: not available in the saved {frequency} research.</p>}
           </div>
         </section>;
@@ -159,7 +158,7 @@ export function FinancialStatements({observations, sources, evidence, isTest,fil
       {(statement==='all'||single)&&filedRows.some(t=>t.statement==='equity')&&<details className={styles.other}><summary>Statement of changes in equity · {filedRows[0].form} · {filedRows[0].period_end}</summary>{originalTables('equity')}</details>}
       {!!grouped.other.length&&(statement==='all'||single)&&<details className={styles.other}><summary>Other reported metrics</summary>{table(grouped.other.filter(r=>financialPeriod(r)),'Other reported metrics')}{grouped.other.some(r=>!financialPeriod(r))&&table(grouped.other.filter(r=>!financialPeriod(r)),'Other observations without a fiscal period',[],true)}</details>}
     </>}
-    {statement!=='charts'&&<footer className={styles.footnote}>Currency amounts are shown in millions when indicated. Filed tables retain their original units. Select a value for its exact amount and source. A dash or “not disclosed” means a missing period or value; “not available” means no numeric series was captured. Neither means zero. Multiple reported values are separated by a slash.</footer>}
+    {statement!=='charts'&&<footer className={styles.footnote}>A dash is a missing value, not zero.</footer>}
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="financial-source-title" onClose={()=>trigger.current?.focus()}>
       <header><h2 id="financial-source-title">Reported values & sources</h2><button aria-label="Close source" onClick={()=>dialog.current?.close()}><X size={20}/></button></header>
       {selected.map((row,index)=>{
@@ -193,9 +192,8 @@ function StatementWorkspace({group, rows, periods, chartPeriods, frequency, obse
   const presets: Preset[] = useMemo(() => CHART_PRESETS[group].map(p => ({...p, series:p.series.filter(usable)})).filter(p => p.series.length >= 2), [group, observations, frequency]); // eslint-disable-line react-hooks/exhaustive-deps
   return <section className={fin.workspace} aria-label={statements[group]}>
     <ChartPanel observations={observations} frequency={frequency} book={book} periods={chartPeriods} selection={selection} onSelection={setSelection} presets={presets}
-      saved={saved} boardHref={boardHref} options={options} label="Chart of selected rows" empty="Search above for a line item or bundle, or press the chart button on any row below."/>
+      saved={saved} boardHref={boardHref} options={options} label="Chart of selected rows" empty="No rows charted."/>
     <StatementTable rows={rows} group={group} periods={periods} frequency={frequency} observations={observations} book={book} selection={selection} onSelection={setSelection} onSources={onSources} caption={statements[group]}/>
-    <p className={fin.panelNote}>Type in the bar above the chart to add any line item, ratio or bundle, or press a row’s chart button. A bundle keeps its line items, not this company’s numbers, so it fills in for any company; bundles also show in My charts.</p>
     {!!missing.length&&<p className={fin.panelNote}>{missing.map(label).join(', ')}: not available in the saved {frequency} research.</p>}
     {!!undated.length&&undatedTable(undated)}
     {original&&<details className={styles.filedTables}><summary>Original filed statement</summary>{original}</details>}

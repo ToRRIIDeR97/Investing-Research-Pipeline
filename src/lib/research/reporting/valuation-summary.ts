@@ -149,7 +149,7 @@ export function valuationSummary(artifacts:Row[],options:{conclusionStatus?:stri
     const endBridge=residual&&lastBuild?num(lastBuild.closing_tangible_equity)!+distributed:num(s?.equity_bridge)??0;
     const endValue=tv!=null&&shares?(tv+endBridge)/shares:null;
     const note=endValue!=null&&anchor!=null&&Math.abs(endValue-anchor)>0.01*Math.abs(anchor)
-      ?`At the end of ${years.at(-1)} this gives ${price(endValue,currency)}, ${endValue<anchor?'lower':'higher'} than the ${price(anchor,currency)} scenario value above. The two haven’t been reconciled yet, which is why the result is marked not final.`:null;
+      ?`Not final: this gives ${price(endValue,currency)} at the end of ${years.at(-1)}, ${endValue<anchor?'below':'above'} the ${price(anchor,currency)} scenario value.`:null;
     return [{type:t,years,rows,steps,valuePerShare:vps,endValue,anchor,note,priceTargets:targets}];
   });
 

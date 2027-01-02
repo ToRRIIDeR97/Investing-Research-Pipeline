@@ -8,7 +8,7 @@ import ui from "@/components/research-ui.module.css";
 import type { QuantSnapshot } from "@/lib/api/quant";
 import { basisFrom, type Basis } from "@/lib/calculator/basis";
 import { breakeven } from "@/lib/calculator/breakeven";
-import { bridgeFrom, defaultsFrom, impliedGrowth, monteCarlo, perShare, scenarios, sensitivity, type Assumptions } from "@/lib/calculator/dcf";
+import { bridgeFrom, defaultsFrom, impliedGrowth, perShare, scenarios, sensitivity, type Assumptions } from "@/lib/calculator/dcf";
 import { againstPeers, MULTIPLE_NAMES, ownHistory } from "@/lib/calculator/multiples";
 import type { Fundamentals } from "@/lib/fundamentals/contracts";
 import type { Market } from "@/lib/fundamentals/market";
@@ -50,7 +50,6 @@ function Calculator({ data: { fundamentals, market } }: { data: Loaded }) {
   const price = money(basis.currency);
   const worth = bridge ? perShare(bridge, set) : null;
   const implied = bridge ? impliedGrowth(bridge, basis.price, set) : null;
-  const range = useMemo(() => (bridge ? monteCarlo(bridge, set, defaults.swing) : null), [bridge, set, defaults.swing]);
   const grid = bridge ? sensitivity(bridge, set) : null;
   const history = useMemo(() => ownHistory(basis, market.closes), [basis, market.closes]);
   const gap = worth === null ? null : worth / basis.price - 1;
@@ -63,7 +62,7 @@ function Calculator({ data: { fundamentals, market } }: { data: Loaded }) {
           title={gap === null ? (bridge ? "The discount rate has to sit at least a point above the growth after that." : "A cash-flow value can’t be worked out.")
             : `${percent(Math.abs(gap), 0)} ${gap >= 0 ? "above" : "below"} today’s price of ${price(basis.price)}.`}>
           {"reason" in bridged ? <p>{bridged.reason}</p>
-            : <p>{implied === null ? "No growth rate between −50% and 100% a year gives today’s price." : `To justify today’s price, free cash flow has to grow ${percent(implied)} a year for ${set.years} years.`}</p>}
+            : <p>{implied === null ? "No growth rate between −50% and 100% a year gives today’s price." : `Today’s price needs free cash flow to grow ${percent(implied)} a year for ${set.years} years.`}</p>}
         </Answer>
         <SourceNote origin={fundamentals.primary_origin} filingSource={fundamentals.identity.filing_source} asOf={basis.years[0]?.end ?? null} attempts={fundamentals.attempts} />
         <DocumentsPanel symbol={fundamentals.identity.yahoo_symbol} fromYahoo={fundamentals.primary_origin === "yahoo"} />
@@ -71,7 +70,6 @@ function Calculator({ data: { fundamentals, market } }: { data: Loaded }) {
       </Card>
       {bridge ? <Card title="Slower, as set, faster">
         <Stats items={scenarios(bridge, set, defaults.swing).map((c) => ({ label: `${c.name}: ${percent(c.growth)} a year`, value: price(c.value) }))} />
-        {range ? <p className={kit.note}>Across 1,000 draws around your assumptions, nine in ten come out above {price(range.low)}, half above {price(range.middle)} and one in ten above {price(range.high)}.</p> : null}
       </Card> : null}
       {grid ? <Card title="If you’re wrong about the rates" flush>
         <div className={kit.tableBox} role="region" aria-label="Value by discount rate and later growth" tabIndex={0}><table className={kit.table}>
@@ -83,7 +81,7 @@ function Calculator({ data: { fundamentals, market } }: { data: Loaded }) {
         {history.length ? <div className={kit.tableBox} role="region" aria-label="Value on the company’s past multiples" tabIndex={0}><table className={kit.table}>
           <thead><tr><th scope="col">Multiple</th><th scope="col">Low multiple</th><th scope="col">Usual multiple</th><th scope="col">High multiple</th></tr></thead>
           <tbody>{history.map((h) => <tr key={h.multiple}><th scope="row">{MULTIPLE_NAMES[h.multiple]} ({h.years} years)</th><td>{price(h.low)}</td><td>{price(h.usual)}</td><td>{price(h.high)}</td></tr>)}</tbody>
-        </table></div> : <p className={ui.empty}>This needs at least two profitable year-ends with a price and a share count.</p>}
+        </table></div> : <p className={ui.empty}>Needs two profitable year-ends.</p>}
       </Card>
       <Peers basis={basis} />
       <Breakeven basis={basis} />
@@ -95,7 +93,6 @@ function Calculator({ data: { fundamentals, market } }: { data: Loaded }) {
         <Slider label="Growth after that" value={set.terminal} min={0} max={0.05} step={0.0025} format={percent} onChange={change("terminal")} />
         <Slider label="Years" value={set.years} min={3} max={15} step={1} format={String} onChange={change("years")} />
         <div><button type="button" className={ui.secondary} onClick={() => setSet(defaults)}>Back to defaults</button></div>
-        <p className={kit.note}>The starting growth is {defaults.from}, kept between 3% and 30%.</p>
       </div>
     </Card>
   </div>;
@@ -153,7 +150,7 @@ function Breakeven({ basis }: { basis: Basis }) {
         <thead><tr><th scope="col">Year</th><th scope="col">Revenue</th><th scope="col">Operating margin</th><th scope="col">Operating income</th></tr></thead>
         <tbody>{result.rows.map((r) => <tr key={r.year}><th scope="row">{r.year}</th><td>{short(r.revenue)}</td><td>{percent(r.margin)}</td><td>{short(r.operatingIncome)}</td></tr>)}</tbody>
       </table></div>
-      <p className={kit.note}>New shares issued to raise cash are not modelled.</p>
+      <p className={kit.note}>Excludes new shares.</p>
     </div>}
   </Card>;
 }

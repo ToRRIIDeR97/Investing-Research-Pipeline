@@ -55,7 +55,6 @@ export default function ThemesPage() {
 
   return <div className={ui.page}>
     <header className={ui.heading}><div className={ui.titleGroup}><h1>Themes</h1></div></header>
-    <p className={ui.intro}>Find the companies behind a trend, such as grid equipment or obesity drugs.</p>
     {error && <p role="alert" className={ui.error}>{error}</p>}
     <div className={ui.grid}>
       <Card title="New theme" className={ui.s7}>
@@ -65,7 +64,7 @@ export default function ThemesPage() {
             {ROLES.map(([key, label]) => <label key={key} className={styles.check}><input type="checkbox" checked={roles.includes(key)}
               onChange={(e) => setRoles((r) => e.target.checked ? [...r, key] : r.filter((x) => x !== key))} />{label}</label>)}
           </fieldset>
-          <Fold title="Fine-tune" hint="years, exposure and what matters most"><div className={ui.form}>
+          <Fold title="Fine-tune"><div className={ui.form}>
             <div className={styles.row}>
               <label className={ui.field}>Years ahead<input type="number" min={3} max={30} value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} /></label>
               <label className={ui.field}>Smallest share of sales from the theme (%)<input type="number" min={0} max={100} value={minExposure} onChange={(e) => setMinExposure(Number(e.target.value))} /></label>
@@ -79,7 +78,7 @@ export default function ThemesPage() {
             <label className={ui.field}>Companies to include (optional)<textarea rows={2} placeholder="Tickers, such as PWR, HUBB, ETN" value={tickers} onChange={(e) => setTickers(e.target.value)} /></label>
           </div></Fold>
           <div><button className={ui.primary} disabled={busy || !roles.length}>{busy ? "Creating…" : "Create theme"}</button></div>
-          <p className={ui.muted}>Researching a theme costs a little, within a set budget. Nothing is bought or traded.</p>
+          <p className={ui.muted}>Costs a little, within a set budget. Nothing is traded.</p>
         </form>
       </Card>
       <Card title="Your themes" className={ui.s5}>
@@ -88,7 +87,7 @@ export default function ThemesPage() {
           : themes.length ? <div className={ui.list}>{themes.map((t) => <Link key={t.id} href={`/themes/${t.id}`} className={ui.row}>
           <div><div className={ui.rowTitle}>{t.theme}</div><div className={styles.meta}><Tag tone={themeStatus(t.status)[1]}>{themeStatus(t.status)[0]}</Tag>{t.shortlist.length ? <span>{t.shortlist.map((s) => s.ticker).join(", ")}</span> : null}<span>{new Date(t.created_at).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}</span></div></div>
           {t.shortlist.length > 0 && <div className={styles.logoStack} aria-hidden="true">{t.shortlist.slice(0, 4).map((s) => <CompanyLogo key={s.ticker} subject={{ name: s.title || s.ticker, ticker: s.ticker, kind: "equity" }} name={s.title || s.ticker} ticker={s.ticker} size={30} shape="round" />)}</div>}
-        </Link>)}</div> : <p className={ui.empty}>No themes yet. The first one you create shows up here.</p>}
+        </Link>)}</div> : <p className={ui.empty}>No themes yet.</p>}
       </Card>
     </div>
   </div>;

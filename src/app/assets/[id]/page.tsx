@@ -40,7 +40,7 @@ function MonitorStatus({ monitor, assetId }: { monitor: MonitorCheck; assetId: s
   if (!monitor.refresh_due) return null;
   return <Card title="Time to refresh" className={styles.monitor}>
     <ul>{monitor.reasons.map((reason, index) => <li key={index}>{plainProse(reason)}</li>)}</ul>
-    <p className={ui.muted}>{monitor.newer_run ? "Newer research already exists." : `Checked ${dayText(monitor.checked_at)}. Nothing starts until you ask for it.`}</p>
+    <p className={ui.muted}>{monitor.newer_run ? "Newer research already exists." : `Checked ${dayText(monitor.checked_at)}. Nothing starts by itself.`}</p>
     {!monitor.newer_run && <Link href={`/assets/${assetId}/run?new=1`} className={ui.secondary}>Refresh research</Link>}
   </Card>;
 }
@@ -97,7 +97,7 @@ export default function AssetDetailPage() {
         })}</ul> : runsFailed ? <p className={ui.error} role="alert">Past research couldn’t be loaded.<button type="button" onClick={retry}>Try again</button></p> : <p className={ui.empty}>No research yet.</p>}
       </Card>
       {tests.length > 0 && <Card>
-        <Fold title="Trading-rule tests" hint={`${tests.length} rules tried on past prices`}>
+        <Fold title="Trading-rule tests">
           <div className={ui.table}><table>
             <thead><tr><th>Rule</th><th>Compared with</th><th>Result</th><th className={ui.num}>Return</th><th className={ui.num}>Return for the risk</th><th className={ui.num}>Worst fall</th></tr></thead>
             <tbody>{tests.map((test) => <tr key={test.id}>

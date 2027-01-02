@@ -113,15 +113,15 @@ export function ResearchArticle({ memo, name, runDate, decision, note, missing, 
           </section>)}
           {memo.otherSide ? <section id="other-side" className={styles.callout}><h2>The other side</h2><p className={styles.text}>{plainProse(memo.otherSide)}</p></section> : null}
           <div id="deeper" key={depth} className={styles.folds}>
-            {memo.signals.length || memo.breakers.length || memo.untestable.length ? <Fold open={all} title="What to watch" hint={memo.signals.length ? `${plural(memo.signals.length, "signal")}${memo.signals.some((s) => s.status === "near_bear") ? "" : ", none near the danger line"}` : undefined}>
+            {memo.signals.length || memo.breakers.length || memo.untestable.length ? <Fold open={all} title="What to watch">
               {memo.signals.map((s) => <Signal key={s.label} signal={s} />)}
-              {memo.signals.some((s) => s.baseFrom !== null) ? <p className={styles.quiet}>The shaded part is the range we expect in the base case.</p> : null}
+              {memo.signals.some((s) => s.baseFrom !== null) ? <p className={styles.quiet}>Shaded: expected base-case range.</p> : null}
               {memo.breakers.length ? <><h3>What would prove us wrong</h3><ul className={styles.plain}>{memo.breakers.map((b) => <li key={b.name}><b>{plainProse(b.name)}</b>{b.threshold ? `: ${plainProse(b.threshold)}` : ""}</li>)}</ul></> : null}
             </Fold> : null}
-            {memo.risks.length ? <Fold open={all} title="What could go wrong" hint={`${plural(memo.risks.length, "risk")}, biggest first`}>
+            {memo.risks.length ? <Fold open={all} title="What could go wrong">
               {memo.risks.map((r) => <div key={r.name} className={styles.risk}><div><b>{plainProse(r.name)}</b><span>{[r.probability === null ? null : `${Math.round(r.probability * 100)}% likely`, r.severity === null ? null : `impact ${r.severity} of 5`].filter(Boolean).join(", ")}</span></div>{r.watch ? <p>Warning sign: {plainProse(r.watch)}</p> : null}</div>)}
             </Fold> : null}
-            {memo.valuation && v.valuationComplete ? <Fold open={all} title="How we value it" hint="worst, base and best"><CaseTable memo={memo} /><Link className={ui.textLink} href={links.valuation}>Try your own odds</Link></Fold> : null}
+            {memo.valuation && v.valuationComplete ? <Fold open={all} title="How we value it"><CaseTable memo={memo} /><Link className={ui.textLink} href={links.valuation}>Try your own odds</Link></Fold> : null}
             {memo.snapshot ? <Fold open={all} title="How the business is doing" hint={`${memo.snapshot.period} against ${memo.snapshot.prior}`}>
               <div className={styles.scroll}><table className={styles.table}><thead><tr><th><span className="sr-only">Measure</span></th><th>{memo.snapshot.prior}</th><th>{memo.snapshot.period}</th><th>Change</th></tr></thead>
                 <tbody>{memo.snapshot.rows.map((r) => <tr key={r.label}><td>{plainProse(r.label)}</td><td>{r.priorDisplay}</td><td>{r.latestDisplay}</td><td data-tone={r.better === null ? undefined : r.better ? "good" : "bad"}>{r.change === null ? r.better === null ? NONE : r.better ? "Better" : "Worse" : `${r.change > 0 ? "+" : ""}${percent(r.change, 0)}`}</td></tr>)}</tbody></table></div>
